@@ -82,6 +82,7 @@ Use OOP to clarify the code, not to decorate it.
 - Type public functions, methods, and meaningful module boundaries.
 - Use concise docstrings for public classes and non-obvious behavior.
 - Prefer the standard library and existing dependencies before adding third-party packages.
+- Do not install this project in editable mode (`pip install -e`). Install declared dependencies normally unless the user explicitly requests an editable install.
 - Use Pydantic models, dataclasses, enums, protocols, or typed mappings when data crosses a package, provider, API, model, or persistence boundary.
 - Avoid classes that only group stateless functions.
 - Catch exceptions only to add context, translate boundary failures, retry safely, or clean up.
