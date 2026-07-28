@@ -1,8 +1,8 @@
 {
   "graph_metadata": {
     "graph_id": "paystub_ei_validation",
-    "graph_version": "1.0.0",
-    "schema_version": "1.0.0",
+    "graph_version": "2.0.0",
+    "schema_version": "2.0.0",
     "policy_id": "paystub",
     "generated_at": "2026-07-27T20:00:00Z",
     "lifecycle_status": "approved",
@@ -21,132 +21,6 @@
       "content_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
     }
   },
-  "scopes": {
-    "run": {
-      "description": "Values that exist only for the current execution context."
-    },
-    "subject": {
-      "description": "Values belonging to the evaluated case or subject."
-    },
-    "document": {
-      "description": "Values belonging to one source document.",
-      "parent": "subject"
-    }
-  },
-  "disposition_policy": {
-    "levels": [
-      "clear",
-      "suspicious",
-      "suspicious_or_reject",
-      "reject"
-    ],
-    "default": "clear",
-    "aggregation": "max_severity"
-  },
-  "state_keys": {
-    "paystub_document": {
-      "description": "Handle to a paystub document supplied for evaluation.",
-      "scope": "document",
-      "seeded": true,
-      "write_policy": {
-        "mode": "once_per_scope"
-      },
-      "storage": "handle",
-      "value_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "artifact_id",
-          "content_hash"
-        ],
-        "properties": {
-          "artifact_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "content_hash": {
-            "type": "string",
-            "pattern": "^sha256:[0-9a-f]{64}$"
-          }
-        }
-      }
-    },
-    "execution_date": {
-      "description": "Date used to resolve time-effective policy reference values.",
-      "scope": "run",
-      "seeded": true,
-      "write_policy": {
-        "mode": "once_per_scope"
-      },
-      "storage": "inline",
-      "value_schema": {
-        "type": "string",
-        "format": "date"
-      }
-    },
-    "current_ei": {
-      "description": "Current-period EI deduction extracted from one paystub.",
-      "scope": "document",
-      "seeded": false,
-      "write_policy": {
-        "mode": "versioned"
-      },
-      "storage": "inline",
-      "value_schema": {
-        "type": [
-          "number",
-          "null"
-        ],
-        "minimum": 0
-      }
-    },
-    "ytd_ei": {
-      "description": "Year-to-date EI deduction extracted from one paystub.",
-      "scope": "document",
-      "seeded": false,
-      "write_policy": {
-        "mode": "versioned"
-      },
-      "storage": "inline",
-      "value_schema": {
-        "type": [
-          "number",
-          "null"
-        ],
-        "minimum": 0
-      }
-    },
-    "review_note": {
-      "description": "Structured note explaining a finding that requires attention.",
-      "scope": "document",
-      "seeded": false,
-      "write_policy": {
-        "mode": "versioned"
-      },
-      "storage": "inline",
-      "value_schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "outcome",
-          "note"
-        ],
-        "properties": {
-          "outcome": {
-            "type": "string",
-            "enum": [
-              "over_cap",
-              "insufficient_evidence"
-            ]
-          },
-          "note": {
-            "type": "string",
-            "minLength": 1
-          }
-        }
-      }
-    }
-  },
   "entry_nodes": [
     "extract_fields"
   ],
@@ -154,7 +28,7 @@
     "extract_fields": {
       "title": "Extract EI fields",
       "category": "observe",
-      "prompt": "Read the current paystub and extract the current-period and year-to-date EI deductions. Preserve uncertainty and cite the exact document regions supporting the observation.",
+      "prompt": "Use the per-run Markdown memory to locate the current paystub. Extract the current-period and year-to-date EI deductions, preserve uncertainty, cite the exact document regions supporting the observation, and record durable findings in memory.",
       "result_requirement": "Summarize which EI fields were found, identify missing or ambiguous fields, and cite the supporting document evidence.",
       "policy_refs": [
         {
@@ -171,44 +45,20 @@
           "use": "required"
         }
       ],
-      "reads": {
-        "state_values": {
-          "document": {
-            "state_key": "paystub_document",
-            "selector": {
-              "mode": "current"
-            },
-            "required": true
-          }
-        },
-        "node_history": {}
-      },
-      "writes": {
-        "current_ei": {
-          "state_key": "current_ei"
-        },
-        "ytd_ei": {
-          "state_key": "ytd_ei"
-        }
-      },
       "control": {
         "on_missing_input": "block",
         "on_invalid_output": "retry",
         "on_error": "retry",
         "max_attempts": 2
       },
-      "next": {
-        "on_complete": {
-          "to": [
-            "check_ei_cap"
-          ]
-        }
-      }
+      "next": [
+        "check_ei_cap"
+      ]
     },
     "check_ei_cap": {
       "title": "Check EI cap",
       "category": "decide",
-      "prompt": "Compare the extracted year-to-date EI with the annual EI cap effective on the execution date. Use the extraction history to account for uncertainty, select exactly one declared outcome, and explain the decisive evidence.",
+      "prompt": "Use the durable findings in the per-run Markdown memory to compare the extracted year-to-date EI with the annual EI cap effective on the execution date. Account for uncertainty, select exactly one declared outcome, and explain the decisive evidence.",
       "result_requirement": "Return one declared outcome, a concise policy-grounded explanation, and the evidence supporting the decision.",
       "policy_refs": [
         {
@@ -231,71 +81,35 @@
           "use": "required"
         }
       ],
-      "reads": {
-        "state_values": {
-          "current_ei": {
-            "state_key": "current_ei",
-            "selector": {
-              "mode": "current"
-            },
-            "required": true
-          },
-          "ytd_ei": {
-            "state_key": "ytd_ei",
-            "selector": {
-              "mode": "current"
-            },
-            "required": true
-          },
-          "execution_date": {
-            "state_key": "execution_date",
-            "selector": {
-              "mode": "current"
-            },
-            "required": true
-          }
-        },
-        "node_history": {
-          "extraction_history": {
-            "node_id": "extract_fields",
-            "selector": {
-              "mode": "latest_successful",
-              "within": "document"
-            },
-            "required": true
-          }
-        }
-      },
-      "writes": {},
       "control": {
         "on_missing_input": "needs_review",
         "on_invalid_output": "retry",
         "on_error": "needs_review",
         "max_attempts": 2
       },
-      "next": {
+      "branches": {
         "within_cap": {
-          "to": [],
-          "disposition": "clear"
+          "description": "The year-to-date EI deduction does not exceed the applicable annual cap.",
+          "next": []
         },
         "over_cap": {
-          "to": [
+          "description": "The year-to-date EI deduction exceeds the applicable annual cap.",
+          "next": [
             "prepare_review_note"
-          ],
-          "disposition": "suspicious"
+          ]
         },
         "insufficient_evidence": {
-          "to": [
+          "description": "The available evidence is insufficient to determine whether the applicable annual cap was exceeded.",
+          "next": [
             "prepare_review_note"
-          ],
-          "disposition": "suspicious_or_reject"
+          ]
         }
       }
     },
     "prepare_review_note": {
       "title": "Prepare review note",
       "category": "process",
-      "prompt": "Prepare a concise review note from the EI values and the completed cap-check history. Preserve the selected outcome and the explanation needed by a reviewer.",
+      "prompt": "Prepare a concise review note from the EI values and completed cap-check findings in the per-run Markdown memory. Preserve the selected outcome and the explanation needed by a reviewer, and save the durable note in memory.",
       "result_requirement": "Summarize the note that was prepared and identify the decision history used as its basis.",
       "policy_refs": [
         {
@@ -306,39 +120,13 @@
       ],
       "knowledge_refs": [],
       "skills": [],
-      "reads": {
-        "state_values": {
-          "ytd_ei": {
-            "state_key": "ytd_ei",
-            "selector": {
-              "mode": "current"
-            },
-            "required": true
-          }
-        },
-        "node_history": {
-          "cap_check_history": {
-            "node_id": "check_ei_cap",
-            "selector": {
-              "mode": "latest_successful",
-              "within": "document"
-            },
-            "required": true
-          }
-        }
-      },
-      "writes": {
-        "review_note": {
-          "state_key": "review_note"
-        }
-      },
       "control": {
         "on_missing_input": "needs_review",
         "on_invalid_output": "retry",
         "on_error": "needs_review",
         "max_attempts": 2
       },
-      "next": {}
+      "next": []
     }
   }
 }
