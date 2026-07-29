@@ -42,6 +42,7 @@ The runtime is assumed to be agentic. The graph does not select a human, service
 | --- | --- | --- | --- |
 | `graph_metadata` | object | yes | Identifies and versions the graph and records generation provenance |
 | `policy_sources` | map | yes | Pins the immutable policy documents from which the graph is grounded |
+| `segments` | array | no | Groups related nodes for source traceability and review without defining execution order |
 | `entry_nodes` | string array | yes | Declares the node IDs at which execution may begin |
 | `nodes` | map | yes | Contains the executable node contracts, keyed by stable node ID |
 
@@ -52,6 +53,32 @@ All maps use stable lowercase identifiers matching:
 ```
 
 The root object is closed: keys outside this contract are rejected.
+
+## `segments`
+
+`segments` preserves the source decomposition produced by the SOPStruct
+segmentation step. It identifies the exact SOPStruct segment from which each
+adapted graph node originates. Each segment contains:
+
+| Key | Meaning |
+| --- | --- |
+| `segment_id` | Stable machine-readable segment identity |
+| `title` | Reader-facing segment title |
+| `node_ids` | Nodes assigned to the segment |
+
+For an adapted graph, the adapter assigns a target node to the segment
+containing its mapped legacy SOPStruct node. A target node must not be assigned
+to a different segment merely because its operation appears related. If one
+target node maps legacy nodes from different segments, adaptation requires
+review instead of choosing a segment silently.
+
+Segments are source-provenance metadata. They do not create edges,
+dependencies, entry points, or execution order. A segment may have an empty
+`node_ids` array when its source content is descriptive and produces no
+executable node.
+
+When `segments` is present, segment IDs must be unique, every listed node ID
+must exist, and each graph node must belong to exactly one segment.
 
 ## `graph_metadata`
 

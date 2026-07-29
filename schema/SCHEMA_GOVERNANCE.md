@@ -62,7 +62,7 @@ An artifact must not duplicate another artifact’s responsibility. In particula
 
 ## Policy graph governance
 
-The graph is the immutable source-grounded control contract. It identifies the approved policy sources, entry nodes, executable node contracts, operational controls, and successful routes.
+The graph is the immutable source-grounded control contract. It identifies the approved policy sources, optional review segments, entry nodes, executable node contracts, operational controls, and successful routes. Segments group related nodes for traceability but do not define execution order.
 
 Every node has one category:
 
@@ -186,6 +186,7 @@ JSON Schema validates artifact shape, required fields, primitive formats, enumer
 Deterministic validators confirm cross-reference and execution invariants that standalone JSON Schema cannot express, including:
 
 - entry nodes and route targets exist;
+- segment IDs are unique and segment node assignments are complete when segments are present;
 - every node is reachable;
 - the graph satisfies its acyclicity requirement;
 - policy, knowledge, and skill references can be resolved;
