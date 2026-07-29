@@ -34,7 +34,7 @@ reads/writes Markdown memory
                                       +--> Decide outcome --> node.branches[outcome].next
 ```
 
-The runtime is assumed to be agentic. The graph does not select a human, service, or model as the executor. Execution model, prompt hash, skills used, tool calls, errors, approvals, and timing are recorded as runtime history.
+The runtime is assumed to be agentic. The graph does not select a human, service, or model as the executor. Execution model, skills used, tool calls, errors, approvals, and timing are recorded in node history.
 
 ## Root object
 
@@ -87,7 +87,6 @@ These fields audit graph construction. They do not control node execution.
 | `title` | Reader-facing source name |
 | `version` | Policy version or effective release |
 | `uri` | Stable location from which the approved artifact can be resolved |
-| `content_hash` | SHA-256 digest that pins the exact source bytes |
 
 Every node has at least one `policy_refs` entry. A policy reference contains:
 
@@ -95,7 +94,6 @@ Every node has at least one `policy_refs` entry. A policy reference contains:
 | --- | --- |
 | `source_id` | Resolves to one key in `policy_sources` |
 | `locator` | Identifies the exact section, paragraph, table, or fragment governing the node |
-| `content_hash` | Confirms that the referenced fragment belongs to the pinned source version |
 
 Policy references answer why a node exists and provide a direct audit trail from executable behavior back to source text.
 
@@ -122,8 +120,8 @@ Each entry in `nodes` is keyed by its node ID. The node ID is not repeated insid
 | `prompt` | string | yes | Complete executable instruction supplied to the node agent |
 | `result_requirement` | string | yes | States what the semantic result must communicate |
 | `policy_refs` | array | yes | Grounds the node in exact policy locations |
-| `knowledge_refs` | array | yes | Pins immutable non-policy knowledge available during execution |
-| `skills` | array | yes | Pins node-specific procedures or capabilities |
+| `knowledge_refs` | array | yes | Identifies non-policy knowledge available during execution |
+| `skills` | array | yes | Identifies node-specific procedures or capabilities |
 | `control` | object | yes | Governs missing inputs, invalid outputs, errors, and retries |
 | `next` | string array | Observe and Process only | Lists the node IDs executed after successful completion |
 | `branches` | map | Decide only | Defines allowed outcomes and the next-node list for each outcome |
@@ -153,7 +151,6 @@ A knowledge reference contains:
 | Key | Meaning and use |
 | --- | --- |
 | `ref` | Stable reference to approved knowledge or reference data |
-| `digest` | SHA-256 digest pinning the exact version |
 | `locator` | Optional subsection or record to expose to the node |
 
 Policy and knowledge serve different purposes:
@@ -168,10 +165,8 @@ Each skill binding contains:
 | Key | Meaning and use |
 | --- | --- |
 | `ref` | Versioned skill reference |
-| `digest` | Digest of the exact skill content |
-| `use` | `required` when the node must apply the skill, or `available` when the agent may choose it |
 
-Skills describe procedures available inside the node. They do not predict external effects. Actual skill and tool operations are recorded in runtime node history.
+Skills describe optional procedures available inside the node. The agent decides whether to use them. Actual skill and tool operations are recorded in node history.
 
 ## Semantic node result
 
@@ -298,8 +293,8 @@ A deterministic graph-aware validator must also check:
 
 1. Every entry node and route target exists.
 2. Routes form a reachable directed acyclic graph.
-3. Every policy reference resolves to a pinned policy source.
-4. Every knowledge and skill reference resolves to its pinned digest.
+3. Every policy reference resolves to a declared policy source.
+4. Every knowledge and skill reference can be resolved.
 5. Every Observe and Process `next` target exists.
 6. Every Decide branch `next` target exists.
 7. Observe and Process nodes declare `next` and do not declare `branches`.

@@ -127,7 +127,7 @@ Completed category requirements are:
 | Process | Requires `summary`; forbids `outcome` |
 | Decide | Requires `summary`, `outcome`, and at least one evidence reference |
 
-An invalid candidate response is not stored as a valid `result`. The executor records `result: null`, the response hash in `agent_record`, and the validation failure in `errors`. A trace or separately retained raw response may provide deeper diagnostics without weakening the history schema.
+An invalid candidate response is not stored as a valid `result`. The executor records `result: null` and the validation failure in `errors`. A separately retained trace or raw response may provide deeper diagnostics without becoming part of this history contract.
 
 ## Deterministic routing
 
@@ -150,14 +150,12 @@ An empty `next_nodes` array means that the completed path terminates. Arrays pre
 | --- | --- |
 | `model` | Model used for the attempt |
 | `reasoning_effort` | Reasoning setting used |
-| `prompt_hash` | SHA-256 digest of the complete resolved prompt |
-| `response_hash` | SHA-256 digest of the raw agent response |
 
 `agent_record` may be `null` when an attempt was blocked or skipped before an agent was invoked.
 
 ### `skill_calls`
 
-Each skill-call record contains the skill reference and digest, completion status, start and completion times, and a concise summary. Actual skill use is recorded rather than inferred from the graph binding.
+Each skill-call record contains the skill reference, completion status, start and completion times, and a concise summary. Actual skill use is recorded rather than inferred from the graph binding.
 
 ### `tool_calls`
 
@@ -186,7 +184,7 @@ The executor must append the finalized entry before starting a retry or scheduli
 
 ## Validation responsibilities
 
-The JSON Schema validates document shape, required fields, identifiers, hashes, timestamps, status vocabulary, category result envelopes, and basic status invariants.
+The JSON Schema validates document shape, required fields, identifiers, the graph hash in history metadata, timestamps, status vocabulary, category result envelopes, and basic status invariants.
 
 A deterministic graph-aware validator must also confirm:
 
@@ -199,13 +197,6 @@ A deterministic graph-aware validator must also confirm:
 7. Completed Observe and Process `next_nodes` equal the graph node’s `next`.
 8. Completed Decide outcomes exist in `branches` and `next_nodes` equal the selected branch’s `next`.
 9. Non-completed attempts have no routed next nodes.
-10. Skill calls resolve to the skills bound to the graph node and required skills were used when applicable.
-11. Prompt, response, graph, and skill digests use the bytes and canonicalization rules defined by the executor.
+10. Skill calls resolve to skills available to the graph node.
 
 These checks connect the standalone history to graph semantics and execution order, which generic JSON Schema cannot fully express.
-
-## Relationship to the legacy runtime-state schema
-
-This standalone schema replaces only the node-history portion of `runtime-state.schema.json`. It intentionally excludes scoped state values, resolved read snapshots, state outputs, and disposition aggregation because those concepts no longer exist in graph schema v2.
-
-The legacy runtime-state artifacts remain unchanged until their separate migration or retirement step.
