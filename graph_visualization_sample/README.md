@@ -8,20 +8,18 @@ A React Flow viewer for policy workflow graphs that follow
 Open PowerShell in the repository root and run:
 
 ```powershell
-cd graph_visualization_sample
-npm install
-npm run dev -- --host 127.0.0.1 --port 4178
+.\graph_visualization_sample\start-studio.ps1
 ```
 
 Then open:
 
 <http://127.0.0.1:4178>
 
-`npm install` is only required the first time, or after dependencies change.
+The startup script installs dependencies automatically the first time.
 
 ## Shut down
 
-Return to the PowerShell window running the studio and press:
+Return to the PowerShell window running the startup script and press:
 
 ```text
 Ctrl+C
