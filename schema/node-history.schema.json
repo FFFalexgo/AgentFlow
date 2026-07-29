@@ -1,0 +1,526 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:node-history-schema:1.0.0",
+  "title": "Policy Workflow Node History",
+  "description": "Executor-owned append-only history of finalized node attempts for one policy graph execution.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "history_metadata",
+    "entries"
+  ],
+  "properties": {
+    "history_metadata": {
+      "$ref": "#/$defs/HistoryMetadata"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NodeHistoryEntry"
+      }
+    }
+  },
+  "$defs": {
+    "Identifier": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "NonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "HistoryMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "execution_id",
+        "graph_id",
+        "graph_version",
+        "graph_hash",
+        "created_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "execution_id": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "graph_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "graph_version": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "graph_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "NodeHistoryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "attempt",
+        "category",
+        "status",
+        "started_at",
+        "completed_at",
+        "result",
+        "next_nodes",
+        "agent_record",
+        "skill_calls",
+        "tool_calls",
+        "errors",
+        "approvals"
+      ],
+      "properties": {
+        "node_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "observe",
+            "process",
+            "decide"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "failed",
+            "blocked",
+            "skipped",
+            "needs_review"
+          ]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "result": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/NodeResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next_nodes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Identifier"
+          }
+        },
+        "agent_record": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AgentRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "skill_calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkillCall"
+          }
+        },
+        "tool_calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolCall"
+          }
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ErrorRecord"
+          }
+        },
+        "approvals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ApprovalRecord"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/NodeResult"
+              },
+              "agent_record": {
+                "$ref": "#/$defs/AgentRecord"
+              },
+              "errors": {
+                "maxItems": 0
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "next_nodes": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "failed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "errors": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              },
+              "category": {
+                "const": "observe"
+              }
+            },
+            "required": [
+              "status",
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "required": [
+                  "evidence_refs"
+                ],
+                "properties": {
+                  "evidence_refs": {
+                    "minItems": 1
+                  }
+                },
+                "not": {
+                  "required": [
+                    "outcome"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              },
+              "category": {
+                "const": "process"
+              }
+            },
+            "required": [
+              "status",
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "not": {
+                  "required": [
+                    "outcome"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              },
+              "category": {
+                "const": "decide"
+              }
+            },
+            "required": [
+              "status",
+              "category"
+            ]
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "required": [
+                  "outcome",
+                  "evidence_refs"
+                ],
+                "properties": {
+                  "evidence_refs": {
+                    "minItems": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "NodeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary"
+      ],
+      "properties": {
+        "summary": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "evidence_refs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/NonEmptyString"
+          }
+        },
+        "reason_codes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Identifier"
+          }
+        }
+      }
+    },
+    "AgentRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "reasoning_effort",
+        "prompt_hash",
+        "response_hash"
+      ],
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "reasoning_effort": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "prompt_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "response_hash": {
+          "$ref": "#/$defs/Sha256"
+        }
+      }
+    },
+    "SkillCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "digest",
+        "status",
+        "started_at",
+        "completed_at",
+        "summary"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "digest": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "failed"
+          ]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "summary": {
+          "$ref": "#/$defs/NonEmptyString"
+        }
+      }
+    },
+    "ToolCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "operation",
+        "status",
+        "started_at",
+        "completed_at",
+        "input_summary",
+        "output_summary",
+        "error"
+      ],
+      "properties": {
+        "tool": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "operation": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "failed"
+          ]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "input_summary": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "output_summary": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/NonEmptyString"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/NonEmptyString"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ErrorRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message",
+        "at",
+        "retryable"
+      ],
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "message": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ApprovalRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision",
+        "actor",
+        "at",
+        "note"
+      ],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "rejected"
+          ]
+        },
+        "actor": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "note": {
+          "$ref": "#/$defs/NonEmptyString"
+        }
+      }
+    }
+  }
+}

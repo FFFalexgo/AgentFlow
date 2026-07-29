@@ -1,0 +1,211 @@
+# Policy Workflow Node History Schema
+
+## Purpose
+
+The node-history document is the executor-owned, append-only audit record for one execution of an approved policy graph. It records every finalized node attempt, including failed attempts that are retried.
+
+Node history is separate from the per-run Markdown memory:
+
+- Markdown memory is working memory that the node agent may read and write.
+- Node history is an execution record that only the deterministic executor may write.
+
+An executor may later expose node history to an agent through a read-only tool. That access policy belongs to the executor agent’s `AGENTS.md` or runtime configuration, not the policy graph or this history file.
+
+## Execution model
+
+```text
+graph node + Markdown memory
+            |
+            v
+      node attempt
+            |
+            +--> agent reads/writes Markdown memory
+            |
+            +--> executor validates result and selects next nodes
+            |
+            v
+ append one finalized history entry
+            |
+            +--> retry same node after a retryable failure
+            |
+            +--> execute selected next nodes after completion
+```
+
+Every attempt produces its own immutable entry. A later retry never replaces or edits an earlier failed entry.
+
+## Root object
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `history_metadata` | object | yes | Pins the history to one execution and one exact graph |
+| `entries` | array | yes | Stores finalized node attempts in append order |
+
+The root object is closed. Keys outside this contract are rejected.
+
+## `history_metadata`
+
+| Key | Meaning |
+| --- | --- |
+| `schema_version` | Version of the node-history schema |
+| `execution_id` | Stable identifier for this graph execution |
+| `graph_id` | Graph identity from `graph_metadata.graph_id` |
+| `graph_version` | Graph version from `graph_metadata.graph_version` |
+| `graph_hash` | SHA-256 digest pinning the exact executed graph |
+| `created_at` | Time at which the history document was initialized |
+
+The graph identity and hash allow every history entry to be checked against the exact executable contract that governed it.
+
+## Append-only entries
+
+`entries` is one flat chronological array. The array order is the order in which the executor finalized and appended attempts. Timestamps retain the actual execution interval when nodes run concurrently.
+
+Each entry contains:
+
+| Key | Meaning |
+| --- | --- |
+| `node_id` | ID of the graph node that was attempted |
+| `attempt` | One-based attempt number for this node |
+| `category` | Node category copied from the graph |
+| `status` | Final status of this attempt |
+| `started_at` | Time execution of the attempt started |
+| `completed_at` | Time the attempt was finalized |
+| `result` | Valid semantic result, or `null` when no valid result was produced |
+| `next_nodes` | Node IDs selected by deterministic routing |
+| `agent_record` | Model and prompt/response provenance, or `null` when no agent was invoked |
+| `skill_calls` | Skills actually used during the attempt |
+| `tool_calls` | Tools actually called during the attempt |
+| `errors` | Errors finalized with the attempt |
+| `approvals` | Human approval decisions associated with the attempt |
+
+The pair `(node_id, attempt)` uniquely identifies one attempt within the history file.
+
+## Retries
+
+Attempt numbering starts at `1` independently for each node. When graph control permits a retry, the executor appends the failed attempt and then starts the same node with the next attempt number.
+
+```text
+check_ei_cap attempt 1 -> failed    -> next_nodes []
+check_ei_cap attempt 2 -> completed -> next_nodes ["prepare_review_note"]
+```
+
+A failed or otherwise non-completed attempt never selects downstream nodes. Only a completed attempt may contain a non-empty `next_nodes` array.
+
+The executor determines whether to retry from the node’s graph `control`, the attempt number, and the failure type. An error’s `retryable` value records whether another attempt is operationally appropriate; it does not override `control.max_attempts`.
+
+If all allowed attempts fail, every attempt remains in history and no successful route is produced for that node.
+
+The node agent writes the per-run Markdown memory directly. Failed-attempt edits are not rolled back; a retry receives the current memory left by the previous attempt.
+
+## Attempt statuses
+
+| Status | Meaning |
+| --- | --- |
+| `completed` | Produced a valid semantic result and completed deterministic routing |
+| `failed` | Ended with an execution or validation failure |
+| `blocked` | Could not run because required information or an execution condition was unavailable |
+| `skipped` | Was deliberately not executed under graph control |
+| `needs_review` | Requires human review before the workflow can continue |
+
+A completed attempt requires a valid `result`, a non-null `agent_record`, and an empty `errors` array. A failed attempt requires at least one error. Every status other than `completed` requires an empty `next_nodes` array.
+
+## Semantic result
+
+The common result fields are:
+
+| Key | Meaning |
+| --- | --- |
+| `summary` | Explanation of what the node observed, performed, or concluded |
+| `outcome` | Decide-only branch key selected by the agent |
+| `evidence_refs` | Evidence supporting the result |
+| `reason_codes` | Optional normalized explanation codes |
+
+Completed category requirements are:
+
+| Category | Result contract |
+| --- | --- |
+| Observe | Requires `summary` and at least one evidence reference; forbids `outcome` |
+| Process | Requires `summary`; forbids `outcome` |
+| Decide | Requires `summary`, `outcome`, and at least one evidence reference |
+
+An invalid candidate response is not stored as a valid `result`. The executor records `result: null`, the response hash in `agent_record`, and the validation failure in `errors`. A trace or separately retained raw response may provide deeper diagnostics without weakening the history schema.
+
+## Deterministic routing
+
+`next_nodes` records the executor’s routing result, not a value selected directly by the agent.
+
+```text
+Observe or Process -> graph.nodes[node_id].next
+Decide             -> graph.nodes[node_id].branches[result.outcome].next
+```
+
+For a completed Decide attempt, `result.outcome` must equal a declared branch key. The executor copies the selected branch’s `next` array into `next_nodes`. For a completed Observe or Process attempt, it copies the node’s top-level `next` array.
+
+An empty `next_nodes` array means that the completed path terminates. Arrays preserve the graph’s fan-out capability.
+
+## Execution audit fields
+
+### `agent_record`
+
+| Key | Meaning |
+| --- | --- |
+| `model` | Model used for the attempt |
+| `reasoning_effort` | Reasoning setting used |
+| `prompt_hash` | SHA-256 digest of the complete resolved prompt |
+| `response_hash` | SHA-256 digest of the raw agent response |
+
+`agent_record` may be `null` when an attempt was blocked or skipped before an agent was invoked.
+
+### `skill_calls`
+
+Each skill-call record contains the skill reference and digest, completion status, start and completion times, and a concise summary. Actual skill use is recorded rather than inferred from the graph binding.
+
+### `tool_calls`
+
+Each tool-call record contains the tool name, operation, status, timing, bounded input and output summaries, and any error. Secrets, credentials, and unnecessary personal information must not be copied into these summaries.
+
+### `errors`
+
+Each error contains a stable code, human-readable message, timestamp, and `retryable` flag.
+
+### `approvals`
+
+Each approval contains the decision, actor, timestamp, and note. The array is empty when the attempt required no approval.
+
+## Executor append procedure
+
+For each attempt, the executor:
+
+1. Determines the next attempt number for the node.
+2. Executes the node agent.
+3. Validates the semantic result and execution records.
+4. Selects `next_nodes` only when the attempt completed successfully.
+5. Appends one finalized entry.
+6. Either retries the same node, schedules the selected next nodes, or stops according to graph control.
+
+The executor must append the finalized entry before starting a retry or scheduling downstream nodes.
+
+## Validation responsibilities
+
+The JSON Schema validates document shape, required fields, identifiers, hashes, timestamps, status vocabulary, category result envelopes, and basic status invariants.
+
+A deterministic graph-aware validator must also confirm:
+
+1. History metadata matches the exact executed graph.
+2. Every `node_id` exists and every copied `category` matches the graph.
+3. Each `(node_id, attempt)` pair is unique.
+4. Attempts for each node start at one, increase without gaps, and do not exceed `control.max_attempts`.
+5. `started_at` is not later than `completed_at`.
+6. Entries appear in executor append order.
+7. Completed Observe and Process `next_nodes` equal the graph node’s `next`.
+8. Completed Decide outcomes exist in `branches` and `next_nodes` equal the selected branch’s `next`.
+9. Non-completed attempts have no routed next nodes.
+10. Skill calls resolve to the skills bound to the graph node and required skills were used when applicable.
+11. Prompt, response, graph, and skill digests use the bytes and canonicalization rules defined by the executor.
+
+These checks connect the standalone history to graph semantics and execution order, which generic JSON Schema cannot fully express.
+
+## Relationship to the legacy runtime-state schema
+
+This standalone schema replaces only the node-history portion of `runtime-state.schema.json`. It intentionally excludes scoped state values, resolved read snapshots, state outputs, and disposition aggregation because those concepts no longer exist in graph schema v2.
+
+The legacy runtime-state artifacts remain unchanged until their separate migration or retirement step.

@@ -1,0 +1,127 @@
+{
+  "history_metadata": {
+    "schema_version": "1.0.0",
+    "execution_id": "execution_paystub_20260728_001",
+    "graph_id": "paystub_ei_validation",
+    "graph_version": "2.0.0",
+    "graph_hash": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+    "created_at": "2026-07-28T14:00:00Z"
+  },
+  "entries": [
+    {
+      "node_id": "extract_fields",
+      "attempt": 1,
+      "category": "observe",
+      "status": "completed",
+      "started_at": "2026-07-28T14:00:01Z",
+      "completed_at": "2026-07-28T14:00:08Z",
+      "result": {
+        "summary": "Extracted the current-period and year-to-date EI deductions from the paystub.",
+        "evidence_refs": [
+          "document://paystub_17#page=2&region=current_ei",
+          "document://paystub_17#page=2&region=ytd_ei"
+        ],
+        "reason_codes": []
+      },
+      "next_nodes": [
+        "check_ei_cap"
+      ],
+      "agent_record": {
+        "model": "example-agent-model",
+        "reasoning_effort": "high",
+        "prompt_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "response_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "skill_calls": [
+        {
+          "ref": "skill://paystub_field_extraction@1.0.0",
+          "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "status": "completed",
+          "started_at": "2026-07-28T14:00:02Z",
+          "completed_at": "2026-07-28T14:00:06Z",
+          "summary": "Located and extracted the required EI fields."
+        }
+      ],
+      "tool_calls": [],
+      "errors": [],
+      "approvals": []
+    },
+    {
+      "node_id": "check_ei_cap",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-07-28T14:00:09Z",
+      "completed_at": "2026-07-28T14:00:15Z",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "model": "example-agent-model",
+        "reasoning_effort": "high",
+        "prompt_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "response_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "skill_calls": [
+        {
+          "ref": "skill://ei_cap_evaluation@1.2.0",
+          "digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "status": "completed",
+          "started_at": "2026-07-28T14:00:10Z",
+          "completed_at": "2026-07-28T14:00:13Z",
+          "summary": "Compared the extracted EI value with the applicable annual cap."
+        }
+      ],
+      "tool_calls": [],
+      "errors": [
+        {
+          "code": "invalid_outcome",
+          "message": "The returned outcome was not declared in the node branches.",
+          "at": "2026-07-28T14:00:15Z",
+          "retryable": true
+        }
+      ],
+      "approvals": []
+    },
+    {
+      "node_id": "check_ei_cap",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-07-28T14:00:16Z",
+      "completed_at": "2026-07-28T14:00:22Z",
+      "result": {
+        "outcome": "over_cap",
+        "summary": "The year-to-date EI deduction exceeds the applicable annual cap.",
+        "evidence_refs": [
+          "document://paystub_17#page=2&region=ytd_ei",
+          "policy://paystub/2026.1#section-4.2"
+        ],
+        "reason_codes": [
+          "ei_cap_exceeded"
+        ]
+      },
+      "next_nodes": [
+        "prepare_review_note"
+      ],
+      "agent_record": {
+        "model": "example-agent-model",
+        "reasoning_effort": "high",
+        "prompt_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "response_hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "skill_calls": [
+        {
+          "ref": "skill://ei_cap_evaluation@1.2.0",
+          "digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "status": "completed",
+          "started_at": "2026-07-28T14:00:17Z",
+          "completed_at": "2026-07-28T14:00:20Z",
+          "summary": "Compared the extracted EI value with the applicable annual cap and returned a declared outcome."
+        }
+      ],
+      "tool_calls": [],
+      "errors": [],
+      "approvals": []
+    }
+  ]
+}
