@@ -3,16 +3,31 @@
 A React Flow viewer for policy workflow graphs that follow
 `schema/graph.schema.json` (schema version 2.0.0).
 
-## Run
+## Quick start
 
-From `graph_visualization_sample`:
+Open PowerShell in the repository root and run:
 
 ```powershell
+cd graph_visualization_sample
 npm install
-npm run dev
+npm run dev -- --host 127.0.0.1 --port 4178
 ```
 
-Open the local URL printed by Vite.
+Then open:
+
+<http://127.0.0.1:4178>
+
+`npm install` is only required the first time, or after dependencies change.
+
+## Shut down
+
+Return to the PowerShell window running the studio and press:
+
+```text
+Ctrl+C
+```
+
+Wait until the command prompt returns. The local URL will then stop responding.
 
 The viewer automatically loads `data/paystub/adapted-graph.json`. You can also
 open any compatible local JSON file with **Open graph**. The file is read only
