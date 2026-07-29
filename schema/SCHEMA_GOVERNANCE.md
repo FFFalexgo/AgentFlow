@@ -2,543 +2,220 @@
 
 ## Purpose
 
-This document governs how the graph, overlay, and runtime-state schemas work
-together.
+This document defines how the policy graph, overlay, Markdown memory, and node history work together. Each artifact has one responsibility and one owner so that policy control, working information, and execution audit records remain separate.
 
-The three artifacts deliberately separate:
+## Governed artifacts
 
-- the approved execution design;
-- human-owned additions to that design; and
-- the mutable record of what happened during execution.
-
-This separation keeps policy interpretation, human intervention, and runtime
-evidence independently reviewable.
-
-## Schema package
-
-| Machine schema | Example | Human reference | Responsibility |
+| Artifact | Format | Owner | Responsibility |
 | --- | --- | --- | --- |
-| [`graph.schema.json`](graph.schema.json) | [`graph.example.json`](graph.example.json) | [`GRAPH_SCHEMA.md`](GRAPH_SCHEMA.md) | Approved policy graph: nodes, state contracts, control flow, policy grounding, and skill bindings |
-| [`overlay.schema.json`](overlay.schema.json) | [`overlay.example.json`](overlay.example.json) | [`OVERLAY_SCHEMA.md`](OVERLAY_SCHEMA.md) | Human-owned additions applied to one exact graph |
-| [`runtime-state.schema.json`](runtime-state.schema.json) | [`runtime-state.example.json`](runtime-state.example.json) | [`RUNTIME_STATE_SCHEMA.md`](RUNTIME_STATE_SCHEMA.md) | Mutable working state and append-only node execution history |
+| Policy graph | JSON | Policy author and graph compiler | Defines approved nodes, instructions, resources, controls, and deterministic routing |
+| Overlay | JSON | Human policy owner | Adds optional guidance, knowledge references, and skills without changing graph control flow |
+| Markdown memory | Markdown | Human template author and node agents | Holds per-execution predefined values and agent working information |
+| Node history | JSON | Deterministic executor | Records every finalized node attempt and the route selected after a successful result |
 
-The `*.schema.json` files are machine contracts. The `*.example.json` files are
-illustrative instances, not additional schemas. The Markdown references explain
-semantics and graph-aware rules that standalone JSON Schema cannot express.
-The runtime-state example depicts execution without an overlay, so its
-effective graph hash is the approved base graph hash.
+The executable contracts and supporting examples are:
 
-A deployed policy normally uses instance names such as:
+- [`graph.schema.json`](graph.schema.json), [`graph.example.json`](graph.example.json), and [`GRAPH_SCHEMA.md`](GRAPH_SCHEMA.md)
+- [`overlay.schema.json`](overlay.schema.json), [`overlay.example.json`](overlay.example.json), and [`OVERLAY_SCHEMA.md`](OVERLAY_SCHEMA.md)
+- [`markdown-memory.template.md`](markdown-memory.template.md), [`markdown-memory.example.md`](markdown-memory.example.md), and [`MARKDOWN_MEMORY.md`](MARKDOWN_MEMORY.md)
+- [`node-history.schema.json`](node-history.schema.json), [`node-history.example.json`](node-history.example.json), and [`NODE_HISTORY_SCHEMA.md`](NODE_HISTORY_SCHEMA.md)
 
-```text
-policy.md
-graph.json
-overlay.json          # optional
-runtime-state.json
-```
+Schema definitions, examples, documentation, validators, and executor behavior must remain synchronized.
 
-Those instances are validated against the package schemas above.
+## Runtime layout
 
-## Artifact ownership
-
-| Artifact | Primary owner | Mutability | Main question answered |
-| --- | --- | --- | --- |
-| Policy source and reference data | Policy owner | Immutable per approved version | What does the policy say? |
-| Graph | Graph-generation and approval process | Immutable after approval | What operations, data, and routes constitute the policy workflow? |
-| Overlay | Named human policy owner | Edited through a separately versioned approval process | What approved human guidance, references, or skills must be added? |
-| Effective graph | Overlay compiler | Derived and immutable | What exact execution contract results from the approved graph and overlay? |
-| Runtime state | Executor | Mutable through validated atomic commits | What values exist, what did each node produce, and where is execution now? |
-| Skills and knowledge artifacts | Capability or knowledge registry owner | Immutable per digest | What approved capability or reference content can a node use? |
-
-No artifact silently assumes ownership of another artifact’s data:
-
-- an overlay does not rewrite the graph;
-- runtime state does not redefine a state key or route;
-- a skill does not become a graph node;
-- node history does not become a state key; and
-- the agent does not directly mutate canonical runtime state.
-
-## End-to-end lifecycle
-
-```mermaid
-flowchart LR
-    P[Policy source<br/>policy.md] --> I[Ingest and segment]
-    R[Reference data] --> I
-    I --> G[Policy-to-graph generator]
-    G --> GD[Graph candidate]
-    GD --> GV[Structural, graph, data-flow,<br/>and semantic validation]
-    GV --> HR{Human approval}
-    HR -->|revise| G
-    HR -->|approve| AG[Approved graph]
-
-    HO[Human policy owner] --> OD[Overlay authoring]
-    AG -->|overlay present| OV[Overlay validation]
-    OD --> OV
-    OV --> OC[Deterministic overlay compiler]
-    AG --> OC
-    OC --> EG[Effective graph]
-    AG -->|no overlay| EG
-
-    S[Approved skills and tools] --> EX[Executor]
-    K[Immutable knowledge] --> EX
-    EG --> EX
-    SI[Initial state values] --> EX
-    EX --> RS[Runtime state]
-
-    RS --> AUD[Audit and review]
-    AG --> AUD
-    OD --> AUD
-    EG --> AUD
-```
-
-The policy-to-graph generator may be agentic. Approval, schema validation,
-hashing, overlay application, runtime state commits, and route enforcement are
-deterministic application responsibilities.
-
-## The three execution layers
-
-### 1. Graph: approved execution design
-
-The graph contains the contracts needed before execution begins:
-
-- provenance and version metadata;
-- immutable policy sources;
-- allowed scope names;
-- policy-specific disposition vocabulary;
-- typed state-key definitions;
-- entry nodes;
-- node prompts and result requirements;
-- policy and knowledge references;
-- node-specific skills;
-- declared state and node-history reads;
-- declared state writes;
-- failure and retry controls; and
-- node-local next routes.
-
-The graph is declarative. It says what an executor is allowed and required to
-do, but it does not claim that those actions have occurred.
-
-### 2. Overlay: human-owned additive instruction
-
-An overlay is optional. It is bound to one exact approved graph by:
-
-- graph ID;
-- graph version; and
-- canonical graph content hash.
-
-It may add:
-
-- graph-wide guidance;
-- node guidance;
-- result guidance;
-- policy references;
-- immutable knowledge references;
-- skill bindings; and
-- governance annotations.
-
-It may not change:
-
-- graph topology;
-- node IDs or categories;
-- state keys;
-- reads or writes;
-- control behavior;
-- routes; or
-- policy-source definitions.
-
-The overlay compiler produces an effective execution view without changing
-either source artifact.
-
-### 3. Runtime state: working values and execution history
-
-Runtime state has three root components:
-
-```json
-{
-  "runtime_metadata": {},
-  "state_values": {},
-  "node_history": {}
-}
-```
-
-`state_values` contains typed data reusable across nodes. `node_history`
-contains each node’s semantic result and execution audit. They are sibling
-namespaces because they serve different purposes.
-
-## Artifact and hash relationships
-
-```mermaid
-flowchart TD
-    PS[Policy source bytes] -->|content_hash| G[Approved graph]
-    KR[Knowledge or skill bytes] -->|digest| G
-    G -->|canonical base_graph_hash| O[Approved overlay]
-    O -->|canonical overlay_hash| C[Overlay compiler]
-    G --> C
-    C -->|canonical effective_graph_hash| E[Effective graph]
-    E -->|runtime_metadata.graph_hash| RT[Runtime state]
-    C --> AR[Overlay application record]
-    AR -->|base hash + overlay hash + effective hash| AUD[Audit lookup]
-```
-
-### Hash rules
-
-1. Policy, knowledge, and skill references use content digests to pin exact
-   immutable content.
-2. The overlay’s `target_graph.graph_hash` always identifies the approved base
-   graph before overlay application.
-3. The compiler computes an overlay hash and effective-graph hash.
-4. `runtime_metadata.graph_hash` identifies the effective graph actually given
-   to the executor.
-5. When no overlay is used, the effective graph is the approved base graph and
-   the two graph hashes are equal.
-6. The overlay application record maps:
-
-   ```text
-   base_graph_hash + overlay_hash -> effective_graph_hash
-   ```
-
-7. The application record belongs to the compilation/deployment audit store.
-   It is not inserted into `state_values` or `node_history`.
-
-JSON content hashing must use the canonicalization profile declared by the
-schema documentation. Formatting-only differences must not change an artifact
-hash.
-
-## Effective-graph construction
-
-Overlay application is a deterministic compilation step:
-
-1. Validate the base graph against `graph.schema.json`.
-2. Validate the overlay against `overlay.schema.json`.
-3. Require approved lifecycle states.
-4. Verify the overlay’s graph ID, graph version, and base graph hash.
-5. Verify every overlaid node exists.
-6. Resolve every added policy, knowledge, and skill reference.
-7. Copy the base graph into a derived working object.
-8. Append guidance using fixed ownership labels.
-9. Merge references and skills using the overlay conflict rules.
-10. Validate the complete effective graph.
-11. Compute base, overlay, and effective hashes.
-12. Retain the application record.
-
-The compiler must reject:
-
-- the same reference with a conflicting digest;
-- guidance requiring undeclared inputs, outputs, or routes;
-- a Decide result outside the base node’s declared outcomes; or
-- any effective graph that fails graph validation.
-
-## Graph control flow
-
-Control flow is stored in each node’s `next` object. There is no separate edge
-artifact.
-
-For Observe and Process nodes:
-
-```json
-{
-  "next": {
-    "on_complete": {
-      "to": [
-        "next_node"
-      ]
-    }
-  }
-}
-```
-
-For Decide nodes:
-
-```json
-{
-  "next": {
-    "within_cap": {
-      "to": [],
-      "disposition": "clear"
-    },
-    "over_cap": {
-      "to": [
-        "prepare_review_note"
-      ],
-      "disposition": "suspicious"
-    }
-  }
-}
-```
-
-The directed edge set is derived as:
+Each graph execution receives an isolated runtime directory:
 
 ```text
-for every node N:
-    for every route in N.next:
-        for every target T in route.to:
-            add directed edge N -> T
+runtime/
+└── <policy_id>/
+    └── <execution_id>/
+        ├── graph.json
+        ├── overlay.json          # only when an overlay is used
+        ├── MEMORY.md
+        └── node-history.json
 ```
 
-Graph validation uses this derived edge set for:
+The policy directory uses the stable `policy_id`, not the policy name or version. The graph version is already recorded in `graph.json` and `node-history.json`, so including it in the directory name would duplicate metadata and split executions of the same policy across version-specific folders.
 
-- endpoint validation;
-- entry-node reachability;
-- cycle detection;
-- terminal-node detection; and
-- fan-out and fan-in topology analysis.
+`graph.json` is an immutable copy of the exact graph used for the execution. `overlay.json` is an immutable copy of the exact overlay when one is used. Keeping these small input artifacts with the run makes the execution self-contained and reviewable even if an external artifact location later changes.
 
-`to: []` ends that route. Multiple targets express fan-out. A node becomes
-eligible only when its route has been activated and all required reads can be
-resolved.
+`MEMORY.md` is shared by the node agents participating in that execution. `node-history.json` is maintained only by the deterministic executor. Deep Agents may retain its own checkpoints and scheduling data outside these governed artifacts.
 
-The schemas identify fan-in without adding an edge or join object. Before
-concurrent fan-out is enabled, a deployment must adopt one deterministic
-fan-in scheduling rule and validate graphs against it. Until that rule is
-implemented, the executor must reject graphs with ambiguous fan-in rather than
-guess whether one or every incoming branch is required.
+Memory and history are not shared across executions. Any cross-execution or long-term memory requires a separate contract.
 
-## Node execution contract
+## Ownership boundaries
 
-Each node combines four contracts:
-
-| Contract | Graph fields | Purpose |
+| Content | Authoritative owner | Mutation rule |
 | --- | --- | --- |
-| Semantic | `category`, `prompt`, `result_requirement`, `policy_refs`, `knowledge_refs`, `skills` | Defines what the node means and what the agent must produce |
-| Data | `reads`, `writes`, referenced `state_keys` | Defines permitted input and typed shared output |
-| Control | `control` | Defines retry, missing-input, invalid-output, and execution-error behavior |
-| Routing | `next` | Defines allowed downstream routes and disposition contributions |
+| Graph structure and routing | Approved graph | Immutable during execution |
+| Graph node prompts and result requirements | Approved graph | Immutable during execution |
+| Overlay guidance and resource bindings | Approved overlay | Immutable during execution |
+| Markdown metadata | Executor | Initialized once and read only to agents |
+| Predefined variable names, definitions, and scopes | Human memory-template author | Read only to agents |
+| Predefined variable values | Node agents | May be assigned and revised during execution |
+| Agent-created structured variables | Node agents | May be created and revised under Agent working memory |
+| Free-form working material | Node agents | May be created and revised under Agent working memory |
+| Attempt records and selected routes | Executor | Append only |
 
-The identity of the model or agent implementation is not part of the graph
-contract. The executor may choose an implementation, but the same data,
-semantic, control, and route validations still apply.
+An artifact must not duplicate another artifact’s responsibility. In particular, Markdown memory is not an audit log, node history is not agent working memory, and an overlay is not a second graph.
 
-## Node categories and results
+## Policy graph governance
 
-The graph uses three categories:
+The graph is the immutable source-grounded control contract. It identifies the approved policy sources, entry nodes, executable node contracts, operational controls, and successful routes.
 
-| Category | Purpose | Result behavior |
+Every node has one category:
+
+| Category | Responsibility | Routing form |
 | --- | --- | --- |
-| Observe | Acquire or interpret information from a document, person, system, or approved knowledge | Summary with supporting evidence |
-| Process | Calculate, transform, compose, or carry out an information-processing operation | Summary; evidence may be included |
-| Decide | Select exactly one declared policy outcome | Outcome, summary, and supporting evidence |
+| `observe` | Acquire facts or evidence | Direct `next` node-ID array |
+| `process` | Transform information or perform an operation | Direct `next` node-ID array |
+| `decide` | Select one bounded semantic outcome | Outcome-keyed `branches`, each containing its own `next` node-ID array |
 
-Observe includes document and predefined-rule retrieval. Process intentionally
-covers inseparable calculation-and-fill operations; the schema does not force a
-fragile distinction between “derive” and “act.”
+The node agent returns a semantic result. For a Decide node, the result’s `outcome` must match one declared branch key. The executor, not the model, copies the corresponding `next` array and schedules those node IDs.
 
-A node result is not automatically a state value:
+Graph revisions require a new graph version and graph hash. An execution remains pinned to the exact graph with which it started.
+
+## Overlay governance
+
+An overlay is optional human-authored context for one exact graph. Its target includes the graph identity and graph hash so that guidance cannot silently drift onto a different executable contract.
+
+An overlay may add:
+
+- graph-level guidance;
+- node-level guidance;
+- immutable knowledge references; and
+- skill bindings.
+
+An overlay may not change node categories, prompts, result requirements, controls, branches, routes, entry nodes, policy sources, or Markdown memory. If any of those need to change, the graph or memory template must be revised directly through its own review process.
+
+Overlay composition is deterministic:
+
+1. Load and validate the approved graph.
+2. Verify that the overlay target matches the exact graph.
+3. Validate every overlaid node ID and referenced resource.
+4. Append the approved guidance and resource bindings to the resolved input for each node agent without replacing graph content.
+5. Preserve the graph as the sole source of routing and control behavior.
+
+An overlay revision requires a new overlay version. The executor must retain the overlay identity and version in execution provenance when an overlay is used.
+
+## Markdown memory governance
+
+The executor creates `MEMORY.md` from an approved template at the start of each execution and mounts it through the Deep Agents memory backend.
+
+Predefined variables use a consistent Markdown shape:
+
+```markdown
+### `<canonical_variable_name>`
+
+Definition: <meaning and unit>
+
+Scope: <execution, subject ID, document ID, or another named indexing scope>
+
+Value:
+
+<value>
+```
+
+For repeating values, `Values` contains one entry for each identifier in the declared scope. The variable name, definition, and scope are human-defined and must not be changed by an agent. The agent assigns or revises only the value area.
+
+Information that does not semantically match a predefined variable belongs under `Agent working memory`. When that information should be reusable as a structured variable, the agent should give it a canonical name, definition, scope, and value using the same shape as a predefined variable. It remains agent-owned and does not become a predefined variable automatically.
+
+Agents resolve variables by their definitions and scopes, not name similarity alone. Material ambiguity must be reported through the semantic result or an authorized human interaction rather than silently assigned.
+
+Markdown memory is intentionally interpreted semantically. The executor does not require a Markdown or YAML parser to extract variable values.
+
+## Node-history governance
+
+Node history is one flat append-only sequence of finalized attempts. The pair of node ID and one-based attempt number identifies each attempt within an execution.
+
+Every attempt is recorded independently:
 
 ```text
-node result -> node_history[node_id][attempt].result
-typed reusable output -> state_values[state_key]
+check_ei_cap attempt 1 -> failed    -> next_nodes []
+check_ei_cap attempt 2 -> completed -> next_nodes ["prepare_review_note"]
 ```
 
-This distinction prevents every explanation from becoming shared state while
-still allowing downstream nodes to read prior results.
+A failed attempt is appended before a retry begins and is never replaced by the later result. Only a completed attempt may contain selected downstream nodes. The executor determines retries from the node control settings, failure type, and current attempt number.
 
-## Node input and output flow
+Edits made directly to Markdown memory before a failed attempt remain available to the retry. Node history records the attempt outcome but does not copy or version the complete memory file.
 
-```mermaid
-sequenceDiagram
-    participant X as Executor
-    participant G as Effective graph
-    participant R as Runtime state
-    participant C as Capability registry
-    participant A as Node agent
-    participant V as Validator
+Agents do not write node history. If an executor agent needs prior attempt information, the runtime may expose a read-only history tool through that executor’s `AGENTS.md` or configuration.
 
-    X->>G: Load node contract
-    X->>R: Resolve reads.state_values
-    X->>R: Resolve reads.node_history
-    R-->>X: Frozen input snapshots
-    X->>C: Resolve and verify skill/reference digests
-    C-->>X: Approved node capabilities
-    X->>A: Prompt + result requirement + references + skills + inputs
-    A-->>X: Semantic result + proposed state outputs
-    X->>X: Attach captured skill, tool, error, and approval events
-    X->>V: Validate result, writes, route, and controls
+## Execution sequence
 
-    alt valid
-        V-->>X: Accept
-        X->>R: Atomically commit state writes and node history
-        X->>G: Select declared route
-        X->>R: Update status and disposition
-    else invalid and retry allowed
-        V-->>X: Reject with validation issues
-        X->>A: Retry under control.max_attempts
-    else invalid and no retry
-        V-->>X: Block, fail, or request review
-        X->>R: Append non-completed node-history attempt
-    end
-```
+The executor follows this order for one execution:
 
-### Inputs supplied to the node
+1. Load and validate the exact graph.
+2. Load and validate an optional overlay against that graph.
+3. Create `runtime/<policy_id>/<execution_id>/` and copy the exact graph and optional overlay into it.
+4. Initialize `MEMORY.md` and the empty node-history document.
+5. Schedule the graph entry nodes.
+6. Resolve the active node instructions, result requirement, policy references, overlay context, skills, tools, and shared Markdown memory.
+7. Invoke the bounded Deep Agent for the node attempt.
+8. Validate the semantic result and execution records.
+9. For a valid result, select downstream node IDs deterministically from the graph.
+10. Append the finalized attempt to node history.
+11. Retry, schedule the selected nodes, request review, or stop according to the graph control settings.
 
-The executor supplies:
+The executor must append an attempt before beginning its retry or scheduling its downstream nodes.
 
-- resolved state snapshots under graph read aliases;
-- selected prior node-result snapshots under history read aliases;
-- the effective prompt and result requirement;
-- policy and knowledge references;
-- resolved node-specific skills; and
-- the node’s execution limits.
+## Metadata hashes
 
-### Output returned by the node
+Hashes are retained only in metadata:
 
-The node returns:
-
-- one category-compatible semantic result;
-- proposed state outputs keyed by write alias.
-
-The agent’s response is a proposal. Trusted executor middleware records actual
-skill, tool, and error events, while the approval subsystem records approval
-events. Only the executor can validate and commit canonical runtime state.
-
-## State values and node history
-
-```mermaid
-flowchart LR
-    SV[state_values<br/>typed reusable facts] -->|reads.state_values| N[Current node]
-    NH[node_history<br/>prior semantic results] -->|reads.node_history| N
-    N --> RES[Semantic result]
-    N --> OUT[Typed state outputs]
-    RES -->|append| NH2[node_history current node]
-    OUT -->|validate and commit| SV2[state_values]
-    CALLS[Actual model, skill, tool,<br/>error, and approval events] --> NH2
-```
-
-### State values
-
-`state_values` is keyed by graph state key. Each state key:
-
-- repeats its declared scope;
-- stores separate cells under `by_scope`;
-- exposes a current value; and
-- retains accepted write history.
-
-The graph state-key contract remains authoritative for value type, storage
-mode, whether initial input is allowed, and repeated-write behavior.
-
-### Node history
-
-`node_history` is keyed by node ID and contains an ordered array of attempts.
-Each attempt records:
-
-- scope context and retry number;
-- frozen inputs;
-- semantic result;
-- committed state outputs;
-- agent record;
-- actual skill and tool calls;
-- errors; and
-- approvals.
-
-Downstream history reads copy selected result snapshots into the receiving
-node’s own input record. They do not rely on an internal history-entry ID.
-
-## Skill and tool governance
-
-The graph and runtime record different facts:
-
-| Graph or overlay | Runtime history |
+| Metadata hash | Purpose |
 | --- | --- |
-| Skill is available or required | Skill was actually used |
-| Skill reference and digest | Exact applied reference and digest |
-| Node may use a capability | Actual tool operation and outcome |
+| Graph-generation prompt hash | Identifies the prompt used to generate the graph |
+| Source-bundle hash | Identifies the source bundle used during graph generation |
+| Overlay target graph hash | Binds an overlay to the graph it was written for |
+| Node-history graph hash | Identifies the graph used for an execution |
 
-A skill:
-
-- is a reusable capability invoked inside a node;
-- does not own state-key reads or writes;
-- cannot bypass the node’s declared data contract;
-- must resolve to the pinned digest; and
-- may expose tools only through the executor’s allowlist.
-
-The executor records actual tool behavior. The graph does not attempt to
-predict whether the agent will choose a tool or whether that tool has an
-external effect.
-
-## Memory boundaries
-
-| Memory class | Location | Runtime prompt behavior |
-| --- | --- | --- |
-| Immutable policy, graph, overlay, skills, and reference data | Approved artifact stores | Loaded only as required by the current node |
-| Case working state | `runtime-state.state_values` | Selected through declared state reads |
-| Prior node outcomes | `runtime-state.node_history` | Selected through declared history reads |
-| Node scratch context | Executor or agent-local temporary storage | Discarded after the attempt unless promoted through a declared result or write |
-| Execution audit | `runtime-state.node_history` plus artifact/application logs | Read for audit; exposed to nodes only through declared history reads |
-| Cross-run learned memory | Outside this schema package | Disabled unless separately designed and approved |
-
-Agent-framework memory or checkpoint state must not silently become canonical
-policy-workflow memory. Canonical reusable data and audit history must pass
-through the runtime-state contracts.
-
-## Disposition governance
-
-Execution `status` and policy `disposition` are independent:
-
-- `status` answers whether the workflow is initialized, running, completed,
-  blocked, awaiting review, or failed;
-- `disposition` answers the current policy classification.
-
-The graph defines:
-
-- allowed disposition levels;
-- the default value; and
-- the aggregation rule.
-
-A completed Decide result selects a route. That route may contribute a
-disposition. The executor aggregates all contributions according to the graph
-policy and stores the current result in runtime metadata.
-
-An agent cannot invent a disposition. It selects a declared Decide outcome;
-the route contract determines the contribution.
+Policy, knowledge, skill, prompt, response, and skill-call records do not carry or validate their own hashes. Their stable references and versions are used directly.
 
 ## Validation layers
 
-| Layer | Artifact | Representative checks |
-| --- | --- | --- |
-| JSON structure | Graph, overlay, runtime | Required keys, types, enums, closed objects, digest formats |
-| Graph integrity | Graph/effective graph | Node IDs, route targets, entry nodes, reachability, acyclicity |
-| Data flow | Graph/effective graph | Read/write keys, producers, availability before read, write-policy consistency |
-| Policy grounding | Graph/effective graph | Source IDs, locators, content hashes, node coverage |
-| Capability binding | Graph/effective graph | Skill resolution, digest match, node binding, availability/required semantics |
-| Overlay compatibility | Graph + overlay | Exact target hash, node existence, additive-only merge, conflict detection |
-| Runtime conformance | Effective graph + runtime | Graph pin, state types, attempts, inputs, outputs, results, routes, disposition |
-| Semantic evaluation | Policy + graph | Omission, hallucination, ambiguous routing, unsupported interpretation |
+Validation has three complementary layers:
 
-Standalone JSON Schema implements only the first layer. Cross-artifact and
-semantic validators are required before approval or execution.
+### Structural validation
 
-## Failure boundaries
+JSON Schema validates artifact shape, required fields, primitive formats, enumerations, and closed-object boundaries.
 
-### Graph-generation failure
+### Graph-aware validation
 
-The candidate graph remains unapproved. No runtime execution is allowed.
+Deterministic validators confirm cross-reference and execution invariants that standalone JSON Schema cannot express, including:
 
-### Overlay-compilation failure
+- entry nodes and route targets exist;
+- every node is reachable;
+- the graph satisfies its acyclicity requirement;
+- policy, knowledge, and skill references can be resolved;
+- Decide outcomes and branches agree;
+- overlay targets and node IDs match the exact graph;
+- node-history categories and selected routes match the graph;
+- attempt numbers increase without gaps and respect retry limits; and
+- non-completed attempts contain no downstream routes.
 
-The base graph remains valid and unchanged. The overlay is rejected until
-corrected or rebound.
+### Semantic review
 
-### Node-execution failure
+Human or model-assisted review confirms meaning that cannot be established structurally, including:
 
-No proposed state output commits. The executor records a failed, blocked,
-skipped, or review-required attempt according to the node control contract.
+- graph behavior remains faithful to policy sources;
+- prompts and result requirements express the intended operation;
+- overlay guidance clarifies rather than changes approved behavior;
+- predefined memory definitions and scopes are unambiguous;
+- recorded values semantically match their variables; and
+- agent-created variables do not duplicate an existing definition under a different name.
 
-### Runtime persistence failure
+## Change governance
 
-State writes and the corresponding completed node-history entry must be one
-transaction. The executor must not expose a partially committed node.
+Changes are reviewed according to the artifact whose responsibility they affect:
 
-## Non-negotiable invariants
+| Intended change | Artifact to revise |
+| --- | --- |
+| Add, remove, or alter executable behavior or routing | Policy graph |
+| Add optional human guidance or approved resources | Overlay |
+| Add or clarify a predefined working variable | Markdown memory template |
+| Change attempt audit structure | Node-history schema |
+| Change scheduling, checkpointing, or executor tooling | Executor implementation and configuration |
 
-1. Every runtime document resolves to one exact effective graph hash.
-2. Every overlay resolves to one exact approved base graph hash.
-3. Neither overlay application nor execution mutates the approved graph.
-4. Every node result obeys its category and declared routes.
-5. Every shared state write is declared, typed, and committed atomically.
-6. Every downstream input is declared in the receiving node’s reads.
-7. Every actual skill or tool call is recorded in node history.
-8. Scratch reasoning is not durable state unless promoted through a declared
-   result or state write.
-9. Graph, overlay, runtime, skills, and reference artifacts retain immutable
-   version or digest identities.
-10. Agent-framework persistence is operational infrastructure, not a
-    replacement for the governed runtime-state record.
+Every material schema revision requires synchronized documentation, examples, validators, and migration treatment for persisted artifacts that remain in use. A change must not be hidden in an overlay, agent prompt, or runtime convention when it belongs in an authoritative contract.

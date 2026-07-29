@@ -14,8 +14,9 @@ Each execution receives its own file:
 
 ```text
 runtime/
-└── <execution_id>/
-    └── MEMORY.md
+└── <policy_id>/
+    └── <execution_id>/
+        └── MEMORY.md
 ```
 
 Memory is not shared across executions. Cross-run or long-term subject memory is outside this contract.
@@ -172,7 +173,7 @@ Changes made before a failed attempt remain in the file. A retry receives the cu
 
 ## Deep Agents usage
 
-The executor initializes `runtime/<execution_id>/MEMORY.md` from the approved template and makes the file available through the execution’s Deep Agents memory backend.
+The executor initializes `runtime/<policy_id>/<execution_id>/MEMORY.md` from the approved template and makes the file available through the execution’s Deep Agents memory backend.
 
 Every node agent receives:
 
