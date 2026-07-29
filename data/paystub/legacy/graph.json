@@ -1,0 +1,965 @@
+{
+  "sop_metadata": {
+    "title": "Paystub Checks (DLMLFRAUD-124-PAYSTUB)",
+    "version": "0.1.0",
+    "source_file": "Red Flag Paystub Requirements (1).md",
+    "domain": "Banking – Fraud Detection / Paystub Validation",
+    "generated_at": "2026-07-21T00:00:00Z",
+    "total_subtasks": 28,
+    "total_edges": 27,
+    "total_segments": 8,
+    "total_terminal_nodes": 3
+  },
+  "segments": [
+    {
+      "segment_id": 1,
+      "title": "Overview / Policy Summary",
+      "boundary_start": "## Summary",
+      "boundary_end": "## 1. Presentation & Localization",
+      "step_range": null,
+      "subtask_names": [
+        "knowledge_policy_summary"
+      ]
+    },
+    {
+      "segment_id": 2,
+      "title": "Presentation & Localization",
+      "boundary_start": "## 1. Presentation & Localization",
+      "boundary_end": "## 2. Document Routing & Exceptions",
+      "step_range": null,
+      "subtask_names": [
+        "check_1_1_side_by_side_template",
+        "check_1_2_french_localization"
+      ]
+    },
+    {
+      "segment_id": 3,
+      "title": "Document Routing & Exceptions",
+      "boundary_start": "## 2. Document Routing & Exceptions",
+      "boundary_end": "## 3. Field Extraction & Identification",
+      "step_range": null,
+      "subtask_names": [
+        "check_2_1_government_paystub_suppression",
+        "check_2_2_skip_blank_pages",
+        "check_2_3_remove_cpp2_validation"
+      ]
+    },
+    {
+      "segment_id": 4,
+      "title": "Field Extraction & Identification",
+      "boundary_start": "## 3. Field Extraction & Identification",
+      "boundary_end": "## 4. Pay Calculations & Validation",
+      "step_range": null,
+      "subtask_names": [
+        "check_3_1_expected_field_presence",
+        "check_3_2_numerical_field_content",
+        "check_3_3_payment_date_alias",
+        "check_3_4_identify_valid_pay_types"
+      ]
+    },
+    {
+      "segment_id": 5,
+      "title": "Pay Calculations & Validation",
+      "boundary_start": "## 4. Pay Calculations & Validation",
+      "boundary_end": "## 5. Date / Business-Day Checks",
+      "step_range": null,
+      "subtask_names": [
+        "check_4_1_current_base_pay",
+        "check_4_2_current_gross_pay",
+        "check_4_3_ytd_gross_pay",
+        "check_4_4_current_total_deductions",
+        "check_4_5_ytd_total_deductions",
+        "check_4_6_current_net_pay",
+        "check_4_7_ytd_net_pay",
+        "check_4_8_negative_parenthetical_deductions",
+        "check_4_9_sick_adjustment_ytd",
+        "check_4_10_multi_page_aggregation",
+        "check_4_11_ei_annual_limit",
+        "check_4_12_cpp_cpp2_qpp_annual_limit"
+      ]
+    },
+    {
+      "segment_id": 6,
+      "title": "Date / Business-Day Checks",
+      "boundary_start": "## 5. Date / Business-Day Checks",
+      "boundary_end": "## 6. Anomaly Detection",
+      "step_range": null,
+      "subtask_names": [
+        "check_5_1_deposit_date_business_day"
+      ]
+    },
+    {
+      "segment_id": 7,
+      "title": "Anomaly Detection",
+      "boundary_start": "## 6. Anomaly Detection",
+      "boundary_end": "## Decision Logic",
+      "step_range": null,
+      "subtask_names": [
+        "check_6_1_static_net_pay"
+      ]
+    },
+    {
+      "segment_id": 8,
+      "title": "Decision Logic",
+      "boundary_start": "## Decision Logic",
+      "boundary_end": "## Change Log",
+      "step_range": null,
+      "subtask_names": [
+        "decide_final_disposition",
+        "end_reject",
+        "end_suspicious",
+        "end_clear"
+      ]
+    }
+  ],
+  "structured_sop": {
+    "knowledge_policy_summary": {
+      "name": "knowledge_policy_summary",
+      "description": "This policy defines the fraud-check requirements for paystub validation. It covers six areas of validation: (1) Presentation & Localization – Template comparison results must be displayed side-by-side, and rule labels must be shown in French for French-language paystubs. (2) Document Routing & Exceptions – Government-issued paystubs (Service Canada, National Defence, Government of Canada) receive suppressed or limited validation; blank pages are skipped; and CPP2 validation has been removed entirely. (3) Field Extraction & Identification – The tool must confirm presence of expected fields (employer name, regular pay, YTD values, payment date, CPP/QPP, EI), verify that numerical fields contain valid content, detect payment-date aliases, and recognize a broad set of valid pay types in both English and French. (4) Pay Calculations & Validation – The tool recalculates and cross-checks base pay, gross pay, total deductions, and net pay for both current and YTD figures. It also handles negative/parenthetical deductions, sick adjustments, multi-page aggregation, and annual EI and CPP/QPP/CPP2 cap validation. (5) Date / Business-Day Checks – Deposit dates must fall on valid business days, excluding weekends and statutory holidays. (6) Anomaly Detection – Static net pay amounts ending in .00 across pay periods are flagged as suspicious. Final disposition follows a three-tier decision: Reject if any Reject-level check fails, Suspicious if any Suspicious-level check fails, and Clear otherwise.",
+      "dependencies": [],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {},
+      "outputs": [
+        "policy_overview"
+      ],
+      "category": "Knowledge",
+      "step_number": null,
+      "segment_id": 1,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "This paystub-validation policy runs six areas of checks (Presentation & Localization, Document Routing & Exceptions, Field Extraction & Identification, Pay Calculations & Validation, Date / Business-Day Checks, Anomaly Detection) and then decides Reject / Suspicious / Clear."
+    },
+    "check_1_1_side_by_side_template": {
+      "name": "check_1_1_side_by_side_template",
+      "description": "Display template comparison results side-by-side for easier comparison. Template comparison results should be displayed side-by-side so that documents can be compared more easily without sweeping views. Requirements: Template comparison results should be presented in a side-by-side layout that places the submitted document and the matched template next to each other. The side-by-side view should let a reviewer compare corresponding fields directly, without sweeping across or toggling between separate views. If this fails: Suspicious | Reject.",
+      "dependencies": [],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {},
+      "outputs": [
+        "results_after_1_1"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 2,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Present the template comparison results in a side-by-side layout placing the submitted document next to the matched template so corresponding fields can be compared directly. Record pass/fail (failure severity: Suspicious | Reject)."
+    },
+    "check_1_2_french_localization": {
+      "name": "check_1_2_french_localization",
+      "description": "Display the rule or line item being checked in French for French paystubs. For French paystubs, the rule or line item being checked should be displayed in French so that rule failures are clearly and correctly localized. Requirements: For French paystubs, the rule or line item being checked should be displayed in French rather than English. The localized rule and line-item labels should match the terminology used on the document so that rule failures are clearly and correctly understood by French-language reviewers. If this fails: Suspicious | Reject.",
+      "dependencies": [
+        "check_1_1_side_by_side_template"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_1_1_side_by_side_template": [
+          "results_after_1_1"
+        ]
+      },
+      "outputs": [
+        "results_after_1_2"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 2,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "For French paystubs, display the rule / line item being checked in French, matching the terminology on the document. Record pass/fail (failure severity: Suspicious | Reject)."
+    },
+    "check_2_1_government_paystub_suppression": {
+      "name": "check_2_1_government_paystub_suppression",
+      "description": "Suppress validation rules for Service Canada, National Defence, and Government of Canada paystubs, applying only limited checks based on document type. Suppress validation rules for Service Canada, National Defence paystubs, and Government of Canada paystubs, with limited checks applied based on document type. Requirements: The tool should identify Service Canada, National Defence, and Government of Canada paystubs. For these employers, the standard validation rules should be suppressed. Only a limited set of checks should be applied, selected based on the document type. If this fails: Suspicious | Reject.",
+      "dependencies": [
+        "check_1_2_french_localization"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_1_2_french_localization": [
+          "results_after_1_2"
+        ]
+      },
+      "outputs": [
+        "results_after_2_1"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 3,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Identify Service Canada, National Defence, and Government of Canada paystubs; suppress the standard validation rules for these employers and apply only a limited set of checks selected by document type. Record pass/fail (failure severity: Suspicious | Reject)."
+    },
+    "check_2_2_skip_blank_pages": {
+      "name": "check_2_2_skip_blank_pages",
+      "description": "Do not run validation checks on blank pages. Do not run validation checks on blank pages to prevent incorrect flags and ensure only relevant paystub data is evaluated. Requirements: The tool should detect blank pages within a paystub submission. Validation checks should not be run on blank pages, so that only relevant paystub data is evaluated and incorrect flags are avoided. If this fails: Suspicious | Reject.",
+      "dependencies": [
+        "check_2_1_government_paystub_suppression"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_2_1_government_paystub_suppression": [
+          "results_after_2_1"
+        ]
+      },
+      "outputs": [
+        "results_after_2_2"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 3,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Detect blank pages within the submission and do not run validation checks on them, so only relevant paystub data is evaluated. Record pass/fail (failure severity: Suspicious | Reject)."
+    },
+    "check_2_3_remove_cpp2_validation": {
+      "name": "check_2_3_remove_cpp2_validation",
+      "description": "Remove the CPP2 validation rule entirely. Remove the CPP2 validation rule entirely, as CPP2 can be blank when the contributor has not reached the applicable threshold. Requirements: The CPP2 validation rule should be removed entirely, so CPP2 amounts are no longer validated or flagged. CPP2 can legitimately be blank when the contributor has not reached the applicable earnings threshold. If this fails: Suspicious | Reject.",
+      "dependencies": [
+        "check_2_2_skip_blank_pages"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_2_2_skip_blank_pages": [
+          "results_after_2_2"
+        ]
+      },
+      "outputs": [
+        "results_after_2_3"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 3,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Do not validate or flag standalone CPP2 amounts – the CPP2 validation rule is removed entirely because CPP2 can legitimately be blank below the applicable earnings threshold. Record pass/fail (failure severity: Suspicious | Reject)."
+    },
+    "check_3_1_expected_field_presence": {
+      "name": "check_3_1_expected_field_presence",
+      "description": "Confirm that the expected paystub fields are present and capture their values. The expected fields must be present in the document. Requirements: The tool should check whether each expected paystub field is present; if a field is present, capture its content/value, and if it is absent, record an empty value. Fields may appear in English or French. The expected fields are: Employer (Company) Name – can be found in the logo. Current Regular Pay/Salary Amount – the \"current\" amount for standard, regular pay or salary; may appear as \"Regular Time\", not the \"rate\" amount. YTD Regular Pay/Salary Amount – the \"YTD\" amount for standard, regular pay or salary; may appear as \"Regular Time\". Payment Date – may appear as \"Advice Date\". YTD CPP/QPP – may appear as Government Pension. Current CPP/QPP – may appear as Government Pension. YTD EI. Current EI. If this fails: Suspicious.",
+      "dependencies": [
+        "check_2_3_remove_cpp2_validation"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_2_3_remove_cpp2_validation": [
+          "results_after_2_3"
+        ]
+      },
+      "outputs": [
+        "results_after_3_1"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 4,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Confirm each expected field is present (Employer Name, Current/YTD Regular Pay, Payment Date, Current/YTD CPP/QPP, Current/YTD EI), in English or French; capture the value if present or an empty value if absent. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_3_2_numerical_field_content": {
+      "name": "check_3_2_numerical_field_content",
+      "description": "Verify that each cell contains the characters it is supposed to contain. All numerical fields have numerical values, not text. Requirements: The tool should check that every cell contains the type of characters it is supposed to, using contextual reasoning rather than rigid rules. Before marking a cell as invalid, consider whether the field could legitimately contain special characters for financial or business reasons. Cells that are empty, or that contain only numbers, symbols, or punctuation, are valid. If any cell is invalid, return the field name and its content; if all fields are valid, return an empty result. If this fails: Suspicious.",
+      "dependencies": [
+        "check_3_1_expected_field_presence"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_3_1_expected_field_presence": [
+          "results_after_3_1"
+        ]
+      },
+      "outputs": [
+        "results_after_3_2"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 4,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Check that every numerical cell contains the type of characters it should, using contextual reasoning; empty cells or cells with only numbers, symbols, or punctuation are valid. Return the field name and content of any invalid cell, else an empty result. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_3_3_payment_date_alias": {
+      "name": "check_3_3_payment_date_alias",
+      "description": "Identify the payment date even when it is labeled differently on the document. Support payment date alias detection to ensure the payment date is identified even when labeled differently on the document. Requirements: The tool should detect payment date aliases so the payment date is identified even when it is labeled with a different heading on the document (for example, wording other than \"Payment Date\"). Once identified through an alias, the payment date should be used by the downstream date-based checks. If this fails: Suspicious | Reject.",
+      "dependencies": [
+        "check_3_2_numerical_field_content"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_3_2_numerical_field_content": [
+          "results_after_3_2"
+        ]
+      },
+      "outputs": [
+        "results_after_3_3"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 4,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Detect payment-date aliases so the payment date is identified even when labeled with a heading other than \"Payment Date\", and use it for the downstream date-based checks. Record pass/fail (failure severity: Suspicious | Reject)."
+    },
+    "check_3_4_identify_valid_pay_types": {
+      "name": "check_3_4_identify_valid_pay_types",
+      "description": "Recognize valid pay types on the paystub so the document is not flagged as suspicious when \"Regular Pay\" is not present but another valid pay type is detected. Support identification of all pay types on paystubs, ensuring documents are not flagged as suspicious when \"Regular Pay\" is not present but other valid pay types are detected. Requirements: The tool should recognize multiple pay types, including Bank Stat, Commission, Shift Premium, Overtime, Hourly Wage, Salary, Maternity Top-Up, Bonus, and Gross Salary (including French: \"Salaire Brut\") etc. If \"Regular Pay\" is not found, the system should search for alternative pay type line items. If any valid pay type is identified, the paystub should not be flagged as suspicious due to missing \"Regular Pay\". The system should support both English and French pay type labels. If no valid pay type is identified, existing validation behavior should apply. If this fails: Suspicious.",
+      "dependencies": [
+        "check_3_3_payment_date_alias"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_3_3_payment_date_alias": [
+          "results_after_3_3"
+        ]
+      },
+      "outputs": [
+        "results_after_3_4"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 4,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Recognize valid pay types (Bank Stat, Commission, Shift Premium, Overtime, Hourly Wage, Salary, Maternity Top-Up, Bonus, Gross Salary / \"Salaire Brut\", etc.) in English and French; if \"Regular Pay\" is absent but any valid pay type is found, do not flag as suspicious. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_4_1_current_base_pay": {
+      "name": "check_4_1_current_base_pay",
+      "description": "Recalculate current base pay from rate and hours. The current base pay should equal rate × hours. Requirements: Calculate the current base pay as rate × hours. If the hours or rate values are missing, empty, non-numerical, or zero, leave the formula blank. If the rate already equals the current base pay, ignore hours and use the rate as the base pay. If this fails: Suspicious.",
+      "dependencies": [
+        "check_3_4_identify_valid_pay_types"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_3_4_identify_valid_pay_types": [
+          "results_after_3_4"
+        ]
+      },
+      "outputs": [
+        "results_after_4_1"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Compute current base pay as rate × hours; leave the formula blank if hours or rate is missing, empty, non-numerical, or zero; if the rate already equals the current base pay, ignore hours and use the rate. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_4_2_current_gross_pay": {
+      "name": "check_4_2_current_gross_pay",
+      "description": "Recalculate current gross pay from all current earnings items. The current gross pay should equal the sum of all current earnings items. Requirements: Calculate the current gross pay as the sum of all Current items that represent earnings. Use reasoning to determine which line items represent an increase in pay, carefully excluding items that are not earnings (such as advanced repayment, pension plan contributions, union dues, and taxable benefits (TBI)). Exclude any item that uses non-numerical values from the calculation. If this fails: Suspicious.",
+      "dependencies": [
+        "check_4_1_current_base_pay"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_1_current_base_pay": [
+          "results_after_4_1"
+        ]
+      },
+      "outputs": [
+        "results_after_4_2"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Sum all Current earnings items to recalculate current gross pay, excluding non-earnings items (advanced repayment, pension plan contributions, union dues, taxable benefits) and any item with non-numerical values. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_4_3_ytd_gross_pay": {
+      "name": "check_4_3_ytd_gross_pay",
+      "description": "Recalculate YTD gross pay from all YTD earnings items. The YTD gross pay should equal the sum of all YTD earnings items. Requirements: Calculate the YTD gross pay as the sum of all YTD items that represent earnings. Use reasoning to determine which line items represent an increase in pay, carefully excluding items that are not earnings (such as advanced repayment, pension plan contributions, union dues, and taxable benefits (TBI)). Exclude any item that uses non-numerical values from the calculation. If this fails: Suspicious.",
+      "dependencies": [
+        "check_4_2_current_gross_pay"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_2_current_gross_pay": [
+          "results_after_4_2"
+        ]
+      },
+      "outputs": [
+        "results_after_4_3"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Sum all YTD earnings items to recalculate YTD gross pay, excluding non-earnings items (advanced repayment, pension plan contributions, union dues, taxable benefits) and any item with non-numerical values. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_4_4_current_total_deductions": {
+      "name": "check_4_4_current_total_deductions",
+      "description": "Recalculate current total deductions from all current deduction items. The current total deductions should equal the sum of all current deduction items. Requirements: Calculate the total deductions as the sum of all Current deduction items. Exclude any item that uses non-numerical values from the calculation. If this fails: Suspicious.",
+      "dependencies": [
+        "check_4_3_ytd_gross_pay"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_3_ytd_gross_pay": [
+          "results_after_4_3"
+        ]
+      },
+      "outputs": [
+        "results_after_4_4"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Sum all Current deduction items to recalculate current total deductions, excluding any item with non-numerical values. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_4_5_ytd_total_deductions": {
+      "name": "check_4_5_ytd_total_deductions",
+      "description": "Recalculate YTD total deductions from all YTD deduction items. The YTD total deductions should equal the sum of all YTD deduction items. Requirements: Calculate the total deductions as the sum of all YTD deduction items. Exclude any item that uses non-numerical values from the calculation. If this fails: Suspicious.",
+      "dependencies": [
+        "check_4_4_current_total_deductions"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_4_current_total_deductions": [
+          "results_after_4_4"
+        ]
+      },
+      "outputs": [
+        "results_after_4_5"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Sum all YTD deduction items to recalculate YTD total deductions, excluding any item with non-numerical values. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_4_6_current_net_pay": {
+      "name": "check_4_6_current_net_pay",
+      "description": "Recalculate current net pay from current gross pay and current total deductions. The current net pay should equal current gross pay − current total deductions. Requirements: Calculate the current net pay by subtracting Current Total Deductions from Current Gross Pay. Exclude any item that uses non-numerical values from the calculation. If this fails: Suspicious.",
+      "dependencies": [
+        "check_4_5_ytd_total_deductions"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_5_ytd_total_deductions": [
+          "results_after_4_5"
+        ]
+      },
+      "outputs": [
+        "results_after_4_6"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Recalculate current net pay by subtracting Current Total Deductions from Current Gross Pay, excluding any item with non-numerical values. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_4_7_ytd_net_pay": {
+      "name": "check_4_7_ytd_net_pay",
+      "description": "Recalculate YTD net pay from YTD gross pay and YTD total deductions. The YTD net pay should equal YTD gross pay − YTD total deductions. Requirements: Calculate the YTD net pay by subtracting YTD Total Deductions from YTD Gross Pay. Exclude any item that uses non-numerical values from the calculation. If this fails: Suspicious.",
+      "dependencies": [
+        "check_4_6_current_net_pay"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_6_current_net_pay": [
+          "results_after_4_6"
+        ]
+      },
+      "outputs": [
+        "results_after_4_7"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Recalculate YTD net pay by subtracting YTD Total Deductions from YTD Gross Pay, excluding any item with non-numerical values. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_4_8_negative_parenthetical_deductions": {
+      "name": "check_4_8_negative_parenthetical_deductions",
+      "description": "Correctly handle negative and parenthetical deduction values for duplicate line items during calculations. Handle negative and parenthetical deduction values correctly during calculations to ensure accurate totals for duplicate line items. Requirements: The tool should correctly interpret negative deduction values and deduction values shown in parentheses (which represent negatives). These values should be applied correctly during calculations so that totals for duplicate line items are accurate. If this fails: Suspicious | Reject.",
+      "dependencies": [
+        "check_4_7_ytd_net_pay"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_7_ytd_net_pay": [
+          "results_after_4_7"
+        ]
+      },
+      "outputs": [
+        "results_after_4_8"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Interpret negative deduction values and parenthetical deduction values (which represent negatives) correctly and apply them during calculations so totals for duplicate line items are accurate. Record pass/fail (failure severity: Suspicious | Reject)."
+    },
+    "check_4_9_sick_adjustment_ytd": {
+      "name": "check_4_9_sick_adjustment_ytd",
+      "description": "Apply sick adjustment logic when validating YTD values and only flag if discrepancies remain. Account for sick adjustments when validating YTD values, and only flag as suspicious if discrepancies remain after applying sick adjustment logic. Requirements: When validating YTD values, the tool should account for sick adjustments that legitimately change the expected YTD totals. The paystub should only be flagged as suspicious if a discrepancy remains after the sick adjustment logic has been applied. If this fails: Suspicious.",
+      "dependencies": [
+        "check_4_8_negative_parenthetical_deductions"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_8_negative_parenthetical_deductions": [
+          "results_after_4_8"
+        ]
+      },
+      "outputs": [
+        "results_after_4_9"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "When validating YTD values, account for sick adjustments that legitimately change the expected YTD totals, and flag as suspicious only if a discrepancy remains after applying the sick adjustment logic. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_4_10_multi_page_aggregation": {
+      "name": "check_4_10_multi_page_aggregation",
+      "description": "Aggregate Gross Pay, YTD, and other fields across all pages and run rules at a combined paystub-level view. Support multi-page paystub calculations by aggregating Gross Pay, YTD, and other fields across all pages, and executing validation rules at a combined (paystub-level) view. Requirements: The tool should aggregate Gross Pay, YTD, and other relevant fields across all pages of a multi-page paystub. Validation rules should be executed against the combined, paystub-level totals rather than on individual pages in isolation. If this fails: Suspicious | Reject.",
+      "dependencies": [
+        "check_4_9_sick_adjustment_ytd"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_9_sick_adjustment_ytd": [
+          "results_after_4_9"
+        ]
+      },
+      "outputs": [
+        "results_after_4_10"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Aggregate Gross Pay, YTD, and other relevant fields across all pages of a multi-page paystub and run validation rules against the combined paystub-level totals rather than individual pages. Record pass/fail (failure severity: Suspicious | Reject)."
+    },
+    "check_4_11_ei_annual_limit": {
+      "name": "check_4_11_ei_annual_limit",
+      "description": "Validate the YTD EI deductions against the CRA EI annual cap when current EI is 0. YTD EI deductions should be within the annual limit if current EI deductions are 0. Requirements: Compare the EI values against the CRA EI annual limit data, and include the pay date in the result. When Current EI is non-zero, skip the check and treat it as valid. When both Current and YTD EI are 0 or blank, skip the check and treat it as invalid. When Current EI is 0 or blank and YTD EI is not 0 or blank, treat it as valid if YTD EI ≤ the EI cap; otherwise treat it as invalid. If this fails: Suspicious.",
+      "dependencies": [
+        "check_4_10_multi_page_aggregation"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_10_multi_page_aggregation": [
+          "results_after_4_10"
+        ]
+      },
+      "outputs": [
+        "results_after_4_11"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [
+        "CRA EI annual limit data"
+      ],
+      "static_prompt": "Compare EI values against the CRA EI annual limit and include the pay date: skip and treat valid when Current EI is non-zero; skip and treat invalid when both Current and YTD EI are 0 or blank; when Current EI is 0/blank and YTD EI is not, valid if YTD EI ≤ EI cap else invalid. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_4_12_cpp_cpp2_qpp_annual_limit": {
+      "name": "check_4_12_cpp_cpp2_qpp_annual_limit",
+      "description": "Validate the YTD CPP/CPP2/QPP deductions against the applicable CRA annual caps, based on province and pay date. YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0. Requirements: Compare the CPP/QPP and CPP2/QPP2 values against the CRA CPP, QPP, CPP2, and QPP2 annual data, and include the pay date in the result. If the document is not a Canadian paystub, skip the check and treat it as invalid, setting Current and YTD to blank. Determine the employee's province from the address on the paystub: use QPP/QPP2 data for Quebec, otherwise use CPP/CPP2 data. For pay dates before 2024-01-01, only check CPP/QPP (do not check CPP2/QPP2 or Government Pension): Valid when Current CPP/QPP is non-zero. Invalid when both Current and YTD CPP/QPP are 0 or blank. When Current is 0 or blank and YTD is not, valid if YTD CPP/QPP ≤ the CPP/QPP cap; otherwise invalid. For pay dates on or after 2024-01-01, evaluate CPP/QPP and CPP2/QPP2, handling cases where they are listed separately, combined under \"Government Pension\", or combined under CPP/QPP: CPP/QPP is valid when Current is non-zero, invalid when both Current and YTD are 0 or blank, and otherwise valid only when YTD ≤ the CPP/QPP cap. CPP2/QPP2 is valid when Current is non-zero; when both Current and YTD are 0 or blank it is valid (marked \"CPP2/QPP2 not required\") if YTD Gross Pay ≤ the CPP/QPP pensionable cap, otherwise invalid; and when Current is 0 or blank with a YTD value it is valid only when YTD ≤ the CPP2/QPP2 cap. When the amounts are combined under Government Pension or under CPP/QPP, use a cap equal to the CPP/QPP cap plus the CPP2/QPP2 cap and validate the YTD value against that combined cap. If this fails: Suspicious.",
+      "dependencies": [
+        "check_4_11_ei_annual_limit"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_11_ei_annual_limit": [
+          "results_after_4_11"
+        ]
+      },
+      "outputs": [
+        "results_after_4_12"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 5,
+      "is_terminal": false,
+      "external_references": [
+        "CRA CPP, QPP, CPP2, and QPP2 annual data"
+      ],
+      "static_prompt": "Compare CPP/QPP and CPP2/QPP2 values against the CRA CPP, QPP, CPP2, QPP2 annual data (include pay date), selecting QPP data for Quebec by the paystub address; apply the pre-2024-01-01 CPP/QPP-only rules and the on/after 2024-01-01 CPP/QPP + CPP2/QPP2 rules, including combined \"Government Pension\"/CPP-QPP handling. Record pass/fail (failure severity: Suspicious)."
+    },
+    "check_5_1_deposit_date_business_day": {
+      "name": "check_5_1_deposit_date_business_day",
+      "description": "Ensure paystub deposit dates fall on business days, excluding statutory holidays. Validate paystub deposit dates to ensure they fall on business days (excluding statutory holidays). Requirements: The tool should validate the paystub deposit date to confirm it falls on a business day. Weekends and statutory holidays should not be treated as valid business days. If this fails: Suspicious | Reject.",
+      "dependencies": [
+        "check_4_12_cpp_cpp2_qpp_annual_limit"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_4_12_cpp_cpp2_qpp_annual_limit": [
+          "results_after_4_12"
+        ]
+      },
+      "outputs": [
+        "results_after_5_1"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 6,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Validate the paystub deposit date to confirm it falls on a business day; treat weekends and statutory holidays as not valid business days. Record pass/fail (failure severity: Suspicious | Reject)."
+    },
+    "check_6_1_static_net_pay": {
+      "name": "check_6_1_static_net_pay",
+      "description": "Detect static net pay amounts with .00 decimal values and flag them as suspicious. Requirements: The tool should detect static net pay amounts that end in .00 decimal values across pay periods. Such static, round net pay amounts should be flagged as suspicious. If this fails: Suspicious.",
+      "dependencies": [
+        "check_5_1_deposit_date_business_day"
+      ],
+      "inputs": [
+        "paystub_document"
+      ],
+      "inputs_from_dependencies": {
+        "check_5_1_deposit_date_business_day": [
+          "results_after_5_1"
+        ]
+      },
+      "outputs": [
+        "results_after_6_1"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 7,
+      "is_terminal": false,
+      "external_references": [],
+      "static_prompt": "Detect static net pay amounts that end in .00 decimal values across pay periods and flag such static, round net pay amounts as suspicious. Record pass/fail (failure severity: Suspicious)."
+    },
+    "decide_final_disposition": {
+      "name": "decide_final_disposition",
+      "description": "Decide the final result like this: 1. If any enabled check that says \"Reject\" fails → final result is Reject. 2. Otherwise, if any enabled check that says \"Suspicious\" fails → final result is Suspicious. 3. Otherwise → final result is Clear.",
+      "dependencies": [
+        "check_6_1_static_net_pay"
+      ],
+      "inputs": [],
+      "inputs_from_dependencies": {
+        "check_6_1_static_net_pay": [
+          "results_after_6_1"
+        ]
+      },
+      "outputs": [
+        "final_disposition"
+      ],
+      "category": "Decision",
+      "step_number": null,
+      "segment_id": 8,
+      "is_terminal": false,
+      "external_references": [],
+      "decision_field": "results_after_6_1"
+    },
+    "end_reject": {
+      "name": "end_reject",
+      "description": "If any enabled check that says \"Reject\" fails → final result is Reject.",
+      "dependencies": [
+        "decide_final_disposition"
+      ],
+      "inputs": [],
+      "inputs_from_dependencies": {
+        "decide_final_disposition": [
+          "final_disposition"
+        ]
+      },
+      "outputs": [
+        "disposition_reject"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 8,
+      "is_terminal": true,
+      "external_references": [],
+      "static_prompt": "Final disposition: Reject – at least one enabled Reject-level check failed."
+    },
+    "end_suspicious": {
+      "name": "end_suspicious",
+      "description": "Otherwise, if any enabled check that says \"Suspicious\" fails → final result is Suspicious.",
+      "dependencies": [
+        "decide_final_disposition"
+      ],
+      "inputs": [],
+      "inputs_from_dependencies": {
+        "decide_final_disposition": [
+          "final_disposition"
+        ]
+      },
+      "outputs": [
+        "disposition_suspicious"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 8,
+      "is_terminal": true,
+      "external_references": [],
+      "static_prompt": "Final disposition: Suspicious – no Reject-level check failed, but at least one enabled Suspicious-level check failed."
+    },
+    "end_clear": {
+      "name": "end_clear",
+      "description": "Otherwise → final result is Clear.",
+      "dependencies": [
+        "decide_final_disposition"
+      ],
+      "inputs": [],
+      "inputs_from_dependencies": {
+        "decide_final_disposition": [
+          "final_disposition"
+        ]
+      },
+      "outputs": [
+        "disposition_clear"
+      ],
+      "category": "Information Processing",
+      "step_number": null,
+      "segment_id": 8,
+      "is_terminal": true,
+      "external_references": [],
+      "static_prompt": "Final disposition: Clear – no enabled Reject-level or Suspicious-level check failed."
+    }
+  },
+  "edges": [
+    {
+      "from": "knowledge_policy_summary",
+      "to": "check_1_1_side_by_side_template",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_1_1_side_by_side_template",
+      "to": "check_1_2_french_localization",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_1_2_french_localization",
+      "to": "check_2_1_government_paystub_suppression",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_2_1_government_paystub_suppression",
+      "to": "check_2_2_skip_blank_pages",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_2_2_skip_blank_pages",
+      "to": "check_2_3_remove_cpp2_validation",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_2_3_remove_cpp2_validation",
+      "to": "check_3_1_expected_field_presence",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_3_1_expected_field_presence",
+      "to": "check_3_2_numerical_field_content",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_3_2_numerical_field_content",
+      "to": "check_3_3_payment_date_alias",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_3_3_payment_date_alias",
+      "to": "check_3_4_identify_valid_pay_types",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_3_4_identify_valid_pay_types",
+      "to": "check_4_1_current_base_pay",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_1_current_base_pay",
+      "to": "check_4_2_current_gross_pay",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_2_current_gross_pay",
+      "to": "check_4_3_ytd_gross_pay",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_3_ytd_gross_pay",
+      "to": "check_4_4_current_total_deductions",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_4_current_total_deductions",
+      "to": "check_4_5_ytd_total_deductions",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_5_ytd_total_deductions",
+      "to": "check_4_6_current_net_pay",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_6_current_net_pay",
+      "to": "check_4_7_ytd_net_pay",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_7_ytd_net_pay",
+      "to": "check_4_8_negative_parenthetical_deductions",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_8_negative_parenthetical_deductions",
+      "to": "check_4_9_sick_adjustment_ytd",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_9_sick_adjustment_ytd",
+      "to": "check_4_10_multi_page_aggregation",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_10_multi_page_aggregation",
+      "to": "check_4_11_ei_annual_limit",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_11_ei_annual_limit",
+      "to": "check_4_12_cpp_cpp2_qpp_annual_limit",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_4_12_cpp_cpp2_qpp_annual_limit",
+      "to": "check_5_1_deposit_date_business_day",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_5_1_deposit_date_business_day",
+      "to": "check_6_1_static_net_pay",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "check_6_1_static_net_pay",
+      "to": "decide_final_disposition",
+      "condition": null,
+      "edge_type": "sequential"
+    },
+    {
+      "from": "decide_final_disposition",
+      "to": "end_reject",
+      "condition": "Any enabled check that says \"Reject\" fails",
+      "edge_type": "conditional"
+    },
+    {
+      "from": "decide_final_disposition",
+      "to": "end_suspicious",
+      "condition": "No Reject-level check fails, but any enabled check that says \"Suspicious\" fails",
+      "edge_type": "conditional"
+    },
+    {
+      "from": "decide_final_disposition",
+      "to": "end_clear",
+      "condition": "No enabled Reject-level or Suspicious-level check fails",
+      "edge_type": "conditional"
+    }
+  ],
+  "initial_state": [
+    "paystub_document"
+  ],
+  "goal_state": [
+    "disposition_reject",
+    "disposition_suspicious",
+    "disposition_clear"
+  ],
+  "validation": {
+    "structured_plan_score": 100,
+    "dependency_score": 100,
+    "input_from_dependency_score": 100,
+    "plan_initial_state_validation": 100,
+    "plan_goal_state_validation": 100,
+    "plan_completeness_score": 100,
+    "sentence_coverage_score": 100,
+    "total_sop_items_checked": 24,
+    "matched_items": 24,
+    "omissions": [],
+    "hallucinations": [],
+    "uncovered_sentences": [],
+    "issues": [
+      "Per user request, the Enabled, Implemented, and Ticket fields for each check were intentionally excluded from the graph; all other policy content (Information, Description, Requirements, and the \"If this fails\" severity) is retained verbatim in node descriptions.",
+      "Structure: The source policy is a flat list of independent checks, so per the linear-graph constraint the 23 checks are modeled as a single ordered chain in document order, terminating in one Decision node that routes to the three dispositions (Reject / Suspicious / Clear).",
+      "A cumulative results accumulator (results_after_<id>) is passed node-to-node so each check outcome is consumed downstream and the final Decision can evaluate all of them; no non-Decision node fans out and no node has more than one predecessor.",
+      "Decision routing (Reject vs Suspicious vs Clear) is judgment-based over the aggregated check results, so no deterministic match rules were added to the outgoing edges – they fall back to LLM/operator evaluation by design."
+    ]
+  }
+}
