@@ -162,16 +162,14 @@ The executor must append an attempt before beginning its retry or scheduling its
 
 ## Metadata hashes
 
-Hashes are retained only in metadata:
+Only hashes required to bind runtime artifacts are retained:
 
 | Metadata hash | Purpose |
 | --- | --- |
-| Graph-generation prompt hash | Identifies the prompt used to generate the graph |
-| Source-bundle hash | Identifies the source bundle used during graph generation |
 | Overlay target graph hash | Binds an overlay to the graph it was written for |
 | Node-history graph hash | Identifies the graph used for an execution |
 
-Policy, knowledge, skill, prompt, response, and skill-call records do not carry or validate their own hashes. Their stable references and versions are used directly.
+Graph-generation prompts, source bundles, policy references, knowledge, skills, responses, and skill-call records do not carry or validate hashes. Their stable identifiers and versions are used directly.
 
 ## Validation layers
 

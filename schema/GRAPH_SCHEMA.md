@@ -100,8 +100,6 @@ must exist, and each graph node must belong to exactly one segment.
 | --- | --- |
 | `model` | Model or generation system that produced the graph |
 | `reasoning_effort` | Generation setting retained for reproducibility |
-| `prompt_hash` | SHA-256 hash of the generation prompt |
-| `source_bundle_hash` | SHA-256 hash of the complete source-policy bundle |
 
 These fields audit graph construction. They do not control node execution.
 
@@ -120,9 +118,9 @@ Every node has at least one `policy_refs` entry. A policy reference contains:
 | Key | Meaning and use |
 | --- | --- |
 | `source_id` | Resolves to one key in `policy_sources` |
-| `locator` | Identifies the exact section, paragraph, table, or fragment governing the node |
+| `segment_id` | Identifies the SOPStruct source segment governing the node |
 
-Policy references answer why a node exists and provide a direct audit trail from executable behavior back to source text.
+Policy references connect each node to its authoritative policy artifact and the SOPStruct segment from which the node was adapted. The agent interprets the policy content within that segment; deterministic code does not parse policy headings or manufacture finer-grained locators.
 
 ## Node categories
 
@@ -146,7 +144,7 @@ Each entry in `nodes` is keyed by its node ID. The node ID is not repeated insid
 | `category` | enum | yes | Selects Observe, Process, or Decide result/routing behavior |
 | `prompt` | string | yes | Complete executable instruction supplied to the node agent |
 | `result_requirement` | string | yes | States what the semantic result must communicate |
-| `policy_refs` | array | yes | Grounds the node in exact policy locations |
+| `policy_refs` | array | yes | Grounds the node in its source policy and SOPStruct segment |
 | `knowledge_refs` | array | yes | Identifies non-policy knowledge available during execution |
 | `skills` | array | yes | Identifies node-specific procedures or capabilities |
 | `control` | object | yes | Governs missing inputs, invalid outputs, errors, and retries |
@@ -178,7 +176,6 @@ A knowledge reference contains:
 | Key | Meaning and use |
 | --- | --- |
 | `ref` | Stable reference to approved knowledge or reference data |
-| `locator` | Optional subsection or record to expose to the node |
 
 Policy and knowledge serve different purposes:
 
