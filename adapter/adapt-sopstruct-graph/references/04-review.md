@@ -29,8 +29,9 @@ Compare the compiled graph with both the policy and conversion report.
 
 ## Memory quality
 
-- Every predefined variable is grounded in one or more declared SOPStruct segment IDs.
+- Every predefined variable is directly supported by the policy and is reusable across node execution.
 - Definitions and scopes distinguish reused policy facts without duplicating aliases.
+- Document handles, matched templates, document classifications, page metadata, and source labels are absent from predefined variables.
 - Legacy accumulators, node outcomes, evidence, audit records, and temporary calculations are absent.
 - Every node-required reusable fact is predefined or explicitly left to agent working memory for a reviewed reason.
 

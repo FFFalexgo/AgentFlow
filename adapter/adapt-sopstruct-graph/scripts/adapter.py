@@ -389,40 +389,6 @@ def build_overlay(
     }
 
 
-def render_memory_template(plan: dict[str, Any], graph: dict[str, Any]) -> str:
-    """Render an empty policy-specific runtime memory template."""
-    lines = [
-        "# Runtime Memory",
-        "",
-        "## Metadata",
-        "",
-        "- Memory format: 1.0.0",
-        "- Execution ID: `<execution_id>`",
-        f"- Graph ID: `{graph['graph_metadata']['graph_id']}`",
-        "",
-        "## Predefined variables",
-        "",
-    ]
-    for variable in plan["memory_variables"]:
-        value_label = "Value" if variable["scope"].casefold() == "execution" else "Values"
-        lines.extend(
-            [
-                f"### `{variable['name']}`",
-                "",
-                f"Definition: {variable['definition']}",
-                "",
-                f"Scope: {variable['scope']}",
-                "",
-                f"{value_label}:",
-                "",
-                "_None recorded._",
-                "",
-            ]
-        )
-    lines.extend(["## Agent working memory", ""])
-    return "\n".join(lines)
-
-
 def adjacency(graph: dict[str, Any]) -> dict[str, set[str]]:
     result: dict[str, set[str]] = {}
     for node_id, node in graph.get("nodes", {}).items():
@@ -518,20 +484,6 @@ def graph_aware_errors(
         if segment_id not in valid_segment_ids:
             errors.append(f"Source correction uses unknown segment ID {segment_id!r}")
 
-    variable_names = [variable["name"] for variable in plan.get("memory_variables", [])]
-    duplicate_variables = sorted(
-        name for name, count in Counter(variable_names).items() if count > 1
-    )
-    if duplicate_variables:
-        errors.append(f"Predefined memory variable names are duplicated: {duplicate_variables}")
-    for variable in plan.get("memory_variables", []):
-        for segment_id in variable.get("segment_ids", []):
-            if segment_id not in valid_segment_ids:
-                errors.append(
-                    f"Memory variable {variable['name']!r} uses unknown segment ID "
-                    f"{segment_id!r}"
-                )
-
     entries = graph.get("entry_nodes", [])
     unknown_entries = sorted(set(entries) - target_nodes)
     if unknown_entries:
@@ -626,7 +578,6 @@ def conversion_report(
         "legacy_summary": context.get("legacy_summary", {}),
         "preparation_diagnostics": context.get("diagnostics", []),
         "node_mappings": mappings,
-        "memory_variables": plan.get("memory_variables", []) if plan else [],
         "removed_nodes": plan.get("removed_nodes", []) if plan else [],
         "source_corrections": plan.get("source_corrections", []) if plan else [],
         "topology_notes": plan.get("topology_notes", []) if plan else [],
@@ -640,6 +591,7 @@ def ensure_distinct_outputs(
     *,
     context_path: Path,
     plan_path: Path,
+    memory_path: Path,
     output_dir: Path,
     report_output: Path,
 ) -> None:
@@ -648,6 +600,7 @@ def ensure_distinct_outputs(
         Path(context["inputs"]["legacy_path"]).resolve(),
         context_path.resolve(),
         plan_path.resolve(),
+        memory_path.resolve(),
     }
     outputs = (
         output_dir / "policy.md",
@@ -660,7 +613,7 @@ def ensure_distinct_outputs(
         if output.resolve() in protected:
             raise AdapterError(f"Output path would overwrite an input: {output}")
     if len({output.resolve() for output in outputs}) != len(outputs):
-        raise AdapterError("Execution-input and report outputs must be different files")
+        raise AdapterError("Execution-input and report outputs must be distinct")
     if report_output.parent.resolve() == output_dir.resolve():
         raise AdapterError("The conversion report must be outside the execution-input folder")
 
@@ -686,14 +639,21 @@ def prepare_command(args: argparse.Namespace) -> int:
 def compile_command(args: argparse.Namespace) -> int:
     context_path = Path(args.context)
     plan_path = Path(args.plan)
+    memory_path = Path(args.memory)
     output_dir = Path(args.output_dir)
     report_output = Path(args.report_output)
     context = read_json(context_path)
     plan = read_json(plan_path)
+    memory_template = read_text(memory_path)
+    if not memory_template.strip():
+        raise AdapterError("Memory template must not be empty")
+    if "_None recorded._" in memory_template:
+        raise AdapterError("Memory template must use blank value areas without placeholders")
     ensure_distinct_outputs(
         context,
         context_path=context_path,
         plan_path=plan_path,
+        memory_path=memory_path,
         output_dir=output_dir,
         report_output=report_output,
     )
@@ -774,10 +734,7 @@ def compile_command(args: argparse.Namespace) -> int:
     source_policy = Path(context["inputs"]["policy_path"])
     try:
         shutil.copyfile(source_policy, output_dir / "policy.md")
-        (output_dir / "memory.md").write_text(
-            render_memory_template(plan, graph),
-            encoding="utf-8",
-        )
+        (output_dir / "memory.md").write_text(memory_template, encoding="utf-8")
     except OSError as exc:
         raise AdapterError(f"Cannot write execution-input bundle: {exc}") from exc
     write_json(output_dir / "graph.json", graph, force=True)
@@ -807,6 +764,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     compile_parser.add_argument("--context", required=True)
     compile_parser.add_argument("--plan", required=True)
+    compile_parser.add_argument("--memory", required=True)
     compile_parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR))
     compile_parser.add_argument("--report-output", required=True)
     compile_parser.add_argument("--overlay-id")

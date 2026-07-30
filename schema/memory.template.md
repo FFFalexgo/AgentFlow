@@ -16,8 +16,6 @@ Scope: Document ID
 
 Values:
 
-_None recorded._
-
 ### `year_to_date_ei`
 
 Definition: Year-to-date employee EI deduction in CAD.
@@ -25,7 +23,5 @@ Definition: Year-to-date employee EI deduction in CAD.
 Scope: Document ID
 
 Values:
-
-_None recorded._
 
 ## Agent working memory

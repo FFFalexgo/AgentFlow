@@ -20,18 +20,18 @@ Convert an unchanged legacy SOPStruct graph into a source-grounded current-schem
    - `references/01-reconcile.md`
    - `references/02-adapt-nodes.md`
    - `references/03-adapt-routing.md`
-   - `references/05-adapt-memory.md`
 4. Produce an adaptation plan that validates against `references/adaptation-plan.schema.json`.
-5. Run the compiler:
+5. Read `references/05-adapt-memory.md` and author a separate reviewed Markdown memory template.
+6. Run the compiler:
 
    ```powershell
-   .\.venv\Scripts\python.exe adapter\adapt-sopstruct-graph\scripts\adapter.py compile --context <context.json> --plan <adaptation-plan.json> --report-output <conversion-report.json> --model <model> --reasoning-effort <effort>
+   .\.venv\Scripts\python.exe adapter\adapt-sopstruct-graph\scripts\adapter.py compile --context <context.json> --plan <adaptation-plan.json> --memory <memory-template.md> --report-output <conversion-report.json> --model <model> --reasoning-effort <effort>
    ```
 
    The compiler writes the execution inputs to `adapter/adapted-input/` using the fixed names `policy.md`, `graph.json`, `overlay.json`, and `memory.md`.
-6. If compilation fails, inspect the conversion report. Repair only the reported plan fields.
-7. Read `references/04-review.md` and review the compiled graph against the policy.
-8. Recompile after any review correction. Deliver `adapter/adapted-input/` and the conversion report.
+7. If compilation fails, inspect the conversion report. Repair only the reported plan fields.
+8. Read `references/04-review.md` and review the compiled graph and memory template against the policy.
+9. Recompile after any review correction. Deliver `adapter/adapted-input/` and the conversion report.
 
 ## Non-negotiable rules
 
@@ -42,7 +42,7 @@ Convert an unchanged legacy SOPStruct graph into a source-grounded current-schem
 - Account for every legacy node exactly: map it to one or more target nodes, or list it under `removed_nodes`.
 - Preserve legacy segments as non-executable graph groupings.
 - Keep each legacy `static_prompt` verbatim as node guidance in the generated overlay; do not fold it into the graph prompt.
-- Generate predefined memory variables from the policy and exclude legacy accumulators, node outcomes, and audit records.
+- Author predefined memory variables directly in Markdown and exclude document metadata, legacy accumulators, node outcomes, and audit records.
 - Assign every target node to the exact SOPStruct `segment_id` containing its mapped legacy source node.
 - Use segment IDs, not parsed headings or invented locators, for policy grounding.
 - Do not invent policy, knowledge, or skill references.

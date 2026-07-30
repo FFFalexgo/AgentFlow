@@ -117,14 +117,6 @@ def adaptation_plan() -> dict:
             },
         },
         "entry_nodes": ["check_value"],
-        "memory_variables": [
-            {
-                "name": "policy_value",
-                "definition": "Policy value calculated from the source document.",
-                "scope": "Document ID",
-                "segment_ids": ["segment_1"],
-            }
-        ],
         "nodes": {
             "check_value": {
                 "source_node_ids": ["check_value"],
@@ -186,6 +178,29 @@ def adaptation_plan() -> dict:
     }
 
 
+def memory_template() -> str:
+    return """# Runtime Memory
+
+## Metadata
+
+- Memory format: 1.0.0
+- Execution ID: `<execution_id>`
+- Graph ID: `example_graph`
+
+## Predefined variables
+
+### `policy_value`
+
+Definition: Policy value calculated from the source document.
+
+Scope: Document ID
+
+Values:
+
+## Agent working memory
+"""
+
+
 def run_adapter(*arguments: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *arguments],
@@ -201,6 +216,7 @@ def test_prepare_and_compile_valid_adaptation(tmp_path: Path) -> None:
     legacy_path = tmp_path / "legacy.json"
     context_path = tmp_path / "context.json"
     plan_path = tmp_path / "plan.json"
+    memory_path = tmp_path / "memory-template.md"
     output_dir = tmp_path / "adapted-input"
     report_path = tmp_path / "conversion-report.json"
     policy_path.write_text(
@@ -218,6 +234,7 @@ Return pass when the value satisfies the policy; otherwise return fail.
     )
     write_json(legacy_path, legacy_graph())
     write_json(plan_path, adaptation_plan())
+    memory_path.write_text(memory_template(), encoding="utf-8")
 
     prepared = run_adapter(
         "prepare",
@@ -250,6 +267,8 @@ Return pass when the value satisfies the policy; otherwise return fail.
         str(context_path),
         "--plan",
         str(plan_path),
+        "--memory",
+        str(memory_path),
         "--output-dir",
         str(output_dir),
         "--report-output",
@@ -303,9 +322,11 @@ Return pass when the value satisfies the policy; otherwise return fail.
     assert "### `policy_value`" in memory
     assert "Definition: Policy value calculated from the source document." in memory
     assert "Scope: Document ID" in memory
-    assert "Values:\n\n_None recorded._" in memory
+    assert "Values:\n\n## Agent working memory" in memory
+    assert "_None recorded._" not in memory
+    assert memory == memory_template()
     assert report["status"] == "valid"
-    assert report["memory_variables"] == adaptation_plan()["memory_variables"]
+    assert "memory_variables" not in report
     assert report["validation_errors"] == []
 
 
@@ -314,6 +335,7 @@ def test_compile_rejects_unaccounted_legacy_node(tmp_path: Path) -> None:
     legacy_path = tmp_path / "legacy.json"
     context_path = tmp_path / "context.json"
     plan_path = tmp_path / "plan.json"
+    memory_path = tmp_path / "memory-template.md"
     output_dir = tmp_path / "adapted-input"
     report_path = tmp_path / "conversion-report.json"
     policy_path.write_text(
@@ -324,6 +346,7 @@ def test_compile_rejects_unaccounted_legacy_node(tmp_path: Path) -> None:
     incomplete_plan = adaptation_plan()
     incomplete_plan["removed_nodes"] = incomplete_plan["removed_nodes"][:-1]
     write_json(plan_path, incomplete_plan)
+    memory_path.write_text(memory_template(), encoding="utf-8")
 
     prepared = run_adapter(
         "prepare",
@@ -342,6 +365,8 @@ def test_compile_rejects_unaccounted_legacy_node(tmp_path: Path) -> None:
         str(context_path),
         "--plan",
         str(plan_path),
+        "--memory",
+        str(memory_path),
         "--output-dir",
         str(output_dir),
         "--report-output",
@@ -360,11 +385,12 @@ def test_compile_rejects_unaccounted_legacy_node(tmp_path: Path) -> None:
     assert any("end_fail" in error for error in report["validation_errors"])
 
 
-def test_compile_rejects_unknown_memory_variable_segment(tmp_path: Path) -> None:
+def test_compile_rejects_memory_placeholder(tmp_path: Path) -> None:
     policy_path = tmp_path / "policy.md"
     legacy_path = tmp_path / "legacy.json"
     context_path = tmp_path / "context.json"
     plan_path = tmp_path / "plan.json"
+    memory_path = tmp_path / "memory-template.md"
     output_dir = tmp_path / "adapted-input"
     report_path = tmp_path / "conversion-report.json"
     policy_path.write_text(
@@ -372,9 +398,14 @@ def test_compile_rejects_unknown_memory_variable_segment(tmp_path: Path) -> None
         encoding="utf-8",
     )
     write_json(legacy_path, legacy_graph())
-    invalid_plan = adaptation_plan()
-    invalid_plan["memory_variables"][0]["segment_ids"] = ["missing_segment"]
-    write_json(plan_path, invalid_plan)
+    write_json(plan_path, adaptation_plan())
+    memory_path.write_text(
+        memory_template().replace(
+            "Values:\n\n## Agent working memory",
+            "Values:\n\n_None recorded._\n\n## Agent working memory",
+        ),
+        encoding="utf-8",
+    )
 
     prepared = run_adapter(
         "prepare",
@@ -393,6 +424,8 @@ def test_compile_rejects_unknown_memory_variable_segment(tmp_path: Path) -> None
         str(context_path),
         "--plan",
         str(plan_path),
+        "--memory",
+        str(memory_path),
         "--output-dir",
         str(output_dir),
         "--report-output",
@@ -404,8 +437,7 @@ def test_compile_rejects_unknown_memory_variable_segment(tmp_path: Path) -> None
         "--generated-at",
         "2026-07-29T00:00:00Z",
     )
-    assert compiled.returncode == 1
+    assert compiled.returncode == 2
     assert not output_dir.exists()
-    report = json.loads(report_path.read_text(encoding="utf-8"))
-    assert report["status"] == "invalid"
-    assert any("unknown segment ID" in error for error in report["validation_errors"])
+    assert not report_path.exists()
+    assert "blank value areas without placeholders" in compiled.stderr
