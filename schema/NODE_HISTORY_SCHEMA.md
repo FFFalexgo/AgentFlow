@@ -4,9 +4,9 @@
 
 The node-history document is the executor-owned, append-only audit record for one execution of an approved policy graph. It records every finalized node attempt, including failed attempts that are retried.
 
-Node history is separate from the per-run Markdown memory:
+Node history is separate from the per-run memory:
 
-- Markdown memory is working memory that the node agent may read and write.
+- Memory is working information that the node agent may read and write.
 - Node history is an execution record that only the deterministic executor may write.
 
 An executor may later expose node history to an agent through a read-only tool. That access policy belongs to the executor agent’s `AGENTS.md` or runtime configuration, not the policy graph or this history file.
@@ -14,12 +14,12 @@ An executor may later expose node history to an agent through a read-only tool. 
 ## Execution model
 
 ```text
-graph node + Markdown memory
+graph node + memory
             |
             v
       node attempt
             |
-            +--> agent reads/writes Markdown memory
+            +--> agent reads/writes memory
             |
             +--> executor validates result and selects next nodes
             |
@@ -94,7 +94,7 @@ The executor determines whether to retry from the node’s graph `control`, the 
 
 If all allowed attempts fail, every attempt remains in history and no successful route is produced for that node.
 
-The node agent writes the per-run Markdown memory directly. Failed-attempt edits are not rolled back; a retry receives the current memory left by the previous attempt.
+The node agent writes the per-run memory directly. Failed-attempt edits are not rolled back; a retry receives the current memory left by the previous attempt.
 
 ## Attempt statuses
 

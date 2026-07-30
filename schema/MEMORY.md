@@ -1,12 +1,12 @@
-# Policy Workflow Markdown Memory
+# Policy Workflow Memory
 
 ## Purpose
 
-`MEMORY.md` is the shared working memory for one execution of a policy graph. Every node agent in that execution reads and writes the same file through the Deep Agents memory backend.
+`memory.md` is the shared working memory for one execution of a policy graph. Every node agent in that execution reads and writes the same file through the Deep Agents memory backend.
 
 The memory is ordinary Markdown. It has no YAML front matter, JSON representation, or machine parser.
 
-Node history remains a separate executor-owned artifact. Semantic results, attempts, routing, tool calls, errors, and approvals belong in node history rather than `MEMORY.md`.
+Node history remains a separate executor-owned artifact. Semantic results, attempts, routing, tool calls, errors, and approvals belong in node history rather than `memory.md`.
 
 ## Runtime location
 
@@ -16,7 +16,7 @@ Each execution receives its own file:
 runtime/
 └── <policy_id>/
     └── <execution_id>/
-        └── MEMORY.md
+        └── memory.md
 ```
 
 Memory is not shared across executions. Cross-run or long-term subject memory is outside this contract.
@@ -63,7 +63,7 @@ The agent must not change metadata.
 
 ## Predefined variables
 
-Humans define predefined variables before execution. Each variable has:
+The policy-to-graph generation process derives predefined variables from the policy before execution, and a human reviewer approves the resulting template. Each variable has:
 
 - one canonical heading;
 - one definition;
@@ -146,7 +146,7 @@ Values:
 - `document_17`: 74.45
 ```
 
-Before creating a variable, the agent must search the definitions and scopes of all existing variables to avoid near-duplicates. Variables created in working memory remain local to the current execution and do not automatically become part of the human-authored template.
+Before creating a variable, the agent must search the definitions and scopes of all existing variables to avoid near-duplicates. Variables created in working memory remain local to the current execution and do not automatically become part of the approved template.
 
 Information that is useful but does not need a reusable variable may be written under `Agent working memory`.
 
@@ -157,7 +157,7 @@ The working-memory section is free-form. Agents may add headings, prose, lists, 
 | Content | Owner | Agent behavior |
 | --- | --- | --- |
 | Metadata | Executor | Read only |
-| Predefined variable names, definitions, and scopes | Human template author | Read only |
+| Predefined variable names, definitions, and scopes | Policy-to-graph generator and human reviewer | Read only |
 | Predefined variable values | Node agents | Read and write |
 | Structured variables created in working memory | Node agents | Read and write |
 | Agent working memory | Node agents | Read and write |
@@ -167,13 +167,13 @@ These are instruction-level boundaries. Without a Markdown parser, the executor 
 
 ## Direct editing and retries
 
-The agent edits `MEMORY.md` directly. There is no separate candidate-value response and no transactional memory commit.
+The agent edits `memory.md` directly. There is no separate candidate-value response and no transactional memory commit.
 
 Changes made before a failed attempt remain in the file. A retry receives the current memory and may correct or extend it. Each attempt is recorded separately in node history.
 
 ## Deep Agents usage
 
-The executor initializes `runtime/<policy_id>/<execution_id>/MEMORY.md` from the approved template and makes the file available through the execution’s Deep Agents memory backend.
+The executor initializes `runtime/<policy_id>/<execution_id>/memory.md` from the approved generated template and makes the file available through the execution’s Deep Agents memory backend.
 
 Every node agent receives:
 
@@ -197,4 +197,4 @@ Because the memory is not parsed, review is semantic rather than structural. Rev
 6. Ambiguous information was not silently assigned.
 7. Node-history records were not copied into memory as a second audit log.
 
-The reference template is [`markdown-memory.template.md`](markdown-memory.template.md). A filled illustration is [`markdown-memory.example.md`](markdown-memory.example.md).
+The reference template is [`memory.template.md`](memory.template.md). A filled illustration is [`memory.example.md`](memory.example.md).

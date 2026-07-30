@@ -11,7 +11,7 @@ An overlay may provide:
 - additional immutable knowledge references; and
 - additional node-specific skills.
 
-An overlay does not replace graph fields or modify routing. It also does not modify `MEMORY.md` metadata, predefined variables, or values.
+An overlay does not replace graph fields or modify routing. It also does not modify `memory.md` metadata, predefined variables, or values.
 
 ## Composition model
 
@@ -196,11 +196,11 @@ result requirements
 controls
 next-node lists
 branch names, descriptions, or next-node lists
-Markdown-memory metadata
+memory metadata
 predefined memory variables
 ```
 
-Structural graph changes require a new graph artifact. Memory-template changes require a new human-authored template.
+Structural graph changes require a new graph artifact. Memory-template changes require a newly generated and reviewed template.
 
 ## Deterministic application
 

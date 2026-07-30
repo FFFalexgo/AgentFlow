@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document defines how the policy graph, overlay, Markdown memory, and node history work together. Each artifact has one responsibility and one owner so that policy control, working information, and execution audit records remain separate.
+This document defines how the policy graph, overlay, memory, and node history work together. Each artifact has one responsibility and one owner so that policy control, working information, and execution audit records remain separate.
 
 ## Governed artifacts
 
@@ -10,14 +10,14 @@ This document defines how the policy graph, overlay, Markdown memory, and node h
 | --- | --- | --- | --- |
 | Policy graph | JSON | Policy author and graph compiler | Defines approved nodes, instructions, resources, controls, and deterministic routing |
 | Overlay | JSON | Human policy owner | Adds optional guidance, knowledge references, and skills without changing graph control flow |
-| Markdown memory | Markdown | Human template author and node agents | Holds per-execution predefined values and agent working information |
+| Memory | Markdown | Policy-to-graph generator, human reviewer, and node agents | Holds policy-derived predefined values and agent working information |
 | Node history | JSON | Deterministic executor | Records every finalized node attempt and the route selected after a successful result |
 
 The executable contracts and supporting examples are:
 
 - [`graph.schema.json`](graph.schema.json), [`graph.example.json`](graph.example.json), and [`GRAPH_SCHEMA.md`](GRAPH_SCHEMA.md)
 - [`overlay.schema.json`](overlay.schema.json), [`overlay.example.json`](overlay.example.json), and [`OVERLAY_SCHEMA.md`](OVERLAY_SCHEMA.md)
-- [`markdown-memory.template.md`](markdown-memory.template.md), [`markdown-memory.example.md`](markdown-memory.example.md), and [`MARKDOWN_MEMORY.md`](MARKDOWN_MEMORY.md)
+- [`memory.template.md`](memory.template.md), [`memory.example.md`](memory.example.md), and [`MEMORY.md`](MEMORY.md)
 - [`node-history.schema.json`](node-history.schema.json), [`node-history.example.json`](node-history.example.json), and [`NODE_HISTORY_SCHEMA.md`](NODE_HISTORY_SCHEMA.md)
 
 Schema definitions, examples, documentation, validators, and executor behavior must remain synchronized.
@@ -32,7 +32,7 @@ runtime/
     └── <execution_id>/
         ├── graph.json
         ├── overlay.json          # only when an overlay is used
-        ├── MEMORY.md
+        ├── memory.md
         └── node-history.json
 ```
 
@@ -40,7 +40,7 @@ The policy directory uses the stable `policy_id`, not the policy name or version
 
 `graph.json` is an immutable copy of the exact graph used for the execution. `overlay.json` is an immutable copy of the exact overlay when one is used. Keeping these small input artifacts with the run makes the execution self-contained and reviewable even if an external artifact location later changes.
 
-`MEMORY.md` is shared by the node agents participating in that execution. `node-history.json` is maintained only by the deterministic executor. Deep Agents may retain its own checkpoints and scheduling data outside these governed artifacts.
+`memory.md` is shared by the node agents participating in that execution. `node-history.json` is maintained only by the deterministic executor. Deep Agents may retain its own checkpoints and scheduling data outside these governed artifacts.
 
 Memory and history are not shared across executions. Any cross-execution or long-term memory requires a separate contract.
 
@@ -51,14 +51,14 @@ Memory and history are not shared across executions. Any cross-execution or long
 | Graph structure and routing | Approved graph | Immutable during execution |
 | Graph node prompts and result requirements | Approved graph | Immutable during execution |
 | Overlay guidance and resource bindings | Approved overlay | Immutable during execution |
-| Markdown metadata | Executor | Initialized once and read only to agents |
-| Predefined variable names, definitions, and scopes | Human memory-template author | Read only to agents |
+| Memory metadata | Executor | Initialized once and read only to agents |
+| Predefined variable names, definitions, and scopes | Policy-to-graph generator and human reviewer | Read only to agents |
 | Predefined variable values | Node agents | May be assigned and revised during execution |
 | Agent-created structured variables | Node agents | May be created and revised under Agent working memory |
 | Free-form working material | Node agents | May be created and revised under Agent working memory |
 | Attempt records and selected routes | Executor | Append only |
 
-An artifact must not duplicate another artifact’s responsibility. In particular, Markdown memory is not an audit log, node history is not agent working memory, and an overlay is not a second graph.
+An artifact must not duplicate another artifact’s responsibility. In particular, memory is not an audit log, node history is not agent working memory, and an overlay is not a second graph.
 
 ## Policy graph governance
 
@@ -87,7 +87,7 @@ An overlay may add:
 - immutable knowledge references; and
 - skill bindings.
 
-An overlay may not change node categories, prompts, result requirements, controls, branches, routes, entry nodes, policy sources, or Markdown memory. If any of those need to change, the graph or memory template must be revised directly through its own review process.
+An overlay may not change node categories, prompts, result requirements, controls, branches, routes, entry nodes, policy sources, or memory. If any of those need to change, the graph or memory template must be revised directly through its own review process.
 
 Overlay composition is deterministic:
 
@@ -99,9 +99,9 @@ Overlay composition is deterministic:
 
 An overlay revision requires a new overlay version. The executor must retain the overlay identity and version in execution provenance when an overlay is used.
 
-## Markdown memory governance
+## Memory governance
 
-The executor creates `MEMORY.md` from an approved template at the start of each execution and mounts it through the Deep Agents memory backend.
+The executor creates `memory.md` from the approved policy-derived template at the start of each execution and mounts it through the Deep Agents memory backend.
 
 Predefined variables use a consistent Markdown shape:
 
@@ -123,7 +123,7 @@ Information that does not semantically match a predefined variable belongs under
 
 Agents resolve variables by their definitions and scopes, not name similarity alone. Material ambiguity must be reported through the semantic result or an authorized human interaction rather than silently assigned.
 
-Markdown memory is intentionally interpreted semantically. The executor does not require a Markdown or YAML parser to extract variable values.
+Memory is intentionally interpreted semantically. The executor does not require a Markdown or YAML parser to extract variable values.
 
 ## Node-history governance
 
@@ -138,7 +138,7 @@ check_ei_cap attempt 2 -> completed -> next_nodes ["prepare_review_note"]
 
 A failed attempt is appended before a retry begins and is never replaced by the later result. Only a completed attempt may contain selected downstream nodes. The executor determines retries from the node control settings, failure type, and current attempt number.
 
-Edits made directly to Markdown memory before a failed attempt remain available to the retry. Node history records the attempt outcome but does not copy or version the complete memory file.
+Edits made directly to memory before a failed attempt remain available to the retry. Node history records the attempt outcome but does not copy or version the complete memory file.
 
 Agents do not write node history. If an executor agent needs prior attempt information, the runtime may expose a read-only history tool through that executor’s `AGENTS.md` or configuration.
 
@@ -149,9 +149,9 @@ The executor follows this order for one execution:
 1. Load and validate the exact graph.
 2. Load and validate an optional overlay against that graph.
 3. Create `runtime/<policy_id>/<execution_id>/` and copy the exact graph and optional overlay into it.
-4. Initialize `MEMORY.md` and the empty node-history document.
+4. Initialize `memory.md` and the empty node-history document.
 5. Schedule the graph entry nodes.
-6. Resolve the active node instructions, result requirement, policy references, overlay context, skills, tools, and shared Markdown memory.
+6. Resolve the active node instructions, result requirement, policy references, overlay context, skills, tools, and shared memory.
 7. Invoke the bounded Deep Agent for the node attempt.
 8. Validate the semantic result and execution records.
 9. For a valid result, select downstream node IDs deterministically from the graph.
@@ -215,7 +215,7 @@ Changes are reviewed according to the artifact whose responsibility they affect:
 | --- | --- |
 | Add, remove, or alter executable behavior or routing | Policy graph |
 | Add optional human guidance or approved resources | Overlay |
-| Add or clarify a predefined working variable | Markdown memory template |
+| Add or clarify a predefined working variable | Memory template |
 | Change attempt audit structure | Node-history schema |
 | Change scheduling, checkpointing, or executor tooling | Executor implementation and configuration |
 

@@ -10,7 +10,7 @@ The graph is the immutable authoring-time contract for an executable policy work
 - how successful policy outcomes determine the next route; and
 - how operational failures are handled.
 
-The graph does not enumerate live case values, memory variables, or execution history. Each execution receives one Markdown memory file through the executor. Node history is stored separately by the executor.
+The graph does not enumerate live case values, memory variables, or execution history. Each execution receives one memory file through the executor. Node history is stored separately by the executor.
 
 ## Execution model
 
@@ -23,11 +23,11 @@ node prompt + result requirement + skills + routes
      |
      | runtime resolves
      v
-agent input: Markdown memory + immutable references
+agent input: memory + immutable references
      |
      | agent executes
      v
-reads/writes Markdown memory
+reads/writes memory
      |
      +--> returns semantic result --> recorded in node history
                                       |
@@ -155,7 +155,7 @@ Each entry in `nodes` is keyed by its node ID. The node ID is not repeated insid
 
 ### `prompt`
 
-`prompt` tells the agent what operation to perform. The runtime combines it with the per-run Markdown memory, policy fragments, knowledge, skill instructions, and the result requirement.
+`prompt` tells the agent what operation to perform. The runtime combines it with the per-run memory, policy fragments, knowledge, skill instructions, and the result requirement.
 
 ### `result_requirement`
 
@@ -197,7 +197,7 @@ Skills describe optional procedures available inside the node. The agent decides
 
 ## Semantic node result
 
-The agent returns a semantic `result` separately from edits made to the per-run Markdown memory.
+The agent returns a semantic `result` separately from edits made to the per-run memory.
 
 Common result fields:
 
@@ -208,7 +208,7 @@ Common result fields:
 | `evidence_refs` | References supporting the result |
 | `reason_codes` | Optional normalized explanation codes |
 
-The result is stored in the executor-owned node-history file. Durable values or findings needed by later nodes belong in the per-run Markdown memory.
+The result is stored in the executor-owned node-history file. Durable values or findings needed by later nodes belong in the per-run memory.
 
 If the executor later exposes a read-only history tool, its availability and usage rules belong in the executor agent’s `AGENTS.md` and executor configuration. They are not declared by the policy graph.
 
@@ -219,7 +219,7 @@ If the executor later exposes a read-only history tool, its availability and usa
 | Key | Allowed behavior |
 | --- | --- |
 | `on_missing_input` | `block`, `skip`, `needs_review`, or `fail`; applies when required information cannot be obtained from memory, tools, or a human |
-| `on_invalid_output` | `retry`, `needs_review`, or `fail`; applies when the semantic result or resulting Markdown memory is invalid |
+| `on_invalid_output` | `retry`, `needs_review`, or `fail`; applies when the semantic result or resulting memory is invalid |
 | `on_error` | `retry`, `needs_review`, or `fail` |
 | `max_attempts` | Maximum attempts for the same node activation, including the first attempt |
 
@@ -276,7 +276,7 @@ The agent never returns or selects a node ID. Arrays support fan-out; an empty b
 The executor supplies:
 
 - the node prompt and result requirement;
-- the execution’s Markdown memory through Deep Agents memory;
+- the execution’s memory through Deep Agents memory;
 - resolved policy fragments;
 - resolved knowledge references;
 - resolved skill bindings; and
@@ -296,7 +296,7 @@ The graph does not declare a per-node subset of memory. Every node receives the 
 }
 ```
 
-The agent updates Markdown memory through native Deep Agents memory and filesystem operations. Memory edits are not repeated in the structured response.
+The agent updates memory through native Deep Agents memory and filesystem operations. Memory edits are not repeated in the structured response.
 
 A Decide response additionally contains:
 
