@@ -1,6 +1,6 @@
 ---
 name: adapt-sopstruct-graph
-description: Convert a legacy SOPStruct JSON DAG into the current policy graph schema using the original policy Markdown as the authoritative source. Use when adapting SOPStruct outputs containing sop_metadata, segments, structured_sop, and edges into schema/graph.schema.json while preserving traceability, correcting source conflicts, and reporting removals or structural changes.
+description: Convert a legacy SOPStruct JSON DAG into the current policy graph schema using the original policy Markdown as the authoritative source. Use when adapting SOPStruct outputs containing sop_metadata, segments, structured_sop, and edges into the repository's schema/graph.schema.json contract while preserving traceability, correcting source conflicts, and reporting removals or structural changes.
 ---
 
 # Adapt SOPStruct Graph
@@ -12,7 +12,7 @@ Convert an unchanged legacy SOPStruct graph into a source-grounded current-schem
 1. Run the preparation script:
 
    ```powershell
-   .\.venv\Scripts\python.exe adapter\adapt-sopstruct-graph\scripts\adapter.py prepare --policy <policy.md> --legacy <graph.json> --output <context.json>
+   .\.venv\Scripts\python.exe SOPstruct-adapter\adapt-sopstruct-graph\scripts\adapter.py prepare --policy <policy.md> --legacy <graph.json> --output <context.json>
    ```
 
 2. Read the complete policy text and legacy segment catalog in the generated context. Interpret policy metadata, structure, and meaning semantically; do not assume YAML front matter or Markdown heading conventions. Resolve every preparation diagnostic before continuing.
@@ -25,13 +25,13 @@ Convert an unchanged legacy SOPStruct graph into a source-grounded current-schem
 6. Run the compiler:
 
    ```powershell
-   .\.venv\Scripts\python.exe adapter\adapt-sopstruct-graph\scripts\adapter.py compile --context <context.json> --plan <adaptation-plan.json> --memory <memory-template.md> --report-output <conversion-report.json> --model <model> --reasoning-effort <effort>
+   .\.venv\Scripts\python.exe SOPstruct-adapter\adapt-sopstruct-graph\scripts\adapter.py compile --context <context.json> --plan <adaptation-plan.json> --memory <memory-template.md> --report-output <conversion-report.json> --model <model> --reasoning-effort <effort>
    ```
 
-   The compiler writes the execution inputs to `adapter/adapted-input/` using the fixed names `policy.md`, `graph.json`, `overlay.json`, and `memory.md`.
+   The compiler writes the execution inputs to `SOPstruct-adapter/adapted-input/` using the fixed names `policy.md`, `graph.json`, `overlay.json`, and `memory.md`.
 7. If compilation fails, inspect the conversion report. Repair only the reported plan fields.
 8. Read `references/04-review.md` and review the compiled graph and memory template against the policy.
-9. Recompile after any review correction. Deliver `adapter/adapted-input/` and the conversion report.
+9. Recompile after any review correction. Deliver `SOPstruct-adapter/adapted-input/` and the conversion report.
 
 ## Non-negotiable rules
 

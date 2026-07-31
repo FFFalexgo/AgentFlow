@@ -2,7 +2,7 @@
 
 ## Scope
 
-This audit compares the current project against *Generating Structured Plan Representation of Procedures with LLMs* by Garg et al. (arXiv:2504.00029v1, 2025), using the local source [`sop-struct-paper.pdf`](sop-struct-paper.pdf). The implementation reviewed is the current working copy of [`SKILL.md`](SKILL.md), [`References/schema.md`](References/schema.md), [`References/categories.md`](References/categories.md), and [`References/example.md`](References/example.md).
+This audit compares the current project against *Generating Structured Plan Representation of Procedures with LLMs* by Garg et al. (arXiv:2504.00029v1, 2025), using the local source [`sop-struct-paper.pdf`](References/sop-struct-paper.pdf). The implementation reviewed is the current working copy of [`SKILL.md`](SKILL.md), [`References/schema.md`](References/schema.md), [`References/categories.md`](References/categories.md), and [`References/example.md`](References/example.md).
 
 The term **implementation** needs qualification: this repository currently contains a prompt-based skill specification, a prose schema, and an example. It contains no executable SOPStruct pipeline, schema validator, graph engine, PDDL adapter, tests, or evaluation datasets.
 
