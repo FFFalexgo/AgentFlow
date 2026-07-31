@@ -1,0 +1,272 @@
+# Subplan 2: Deep Agent Runtime and Node Instruction
+
+## Scope
+
+This subplan defines runtime guidance, native Deep Agents configuration, filesystem permissions, structured output, attempt isolation, and the current-node invocation message.
+
+## Placement rules
+
+Each kind of information has one home:
+
+| Information | Location |
+| --- | --- |
+| Default Deep Agents tool behavior | Deep Agents built-in system prompt |
+| Stable executor rules | Runtime `AGENTS.md` |
+| Current memory contents | `/memory.md`, loaded through `memory=` |
+| Current node ID, category, attempt, prompt, applicable overlay guidance, result requirement, and allowed outcomes | Invocation message |
+| Workspace file availability and enforcement | `FilesystemBackend` and `permissions=` |
+| Result shape | `response_format=NodeResult` |
+| Workflow persistence | `checkpointer=` |
+| Node-bound skills merged from graph and overlay | Native `skills=` argument |
+
+The executor does not add a custom `system_prompt`. Deep Agents retains its default system prompt, while runtime `AGENTS.md` supplies the executor-specific stable rules.
+
+## Runtime `AGENTS.md`
+
+The packaged runtime guidance lives at:
+
+```text
+src/policy_graph_executor/agent/AGENTS.md
+```
+
+The executor copies it to `/AGENTS.md` in each execution workspace.
+
+The file defines:
+
+### Node scope
+
+- Execute only the current node.
+- Treat the supplied node prompt and result requirement as authoritative.
+- Do not continue to another graph node.
+- Do not select or return a next-node ID.
+- Do not retry autonomously.
+
+### Source authority
+
+- Do not inspect the original policy.
+- Do not reconstruct policy requirements from outside sources.
+- Use the supplied node prompt, result requirement, category, and allowed outcomes.
+- Apply supplied graph-wide and node-specific human guidance additively.
+- Treat graph policy references as provenance.
+
+### Evidence
+
+- Do not invent missing evidence.
+- Distinguish observation, calculation, and conclusion.
+- Preserve material uncertainty.
+- Cite concrete input, memory, knowledge, or finalized-history locations.
+- Report missing or ambiguous information instead of guessing.
+
+### Working memory
+
+- Read variable definitions and scopes before assigning values.
+- Match variables by meaning and scope.
+- Update an existing matching variable instead of creating a duplicate.
+- Create a structured working-memory variable only when no existing variable matches.
+- Do not copy node history into `memory.md`.
+- Do not repeat memory edits in the structured response.
+
+### Workspace boundaries
+
+- Primary inputs and optional knowledge are under `/inputs`.
+- Shared writable memory is `/memory.md`.
+- Finalized prior results are in `/node-history.json`.
+- Do not read `/graph.json` or `/overlay.json`.
+- Do not write `/graph.json`, `/overlay.json`, `/AGENTS.md`, `/node-history.json`, or files under `/inputs`.
+- Do not access paths outside the execution workspace.
+
+### Response
+
+- Return only the structured semantic result.
+- For Decide nodes, return exactly one allowed outcome.
+- Never return a next-node ID.
+- Include evidence required by the node category and result requirement.
+
+## Native memory loading
+
+Deep Agents loads both stable guidance and current working memory through its native memory middleware:
+
+```python
+memory=[
+    "/AGENTS.md",
+    "/memory.md",
+]
+```
+
+This is the installed Deep Agents `memory=` argument. It loads the listed files at agent startup and injects them into the system prompt.
+
+Each attempt uses a new thread ID, so a retry loads the current `memory.md` after edits from the previous attempt. The agent may use `read_file` when it needs to reread memory during the same attempt.
+
+## Native workspace access
+
+Use:
+
+```python
+FilesystemBackend(root_dir=execution_workspace)
+```
+
+Deep Agents provides `ls`, `read_file`, `write_file`, `edit_file`, `glob`, and `grep`. There is no separate `files` argument and no need to implement wrappers for workspace files.
+
+The invocation message does not explain how to use these tools. Deep Agents already documents its built-in tools in its default system prompt, and `AGENTS.md` identifies the stable workspace paths and restrictions.
+
+## Filesystem permissions
+
+Permissions enforce:
+
+- read access to `/inputs`, `/memory.md`, and `/node-history.json`;
+- write access only to `/memory.md`; and
+- denial of every other model-initiated filesystem read or write.
+
+The backend root prevents host paths outside the execution workspace from resolving.
+
+Permission tests verify both allowed and denied operations. Instruction text in `AGENTS.md` is not treated as the security boundary.
+
+## Shell and subagent removal
+
+Deep Agents includes `execute` and a general-purpose `task` subagent by default. Passing `tools=[]` or `subagents=[]` does not remove those built-ins.
+
+The executor registers a Deep Agents `HarnessProfile` for the configured model that:
+
+- excludes the `execute` tool; and
+- sets `GeneralPurposeSubagentProfile(enabled=False)`.
+
+No custom subagents are supplied. This removes `task` rather than merely instructing the model not to use it.
+
+## Skills
+
+For the current node, the executor reads skill bindings from both the graph node and its overlay node entry. It merges them by `ref`, preserves graph order followed by overlay additions, and collapses duplicates.
+
+The merged references are mapped to the supplied skill directories and passed through Deep Agents' native `skills=` argument. No plugin framework or remote registry is introduced.
+
+Skills are not required for the initial fixture because the current example graph and overlay contain no skill bindings.
+
+## Structured semantic response
+
+Use one Pydantic response model:
+
+```python
+from pydantic import BaseModel, Field
+
+
+class NodeResult(BaseModel):
+    summary: str
+    outcome: str | None = None
+    evidence_refs: list[str] = Field(default_factory=list)
+    reason_codes: list[str] = Field(default_factory=list)
+```
+
+The implementation adds non-empty-string and reasonable size constraints.
+
+The coordinator validates:
+
+- Observe requires a summary and at least one evidence reference and prohibits `outcome`;
+- Process requires a summary and prohibits `outcome`;
+- Decide requires a summary, at least one evidence reference, and exactly one declared branch outcome;
+- evidence references are unique;
+- reason codes are unique; and
+- result fields are bounded.
+
+## Node instruction assembly
+
+The invocation message contains only information that changes by node or attempt:
+
+1. node ID;
+2. category;
+3. attempt number;
+4. graph-owned node prompt;
+5. overlay graph guidance when non-empty;
+6. overlay node guidance when non-empty;
+7. graph-owned result requirement; and
+8. branch names and descriptions for a Decide node.
+
+The assembler does not repeat stable rules, filesystem instructions, memory instructions, history instructions, retry controls, downstream node IDs, or the Pydantic field list.
+
+```python
+def assemble_node_instruction(
+    *,
+    node_id: str,
+    attempt: int,
+    node: GraphNode,
+    graph_guidance: str | None,
+    node_guidance: str | None,
+) -> str:
+    ...
+```
+
+Example:
+
+```text
+# Graph Node Execution
+
+## Node identity
+
+Node ID: check_4_11_ei_annual_limit
+Category: decide
+Attempt: 1
+
+## Node instruction
+
+<node.prompt>
+
+## Human graph guidance
+
+<overlay.graph_guidance>
+
+## Human node guidance
+
+<overlay.nodes[node_id].guidance>
+
+## Result requirement
+
+<node.result_requirement>
+
+## Allowed outcomes
+
+- passed: <branch description>
+- failed: <branch description>
+```
+
+The assembler preserves graph-owned text verbatim, labels overlay guidance visibly, omits empty guidance sections, uses deterministic section order, omits outcomes for Observe and Process nodes, and never includes downstream node IDs.
+
+Overlay guidance is additive. It cannot replace the graph prompt, result requirement, category, controls, branches, or routing.
+
+## Deep Agent construction
+
+Conceptual construction:
+
+```python
+agent = create_deep_agent(
+    model=configured_model,
+    memory=["/AGENTS.md", "/memory.md"],
+    backend=FilesystemBackend(root_dir=execution_workspace),
+    permissions=filesystem_permissions,
+    skills=resolved_node_skill_directories or None,
+    response_format=NodeResult,
+    checkpointer=checkpointer,
+)
+```
+
+The executor uses no custom input, memory, knowledge, history, checkpoint, shell, or subagent tools.
+
+## Attempt isolation
+
+Each attempt uses a distinct LangGraph thread ID:
+
+```text
+<execution_id>:<node_id>:<attempt>
+```
+
+Cross-attempt information is communicated through the current `memory.md` and finalized `node-history.json`, not hidden conversation state.
+
+## Acceptance criteria
+
+- Both `AGENTS.md` and `memory.md` are loaded through `memory=`.
+- The default Deep Agents system prompt remains in use.
+- The invocation message contains only node-specific content.
+- Graph and node overlay guidance appear in deterministic labeled sections.
+- Node skills are merged from graph and overlay bindings.
+- Native filesystem tools can read allowed workspace files.
+- Only `memory.md` is writable by the agent.
+- `execute` and `task` are absent.
+- `NodeResult` is returned and category-validated.
+- A retry reloads the current `memory.md`.

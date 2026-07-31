@@ -1,0 +1,176 @@
+# Subplan 4: Testing and Delivery
+
+## Scope
+
+This subplan defines package layout, CLI behavior, deterministic tests, opt-in live tests, and implementation phases.
+
+## Package layout
+
+Start with:
+
+```text
+src/policy_graph_executor/
+|-- __init__.py
+|-- models.py
+|-- validation.py
+|-- prompt.py
+|-- history.py
+|-- runtime.py
+|-- cli.py
+`-- agent/
+    |-- AGENTS.md
+    `-- deepagent.py
+```
+
+Tests live under:
+
+```text
+tests/policy_graph_executor/
+```
+
+Combine modules when fewer files are clearer.
+
+## CLI
+
+Initial commands:
+
+```text
+python -m policy_graph_executor validate <graph.json>
+python -m policy_graph_executor run <execution-workspace>
+python -m policy_graph_executor resume <execution-workspace>
+python -m policy_graph_executor inspect <execution-workspace>
+```
+
+For a new run, the caller provides the graph-construction bundle, optional overlay, inputs, and any referenced skill directories. The bundle contains the runtime graph and its graph-bound `memory.md`. The executor creates the execution workspace and replaces only the file's execution-ID placeholder.
+
+## Graph and workspace tests
+
+- valid single-entry linear graph;
+- valid multiple-entry independent linear paths;
+- invalid graph shape;
+- unknown entry node;
+- unknown route target;
+- cycle;
+- unreachable node;
+- fan-out rejected;
+- fan-in rejected;
+- invalid category routing;
+- invalid attempt controls;
+- valid overlay;
+- overlay graph-ID mismatch;
+- overlay graph-hash mismatch;
+- unknown overlay node;
+- deterministic graph and overlay knowledge merge;
+- deterministic graph and overlay skill merge;
+- overlay application leaves graph-owned fields unchanged;
+- workspace initialization;
+- graph-bound `memory.md` validation;
+- `memory.md` preservation apart from the execution-ID placeholder; and
+- node-history initialization.
+
+## Runtime `AGENTS.md` tests
+
+- current-node scope is explicit;
+- original-policy reading is prohibited;
+- traversal and retry are prohibited;
+- workspace ownership is explicit;
+- memory rules match `schema/MEMORY.md`; and
+- response rules match graph categories.
+
+## Deep Agents configuration tests
+
+- `memory=` loads `/AGENTS.md` and `/memory.md`;
+- the default Deep Agents system prompt remains enabled;
+- `FilesystemBackend` is rooted at the execution workspace;
+- allowed files are readable;
+- only `/memory.md` is writable;
+- `/graph.json` and `/overlay.json` are inaccessible to the agent;
+- paths outside the workspace are inaccessible;
+- `execute` is absent;
+- `task` is absent;
+- native structured output returns `NodeResult`;
+- attempt thread IDs are unique; and
+- retries reload the current memory file.
+
+## Prompt tests
+
+- complete Observe message snapshot;
+- complete Process message snapshot;
+- complete Decide message snapshot;
+- node prompt preserved verbatim;
+- result requirement preserved verbatim;
+- declared outcomes included without downstream node IDs;
+- graph-wide overlay guidance included when non-empty;
+- node overlay guidance included when non-empty;
+- graph guidance precedes node guidance;
+- empty overlay guidance omitted;
+- graph prompt and result requirement remain unchanged;
+- stable rules are not repeated;
+- filesystem instructions are not repeated;
+- memory and history instructions are not repeated;
+- retry controls are excluded; and
+- response field instructions are not repeated.
+
+## Coordinator tests with a fake agent
+
+- multiple entry paths execute in declared order;
+- Observe routing;
+- Process routing;
+- Decide routing;
+- terminal path transition;
+- business `failed` outcome;
+- invalid outcome control;
+- missing-input control;
+- invocation-error control;
+- retry numbering;
+- retry exhaustion;
+- failed-attempt memory persistence;
+- final disposition using finalized history; and
+- schema-valid history after each attempt.
+
+## Checkpoint tests
+
+- workflow state is persisted through the native checkpointer;
+- stopped execution resumes from saved state;
+- finalized attempts do not restart;
+- interrupted attempts are recorded once;
+- outer workflow and Deep Agent thread IDs do not collide; and
+- no custom checkpoint file is created.
+
+## Live tests
+
+Live model tests are opt-in and excluded from ordinary pytest runs.
+
+The first live test executes one representative node. The complete paystub graph runs only after the deterministic coordinator and fixture-backed tests pass.
+
+## Implementation phases
+
+### Phase 1: graph and history contracts
+
+Deliver graph and overlay loading, schema validation, graph-aware validation, overlay target validation, deterministic binding merges, topology enforcement, workspace initialization, node-history initialization, and atomic history writes.
+
+Exit condition: the example graph validates, unsupported topology returns clear errors, and fixture-backed history remains schema-valid.
+
+### Phase 2: runtime agent contract
+
+Deliver runtime `AGENTS.md`, native memory loading, filesystem permissions, shell and subagent removal, graph-and-overlay skill binding, `NodeResult`, additive overlay guidance assembly, and fake-agent boundaries.
+
+Exit condition: complete Observe, Process, and Decide messages pass review, and configuration tests prove the intended Deep Agents capability boundary.
+
+### Phase 3: LangGraph coordinator
+
+Deliver typed execution state, sequential entry scheduling, attempt lifecycle, deterministic routing, graph controls, native checkpointing, and resume behavior.
+
+Exit condition: fixture-backed independent paths execute and resume without duplicate attempts or a custom checkpoint document.
+
+### Phase 4: paystub fixture
+
+Deliver a paystub execution workspace created from its graph-bound `memory.md` and overlay, representative inputs and optional knowledge, fixture-backed results, and a final-disposition history test.
+
+Exit condition: completed checks have traceable evidence and missing resources follow graph controls.
+
+### Phase 5: opt-in live execution
+
+Deliver configured model invocation and one live node test before attempting the complete paystub graph.
+
+Exit condition: a live attempt uses only allowed capabilities and returns a valid structured result.
