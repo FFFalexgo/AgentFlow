@@ -3,6 +3,7 @@
 import hashlib
 import json
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -10,6 +11,8 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GRAPH_SCHEMA = PROJECT_ROOT / "schema" / "graph.schema.json"
+DEFAULT_HISTORY_SCHEMA = PROJECT_ROOT / "schema" / "node-history.schema.json"
+DEFAULT_OVERLAY_SCHEMA = PROJECT_ROOT / "schema" / "overlay.schema.json"
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,13 +25,25 @@ class ValidationIssue:
     invalid_value: str | int | float | bool | None = None
 
 
-class GraphValidationError(ValueError):
-    """Raised when a graph violates its schema or graph-aware contracts."""
+class ValidationError(ValueError):
+    """Raised when validation produces one or more structured issues."""
 
     def __init__(self, issues: list[ValidationIssue]) -> None:
         self.issues = tuple(issues)
         summary = "; ".join(f"{issue.code} at {issue.path}: {issue.message}" for issue in issues)
         super().__init__(summary)
+
+
+class GraphValidationError(ValidationError):
+    """Raised when a graph violates its schema or graph-aware contracts."""
+
+
+class OverlayValidationError(ValidationError):
+    """Raised when an overlay violates its schema or target graph."""
+
+
+class HistoryValidationError(ValidationError):
+    """Raised when node history violates its schema or execution identity."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,37 +54,144 @@ class Route:
 
 
 def load_json_object(path: Path) -> dict[str, Any]:
-    """Load one UTF-8 JSON object."""
+    """Load one UTF-8 JSON object without applying a domain schema."""
 
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         issue = ValidationIssue(code="invalid_json", path="$", message=str(error))
-        raise GraphValidationError([issue]) from error
+        raise ValidationError([issue]) from error
     if not isinstance(value, dict):
-        issue = ValidationIssue(code="schema_type", path="$", message="The document must be a JSON object.", invalid_value=_safe_invalid_value(value))
-        raise GraphValidationError([issue])
+        issue = ValidationIssue(
+            code="schema_type",
+            path="$",
+            message="The document must be a JSON object.",
+            invalid_value=_safe_invalid_value(value),
+        )
+        raise ValidationError([issue])
     return value
-
-
-def load_and_validate_graph(path: Path, schema_path: Path | None = None) -> dict[str, Any]:
-    """Load and validate one runtime graph."""
-
-    graph = load_json_object(path)
-    validate_graph(graph, schema_path=schema_path)
-    return graph
 
 
 def validate_graph(graph: dict[str, Any], schema_path: Path | None = None) -> None:
     """Validate graph schema, references, topology, and provenance."""
 
-    schema = _load_schema(schema_path or DEFAULT_GRAPH_SCHEMA)
+    try:
+        schema = _load_schema(schema_path or DEFAULT_GRAPH_SCHEMA)
+    except ValidationError as error:
+        raise GraphValidationError(list(error.issues)) from error
     schema_issues = _schema_issues(graph, schema)
     if schema_issues:
         raise GraphValidationError(schema_issues)
     graph_issues = _graph_issues(graph)
     if graph_issues:
         raise GraphValidationError(graph_issues)
+
+
+def validate_history(
+    history: dict[str, Any],
+    execution_id: str,
+    graph_id: str | None = None,
+    graph_version: str | None = None,
+    graph_hash: str | None = None,
+    schema_path: Path | None = None,
+) -> None:
+    """Validate history schema, execution ID, and optional graph identity."""
+
+    try:
+        schema = _load_schema(schema_path or DEFAULT_HISTORY_SCHEMA)
+    except ValidationError as error:
+        raise HistoryValidationError(list(error.issues)) from error
+    issues = _schema_issues(history, schema)
+    if not issues:
+        metadata = history["history_metadata"]
+        actual_execution_id = metadata["execution_id"]
+        if actual_execution_id != execution_id:
+            issues.append(
+                ValidationIssue(
+                    code="history_execution_id_mismatch",
+                    path="$.history_metadata.execution_id",
+                    message=(
+                        f"History execution ID {actual_execution_id!r} does not "
+                        f"match {execution_id!r}."
+                    ),
+                    invalid_value=actual_execution_id,
+                )
+            )
+        expected_graph = {
+            "graph_id": graph_id,
+            "graph_version": graph_version,
+            "graph_hash": graph_hash,
+        }
+        for field, expected in expected_graph.items():
+            if expected is not None and metadata[field] != expected:
+                issues.append(
+                    ValidationIssue(
+                        code=f"history_{field}_mismatch",
+                        path=f"$.history_metadata.{field}",
+                        message=(
+                            f"History {field.replace('_', ' ')} "
+                            f"{metadata[field]!r} does not match {expected!r}."
+                        ),
+                        invalid_value=metadata[field],
+                    )
+                )
+    if issues:
+        raise HistoryValidationError(issues)
+
+
+def validate_overlay(
+    overlay: dict[str, Any],
+    graph: dict[str, Any],
+    schema_path: Path | None = None,
+) -> None:
+    """Validate overlay schema and its target graph identity."""
+
+    try:
+        schema = _load_schema(schema_path or DEFAULT_OVERLAY_SCHEMA)
+    except ValidationError as error:
+        raise OverlayValidationError(list(error.issues)) from error
+    schema_issues = _schema_issues(overlay, schema)
+    if schema_issues:
+        raise OverlayValidationError(schema_issues)
+    metadata = graph["graph_metadata"]
+    target = overlay["overlay_metadata"]["target_graph"]
+    issues: list[ValidationIssue] = []
+    if target["graph_id"] != metadata["graph_id"]:
+        issues.append(
+            ValidationIssue(
+                code="overlay_graph_id_mismatch",
+                path="$.overlay_metadata.target_graph.graph_id",
+                message=(
+                    f"Overlay graph ID {target['graph_id']!r} does not match "
+                    f"runtime graph {metadata['graph_id']!r}."
+                ),
+                invalid_value=target["graph_id"],
+            )
+        )
+    expected_hash = canonical_graph_hash(graph)
+    if target["graph_hash"] != expected_hash:
+        issues.append(
+            ValidationIssue(
+                code="overlay_graph_hash_mismatch",
+                path="$.overlay_metadata.target_graph.graph_hash",
+                message="Overlay graph hash does not match the canonical runtime graph hash.",
+                invalid_value=target["graph_hash"],
+            )
+        )
+    for node_id in overlay["nodes"]:
+        if node_id not in graph["nodes"]:
+            issues.append(
+                ValidationIssue(
+                    code="overlay_node_missing",
+                    path=f"$.nodes.{node_id}",
+                    message=f"Overlay node {node_id!r} does not exist in the runtime graph.",
+                    invalid_value=node_id,
+                )
+            )
+    if issues:
+        raise OverlayValidationError(
+            sorted(issues, key=lambda issue: (issue.path, issue.code))
+        )
 
 
 def canonical_graph_hash(graph: dict[str, Any]) -> str:
@@ -79,21 +201,29 @@ def canonical_graph_hash(graph: dict[str, Any]) -> str:
     return f"sha256:{hashlib.sha256(content).hexdigest()}"
 
 
+@lru_cache(maxsize=None)
 def _load_schema(path: Path) -> dict[str, Any]:
     try:
         schema = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         issue = ValidationIssue(code="schema_unavailable", path="$", message=f"Cannot load schema {path}: {error}")
-        raise GraphValidationError([issue]) from error
+        raise ValidationError([issue]) from error
     if not isinstance(schema, dict):
         issue = ValidationIssue(code="schema_unavailable", path="$", message=f"Schema {path} is not a JSON object.")
-        raise GraphValidationError([issue])
+        raise ValidationError([issue])
     return schema
 
 
 def _schema_issues(instance: object, schema: dict[str, Any]) -> list[ValidationIssue]:
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
-    errors = sorted(validator.iter_errors(instance), key=lambda error: (error.json_path, str(error.validator), error.message))
+    errors = sorted(
+        validator.iter_errors(instance),
+        key=lambda error: (
+            error.json_path,
+            str(error.validator),
+            error.message,
+        ),
+    )
     return [
         ValidationIssue(
             code=f"schema_{error.validator}",

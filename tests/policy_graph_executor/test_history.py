@@ -1,0 +1,213 @@
+import copy
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+import policy_graph_executor.history as history_module
+from policy_graph_executor.graph import PolicyGraph
+from policy_graph_executor.history import HistorySession
+from policy_graph_executor.validation import HistoryValidationError, ValidationError
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def graph() -> PolicyGraph:
+    return PolicyGraph.load(ROOT / "schema" / "graph.example.json")
+
+
+@pytest.fixture
+def history_path(tmp_path: Path, graph: PolicyGraph) -> Path:
+    path = tmp_path / "node-history.json"
+    HistorySession.initialize(
+        path,
+        execution_id="execution_001",
+        graph=graph,
+        created_at=datetime(2026, 7, 29, 12, 0, tzinfo=timezone.utc),
+    )
+    return path
+
+
+@pytest.fixture
+def completed_entry() -> dict:
+    example = json.loads(
+        (ROOT / "schema" / "node-history.example.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    return example["entries"][0]
+
+
+def test_initialize_creates_graph_bound_empty_history(
+    history_path: Path,
+    graph: PolicyGraph,
+) -> None:
+    document = json.loads(history_path.read_text(encoding="utf-8"))
+    assert document["entries"] == []
+    assert document["history_metadata"] == {
+        "schema_version": "1.0.0",
+        "execution_id": "execution_001",
+        "graph_id": graph.graph_id,
+        "graph_version": graph.graph_version,
+        "graph_hash": graph.graph_hash,
+        "created_at": "2026-07-29T12:00:00Z",
+    }
+
+
+def test_history_session_keeps_populated_history_schema_valid(
+    history_path: Path,
+    graph: PolicyGraph,
+    completed_entry: dict,
+) -> None:
+    session = HistorySession.load(
+        history_path,
+        execution_id="execution_001",
+        graph=graph,
+    )
+    session.append(completed_entry)
+    persisted = json.loads(history_path.read_text(encoding="utf-8"))
+    assert session.document == persisted
+    assert session.entries == (completed_entry,)
+
+
+def test_missing_history_is_reported_without_creating_a_file(
+    tmp_path: Path,
+    graph: PolicyGraph,
+) -> None:
+    path = tmp_path / "missing-node-history.json"
+    with pytest.raises(ValidationError) as raised:
+        HistorySession.load(
+            path,
+            execution_id="execution_001",
+            graph=graph,
+        )
+    assert raised.value.issues[0].code == "invalid_json"
+    assert not path.exists()
+
+
+def test_append_does_not_retain_caller_entry_object(
+    history_path: Path,
+    graph: PolicyGraph,
+    completed_entry: dict,
+) -> None:
+    entry_before = copy.deepcopy(completed_entry)
+    session = HistorySession.load(
+        history_path,
+        execution_id="execution_001",
+        graph=graph,
+    )
+    session.append(completed_entry)
+    completed_entry["result"]["summary"] = "Changed by caller."
+    assert session.entries[0] == entry_before
+
+
+def test_invalid_entry_rolls_back_memory_and_preserves_file(
+    history_path: Path,
+    graph: PolicyGraph,
+    completed_entry: dict,
+) -> None:
+    before = history_path.read_bytes()
+    session = HistorySession.load(
+        history_path,
+        execution_id="execution_001",
+        graph=graph,
+    )
+    del completed_entry["completed_at"]
+    with pytest.raises(HistoryValidationError) as raised:
+        session.append(completed_entry)
+    assert any(
+        issue.code == "schema_required" and issue.path == "$.entries[0]"
+        for issue in raised.value.issues
+    )
+    assert history_path.read_bytes() == before
+    assert session.entries == ()
+
+
+def test_execution_id_mismatch_preserves_existing_history(
+    history_path: Path,
+    graph: PolicyGraph,
+) -> None:
+    before = history_path.read_bytes()
+    with pytest.raises(
+        HistoryValidationError,
+        match="history_execution_id_mismatch",
+    ):
+        HistorySession.load(
+            history_path,
+            execution_id="another_execution",
+            graph=graph,
+        )
+    assert history_path.read_bytes() == before
+
+
+def test_graph_identity_mismatch_is_rejected(
+    history_path: Path,
+    graph: PolicyGraph,
+) -> None:
+    document = json.loads(history_path.read_text(encoding="utf-8"))
+    document["history_metadata"]["graph_hash"] = "sha256:" + "0" * 64
+    history_path.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(HistoryValidationError) as raised:
+        HistorySession.load(
+            history_path,
+            execution_id="execution_001",
+            graph=graph,
+        )
+    assert any(
+        issue.code == "history_graph_hash_mismatch"
+        for issue in raised.value.issues
+    )
+
+
+def test_replace_failure_rolls_back_memory_and_preserves_file(
+    history_path: Path,
+    graph: PolicyGraph,
+    completed_entry: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    before = history_path.read_bytes()
+    session = HistorySession.load(
+        history_path,
+        execution_id="execution_001",
+        graph=graph,
+    )
+
+    def fail_replace(source: Path, target: Path) -> None:
+        raise OSError("simulated replacement failure")
+
+    monkeypatch.setattr(history_module.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="simulated replacement failure"):
+        session.append(completed_entry)
+    assert history_path.read_bytes() == before
+    assert session.entries == ()
+    assert list(history_path.parent.glob(".node-history.json.*.tmp")) == []
+
+
+def test_history_file_is_loaded_once_for_multiple_appends(
+    history_path: Path,
+    graph: PolicyGraph,
+    completed_entry: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    load_count = 0
+    original_loader = history_module.load_json_object
+
+    def counted_loader(path: Path) -> dict:
+        nonlocal load_count
+        load_count += 1
+        return original_loader(path)
+
+    monkeypatch.setattr(history_module, "load_json_object", counted_loader)
+    session = HistorySession.load(
+        history_path,
+        execution_id="execution_001",
+        graph=graph,
+    )
+    session.append(completed_entry)
+    second_entry = copy.deepcopy(completed_entry)
+    second_entry["attempt"] = 2
+    session.append(second_entry)
+    assert load_count == 1
+    assert len(session.entries) == 2

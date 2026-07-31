@@ -124,3 +124,59 @@ def test_segment_ids_are_unique(graph: dict) -> None:
     with pytest.raises(GraphValidationError) as raised:
         validate_graph(graph)
     assert "segment_id_duplicate" in issue_codes(raised.value)
+
+
+@pytest.mark.parametrize("node_id", ["extract_fields", "prepare_review_note"])
+def test_observe_and_process_nodes_reject_decide_routing(
+    graph: dict,
+    node_id: str,
+) -> None:
+    node = graph["nodes"][node_id]
+    node.pop("next")
+    node["branches"] = {
+        "complete": {"description": "Complete.", "next": []}
+    }
+    with pytest.raises(GraphValidationError) as raised:
+        validate_graph(graph)
+    assert any(
+        issue.code == "schema_not" and issue.path == f"$.nodes.{node_id}"
+        for issue in raised.value.issues
+    )
+
+
+def test_decide_node_rejects_linear_routing(graph: dict) -> None:
+    node = graph["nodes"]["check_ei_cap"]
+    node.pop("branches")
+    node["next"] = []
+    with pytest.raises(GraphValidationError) as raised:
+        validate_graph(graph)
+    assert any(
+        issue.code == "schema_not"
+        and issue.path == "$.nodes.check_ei_cap"
+        for issue in raised.value.issues
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "code"),
+    [
+        ("on_missing_input", "retry", "schema_enum"),
+        ("on_invalid_output", "skip", "schema_enum"),
+        ("on_error", "block", "schema_enum"),
+        ("max_attempts", 0, "schema_minimum"),
+    ],
+)
+def test_invalid_controls_have_stable_codes_and_paths(
+    graph: dict,
+    field: str,
+    value: object,
+    code: str,
+) -> None:
+    graph["nodes"]["extract_fields"]["control"][field] = value
+    with pytest.raises(GraphValidationError) as raised:
+        validate_graph(graph)
+    assert any(
+        issue.code == code
+        and issue.path == f"$.nodes.extract_fields.control.{field}"
+        for issue in raised.value.issues
+    )

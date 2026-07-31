@@ -136,9 +136,9 @@ No custom subagents are supplied. This removes `task` rather than merely instruc
 
 For the current node, the executor reads skill bindings from both the graph node and its overlay node entry. It merges them by `ref`, preserves graph order followed by overlay additions, and collapses duplicates.
 
-The merged references are mapped to the supplied skill directories and passed through Deep Agents' native `skills=` argument. No plugin framework or remote registry is introduced.
+The merged references are mapped to supplied skill directories. The executor rejects an unresolved binding or missing directory before agent creation, then passes the resolved directories through Deep Agents' native `skills=` argument. Deep Agents validates discovered `SKILL.md` metadata, but missing or invalid skills are recoverable load warnings rather than a fail-closed binding check. No plugin framework or remote registry is introduced.
 
-Skills are not required for the initial fixture because the current example graph and overlay contain no skill bindings.
+Skill resolution tests use local fixture directories. No remote skill registry is introduced.
 
 ## Structured semantic response
 

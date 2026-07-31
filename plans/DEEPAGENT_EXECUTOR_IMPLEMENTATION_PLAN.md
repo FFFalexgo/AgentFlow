@@ -37,9 +37,9 @@ These boundaries resolve requirements that appear in more than one design docume
 
 ## Current status
 
-Phase 1 is in progress. The object ownership model is approved, but the procedural implementation still requires revision before the gate can pass.
+Phase 1 implementation is in progress and remains under review.
 
-Implemented so far, pending migration to the approved object model:
+Completed:
 
 - Graph loading and JSON Schema validation.
 - Stable graph validation issues.
@@ -49,7 +49,7 @@ Implemented so far, pending migration to the approved object model:
 - Multiple independent entry-path validation.
 - Canonical graph hashing.
 - Workspace initialization.
-- Graph-bound memory validation and execution-ID substitution.
+- Memory-file copying with execution-ID substitution.
 - Empty node-history initialization and workspace validation.
 - Overlay loading, schema validation, and target validation.
 - Deterministic knowledge and skill reference merging.
@@ -75,7 +75,7 @@ Primary files:
 - Add `src/policy_graph_executor/graph.py`.
 - Load and validate `graph.json` through `PolicyGraph.load()`.
 - Accept an optional overlay source in the same load operation.
-- Retain the validated graph, optional overlay, exact source bytes, and canonical graph hash for the object lifetime.
+- Retain the validated graph, optional overlay, source paths, and canonical graph hash for the object lifetime.
 - Expose graph identity and node access through methods and properties without exposing mutable internal documents.
 - Validate overlay schema, graph ID, graph hash, and node IDs during construction.
 - Do not create or persist an effective graph.
@@ -129,9 +129,9 @@ Primary files:
 - Keep `WorkspaceConfig` as initialization input rather than a lifecycle owner.
 - Make `ExecutionWorkspace` the execution aggregate containing execution identity, canonical paths, one `PolicyGraph`, and one `HistorySession`.
 - Implement `ExecutionWorkspace.initialize()` for new workspaces and `ExecutionWorkspace.load()` for existing workspaces and resume.
-- Write the exact graph and optional overlay bytes retained by `PolicyGraph`.
+- Copy the validated graph and optional overlay source files without JSON reserialization.
 - Omit `overlay.json` when the graph object has no overlay.
-- Instantiate and validate graph-bound memory during workspace initialization.
+- Copy the supplied memory file while substituting its execution-ID placeholder.
 - Preserve temporary-workspace cleanup on failure.
 - Return a live `ExecutionWorkspace`, not independent paths and documents.
 
@@ -174,7 +174,7 @@ Required checks:
 6. Root the native filesystem backend at the execution workspace.
 7. Enforce read and write permissions with tests.
 8. Remove `execute` and disable the general-purpose `task` subagent.
-9. Resolve merged node skills to native skill directories.
+9. Resolve merged node skills to existing native skill directories and reject unresolved bindings before agent creation.
 10. Assign a unique thread ID to every attempt.
 
 Primary files:
@@ -292,7 +292,7 @@ Phase 5 is complete when:
 
 | Phase | Status | Gate status |
 | --- | --- | --- |
-| Phase 1: Graph and history contracts | In progress | Architecture revision required |
+| Phase 1: Graph and history contracts | In progress | Implementation under review |
 | Phase 2: Runtime agent contract | Not started | Waiting for Phase 1 |
 | Phase 3: LangGraph coordinator | Not started | Waiting for Phase 2 |
 | Phase 4: Paystub fixture and CLI | Not started | Waiting for Phase 3 |

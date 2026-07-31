@@ -68,12 +68,12 @@ For a new run, the caller provides the graph-construction bundle, optional overl
 - deterministic graph and overlay skill merge;
 - overlay application leaves graph-owned fields unchanged;
 - `PolicyGraph` loads graph and optional overlay once;
-- `PolicyGraph` retains exact source bytes and canonical graph identity;
+- `PolicyGraph` retains source paths and canonical graph identity;
 - `PolicyGraph` exposes deterministic node guidance, knowledge, and skill resolution;
 - `ExecutionWorkspace` initialization;
 - `ExecutionWorkspace` loading for an existing execution;
 - the workspace aggregate contains one `PolicyGraph` and one `HistorySession`;
-- graph-bound `memory.md` validation;
+- memory-file execution-ID substitution;
 - `memory.md` preservation apart from the execution-ID placeholder; and
 - `HistorySession` initialization and loading;
 - multiple appends do not reread `node-history.json`;
