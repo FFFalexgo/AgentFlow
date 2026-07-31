@@ -1,0 +1,805 @@
+{
+  "graph_metadata": {
+    "graph_id": "paystub_checks",
+    "graph_version": "0.1.0",
+    "schema_version": "2.0.0",
+    "policy_id": "dlmlfraud_124_paystub",
+    "generated_at": "2026-07-30T22:15:03.828593Z",
+    "lifecycle_status": "generated",
+    "generator": {
+      "model": "gpt-5.6-sol-cleanroom",
+      "reasoning_effort": "high"
+    }
+  },
+  "policy_sources": {
+    "dlmlfraud_124_paystub": {
+      "title": "Paystub Checks",
+      "version": "0.1.0",
+      "uri": "policy.md"
+    }
+  },
+  "segments": [
+    {
+      "segment_id": "segment_1",
+      "title": "Overview / Policy Summary",
+      "node_ids": []
+    },
+    {
+      "segment_id": "segment_2",
+      "title": "Presentation & Localization",
+      "node_ids": [
+        "check_1_1_side_by_side_template",
+        "check_1_2_french_localization"
+      ]
+    },
+    {
+      "segment_id": "segment_3",
+      "title": "Document Routing & Exceptions",
+      "node_ids": [
+        "check_2_1_government_paystub_suppression",
+        "check_2_2_skip_blank_pages"
+      ]
+    },
+    {
+      "segment_id": "segment_4",
+      "title": "Field Extraction & Identification",
+      "node_ids": [
+        "check_3_1_expected_field_presence",
+        "check_3_2_numerical_field_content",
+        "check_3_3_payment_date_alias",
+        "check_3_4_identify_valid_pay_types"
+      ]
+    },
+    {
+      "segment_id": "segment_5",
+      "title": "Pay Calculations & Validation",
+      "node_ids": [
+        "check_4_10_multi_page_aggregation",
+        "check_4_1_current_base_pay",
+        "check_4_2_current_gross_pay",
+        "check_4_9_sick_adjustment_ytd",
+        "check_4_3_ytd_gross_pay",
+        "check_4_8_negative_parenthetical_deductions",
+        "check_4_4_current_total_deductions",
+        "check_4_5_ytd_total_deductions",
+        "check_4_6_current_net_pay",
+        "check_4_7_ytd_net_pay",
+        "check_4_11_ei_annual_limit",
+        "check_4_12_cpp_cpp2_qpp_annual_limit"
+      ]
+    },
+    {
+      "segment_id": "segment_6",
+      "title": "Date / Business-Day Checks",
+      "node_ids": [
+        "check_5_1_deposit_date_business_day"
+      ]
+    },
+    {
+      "segment_id": "segment_7",
+      "title": "Anomaly Detection",
+      "node_ids": [
+        "check_6_1_static_net_pay"
+      ]
+    },
+    {
+      "segment_id": "segment_8",
+      "title": "Decision Logic",
+      "node_ids": [
+        "decide_final_disposition"
+      ]
+    }
+  ],
+  "entry_nodes": [
+    "check_1_1_side_by_side_template"
+  ],
+  "nodes": {
+    "check_1_1_side_by_side_template": {
+      "title": "Present side-by-side template results",
+      "category": "process",
+      "prompt": "Present the submitted document and matched template next to each other. Make corresponding fields directly comparable without requiring the reviewer to sweep across or toggle between separate views.",
+      "result_requirement": "Retain the side-by-side comparison artifact and whether both documents and their corresponding fields are directly comparable. Treat failure to meet the presentation requirements as a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_2"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_1_2_french_localization"
+      ]
+    },
+    "check_1_2_french_localization": {
+      "title": "Localize French rule labels",
+      "category": "process",
+      "prompt": "For a French paystub, display each checked rule or line-item label in French rather than English. Match the terminology used on the document so French-language reviewers can understand failures correctly. For a non-French paystub, record that localization is not applicable.",
+      "result_requirement": "Retain the localized labels or the not-applicable determination, the document terminology used, and whether the requirement was met. Treat an applicable localization failure as a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_2"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_2_1_government_paystub_suppression"
+      ]
+    },
+    "check_2_1_government_paystub_suppression": {
+      "title": "Apply government paystub suppression",
+      "category": "process",
+      "prompt": "Identify paystubs issued by Service Canada, National Defence, or the Government of Canada. For those employers, suppress the standard validation rules and apply only the limited checks supported for the identified document type. Do not invent the limited-check set when it is not supplied.",
+      "result_requirement": "Retain the employer determination, the supporting document evidence, which checks were enabled or suppressed, and whether the suppression requirement was applied. Treat a suppression failure as a Reject-level check failure; require review if the limited set for an identified government document type is unavailable.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_3"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_2_2_skip_blank_pages"
+      ]
+    },
+    "check_2_2_skip_blank_pages": {
+      "title": "Skip blank pages",
+      "category": "process",
+      "prompt": "Detect blank pages in the submission and exclude them from validation so only relevant paystub data is evaluated and blank pages do not cause incorrect flags.",
+      "result_requirement": "Retain evidence of the blank-page assessment and confirmation that no validation rule was run on a blank page. Treat failure to exclude a blank page as a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_3"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_4_10_multi_page_aggregation"
+      ]
+    },
+    "check_4_10_multi_page_aggregation": {
+      "title": "Aggregate multi-page paystub values",
+      "category": "process",
+      "prompt": "For a multi-page paystub, aggregate Gross Pay, YTD values, and all other relevant fields across the non-blank pages. Establish combined paystub-level values for downstream validation rather than validating pages in isolation. For a single-page paystub, preserve its paystub-level values without duplication.",
+      "result_requirement": "Retain the combined paystub-level fields, their contributing non-blank page evidence, and whether aggregation was complete. Treat an applicable aggregation failure as a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_3"
+        },
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_3_1_expected_field_presence"
+      ]
+    },
+    "check_3_1_expected_field_presence": {
+      "title": "Capture expected paystub fields",
+      "category": "observe",
+      "prompt": "Check for each expected field in English or French and capture its value when present or an empty value when absent: Employer or Company Name, including a name found in a logo; Current Regular Pay or Salary Amount, including Regular Time but not a rate; YTD Regular Pay or Salary Amount, including Regular Time; Payment Date, including Advice Date; Current and YTD CPP or QPP, including Government Pension; and Current and YTD EI.",
+      "result_requirement": "Retain one auditable observation for every expected field with its matched label, captured or empty value, and source evidence. Identify all absent expected fields. Treat absence of an expected field as a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_4"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_3_2_numerical_field_content"
+      ]
+    },
+    "check_3_2_numerical_field_content": {
+      "title": "Validate numerical field content",
+      "category": "decide",
+      "prompt": "Check that each cell contains the character type expected in its context. Before treating a cell as invalid, consider legitimate financial or business special characters. Empty cells and cells containing only numbers, symbols, or punctuation are valid. If any cell is invalid, identify its field name and exact content; otherwise return no invalid fields.",
+      "result_requirement": "Return exactly one semantic outcome: valid_content when all cells are valid, or invalid_content when one or more cells are invalid. Retain the contextual assessment and each invalid field name, content, and evidence. An invalid_content outcome is a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_4"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "valid_content": {
+          "description": "All assessed cells contain contextually valid character types.",
+          "next": [
+            "check_3_3_payment_date_alias"
+          ]
+        },
+        "invalid_content": {
+          "description": "At least one assessed cell contains contextually invalid content.",
+          "next": [
+            "check_3_3_payment_date_alias"
+          ]
+        }
+      }
+    },
+    "check_3_3_payment_date_alias": {
+      "title": "Identify payment date aliases",
+      "category": "observe",
+      "prompt": "Identify the payment date even when the document uses a label other than Payment Date. Preserve the matched alias and make the identified date available to downstream date-based checks.",
+      "result_requirement": "Retain the identified payment date, the source label or alias, and evidence, or an explicit missing-date observation. Treat failure to identify an available payment date through its alias as a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_4"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_3_4_identify_valid_pay_types"
+      ]
+    },
+    "check_3_4_identify_valid_pay_types": {
+      "title": "Identify valid pay types",
+      "category": "decide",
+      "prompt": "Recognize valid English and French pay types, including Bank Stat, Commission, Shift Premium, Overtime, Hourly Wage, Salary, Maternity Top-Up, Bonus, Gross Salary, and Salaire Brut. If Regular Pay is absent, search for alternative pay-type line items. Do not flag the document due to missing Regular Pay when at least one valid alternative is present. If no valid pay type is found, apply the existing validation behavior without inventing it.",
+      "result_requirement": "Return exactly one semantic outcome: regular_pay_found, valid_alternative_found, or no_valid_pay_type_found. Retain the matched labels and evidence. Missing Regular Pay is not a failure when valid_alternative_found; a no_valid_pay_type_found outcome follows the existing behavior and is a Reject-level check failure when that behavior fails.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_4"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "regular_pay_found": {
+          "description": "Regular Pay or its supported equivalent is present.",
+          "next": [
+            "check_4_1_current_base_pay"
+          ]
+        },
+        "valid_alternative_found": {
+          "description": "Regular Pay is absent, but another valid English or French pay type is present.",
+          "next": [
+            "check_4_1_current_base_pay"
+          ]
+        },
+        "no_valid_pay_type_found": {
+          "description": "Neither Regular Pay nor another valid supported pay type is present.",
+          "next": [
+            "check_4_1_current_base_pay"
+          ]
+        }
+      }
+    },
+    "check_4_1_current_base_pay": {
+      "title": "Validate current base pay",
+      "category": "decide",
+      "prompt": "Calculate current base pay as rate multiplied by hours. If hours or rate is missing, empty, non-numerical, or zero, leave the formula blank. If the rate already equals the reported current base pay, ignore hours and use the rate as base pay. Compare the applicable recalculated value with the reported current base pay.",
+      "result_requirement": "Return exactly one semantic outcome: matches, does_not_match, or formula_blank. Retain the reported values, calculation, applicable exception, comparison evidence, and outcome. A does_not_match outcome is a Reject-level check failure; formula_blank must preserve why calculation was not performed.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "matches": {
+          "description": "The applicable recalculation matches the reported current base pay.",
+          "next": [
+            "check_4_2_current_gross_pay"
+          ]
+        },
+        "does_not_match": {
+          "description": "The applicable recalculation does not match the reported current base pay.",
+          "next": [
+            "check_4_2_current_gross_pay"
+          ]
+        },
+        "formula_blank": {
+          "description": "The formula is blank because rate or hours is missing, empty, non-numerical, or zero.",
+          "next": [
+            "check_4_2_current_gross_pay"
+          ]
+        }
+      }
+    },
+    "check_4_2_current_gross_pay": {
+      "title": "Validate current gross pay",
+      "category": "decide",
+      "prompt": "Recalculate current gross pay as the sum of all Current earnings items. Use contextual reasoning to include items that increase pay and exclude non-earnings such as advanced repayment, pension plan contributions, union dues, and taxable benefits or TBI. Exclude line items with non-numerical values. Compare the recalculation with reported current gross pay.",
+      "result_requirement": "Return exactly one semantic outcome: matches or does_not_match. Retain the included and excluded items, values, calculation, reported amount, comparison evidence, and outcome. A does_not_match outcome is a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "matches": {
+          "description": "The sum of supported Current earnings items matches reported current gross pay.",
+          "next": [
+            "check_4_9_sick_adjustment_ytd"
+          ]
+        },
+        "does_not_match": {
+          "description": "The sum of supported Current earnings items does not match reported current gross pay.",
+          "next": [
+            "check_4_9_sick_adjustment_ytd"
+          ]
+        }
+      }
+    },
+    "check_4_9_sick_adjustment_ytd": {
+      "title": "Apply sick adjustments to YTD validation",
+      "category": "process",
+      "prompt": "Before validating YTD values, identify and apply sick adjustments that legitimately change expected YTD totals. A YTD discrepancy is suspicious only if it remains after the sick-adjustment logic is applied.",
+      "result_requirement": "Retain each applicable sick adjustment, its evidence, the adjusted expected YTD values, and any discrepancy that remains. Treat failure to apply a supported adjustment as a Reject-level check failure; separately retain whether a remaining discrepancy is suspicious as required by the policy text.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_4_3_ytd_gross_pay"
+      ]
+    },
+    "check_4_3_ytd_gross_pay": {
+      "title": "Validate YTD gross pay",
+      "category": "decide",
+      "prompt": "Recalculate YTD gross pay as the sum of all YTD earnings items, applying supported sick adjustments. Use contextual reasoning to include items that increase pay and exclude non-earnings such as advanced repayment, pension plan contributions, union dues, and taxable benefits or TBI. Exclude line items with non-numerical values. Compare the recalculation with reported YTD gross pay.",
+      "result_requirement": "Return exactly one semantic outcome: matches or does_not_match. Retain the included and excluded items, values, sick adjustments, calculation, reported amount, comparison evidence, and outcome. A does_not_match outcome is a Reject-level check failure and must retain whether a discrepancy remained after sick-adjustment logic.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "matches": {
+          "description": "The adjusted sum of supported YTD earnings items matches reported YTD gross pay.",
+          "next": [
+            "check_4_8_negative_parenthetical_deductions"
+          ]
+        },
+        "does_not_match": {
+          "description": "The adjusted sum of supported YTD earnings items does not match reported YTD gross pay.",
+          "next": [
+            "check_4_8_negative_parenthetical_deductions"
+          ]
+        }
+      }
+    },
+    "check_4_8_negative_parenthetical_deductions": {
+      "title": "Normalize signed deductions",
+      "category": "process",
+      "prompt": "Interpret negative deduction values and values shown in parentheses as negative. Apply their signs correctly during deduction and net-pay calculations, including when duplicate line items are present.",
+      "result_requirement": "Retain each normalized negative or parenthetical deduction, its original representation, normalized value, duplicate-line handling, and evidence. Treat incorrect sign handling that affects a calculation as a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_4_4_current_total_deductions"
+      ]
+    },
+    "check_4_4_current_total_deductions": {
+      "title": "Validate current total deductions",
+      "category": "decide",
+      "prompt": "Recalculate current total deductions as the sum of all Current deduction items. Apply negative and parenthetical signs correctly and handle duplicate line items. Exclude line items with non-numerical values. Compare the recalculation with reported current total deductions.",
+      "result_requirement": "Return exactly one semantic outcome: matches or does_not_match. Retain the included and excluded items, normalized values, calculation, reported amount, comparison evidence, and outcome. A does_not_match outcome is a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "matches": {
+          "description": "The normalized sum of Current deduction items matches reported current total deductions.",
+          "next": [
+            "check_4_5_ytd_total_deductions"
+          ]
+        },
+        "does_not_match": {
+          "description": "The normalized sum of Current deduction items does not match reported current total deductions.",
+          "next": [
+            "check_4_5_ytd_total_deductions"
+          ]
+        }
+      }
+    },
+    "check_4_5_ytd_total_deductions": {
+      "title": "Validate YTD total deductions",
+      "category": "decide",
+      "prompt": "Recalculate YTD total deductions as the sum of all YTD deduction items. Apply supported sick adjustments and negative or parenthetical signs correctly, including duplicate line items. Exclude line items with non-numerical values. Compare the recalculation with reported YTD total deductions.",
+      "result_requirement": "Return exactly one semantic outcome: matches or does_not_match. Retain the included and excluded items, normalized values, sick adjustments, calculation, reported amount, comparison evidence, and outcome. A does_not_match outcome is a Reject-level check failure and must retain whether a discrepancy remained after sick-adjustment logic.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "matches": {
+          "description": "The adjusted normalized sum of YTD deduction items matches reported YTD total deductions.",
+          "next": [
+            "check_4_6_current_net_pay"
+          ]
+        },
+        "does_not_match": {
+          "description": "The adjusted normalized sum of YTD deduction items does not match reported YTD total deductions.",
+          "next": [
+            "check_4_6_current_net_pay"
+          ]
+        }
+      }
+    },
+    "check_4_6_current_net_pay": {
+      "title": "Validate current net pay",
+      "category": "decide",
+      "prompt": "Recalculate current net pay by subtracting Current Total Deductions from Current Gross Pay, using correctly normalized deduction signs. Exclude any non-numerical item from the calculation. Compare the recalculation with reported current net pay.",
+      "result_requirement": "Return exactly one semantic outcome: matches or does_not_match. Retain the inputs, normalized calculation, reported amount, comparison evidence, and outcome. A does_not_match outcome is a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "matches": {
+          "description": "Current Gross Pay minus Current Total Deductions matches reported current net pay.",
+          "next": [
+            "check_4_7_ytd_net_pay"
+          ]
+        },
+        "does_not_match": {
+          "description": "Current Gross Pay minus Current Total Deductions does not match reported current net pay.",
+          "next": [
+            "check_4_7_ytd_net_pay"
+          ]
+        }
+      }
+    },
+    "check_4_7_ytd_net_pay": {
+      "title": "Validate YTD net pay",
+      "category": "decide",
+      "prompt": "Recalculate YTD net pay by subtracting YTD Total Deductions from YTD Gross Pay, using supported sick adjustments and correctly normalized deduction signs. Exclude any non-numerical item from the calculation. Compare the recalculation with reported YTD net pay.",
+      "result_requirement": "Return exactly one semantic outcome: matches or does_not_match. Retain the inputs, adjustments, normalized calculation, reported amount, comparison evidence, and outcome. A does_not_match outcome is a Reject-level check failure and must retain whether a discrepancy remained after sick-adjustment logic.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "matches": {
+          "description": "Adjusted YTD Gross Pay minus adjusted YTD Total Deductions matches reported YTD net pay.",
+          "next": [
+            "check_4_11_ei_annual_limit"
+          ]
+        },
+        "does_not_match": {
+          "description": "Adjusted YTD Gross Pay minus adjusted YTD Total Deductions does not match reported YTD net pay.",
+          "next": [
+            "check_4_11_ei_annual_limit"
+          ]
+        }
+      }
+    },
+    "check_4_11_ei_annual_limit": {
+      "title": "Validate the EI annual limit",
+      "category": "decide",
+      "prompt": "Compare EI values with the applicable CRA EI annual limit and include the pay date in the result. If Current EI is non-zero, skip the comparison and treat the check as valid. If both Current and YTD EI are zero or blank, skip the comparison and treat the check as invalid. If Current EI is zero or blank and YTD EI is non-zero, treat the check as valid only when YTD EI is less than or equal to the applicable EI cap; otherwise treat it as invalid. Require review if the approved cap data is unavailable.",
+      "result_requirement": "Return exactly one semantic outcome: valid or invalid. Retain Current EI, YTD EI, pay date, applicable cap and source when used, the triggered rule, calculation evidence, and outcome. An invalid outcome is a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "valid": {
+          "description": "The EI rule is valid under the applicable current/YTD condition and annual cap.",
+          "next": [
+            "check_4_12_cpp_cpp2_qpp_annual_limit"
+          ]
+        },
+        "invalid": {
+          "description": "The EI rule is invalid under the applicable current/YTD condition or annual cap.",
+          "next": [
+            "check_4_12_cpp_cpp2_qpp_annual_limit"
+          ]
+        }
+      }
+    },
+    "check_4_12_cpp_cpp2_qpp_annual_limit": {
+      "title": "Validate pension contribution annual limits",
+      "category": "decide",
+      "prompt": "Apply the policy's explicit removal of CPP2 validation: do not validate or flag standalone or combined CPP2 amounts. Compare CPP or QPP values, and QPP2 where applicable, with approved CRA annual cap data and include the pay date. If the document is not a Canadian paystub, skip the check, treat it as invalid, and set Current and YTD values blank. Determine the employee province from the paystub address and use QPP or QPP2 data for Quebec and CPP data otherwise. For pay dates before 2024-01-01, check only CPP or QPP: valid when Current is non-zero; invalid when Current and YTD are both zero or blank; otherwise valid only when YTD is less than or equal to the applicable cap. For pay dates on or after 2024-01-01, apply the same CPP or QPP rules and, for Quebec only, evaluate QPP2: valid when Current QPP2 is non-zero; when Current and YTD QPP2 are both zero or blank, valid as not required if YTD Gross Pay is less than or equal to the QPP pensionable cap and invalid otherwise; when Current QPP2 is zero or blank with a YTD value, valid only when YTD QPP2 is less than or equal to the QPP2 cap. Require review if approved cap data is unavailable or a combined amount cannot be evaluated without validating CPP2.",
+      "result_requirement": "Return exactly one semantic outcome: valid or invalid. Retain Canadian-status evidence, province and address evidence, pay date, Current and YTD values, applicable approved caps and sources, triggered date and province rules, explicit CPP2 exclusion, calculations, and outcome. An invalid outcome is a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_3"
+        },
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "valid": {
+          "description": "The applicable CPP, QPP, or QPP2 annual-limit rule is valid without evaluating CPP2.",
+          "next": [
+            "check_5_1_deposit_date_business_day"
+          ]
+        },
+        "invalid": {
+          "description": "The applicable CPP, QPP, or QPP2 annual-limit rule is invalid without evaluating CPP2.",
+          "next": [
+            "check_5_1_deposit_date_business_day"
+          ]
+        }
+      }
+    },
+    "check_5_1_deposit_date_business_day": {
+      "title": "Validate deposit business day",
+      "category": "decide",
+      "prompt": "Determine whether the paystub deposit date falls on a business day. Weekends and applicable statutory holidays are not valid business days. Require review if the applicable statutory-holiday data is unavailable.",
+      "result_requirement": "Return exactly one semantic outcome: valid_business_day or invalid_business_day. Retain the deposit date, weekday evidence, applicable holiday determination and source, and outcome. An invalid_business_day outcome is a Reject-level check failure.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_4"
+        },
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_6"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "valid_business_day": {
+          "description": "The deposit date is neither a weekend nor an applicable statutory holiday.",
+          "next": [
+            "check_6_1_static_net_pay"
+          ]
+        },
+        "invalid_business_day": {
+          "description": "The deposit date falls on a weekend or an applicable statutory holiday.",
+          "next": [
+            "check_6_1_static_net_pay"
+          ]
+        }
+      }
+    },
+    "check_6_1_static_net_pay": {
+      "title": "Detect static round net pay",
+      "category": "decide",
+      "prompt": "Compare net pay amounts across pay periods. Detect when a static net pay amount repeats across pay periods and ends in .00. Flag such a static round amount as suspicious.",
+      "result_requirement": "Return exactly one semantic outcome: suspicious_static_round_amount or no_static_round_amount. Retain the compared pay periods and net pay values, evidence of repetition and the .00 ending, and outcome. Under the section's explicit failure severity, failure of this enabled check is Reject-level; separately preserve the policy-required suspicious flag when the pattern is detected.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_7"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "suspicious_static_round_amount": {
+          "description": "A repeated net pay amount across pay periods ends in .00 and is flagged suspicious.",
+          "next": [
+            "decide_final_disposition"
+          ]
+        },
+        "no_static_round_amount": {
+          "description": "No repeated net pay amount ending in .00 is detected across the available pay periods.",
+          "next": [
+            "decide_final_disposition"
+          ]
+        }
+      }
+    },
+    "decide_final_disposition": {
+      "title": "Decide final disposition",
+      "category": "decide",
+      "prompt": "Evaluate all enabled check results. Select Reject if any enabled Reject-level check failed. Otherwise select Suspicious if any enabled Suspicious-level check failed. Otherwise select Clear.",
+      "result_requirement": "Return exactly one semantic outcome: reject, suspicious, or clear. Retain every enabled failed check, its policy severity and evidence, and the precedence calculation supporting the outcome.",
+      "policy_refs": [
+        {
+          "source_id": "dlmlfraud_124_paystub",
+          "segment_id": "segment_8"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "reject": {
+          "description": "At least one enabled Reject-level check failed.",
+          "next": []
+        },
+        "suspicious": {
+          "description": "No enabled Reject-level check failed, and at least one enabled Suspicious-level check failed.",
+          "next": []
+        },
+        "clear": {
+          "description": "No enabled Reject-level or Suspicious-level check failed.",
+          "next": []
+        }
+      }
+    }
+  }
+}
