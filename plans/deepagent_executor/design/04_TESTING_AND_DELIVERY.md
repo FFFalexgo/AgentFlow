@@ -1,5 +1,7 @@
 # Subplan 4: Testing and Delivery
 
+This document defines the implementation roadmap and phase gates. The executable task sequence and current progress are maintained in [`../../DEEPAGENT_EXECUTOR_IMPLEMENTATION_PLAN.md`](../../DEEPAGENT_EXECUTOR_IMPLEMENTATION_PLAN.md).
+
 ## Scope
 
 This subplan defines package layout, CLI behavior, deterministic tests, opt-in live tests, and implementation phases.
