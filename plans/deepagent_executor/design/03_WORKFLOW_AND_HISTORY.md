@@ -16,11 +16,13 @@ The coordinator owns:
 - result validation;
 - graph controls;
 - deterministic routing;
-- node-history writes;
+- node-history writes through `ExecutionWorkspace.history`;
 - checkpointed workflow state; and
 - final execution status.
 
 The Deep Agent never performs these transitions.
+
+The coordinator is the control-flow owner. It is not the persistence aggregate. One live `ExecutionWorkspace` owns the graph, history session, canonical paths, memory, and inputs for the run.
 
 ## LangGraph execution state
 
@@ -35,18 +37,43 @@ class ExecutionState(TypedDict):
     status: str
 ```
 
-The graph and node history remain files in the execution workspace. Workflow state contains only scheduling data needed to resume.
+The graph and node history remain files owned by the execution workspace. Workflow state contains only serializable scheduling data needed to resume.
 
 The optional overlay also remains an external workspace file. It never changes scheduling state or graph routing.
+
+`PolicyGraph`, `ExecutionWorkspace`, and `HistorySession` never become checkpointed state values.
+
+## LangGraph runtime context
+
+Pass the live workspace through LangGraph's run-scoped context:
+
+```python
+@dataclass
+class ExecutorContext:
+    workspace: ExecutionWorkspace
+```
+
+Construct the workflow with separate state and context schemas:
+
+```python
+workflow = StateGraph(
+    state_schema=ExecutionState,
+    context_schema=ExecutorContext,
+)
+```
+
+Coordinator nodes receive the small checkpointed state and access execution resources through `runtime.context.workspace`.
+
+The context reference remains stable for one invocation, while the workspace-owned memory and history may change through their defined interfaces. LangGraph does not checkpoint the workspace object. On resume, the caller reconstructs `ExecutionWorkspace` from durable files and supplies a new `ExecutorContext` alongside the resumed LangGraph thread.
 
 ## Workflow
 
 The outer LangGraph workflow has five deterministic steps:
 
-1. `select_node` chooses the current entry node or routed successor.
-2. `prepare_attempt` increments the attempt, resolves graph and overlay guidance, knowledge, and skills for the current node, and assembles the current-node message.
+1. `select_node` chooses the current entry node or routed successor using `workspace.graph`.
+2. `prepare_attempt` increments the attempt, resolves graph and overlay guidance, knowledge, and skills through `workspace.graph`, and assembles the current-node message.
 3. `execute_attempt` invokes the Deep Agent with a unique attempt thread ID.
-4. `finalize_attempt` validates the result, appends node history, and applies controls.
+4. `finalize_attempt` validates the result, appends through `workspace.history`, and applies controls.
 5. `route` chooses a retry, successor, next entry path, or terminal execution status.
 
 ## Multiple entry paths
@@ -121,19 +148,22 @@ The executor does not define a checkpoint JSON schema or write `checkpoint.json`
 
 On resume:
 
-1. load the latest LangGraph workflow checkpoint;
-2. compare the checkpointed attempt position with finalized node history;
-3. do not repeat a finalized attempt;
-4. treat an invocation that started but did not finalize as interrupted;
-5. append the interrupted attempt when it is not already present;
-6. apply `on_error` and remaining-attempt rules; and
-7. continue from the deterministic resulting state.
+1. reconstruct `ExecutionWorkspace` from its durable workspace files;
+2. load `node-history.json` once into its `HistorySession`;
+3. load the latest LangGraph workflow checkpoint;
+4. pass the reconstructed workspace through a new `ExecutorContext`;
+5. compare the checkpointed attempt position with finalized in-memory history;
+6. do not repeat a finalized attempt;
+7. treat an invocation that started but did not finalize as interrupted;
+8. append the interrupted attempt when it is not already present;
+9. apply `on_error` and remaining-attempt rules; and
+10. continue from the deterministic resulting state.
 
 `memory.md` is not rolled back.
 
 ## Node-history initialization
 
-Initialize `node-history.json` with:
+`HistorySession.initialize()` creates `node-history.json` and retains the resulting document in memory with:
 
 - schema version;
 - execution ID;
@@ -146,18 +176,18 @@ Initialize `node-history.json` with:
 
 For every finalized attempt:
 
-1. construct the complete entry in memory;
-2. validate the entry and full history document;
+1. copy and append the complete entry to the session's in-memory document;
+2. validate the full updated history document;
 3. write the updated document to a temporary file in the same directory; and
 4. atomically replace `node-history.json`.
 
-The existing history remains unchanged if validation or writing fails before replacement.
+The history file is loaded once per `HistorySession`, not once per append. The session does not deep-copy the complete document for an append. If validation or writing fails before replacement, it removes the appended in-memory entry and leaves the existing history file unchanged.
 
 ## History cross-validation
 
 Validate that:
 
-- every recorded node exists in `graph.json`;
+- every recorded node exists in `workspace.graph`;
 - the recorded category matches the graph node;
 - attempt numbers start at one and have no gaps;
 - attempts do not exceed `max_attempts`;
@@ -175,7 +205,9 @@ Validate that:
 - Missing input, invalid output, and invocation errors follow graph controls.
 - Retry exhaustion produces the correct terminal status.
 - Node history validates after every finalized attempt.
+- One `HistorySession` is reused for every append in an execution invocation.
 - Overlay guidance and bindings do not change routing or controls.
 - Resume does not repeat finalized work.
 - Interrupted attempts are recorded once.
+- Checkpointed state does not contain `ExecutionWorkspace`, `PolicyGraph`, or `HistorySession`.
 - No custom checkpoint document exists.

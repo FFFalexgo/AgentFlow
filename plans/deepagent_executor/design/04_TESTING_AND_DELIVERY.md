@@ -13,8 +13,10 @@ Start with:
 ```text
 src/policy_graph_executor/
 |-- __init__.py
+|-- graph.py
 |-- models.py
 |-- validation.py
+|-- workspace.py
 |-- prompt.py
 |-- history.py
 |-- runtime.py
@@ -65,10 +67,17 @@ For a new run, the caller provides the graph-construction bundle, optional overl
 - deterministic graph and overlay knowledge merge;
 - deterministic graph and overlay skill merge;
 - overlay application leaves graph-owned fields unchanged;
-- workspace initialization;
+- `PolicyGraph` loads graph and optional overlay once;
+- `PolicyGraph` retains exact source bytes and canonical graph identity;
+- `PolicyGraph` exposes deterministic node guidance, knowledge, and skill resolution;
+- `ExecutionWorkspace` initialization;
+- `ExecutionWorkspace` loading for an existing execution;
+- the workspace aggregate contains one `PolicyGraph` and one `HistorySession`;
 - graph-bound `memory.md` validation;
 - `memory.md` preservation apart from the execution-ID placeholder; and
-- node-history initialization.
+- `HistorySession` initialization and loading;
+- multiple appends do not reread `node-history.json`;
+- failed appends roll back in-memory state and preserve the file.
 
 ## Runtime `AGENTS.md` tests
 
@@ -115,6 +124,8 @@ For a new run, the caller provides the graph-construction bundle, optional overl
 
 ## Coordinator tests with a fake agent
 
+- `ExecutionWorkspace` is supplied through LangGraph runtime context;
+- checkpointed state contains only scheduling data;
 - multiple entry paths execute in declared order;
 - Observe routing;
 - Process routing;
@@ -137,6 +148,8 @@ For a new run, the caller provides the graph-construction bundle, optional overl
 - finalized attempts do not restart;
 - interrupted attempts are recorded once;
 - outer workflow and Deep Agent thread IDs do not collide; and
+- resume reconstructs `ExecutionWorkspace` before checkpoint reconciliation;
+- workspace objects are not serialized into checkpoints; and
 - no custom checkpoint file is created.
 
 ## Live tests
@@ -149,9 +162,9 @@ The first live test executes one representative node. The complete paystub graph
 
 ### Phase 1: graph and history contracts
 
-Deliver graph and overlay loading, schema validation, graph-aware validation, overlay target validation, deterministic binding merges, topology enforcement, workspace initialization, node-history initialization, and atomic history writes.
+Deliver `PolicyGraph`, schema and graph-aware validation, optional overlay binding, deterministic reference resolution, topology enforcement, the `ExecutionWorkspace` aggregate, workspace initialization and loading, and the workspace-owned `HistorySession` with atomic writes.
 
-Exit condition: the example graph validates, unsupported topology returns clear errors, and fixture-backed history remains schema-valid.
+Exit condition: the example graph validates, unsupported topology returns clear errors, a workspace owns one graph and history session, and fixture-backed history remains schema-valid without repeated history-file reads.
 
 ### Phase 2: runtime agent contract
 
@@ -161,7 +174,7 @@ Exit condition: complete Observe, Process, and Decide messages pass review, and 
 
 ### Phase 3: LangGraph coordinator
 
-Deliver typed execution state, sequential entry scheduling, attempt lifecycle, deterministic routing, graph controls, native checkpointing, and resume behavior.
+Deliver typed checkpointed execution state, dataclass runtime context carrying `ExecutionWorkspace`, sequential entry scheduling, attempt lifecycle, deterministic routing, graph controls, native checkpointing, and workspace-aware resume behavior.
 
 Exit condition: fixture-backed independent paths execute and resume without duplicate attempts or a custom checkpoint document.
 

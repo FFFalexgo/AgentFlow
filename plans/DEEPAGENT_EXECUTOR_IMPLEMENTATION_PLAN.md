@@ -30,15 +30,16 @@ These boundaries resolve requirements that appear in more than one design docume
 
 - Phase 1 implements overlay validation and reference merging. Phase 2 maps validated skill bindings to native Deep Agents skills.
 - Phase 1 implements schema-valid atomic history writes. Phase 3 adds graph-aware attempt, result, and routing cross-validation.
+- Phase 1 establishes `PolicyGraph`, `ExecutionWorkspace`, and `HistorySession`. Phase 3 passes the live `ExecutionWorkspace` to LangGraph nodes through run-scoped context.
 - Phase 1 uses small deterministic graph, overlay, memory, and history fixtures. Phase 4 integrates the complete paystub bundle.
 - Phase 2 constructs one isolated node attempt. Phase 3 owns traversal, retries, controls, and resume.
 - Phase 4 adds the CLI after the deterministic runtime exists.
 
 ## Current status
 
-Phase 1 is in progress.
+Phase 1 is in progress. The object ownership model is approved, but the procedural implementation still requires revision before the gate can pass.
 
-Completed:
+Implemented so far, pending migration to the approved object model:
 
 - Graph loading and JSON Schema validation.
 - Stable graph validation issues.
@@ -50,9 +51,6 @@ Completed:
 - Workspace initialization.
 - Graph-bound memory validation and execution-ID substitution.
 - Empty node-history initialization and workspace validation.
-
-Remaining:
-
 - Overlay loading, schema validation, and target validation.
 - Deterministic knowledge and skill reference merging.
 - Optional overlay workspace support.
@@ -72,24 +70,27 @@ Primary files:
 - `src/policy_graph_executor/validation.py`
 - `tests/policy_graph_executor/test_validation.py`
 
-### Work package 1.2: Implement overlay validation
+### Work package 1.2: Implement `PolicyGraph`
 
-- Load an overlay as a UTF-8 JSON object.
-- Validate it against `schema/overlay.schema.json`.
-- Match its graph ID and graph hash to the runtime graph.
-- Reject overlay node IDs that do not exist in the graph.
-- Return stable validation issues.
+- Add `src/policy_graph_executor/graph.py`.
+- Load and validate `graph.json` through `PolicyGraph.load()`.
+- Accept an optional overlay source in the same load operation.
+- Retain the validated graph, optional overlay, exact source bytes, and canonical graph hash for the object lifetime.
+- Expose graph identity and node access through methods and properties without exposing mutable internal documents.
+- Validate overlay schema, graph ID, graph hash, and node IDs during construction.
 - Do not create or persist an effective graph.
 
 Primary files:
 
+- `src/policy_graph_executor/graph.py`
 - `src/policy_graph_executor/validation.py`
 - `src/policy_graph_executor/__init__.py`
+- `tests/policy_graph_executor/test_graph.py`
 - `tests/policy_graph_executor/test_overlay.py`
 
 ### Work package 1.3: Implement reference merging
 
-- Add one merge function for objects identified by `ref`.
+- Resolve graph and overlay references through `PolicyGraph` methods.
 - Preserve graph order followed by overlay-only additions.
 - Collapse duplicates by their first-seen reference.
 - Use the same function for knowledge references and skill bindings.
@@ -97,39 +98,48 @@ Primary files:
 
 Primary files:
 
+- `src/policy_graph_executor/graph.py`
 - `src/policy_graph_executor/validation.py`
+- `tests/policy_graph_executor/test_graph.py`
 - `tests/policy_graph_executor/test_overlay.py`
 
-### Work package 1.4: Add overlay workspace support
-
-- Add an optional overlay source to `WorkspaceConfig`.
-- Add the optional `overlay.json` destination to `WorkspacePaths`.
-- Validate a supplied overlay before finalizing the workspace.
-- Preserve overlay source bytes when copying.
-- Omit `overlay.json` when no overlay is supplied.
-- Preserve temporary-workspace cleanup on failure.
-
-Primary files:
-
-- `src/policy_graph_executor/workspace.py`
-- `tests/policy_graph_executor/test_workspace.py`
-
-### Work package 1.5: Implement atomic history appends
+### Work package 1.4: Implement `HistorySession`
 
 - Add `src/policy_graph_executor/history.py`.
-- Load and validate the existing history.
-- Build the complete updated document in memory.
-- Validate the new entry and full document against the history schema.
+- Implement a workspace-owned `HistorySession`.
+- Add `HistorySession.initialize()` for new execution history and `HistorySession.load()` for existing history.
+- Load and validate `node-history.json` once per execution session.
+- Bind history metadata to the execution ID and `PolicyGraph` identity.
+- Keep the validated document in memory for the session lifetime.
+- Copy and append only the new entry; do not reread or deep-copy the complete history for every append.
+- Validate the complete updated document against the history schema.
 - Write a temporary file in the same directory.
 - Atomically replace `node-history.json`.
-- Preserve the existing file if validation or writing fails before replacement.
-- Limit this phase to schema and execution-identity validation.
+- Roll back the in-memory append and preserve the existing file if validation or writing fails before replacement.
+- Limit this phase to schema, execution ID, and graph identity validation. Graph-aware attempt and routing validation remains Phase 3.
 
 Primary files:
 
 - `src/policy_graph_executor/history.py`
 - `src/policy_graph_executor/__init__.py`
 - `tests/policy_graph_executor/test_history.py`
+
+### Work package 1.5: Implement the `ExecutionWorkspace` aggregate
+
+- Keep `WorkspaceConfig` as initialization input rather than a lifecycle owner.
+- Make `ExecutionWorkspace` the execution aggregate containing execution identity, canonical paths, one `PolicyGraph`, and one `HistorySession`.
+- Implement `ExecutionWorkspace.initialize()` for new workspaces and `ExecutionWorkspace.load()` for existing workspaces and resume.
+- Write the exact graph and optional overlay bytes retained by `PolicyGraph`.
+- Omit `overlay.json` when the graph object has no overlay.
+- Instantiate and validate graph-bound memory during workspace initialization.
+- Preserve temporary-workspace cleanup on failure.
+- Return a live `ExecutionWorkspace`, not independent paths and documents.
+
+Primary files:
+
+- `src/policy_graph_executor/workspace.py`
+- `src/policy_graph_executor/__init__.py`
+- `tests/policy_graph_executor/test_workspace.py`
 
 ### Phase 1 gate
 
@@ -139,8 +149,10 @@ Phase 1 is complete when:
 - Unsupported topology and invalid controls return stable errors.
 - Matching and mismatched overlay targets behave correctly.
 - Knowledge and skill merges are deterministic and non-mutating.
-- Workspaces initialize with or without an overlay.
+- `PolicyGraph` loads once with or without an overlay and owns graph identity and merged bindings.
+- `ExecutionWorkspace` initializes and loads with its graph and history session attached.
 - Empty and populated history documents remain schema-valid.
+- Multiple history appends reuse one in-memory session without rereading `node-history.json`.
 - Failed history updates preserve the previous file.
 
 Required checks:
@@ -191,16 +203,17 @@ Phase 2 is complete when:
 
 ### Ordered work
 
-1. Add the typed execution state and sequential entry scheduling.
-2. Add node selection and attempt preparation.
-3. Invoke an injectable agent runner.
-4. Validate and finalize attempt results.
-5. Apply deterministic routing for every node category.
-6. Apply missing-input, invalid-output, error, and attempt controls.
-7. Add graph-aware history cross-validation.
-8. Add the native SQLite checkpointer.
-9. Reconcile checkpoints with finalized history on resume.
-10. Record interrupted attempts exactly once.
+1. Add the small typed checkpointed execution state.
+2. Add a dataclass LangGraph context containing the live `ExecutionWorkspace`.
+3. Add sequential entry scheduling, node selection, and attempt preparation through the workspace context.
+4. Invoke an injectable agent runner.
+5. Validate and finalize attempt results through `workspace.history`.
+6. Apply deterministic routing for every node category through `workspace.graph`.
+7. Apply missing-input, invalid-output, error, and attempt controls.
+8. Add graph-aware history cross-validation.
+9. Add the native SQLite checkpointer.
+10. Reconstruct `ExecutionWorkspace` before reconciling checkpoints with finalized history on resume.
+11. Record interrupted attempts exactly once.
 
 Primary files:
 
@@ -279,7 +292,7 @@ Phase 5 is complete when:
 
 | Phase | Status | Gate status |
 | --- | --- | --- |
-| Phase 1: Graph and history contracts | In progress | Overlay and atomic history work remain |
+| Phase 1: Graph and history contracts | In progress | Architecture revision required |
 | Phase 2: Runtime agent contract | Not started | Waiting for Phase 1 |
 | Phase 3: LangGraph coordinator | Not started | Waiting for Phase 2 |
 | Phase 4: Paystub fixture and CLI | Not started | Waiting for Phase 3 |
