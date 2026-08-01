@@ -4,7 +4,7 @@
 
 - Memory format: 1.0.0
 - Execution ID: `<execution_id>`
-- Graph ID: `<graph_id>`
+- Graph ID: `paystub_checks`
 
 ## Predefined variables
 

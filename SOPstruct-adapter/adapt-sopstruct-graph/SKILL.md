@@ -29,9 +29,10 @@ Convert an unchanged legacy SOPStruct graph into a source-grounded current-schem
    ```
 
    The compiler writes the execution inputs to `SOPstruct-adapter/adapted-input/` using the fixed names `policy.md`, `graph.json`, `overlay.json`, and `memory.md`.
-7. If compilation fails, inspect the conversion report. Repair only the reported plan fields.
-8. Read `references/04-review.md` and review the compiled graph and memory template against the policy.
-9. Recompile after any review correction. Deliver `SOPstruct-adapter/adapted-input/` and the conversion report.
+7. After every successful compilation, read `graph_metadata.graph_id` from the generated `graph.json` and write that exact value into the Graph ID field in the generated `memory.md`.
+8. If compilation fails, inspect the conversion report. Repair only the reported plan fields.
+9. Read `references/04-review.md` and review the compiled graph and memory template against the policy.
+10. Recompile after any review correction, then repeat the Graph ID update. Deliver `SOPstruct-adapter/adapted-input/` and the conversion report.
 
 ## Non-negotiable rules
 
