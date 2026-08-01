@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-import policy_graph_executor.history as history_module
-from policy_graph_executor.graph import PolicyGraph
-from policy_graph_executor.history import HistorySession
-from policy_graph_executor.validation import HistoryValidationError, ValidationError
+import executor.history as history_module
+from executor.graph import PolicyGraph
+from executor.history import HistorySession
+from executor.validation import HistoryValidationError, ValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -122,6 +122,34 @@ def test_invalid_entry_rolls_back_memory_and_preserves_file(
         for issue in raised.value.issues
     )
     assert history_path.read_bytes() == before
+    assert session.entries == ()
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("summary", "x" * 10_001),
+        ("evidence_refs", ["x" * 2_049]),
+        ("evidence_refs", [f"evidence_{index}" for index in range(51)]),
+        ("reason_codes", ["INVALID_CODE"]),
+        ("reason_codes", [f"reason_{index}" for index in range(51)]),
+    ],
+)
+def test_history_rejects_results_outside_bounded_contract(
+    history_path: Path,
+    graph: PolicyGraph,
+    completed_entry: dict,
+    field: str,
+    value: object,
+) -> None:
+    session = HistorySession.load(
+        history_path,
+        execution_id="execution_001",
+        graph=graph,
+    )
+    completed_entry["result"][field] = value
+    with pytest.raises(HistoryValidationError):
+        session.append(completed_entry)
     assert session.entries == ()
 
 

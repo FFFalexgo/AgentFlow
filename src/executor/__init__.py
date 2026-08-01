@@ -1,8 +1,14 @@
 """Deterministic contracts for policy graph execution."""
 
-from policy_graph_executor.graph import PolicyGraph
-from policy_graph_executor.history import HistorySession
-from policy_graph_executor.validation import (
+from executor.graph import PolicyGraph
+from executor.history import HistorySession
+from executor.node import (
+    NodeResult,
+    NodeResultCategoryError,
+    validate_node_result,
+)
+from executor.prompt import assemble_node_instruction
+from executor.validation import (
     GraphValidationError,
     HistoryValidationError,
     OverlayValidationError,
@@ -13,7 +19,7 @@ from policy_graph_executor.validation import (
     validate_history,
     validate_overlay,
 )
-from policy_graph_executor.workspace import (
+from executor.workspace import (
     ExecutionWorkspace,
     WorkspaceConfig,
     WorkspaceError,
@@ -25,6 +31,8 @@ __all__ = [
     "GraphValidationError",
     "HistoryValidationError",
     "HistorySession",
+    "NodeResult",
+    "NodeResultCategoryError",
     "OverlayValidationError",
     "PolicyGraph",
     "ValidationError",
@@ -33,7 +41,9 @@ __all__ = [
     "WorkspaceError",
     "WorkspacePaths",
     "canonical_graph_hash",
+    "assemble_node_instruction",
     "validate_graph",
     "validate_history",
     "validate_overlay",
+    "validate_node_result",
 ]

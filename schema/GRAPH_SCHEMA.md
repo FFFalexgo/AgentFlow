@@ -205,6 +205,8 @@ Common result fields:
 | `evidence_refs` | References supporting the result |
 | `reason_codes` | Optional normalized explanation codes |
 
+Result fields are bounded consistently with node history: `summary` is at most 10,000 characters, `outcome` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
+
 The result is stored in the executor-owned node-history file. Durable values or findings needed by later nodes belong in the per-run memory.
 
 If the executor later exposes a read-only history tool, its availability and usage rules belong in the executor agent’s `AGENTS.md` and executor configuration. They are not declared by the policy graph.

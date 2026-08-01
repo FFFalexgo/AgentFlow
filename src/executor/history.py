@@ -9,8 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from policy_graph_executor.graph import PolicyGraph
-from policy_graph_executor.validation import (
+from executor.graph import PolicyGraph
+from executor.validation import (
     DEFAULT_HISTORY_SCHEMA,
     load_json_object,
     validate_history,

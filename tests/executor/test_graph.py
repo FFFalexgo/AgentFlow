@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-import policy_graph_executor.validation as validation_module
-from policy_graph_executor.graph import PolicyGraph
-from policy_graph_executor.validation import ValidationError
+import executor.validation as validation_module
+from executor.graph import PolicyGraph
+from executor.validation import ValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
 

@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from policy_graph_executor.graph import PolicyGraph
-from policy_graph_executor.validation import (
+from executor.graph import PolicyGraph
+from executor.validation import (
     OverlayValidationError,
     ValidationError,
     canonical_graph_hash,

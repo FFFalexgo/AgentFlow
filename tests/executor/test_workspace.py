@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from policy_graph_executor.graph import PolicyGraph
-from policy_graph_executor.workspace import (
+from executor.graph import PolicyGraph
+from executor.workspace import (
     ExecutionWorkspace,
     WorkspaceConfig,
     WorkspaceError,

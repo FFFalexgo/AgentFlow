@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from policy_graph_executor.validation import (
+from executor.validation import (
     DEFAULT_GRAPH_SCHEMA,
     DEFAULT_OVERLAY_SCHEMA,
     canonical_graph_hash,

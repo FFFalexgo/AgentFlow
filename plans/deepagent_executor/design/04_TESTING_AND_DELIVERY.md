@@ -11,25 +11,26 @@ This subplan defines package layout, CLI behavior, deterministic tests, opt-in l
 Start with:
 
 ```text
-src/policy_graph_executor/
+src/executor/
 |-- __init__.py
 |-- graph.py
-|-- models.py
+|-- node.py
 |-- validation.py
 |-- workspace.py
 |-- prompt.py
 |-- history.py
 |-- runtime.py
 |-- cli.py
-`-- agent/
-    |-- AGENTS.md
-    `-- deepagent.py
+|-- agent/
+|   `-- deepagent.py
+`-- guidance/
+    `-- execution_agent.md
 ```
 
 Tests live under:
 
 ```text
-tests/policy_graph_executor/
+tests/executor/
 ```
 
 Combine modules when fewer files are clearer.
@@ -39,10 +40,10 @@ Combine modules when fewer files are clearer.
 Initial commands:
 
 ```text
-python -m policy_graph_executor validate <graph.json>
-python -m policy_graph_executor run <execution-workspace>
-python -m policy_graph_executor resume <execution-workspace>
-python -m policy_graph_executor inspect <execution-workspace>
+python -m executor validate <graph.json>
+python -m executor run <execution-workspace>
+python -m executor resume <execution-workspace>
+python -m executor inspect <execution-workspace>
 ```
 
 For a new run, the caller provides the graph-construction bundle, optional overlay, inputs, and any referenced skill directories. The bundle contains the runtime graph and its graph-bound `memory.md`. The executor creates the execution workspace and replaces only the file's execution-ID placeholder.

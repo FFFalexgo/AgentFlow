@@ -26,7 +26,7 @@ The executor does not add a custom `system_prompt`. Deep Agents retains its defa
 The packaged runtime guidance lives at:
 
 ```text
-src/policy_graph_executor/agent/AGENTS.md
+src/executor/guidance/execution_agent.md
 ```
 
 The executor copies it to `/AGENTS.md` in each execution workspace.
@@ -102,7 +102,10 @@ Each attempt uses a new thread ID, so a retry loads the current `memory.md` afte
 Use:
 
 ```python
-FilesystemBackend(root_dir=execution_workspace)
+FilesystemBackend(
+    root_dir=execution_workspace,
+    virtual_mode=True,
+)
 ```
 
 Deep Agents provides `ls`, `read_file`, `write_file`, `edit_file`, `glob`, and `grep`. There is no separate `files` argument and no need to implement wrappers for workspace files.
@@ -117,7 +120,7 @@ Permissions enforce:
 - write access only to `/memory.md`; and
 - denial of every other model-initiated filesystem read or write.
 
-The backend root prevents host paths outside the execution workspace from resolving.
+The explicit virtual path mode makes the backend root the virtual `/` and prevents host paths outside the execution workspace from resolving. `root_dir` alone does not provide this boundary in the supported Deep Agents version.
 
 Permission tests verify both allowed and denied operations. Instruction text in `AGENTS.md` is not treated as the security boundary.
 
@@ -136,7 +139,7 @@ No custom subagents are supplied. This removes `task` rather than merely instruc
 
 For the current node, the executor reads skill bindings from both the graph node and its overlay node entry. It merges them by `ref`, preserves graph order followed by overlay additions, and collapses duplicates.
 
-The merged references are mapped to supplied skill directories. The executor rejects an unresolved binding or missing directory before agent creation, then passes the resolved directories through Deep Agents' native `skills=` argument. Deep Agents validates discovered `SKILL.md` metadata, but missing or invalid skills are recoverable load warnings rather than a fail-closed binding check. No plugin framework or remote registry is introduced.
+The merged references are mapped to supplied skill directories under the execution workspace's `/inputs` tree, where the permission contract allows the agent to read them. The executor rejects an unresolved binding, missing directory, or directory outside `/inputs` before agent creation, then passes the resolved virtual directories through Deep Agents' native `skills=` argument. Deep Agents validates discovered `SKILL.md` metadata, but missing or invalid skills are recoverable load warnings rather than a fail-closed binding check. No plugin framework or remote registry is introduced.
 
 Skill resolution tests use local fixture directories. No remote skill registry is introduced.
 
@@ -155,7 +158,7 @@ class NodeResult(BaseModel):
     reason_codes: list[str] = Field(default_factory=list)
 ```
 
-The implementation adds non-empty-string and reasonable size constraints.
+The implementation trims result strings and requires non-empty values. Summaries are limited to 10,000 characters, outcomes and reason codes to 128 characters, evidence references to 2,048 characters, and the evidence-reference and reason-code arrays to 50 items each. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
 
 The coordinator validates:
 
@@ -238,7 +241,10 @@ Conceptual construction:
 agent = create_deep_agent(
     model=configured_model,
     memory=["/AGENTS.md", "/memory.md"],
-    backend=FilesystemBackend(root_dir=execution_workspace),
+    backend=FilesystemBackend(
+        root_dir=execution_workspace,
+        virtual_mode=True,
+    ),
     permissions=filesystem_permissions,
     skills=resolved_node_skill_directories or None,
     response_format=NodeResult,

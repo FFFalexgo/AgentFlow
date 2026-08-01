@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from policy_graph_executor.validation import GraphValidationError, canonical_graph_hash, validate_graph
+from executor.validation import GraphValidationError, canonical_graph_hash, validate_graph
 
 ROOT = Path(__file__).resolve().parents[2]
 

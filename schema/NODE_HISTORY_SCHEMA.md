@@ -119,6 +119,8 @@ The common result fields are:
 | `evidence_refs` | Evidence supporting the result |
 | `reason_codes` | Optional normalized explanation codes |
 
+Result fields are bounded as part of the persistence contract: `summary` is at most 10,000 characters, `outcome` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
+
 Completed category requirements are:
 
 | Category | Result contract |
