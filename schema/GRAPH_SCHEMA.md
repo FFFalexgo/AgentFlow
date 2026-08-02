@@ -209,7 +209,7 @@ Result fields are bounded consistently with node history: `summary` is at most 1
 
 The result is stored in the executor-owned node-history file. Durable values or findings needed by later nodes belong in the per-run memory.
 
-If the executor later exposes a read-only history tool, its availability and usage rules belong in the executor agent’s `AGENTS.md` and executor configuration. They are not declared by the policy graph.
+If the executor later exposes a read-only history tool, its availability and usage rules belong in the executor's shared guidance and configuration. They are not declared by the policy graph.
 
 ## `control`
 

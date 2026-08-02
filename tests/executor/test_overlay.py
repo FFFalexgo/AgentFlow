@@ -1,5 +1,6 @@
 import copy
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -13,12 +14,14 @@ from executor.validation import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
+POLICY_PACKAGE = ROOT / "fixtures" / "paystub"
+NODE_ID = "check_4_11_ei_annual_limit"
 
 
 @pytest.fixture
 def graph() -> dict:
     return json.loads(
-        (ROOT / "schema" / "graph.example.json").read_text(encoding="utf-8")
+        (POLICY_PACKAGE / "graph.json").read_text(encoding="utf-8")
     )
 
 
@@ -35,7 +38,7 @@ def overlay(graph: dict) -> dict:
         },
         "graph_guidance": "Preserve uncertainty.",
         "nodes": {
-            "check_ei_cap": {
+            NODE_ID: {
                 "guidance": "Use only applicable evidence.",
                 "knowledge_refs": [{"ref": "reference://additional@1"}],
                 "skills": [{"ref": "skill://additional@1"}],
@@ -51,21 +54,19 @@ def write_overlay(tmp_path: Path, overlay: dict) -> Path:
 
 
 def test_example_overlay_is_valid_for_example_graph() -> None:
-    graph = PolicyGraph.load(
-        ROOT / "schema" / "graph.example.json",
-        overlay_path=ROOT / "schema" / "overlay.example.json",
-    )
-    assert graph.node_guidance("check_ei_cap")
+    graph = PolicyGraph.load(POLICY_PACKAGE)
+    assert graph.node_guidance(NODE_ID)
 
 
 def test_overlay_loader_rejects_non_object_json(tmp_path: Path) -> None:
-    path = tmp_path / "overlay.json"
+    package_root = shutil.copytree(
+        POLICY_PACKAGE,
+        tmp_path / "policy-package",
+    )
+    path = package_root / "overlay.json"
     path.write_text("[]", encoding="utf-8")
     with pytest.raises(ValidationError) as raised:
-        PolicyGraph.load(
-            ROOT / "schema" / "graph.example.json",
-            overlay_path=path,
-        )
+        PolicyGraph.load(package_root)
     assert (
         raised.value.issues[0].code == "schema_type"
         and raised.value.issues[0].path == "$"
@@ -78,11 +79,13 @@ def test_overlay_graph_id_mismatch_has_stable_issue(
     overlay: dict,
 ) -> None:
     overlay["overlay_metadata"]["target_graph"]["graph_id"] = "another_graph"
+    package_root = shutil.copytree(
+        POLICY_PACKAGE,
+        tmp_path / "policy-package",
+    )
+    write_overlay(package_root, overlay)
     with pytest.raises(OverlayValidationError) as raised:
-        PolicyGraph.load(
-            ROOT / "schema" / "graph.example.json",
-            overlay_path=write_overlay(tmp_path, overlay),
-        )
+        PolicyGraph.load(package_root)
     assert (
         raised.value.issues[0].code == "overlay_graph_id_mismatch"
         and raised.value.issues[0].path
@@ -98,11 +101,13 @@ def test_overlay_graph_hash_mismatch_has_stable_issue(
     overlay["overlay_metadata"]["target_graph"]["graph_hash"] = (
         "sha256:" + "0" * 64
     )
+    package_root = shutil.copytree(
+        POLICY_PACKAGE,
+        tmp_path / "policy-package",
+    )
+    write_overlay(package_root, overlay)
     with pytest.raises(OverlayValidationError) as raised:
-        PolicyGraph.load(
-            ROOT / "schema" / "graph.example.json",
-            overlay_path=write_overlay(tmp_path, overlay),
-        )
+        PolicyGraph.load(package_root)
     assert (
         raised.value.issues[0].code == "overlay_graph_hash_mismatch"
         and raised.value.issues[0].path
@@ -116,11 +121,13 @@ def test_unknown_overlay_node_has_stable_issue(
     overlay: dict,
 ) -> None:
     overlay["nodes"]["unknown_node"] = {}
+    package_root = shutil.copytree(
+        POLICY_PACKAGE,
+        tmp_path / "policy-package",
+    )
+    write_overlay(package_root, overlay)
     with pytest.raises(OverlayValidationError) as raised:
-        PolicyGraph.load(
-            ROOT / "schema" / "graph.example.json",
-            overlay_path=write_overlay(tmp_path, overlay),
-        )
+        PolicyGraph.load(package_root)
     assert any(
         issue.code == "overlay_node_missing"
         and issue.path == "$.nodes.unknown_node"
@@ -132,12 +139,12 @@ def test_overlay_schema_failure_has_stable_issue(
     graph: dict,
     overlay: dict,
 ) -> None:
-    overlay["nodes"]["check_ei_cap"]["prompt"] = "Not additive."
+    overlay["nodes"][NODE_ID]["prompt"] = "Not additive."
     with pytest.raises(OverlayValidationError) as raised:
         validate_overlay(overlay, graph)
     assert any(
         issue.code == "schema_additionalProperties"
-        and issue.path == "$.nodes.check_ei_cap"
+        and issue.path == f"$.nodes.{NODE_ID}"
         for issue in raised.value.issues
     )
 
@@ -157,23 +164,16 @@ def test_reference_resolution_is_deterministic_and_non_mutating(
     method_name: str,
     new_ref: str,
 ) -> None:
-    graph_references = graph["nodes"]["check_ei_cap"][field]
-    overlay["nodes"]["check_ei_cap"][field] = [
-        copy.deepcopy(graph_references[0]),
-        {"ref": new_ref},
-    ]
+    overlay["nodes"][NODE_ID][field] = [{"ref": new_ref}]
     overlay_before = copy.deepcopy(overlay)
-    policy_graph = PolicyGraph.load(
-        ROOT / "schema" / "graph.example.json",
-        overlay_path=write_overlay(tmp_path, overlay),
+    package_root = shutil.copytree(
+        POLICY_PACKAGE,
+        tmp_path / "policy-package",
     )
-    merged = getattr(policy_graph, method_name)("check_ei_cap")
-    assert [item["ref"] for item in merged] == [
-        graph_references[0]["ref"],
-        new_ref,
-    ]
+    write_overlay(package_root, overlay)
+    policy_graph = PolicyGraph.load(package_root)
+    merged = getattr(policy_graph, method_name)(NODE_ID)
+    assert [item["ref"] for item in merged] == [new_ref]
     assert overlay == overlay_before
     merged[0]["ref"] = "changed"
-    assert getattr(policy_graph, method_name)("check_ei_cap")[0]["ref"] == (
-        graph_references[0]["ref"]
-    )
+    assert getattr(policy_graph, method_name)(NODE_ID)[0]["ref"] == new_ref

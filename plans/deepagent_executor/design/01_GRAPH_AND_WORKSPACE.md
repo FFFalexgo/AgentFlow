@@ -2,7 +2,7 @@
 
 ## Scope
 
-This subplan defines the runtime graph and overlay contracts, supported topology, execution workspace, and file ownership.
+This subplan defines the policy graph package, graph and overlay contracts, supported topology, execution workspace, completion boundary, and file ownership.
 
 ## Authoritative contracts
 
@@ -14,51 +14,48 @@ This subplan defines the runtime graph and overlay contracts, supported topology
 - `schema/NODE_HISTORY_SCHEMA.md`
 - `schema/MEMORY.md`
 
-The initial examples are `data/paystub/adapted-graph.json` and `data/paystub/adapted-overlay.json`.
-
-The executor receives one graph that is already prepared for execution and an optional additive overlay. Inside the execution workspace they are named `graph.json` and `overlay.json`. The executor does not distinguish among source, adapted, legacy, or effective graphs.
+The canonical offline-generated paystub fixture is `fixtures/paystub/`. It contains the policy graph package used by executor tests without runtime references or user inputs.
 
 The original policy is not a runtime input. The graph remains authoritative for node prompts, result requirements, categories, branches, controls, and routing. The overlay may add graph guidance, node guidance, knowledge references, and skill bindings but cannot replace or modify graph-owned fields.
 
-## Graph-construction bundle
+## Policy graph package
 
-Graph construction or adaptation produces:
+Graph construction or adaptation produces one package:
 
 ```text
-graph.json
-memory.md
-overlay.json (when supplied)
+<policy-graph-package>/
+|-- graph.json
+|-- memory.md
+`-- overlay.json (when supplied)
 ```
 
-`memory.md` is a reviewed artifact created with the graph. It contains the predefined variable names, definitions, scopes, and empty value areas required by that graph.
+The executor resolves only these exact root-level names. Other package content is outside the package contract. In particular, an `artifacts/` subdirectory is ignored and is not copied into an execution workspace.
 
-The template contains the graph ID and an `<execution_id>` placeholder. The executor does not derive memory variables from the graph, YAML, node prompts, or runtime inputs.
+Package `memory.md` is a reviewed template created with the graph. It contains the graph ID, one `<execution_id>` placeholder, and the predefined variable names, definitions, scopes, and empty value areas required by that graph. The executor does not derive memory variables from the graph, policy, node prompts, or runtime inputs.
 
 ## Object ownership model
 
-Phase 1 uses three lifecycle objects and one input object:
+Phase 1 uses three lifecycle objects:
 
-- `PolicyGraph` is the immutable graph-and-overlay domain object.
+- `PolicyGraph` is the immutable graph-package domain object.
 - `ExecutionWorkspace` is the aggregate root for one execution.
 - `HistorySession` is mutable durable history owned by one `ExecutionWorkspace`.
-- `WorkspaceConfig` is initialization input only and owns no execution lifecycle.
 
-`ExecutionWorkspace` contains the execution ID, canonical workspace paths, one `PolicyGraph`, and one `HistorySession`. It also owns access to the execution memory and inputs through its paths.
+`PolicyGraph` describes policy behavior and can initialize more than one execution. `HistorySession` belongs to exactly one execution. `ExecutionWorkspace` binds a separately loaded graph to one execution ID, one root path, one live history session, working memory, copied inputs, and audit-only package snapshots.
 
-`PolicyGraph` and `HistorySession` do not dominate the complete execution. A `PolicyGraph` describes policy behavior and can be used to initialize more than one execution. A `HistorySession` belongs to exactly one execution. The workspace binds them together.
-
-The Phase 3 coordinator owns control flow but receives the live `ExecutionWorkspace` as a run-scoped dependency rather than reconstructing graph, history, and paths independently.
+The Phase 3 coordinator owns control flow but receives the live `ExecutionWorkspace` as a run-scoped dependency. It does not reconstruct graph, history, or paths independently.
 
 ## `PolicyGraph`
 
-`PolicyGraph.load()` receives a graph source and an optional overlay source. Construction:
+`PolicyGraph.load(package_root)`:
 
-1. loads the graph source once;
-2. decodes the graph as a UTF-8 JSON object;
-3. validates graph schema and graph-aware contracts;
-4. computes the canonical graph hash once;
-5. optionally reads and validates the overlay against that exact graph; and
-6. retains the validated documents and their source paths for the object lifetime.
+1. resolves the package root;
+2. requires root-level `graph.json` and `memory.md`;
+3. detects optional root-level `overlay.json`;
+4. loads and validates the graph once;
+5. computes the canonical graph hash once;
+6. loads and validates the optional overlay once; and
+7. retains the package root, source paths, validated documents, and graph identity for the object lifetime.
 
 The object exposes graph identity, node access, graph guidance, node guidance, merged knowledge references, and merged skill bindings through methods or read-only properties. It does not expose mutable internal documents.
 
@@ -66,7 +63,7 @@ The object does not perform traversal, retries, history writes, workspace creati
 
 ## Graph validation
 
-`PolicyGraph.load()` validates `graph.json` against `schema/graph.schema.json` before the object can be used.
+`PolicyGraph.load()` validates package `graph.json` against `schema/graph.schema.json` before the object can be used.
 
 Schema validation errors contain:
 
@@ -90,23 +87,14 @@ Graph-aware validation checks:
 
 ## Overlay validation
 
-When an overlay is supplied to `PolicyGraph.load()`, construction validates it against `schema/overlay.schema.json`.
+When the package contains `overlay.json`, `PolicyGraph.load()` validates it against `schema/overlay.schema.json` and checks:
 
-Graph-aware overlay validation checks:
-
-- `target_graph.graph_id` matches the runtime graph;
-- `target_graph.graph_hash` matches the canonical runtime graph hash;
+- `target_graph.graph_id` matches the graph;
+- `target_graph.graph_hash` matches the canonical graph hash;
 - every overlay node ID exists in the graph; and
 - the overlay cannot express changes to graph-owned fields.
 
-`PolicyGraph` resolution rules:
-
-- graph and overlay knowledge references are merged by `ref`;
-- graph and overlay skill bindings are merged by `ref`;
-- duplicate references are collapsed without changing their first-seen order; and
-- graph prompts, result requirements, controls, routing, categories, and topology remain unchanged.
-
-`PolicyGraph` resolves overlay additions for the requested node without changing its graph or overlay documents. It does not write an effective graph or another resolved-node artifact.
+Graph and overlay knowledge references and skill bindings are merged by `ref`. Graph order is preserved, overlay-only additions follow, and duplicate references are collapsed by first occurrence. Graph prompts, result requirements, controls, routing, categories, and topology remain unchanged.
 
 ## Supported topology
 
@@ -120,15 +108,13 @@ entry_b --> b_2 --> b_3
 
 Entry paths execute sequentially in the order declared by `entry_nodes`.
 
-Fan-out is rejected. The validator rejects an Observe or Process `next` array containing more than one node and a Decide branch whose `next` array contains more than one node.
-
-Fan-in is rejected. The validator rejects any node with more than one incoming route.
+Fan-out is rejected. An Observe or Process `next` array and a Decide branch `next` array may contain at most one node. Fan-in is rejected when a node has more than one incoming route.
 
 These are executor limitations and do not change the general graph schema.
 
 ## Graph identity
 
-`PolicyGraph` computes and retains the graph hash required by `node-history.schema.json`. `HistorySession` stores that identity in history metadata. The executor does not introduce other runtime hashes.
+`PolicyGraph` computes and retains the graph hash required by `node-history.schema.json`. `HistorySession` stores that identity in history metadata. Audit snapshots preserve original bytes and do not introduce another runtime graph identity.
 
 ## Execution workspace
 
@@ -136,97 +122,112 @@ Each execution receives one isolated workspace:
 
 ```text
 runtime/<policy_id>/<execution_id>/
-|-- graph.json
-|-- overlay.json (when supplied)
-|-- AGENTS.md
+|-- .complete
+|-- .agents/
+|   `-- executor.md
 |-- memory.md
 |-- node-history.json
-`-- inputs/
-    `-- ...
+|-- inputs/
+|   `-- ...
+`-- audit/
+    |-- source-graph.json
+    |-- source-memory-template.md
+    `-- source-overlay.json (when supplied)
 ```
 
-LangGraph checkpoint storage is configured outside this file tree through its native checkpointer interface.
+Files under `audit/` are byte-preserved source snapshots for inspection. They are not runtime graph, overlay, or memory inputs. Root `memory.md` is the execution's writable working copy.
 
-The in-process representation is an `ExecutionWorkspace`. It is the aggregate root for these files and exposes:
+LangGraph checkpoint storage is configured outside this tree through its native checkpointer interface.
+
+The in-process representation is:
 
 ```python
 @dataclass(slots=True)
 class ExecutionWorkspace:
     execution_id: str
-    paths: WorkspacePaths
+    root: Path
     graph: PolicyGraph
     history: HistorySession
 ```
 
-The exact implementation may add private state, but it must preserve this ownership boundary.
-
 ## Workspace initialization
 
-`WorkspaceConfig` supplies:
+`ExecutionWorkspace.initialize()` receives three required keyword arguments:
 
-- a validated `PolicyGraph` containing the runtime graph and optional overlay;
-- the graph-bound `memory.md`;
-- any primary inputs and optional Markdown knowledge.
+- `execution_id`;
+- `source_inputs_directory`; and
+- a separately loaded and validated `PolicyGraph`.
 
-`ExecutionWorkspace.initialize()`:
+The optional `workspace_store_root` defaults to the project's `runtime/` directory. Supplying it explicitly overrides that default, primarily for isolated tests or an external runtime store.
 
-1. creates a temporary execution workspace;
-2. copies the validated graph source to `graph.json`;
-3. copies the validated overlay source to `overlay.json` when the graph has an overlay;
-4. copies the packaged runtime guidance to `AGENTS.md`;
-5. confirms that the supplied memory file contains one execution-ID placeholder;
-6. copies the template to `memory.md` while replacing only the execution-ID placeholder;
-7. copies supplied inputs under `inputs/`;
-8. creates `node-history.json` through `HistorySession.initialize()`;
-9. validates the completed workspace;
-10. atomically finalizes the temporary directory; and
-11. returns a live `ExecutionWorkspace` containing the graph and history session.
+Initialization:
 
-Initialization cleans up the temporary workspace on any failure.
+1. validates the execution ID;
+2. creates the final `runtime/<policy_id>/<execution_id>/` directory directly;
+3. creates `.agents/`, `audit/`, and `inputs/` directly under that root;
+4. copies graph, memory-template, and optional overlay sources to their audit-only names without reserialization;
+5. copies the packaged executor system prompt to `.agents/executor.md`;
+6. confirms that package `memory.md` contains exactly one execution-ID placeholder;
+7. creates root `memory.md` while replacing only that placeholder;
+8. copies supplied execution inputs under `inputs/`;
+9. creates and validates `node-history.json` through `HistorySession.initialize()`;
+10. writes `.complete` with the fixed completion value; and
+11. returns the live workspace.
+
+The executor does not create, rename, move, or recursively delete a temporary or staging workspace directory. If initialization fails after the final directory is created, the executor leaves that incomplete directory intact, does not write a valid `.complete`, and reports its exact location. A later initialization never overwrites either a complete or incomplete workspace with the same execution ID.
 
 ## Workspace loading and resume
 
-`ExecutionWorkspace.load()` reconstructs one existing execution aggregate:
+`ExecutionWorkspace.load()` receives the workspace root, execution ID, and separately loaded original `PolicyGraph`.
 
-1. resolves and validates the canonical workspace paths;
-2. loads `PolicyGraph` from workspace `graph.json` and optional `overlay.json`;
-3. loads `node-history.json` once through `HistorySession.load()`;
-4. validates history execution and graph identity; and
-5. returns the live aggregate.
+Loading:
 
-Phase 3 resume reconstructs `ExecutionWorkspace` before loading and reconciling LangGraph scheduling checkpoints.
+1. validates execution and policy directory identities;
+2. rejects a workspace without an exact valid `.complete` marker;
+3. verifies required executor-used workspace paths;
+4. loads `node-history.json` once through `HistorySession.load()`;
+5. validates history execution and graph identity; and
+6. returns the live aggregate.
+
+Phase 3 resume reconstructs `PolicyGraph` from the original package and then reconstructs `ExecutionWorkspace` before loading and reconciling LangGraph scheduling checkpoints.
 
 ## File ownership
 
-### `graph.json`
+### `audit/source-graph.json`
 
-`PolicyGraph` owns the validated in-memory graph and its source path. The coordinator accesses it through `ExecutionWorkspace.graph`. The Deep Agent does not need graph-file access because the coordinator supplies the current node.
+This file is an immutable audit snapshot and is not loaded for execution. The coordinator uses `ExecutionWorkspace.graph`, which remains the separately loaded `PolicyGraph` from the original package.
 
-### `overlay.json`
+### `audit/source-overlay.json`
 
-`PolicyGraph` owns the validated optional overlay. The coordinator requests applicable guidance and merged bindings through graph methods. The Deep Agent receives only the resolved additions for the current node.
+When present, this file is an immutable audit snapshot and is not loaded for execution. The coordinator requests guidance and merged bindings from `ExecutionWorkspace.graph`.
 
-### `AGENTS.md`
+### `audit/source-memory-template.md`
 
-`AGENTS.md` contains stable node-agent instructions. It is loaded through the Deep Agents `memory=` argument and is read-only during execution.
+This file preserves the exact graph-package memory template for audit. It is read-only and is not agent working memory.
+
+### `.agents/`
+
+`.agents/` contains one named system-prompt file for each agent role used in the execution. The current executor role uses `.agents/executor.md`. The executor reads that file, appends the current node instruction, and passes the combined string through Deep Agents' `system_prompt=` argument. Agents cannot modify prompt files during execution.
 
 ### `memory.md`
 
-`memory.md` is shared writable memory for all node attempts in one execution. It follows `schema/MEMORY.md`.
+Root `memory.md` is shared writable memory for all node attempts in one execution. Workspace initialization creates it from package `memory.md`, replaces the execution-ID placeholder, and otherwise preserves the template unchanged.
 
-Graph construction owns the memory contents and format. Workspace initialization replaces the execution-ID placeholder and otherwise preserves the file unchanged. Workspace loading retains only the file path; Deep Agents reads the file through its native memory interface.
-
-The Deep Agent may update predefined value areas and the agent working-memory section according to the memory contract.
-
-Changes made before a failed attempt remain available to retries.
+The Deep Agent may update predefined value areas and the agent working-memory section according to `schema/MEMORY.md`. Changes made before a failed attempt remain available to retries.
 
 ### `node-history.json`
 
-`node-history.json` is the executor-owned append-only record of finalized attempts. `ExecutionWorkspace.history` is the one live `HistorySession` allowed to update it. The Deep Agent may read it when a node requires prior results but cannot write it.
+`node-history.json` is the executor-owned append-only record of finalized attempts. `ExecutionWorkspace.history` is the one live `HistorySession` allowed to update it. The Deep Agent may read it but cannot write it.
+
+Individual history updates retain their separate temporary-file and atomic-replacement behavior. This protects an existing valid history file and does not create a temporary workspace directory.
 
 ### `inputs/`
 
-`inputs/` contains primary execution inputs and optional Markdown knowledge. No input manifest or custom input-reading tool is introduced.
+`inputs/` contains copied primary execution inputs, optional knowledge, and workspace-local skill directories. No input manifest or custom input-reading tool is introduced.
+
+### `.complete`
+
+`.complete` is written last after all workspace files are created and validated. Its absence or invalid content means the workspace is incomplete and cannot be loaded. It is a publication marker, not an execution-status record.
 
 ## Acceptance criteria
 
@@ -234,13 +235,16 @@ Changes made before a failed attempt remain available to retries.
 - Unsupported fan-out and fan-in return stable validation errors.
 - Multiple independent entry paths are accepted.
 - A matching overlay validates and an overlay targeting another graph is rejected.
-- `PolicyGraph` loads graph and optional overlay sources once and retains their paths and canonical identity.
+- `PolicyGraph` resolves one package root and retains named sources and canonical identity.
 - Graph and overlay knowledge and skill bindings merge deterministically by `ref`.
 - Overlay guidance remains additive and graph-owned fields remain unchanged.
-- A missing memory source or a source without exactly one execution-ID placeholder is rejected.
-- Workspace initialization preserves the supplied `memory.md` byte-for-byte except for replacing `<execution_id>`.
-- `ExecutionWorkspace.initialize()` returns a live aggregate containing its `PolicyGraph` and `HistorySession`.
-- `ExecutionWorkspace.load()` reconstructs the same ownership boundary for an existing workspace.
-- Workspace initialization produces graph-bound memory and a schema-valid node-history file.
-- Multiple history appends reuse one in-memory `HistorySession` without rereading the history file.
-- The Deep Agent cannot write executor-owned or caller-owned files.
+- A package without named `graph.json` or `memory.md` is rejected.
+- A memory template without exactly one execution-ID placeholder is rejected during workspace initialization.
+- Workspace initialization preserves audit copies byte for byte and changes only `<execution_id>` in root working memory.
+- Workspace initialization uses the final directory directly and never creates a staging workspace.
+- Failed initialization retains an inspectable incomplete directory without a valid `.complete` marker.
+- Workspace loading rejects incomplete workspaces and does not read audit snapshots as runtime inputs.
+- `ExecutionWorkspace` returns a live aggregate containing its supplied graph and one history session.
+- Multiple history appends reuse one in-memory session without rereading `node-history.json`.
+- Individual history writes remain atomic and preserve the previous valid file on failure.
+- The Deep Agent cannot write executor-owned, audit-only, or caller-owned files.

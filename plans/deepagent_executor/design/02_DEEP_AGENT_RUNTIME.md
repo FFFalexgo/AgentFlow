@@ -2,7 +2,7 @@
 
 ## Scope
 
-This subplan defines runtime guidance, native Deep Agents configuration, filesystem permissions, structured output, attempt isolation, and the current-node invocation message.
+This subplan defines system-prompt construction, native Deep Agents configuration, filesystem permissions, structured output, attempt isolation, and the current-node execution request.
 
 ## Placement rules
 
@@ -11,25 +11,26 @@ Each kind of information has one home:
 | Information | Location |
 | --- | --- |
 | Default Deep Agents tool behavior | Deep Agents built-in system prompt |
-| Stable executor rules | Runtime `AGENTS.md` |
+| Stable executor rules | Runtime `/.agents/executor.md`, copied into `system_prompt=` |
 | Current memory contents | `/memory.md`, loaded through `memory=` |
-| Current node ID, category, attempt, prompt, applicable overlay guidance, result requirement, and allowed outcomes | Invocation message |
+| Current node ID, category, attempt, prompt, applicable overlay guidance, result requirement, and allowed outcomes | Node instruction appended to `system_prompt=` |
+| User message | Fixed request to execute the current node and return its structured result |
 | Workspace file availability and enforcement | `FilesystemBackend` and `permissions=` |
 | Result shape | `response_format=NodeResult` |
 | Workflow persistence | `checkpointer=` |
 | Node-bound skills merged from graph and overlay | Native `skills=` argument |
 
-The executor does not add a custom `system_prompt`. Deep Agents retains its default system prompt, while runtime `AGENTS.md` supplies the executor-specific stable rules.
+The executor supplies a custom `system_prompt` containing the runtime executor prompt followed by the assembled node instruction. Deep Agents places this custom content before its default deep-agent prompt, so the SDK's built-in tool guidance remains available.
 
-## Runtime `AGENTS.md`
+## Runtime executor system prompt
 
 The packaged runtime guidance lives at:
 
 ```text
-src/executor/guidance/execution_agent.md
+src/executor/guidance/executor.md
 ```
 
-The executor copies it to `/AGENTS.md` in each execution workspace.
+The executor copies it to `/.agents/executor.md` in each execution workspace. The `.agents/` directory can contain additional named prompt files when more agent roles are introduced. For each executor attempt, the executor reads this file and combines it with the current node instruction before calling Deep Agents.
 
 The file defines:
 
@@ -71,8 +72,8 @@ The file defines:
 - Primary inputs and optional knowledge are under `/inputs`.
 - Shared writable memory is `/memory.md`.
 - Finalized prior results are in `/node-history.json`.
-- Do not read `/graph.json` or `/overlay.json`.
-- Do not write `/graph.json`, `/overlay.json`, `/AGENTS.md`, `/node-history.json`, or files under `/inputs`.
+- Do not read files under `/audit`.
+- Do not write files under `/audit`, `/.agents`, `/node-history.json`, or `/inputs`.
 - Do not access paths outside the execution workspace.
 
 ### Response
@@ -82,18 +83,19 @@ The file defines:
 - Never return a next-node ID.
 - Include evidence required by the node category and result requirement.
 
-## Native memory loading
+## System-prompt construction and memory loading
 
-Deep Agents loads both stable guidance and current working memory through its native memory middleware:
+The executor constructs the custom system prompt deterministically:
 
 ```python
-memory=[
-    "/AGENTS.md",
-    "/memory.md",
-]
+system_prompt = executor_prompt.rstrip() + "\n\n" + node_instruction.lstrip()
 ```
 
-This is the installed Deep Agents `memory=` argument. It loads the listed files at agent startup and injects them into the system prompt.
+The combined string is passed through `system_prompt=`. Only working memory is passed through the native memory middleware:
+
+```python
+memory=["/memory.md"]
+```
 
 Each attempt uses a new thread ID, so a retry loads the current `memory.md` after edits from the previous attempt. The agent may use `read_file` when it needs to reread memory during the same attempt.
 
@@ -110,7 +112,7 @@ FilesystemBackend(
 
 Deep Agents provides `ls`, `read_file`, `write_file`, `edit_file`, `glob`, and `grep`. There is no separate `files` argument and no need to implement wrappers for workspace files.
 
-The invocation message does not explain how to use these tools. Deep Agents already documents its built-in tools in its default system prompt, and `AGENTS.md` identifies the stable workspace paths and restrictions.
+The fixed execution request does not explain how to use these tools. Deep Agents documents its built-in tools in its default prompt, while the custom system prompt identifies the executor's stable restrictions and current node contract.
 
 ## Filesystem permissions
 
@@ -122,7 +124,7 @@ Permissions enforce:
 
 The explicit virtual path mode makes the backend root the virtual `/` and prevents host paths outside the execution workspace from resolving. `root_dir` alone does not provide this boundary in the supported Deep Agents version.
 
-Permission tests verify both allowed and denied operations. Instruction text in `AGENTS.md` is not treated as the security boundary.
+Permission tests verify both allowed and denied operations. Instruction text in `/.agents/executor.md` is not treated as the security boundary.
 
 ## Shell and subagent removal
 
@@ -171,7 +173,7 @@ The coordinator validates:
 
 ## Node instruction assembly
 
-The invocation message contains only information that changes by node or attempt:
+The node-specific portion of the custom system prompt contains only information that changes by node or attempt:
 
 1. node ID;
 2. category;
@@ -182,7 +184,7 @@ The invocation message contains only information that changes by node or attempt
 7. graph-owned result requirement; and
 8. branch names and descriptions for a Decide node.
 
-The assembler does not repeat stable rules, filesystem instructions, memory instructions, history instructions, retry controls, downstream node IDs, or the Pydantic field list.
+The assembler does not repeat stable rules, filesystem instructions, memory instructions, history instructions, retry controls, downstream node IDs, or the Pydantic field list. The executor appends this result to the role-specific prompt from `/.agents/executor.md`.
 
 ```python
 def assemble_node_instruction(
@@ -240,7 +242,8 @@ Conceptual construction:
 ```python
 agent = create_deep_agent(
     model=configured_model,
-    memory=["/AGENTS.md", "/memory.md"],
+    system_prompt=executor_prompt + "\n\n" + node_instruction,
+    memory=["/memory.md"],
     backend=FilesystemBackend(
         root_dir=execution_workspace,
         virtual_mode=True,
@@ -252,7 +255,7 @@ agent = create_deep_agent(
 )
 ```
 
-The executor uses no custom input, memory, knowledge, history, checkpoint, shell, or subagent tools.
+The invocation contains one fixed user message: `Execute the current graph node and return the required structured result.` The executor uses no custom input, memory, knowledge, history, checkpoint, shell, or subagent tools.
 
 ## Attempt isolation
 
@@ -266,9 +269,10 @@ Cross-attempt information is communicated through the current `memory.md` and fi
 
 ## Acceptance criteria
 
-- Both `AGENTS.md` and `memory.md` are loaded through `memory=`.
-- The default Deep Agents system prompt remains in use.
-- The invocation message contains only node-specific content.
+- `system_prompt=` contains `/.agents/executor.md` followed by the assembled node instruction.
+- Only `/memory.md` is loaded through `memory=`.
+- The default Deep Agents prompt remains appended by the SDK.
+- The user message is a fixed execution request and does not duplicate the node instruction.
 - Graph and node overlay guidance appear in deterministic labeled sections.
 - Node skills are merged from graph and overlay bindings.
 - Native filesystem tools can read allowed workspace files.

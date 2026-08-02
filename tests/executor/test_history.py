@@ -11,11 +11,12 @@ from executor.history import HistorySession
 from executor.validation import HistoryValidationError, ValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
+POLICY_PACKAGE = ROOT / "fixtures" / "paystub"
 
 
 @pytest.fixture
 def graph() -> PolicyGraph:
-    return PolicyGraph.load(ROOT / "schema" / "graph.example.json")
+    return PolicyGraph.load(POLICY_PACKAGE)
 
 
 @pytest.fixture

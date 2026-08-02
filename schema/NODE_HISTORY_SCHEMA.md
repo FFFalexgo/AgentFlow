@@ -9,7 +9,7 @@ Node history is separate from the per-run memory:
 - Memory is working information that the node agent may read and write.
 - Node history is an execution record that only the deterministic executor may write.
 
-An executor may later expose node history to an agent through a read-only tool. That access policy belongs to the executor agent’s `AGENTS.md` or runtime configuration, not the policy graph or this history file.
+An executor may later expose node history to an agent through a read-only tool. That access policy belongs to the executor's shared guidance or runtime configuration, not the policy graph or this history file.
 
 ## Execution model
 

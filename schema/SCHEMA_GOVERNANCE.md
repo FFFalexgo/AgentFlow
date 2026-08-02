@@ -30,15 +30,23 @@ Each graph execution receives an isolated runtime directory:
 runtime/
 └── <policy_id>/
     └── <execution_id>/
-        ├── graph.json
-        ├── overlay.json          # only when an overlay is used
+        ├── .complete
+        ├── .agents/
+        │   └── executor.md
         ├── memory.md
-        └── node-history.json
+        ├── node-history.json
+        ├── inputs/
+        └── audit/
+            ├── source-graph.json
+            ├── source-memory-template.md
+            └── source-overlay.json  # only when an overlay is used
 ```
 
-The policy directory uses the stable `policy_id`, not the policy name or version. The graph version is already recorded in `graph.json` and `node-history.json`, so including it in the directory name would duplicate metadata and split executions of the same policy across version-specific folders.
+The policy directory uses the stable `policy_id`, not the policy name or version. The graph version is already recorded in `audit/source-graph.json` and `node-history.json`, so including it in the directory name would duplicate metadata and split executions of the same policy across version-specific folders.
 
-`graph.json` is an immutable copy of the exact graph used for the execution. `overlay.json` is an immutable copy of the exact overlay when one is used. Keeping these small input artifacts with the run makes the execution self-contained and reviewable even if an external artifact location later changes.
+Files under `audit/` are immutable byte-preserved snapshots of the graph package sources. They support inspection but are not loaded as runtime inputs. Runtime graph and overlay access uses the separately loaded `PolicyGraph` object. Root `memory.md` is initialized from the audited template and is the only writable working copy.
+
+`.complete` is written last after all workspace content is created and validated. A missing or invalid marker identifies an incomplete workspace that cannot be loaded.
 
 `memory.md` is shared by the node agents participating in that execution. `node-history.json` is maintained only by the deterministic executor. Deep Agents may retain its own checkpoints and scheduling data outside these governed artifacts.
 
@@ -140,23 +148,26 @@ A failed attempt is appended before a retry begins and is never replaced by the 
 
 Edits made directly to memory before a failed attempt remain available to the retry. Node history records the attempt outcome but does not copy or version the complete memory file.
 
-Agents do not write node history. If an executor agent needs prior attempt information, the runtime may expose a read-only history tool through that executor’s `AGENTS.md` or configuration.
+Agents do not write node history. If an executor agent needs prior attempt information, the runtime may expose a read-only history tool through that executor's shared guidance or configuration.
 
 ## Execution sequence
 
 The executor follows this order for one execution:
 
-1. Load and validate the exact graph.
-2. Load and validate an optional overlay against that graph.
-3. Create `runtime/<policy_id>/<execution_id>/` and copy the exact graph and optional overlay into it.
-4. Initialize `memory.md` and the empty node-history document.
-5. Schedule the graph entry nodes.
-6. Resolve the active node instructions, result requirement, policy references, overlay context, skills, tools, and shared memory.
-7. Invoke the bounded Deep Agent for the node attempt.
-8. Validate the semantic result and execution records.
-9. For a valid result, select downstream node IDs deterministically from the graph.
-10. Append the finalized attempt to node history.
-11. Retry, schedule the selected nodes, request review, or stop according to the graph control settings.
+1. Load and validate the policy graph package as one `PolicyGraph`.
+2. Create the final `runtime/<policy_id>/<execution_id>/` directory directly.
+3. Copy graph, optional overlay, and memory template to audit-only names.
+4. Initialize root `memory.md`, copied inputs, runtime guidance, and the empty node-history document.
+5. Write `.complete` after all workspace files are created and validated.
+6. Schedule the graph entry nodes.
+7. Resolve the active node instructions, result requirement, policy references, overlay context, skills, tools, and shared memory.
+8. Invoke the bounded Deep Agent for the node attempt.
+9. Validate the semantic result and execution records.
+10. For a valid result, select downstream node IDs deterministically from the graph.
+11. Append the finalized attempt to node history.
+12. Retry, schedule the selected nodes, request review, or stop according to the graph control settings.
+
+Workspace initialization does not use a staging directory. A failure leaves the final incomplete directory intact without a valid `.complete` marker so its contents can be inspected. Atomic temporary-file replacement remains required for updates to an existing valid `node-history.json`.
 
 The executor must append an attempt before beginning its retry or scheduling its downstream nodes.
 
