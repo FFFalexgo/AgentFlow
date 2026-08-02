@@ -1,9 +1,12 @@
-"""Structured semantic results returned by node agents."""
+"""Node execution contracts and structured semantic results."""
 
 from collections.abc import Mapping
+from dataclasses import InitVar, dataclass, field
 from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from executor.workspace import ExecutionWorkspace, WorkspaceError
 
 SummaryText = Annotated[
     str,
@@ -39,6 +42,57 @@ ReasonCodeText = Annotated[
         pattern=r"^[a-z][a-z0-9_]*$",
     ),
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class NodeExecutionSpec:
+    """Resolved graph and workspace inputs for executing one node."""
+
+    workspace: InitVar[ExecutionWorkspace]
+    node_id: str
+
+    node: dict[str, Any] = field(init=False)
+    graph_guidance: str = field(init=False)
+    node_guidance: str = field(init=False)
+    knowledge_refs: tuple[dict[str, Any], ...] = field(init=False)
+    skill_bindings: tuple[dict[str, Any], ...] = field(init=False)
+
+    def __post_init__(
+        self,
+        workspace: ExecutionWorkspace,
+    ) -> None:
+        try:
+            node = workspace.graph.node(self.node_id)
+        except KeyError as error:
+            raise NodeExecutionSpecError(
+                f"Graph node does not exist: {self.node_id}"
+            ) from error
+        skill_bindings = workspace.graph.skill_bindings(self.node_id)
+        try:
+            workspace.validate_skill_bindings(skill_bindings)
+        except WorkspaceError as error:
+            raise NodeExecutionSpecError(str(error)) from error
+        object.__setattr__(self, "node", node)
+        object.__setattr__(
+            self,
+            "graph_guidance",
+            workspace.graph.graph_guidance,
+        )
+        object.__setattr__(
+            self,
+            "node_guidance",
+            workspace.graph.node_guidance(self.node_id),
+        )
+        object.__setattr__(
+            self,
+            "knowledge_refs",
+            tuple(workspace.graph.knowledge_refs(self.node_id)),
+        )
+        object.__setattr__(self, "skill_bindings", tuple(skill_bindings))
+
+
+class NodeExecutionSpecError(ValueError):
+    """Raised when a node execution specification cannot be prepared."""
 
 
 class NodeResult(BaseModel):

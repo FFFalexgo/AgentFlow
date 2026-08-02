@@ -1,4 +1,4 @@
-"""Immutable graph and optional overlay lifecycle."""
+"""Immutable policy graph package lifecycle."""
 
 import copy
 from dataclasses import dataclass
@@ -17,10 +17,12 @@ from executor.validation import (
 
 @dataclass(frozen=True, slots=True)
 class PolicyGraph:
-    """One validated graph with optional additive overlay."""
+    """One validated policy graph package with an optional overlay."""
 
     _graph: dict[str, Any]
+    _package_root: Path
     _graph_path: Path
+    _memory_template_path: Path
     _graph_hash: str
     _overlay: dict[str, Any] | None = None
     _overlay_path: Path | None = None
@@ -28,13 +30,43 @@ class PolicyGraph:
     @classmethod
     def load(
         cls,
-        graph_path: Path,
-        overlay_path: Path | None = None,
+        package_root: Path,
         graph_schema_path: Path = DEFAULT_GRAPH_SCHEMA,
         overlay_schema_path: Path = DEFAULT_OVERLAY_SCHEMA,
     ) -> "PolicyGraph":
-        """Load and validate one graph and its optional overlay."""
+        """Load and validate one policy graph package."""
 
+        resolved_package_root = package_root.resolve()
+        if not resolved_package_root.is_dir():
+            raise ValueError(
+                f"Policy graph package must be a directory: "
+                f"{resolved_package_root}"
+            )
+        graph_path = resolved_package_root / "graph.json"
+        memory_template_path = resolved_package_root / "memory.md"
+        skills_candidate = resolved_package_root / "skills"
+        overlay_candidate = resolved_package_root / "overlay.json"
+        if not graph_path.is_file():
+            raise ValueError(
+                f"Policy graph package is missing graph.json: "
+                f"{resolved_package_root}"
+            )
+        if not memory_template_path.is_file():
+            raise ValueError(
+                f"Policy graph package is missing memory.md: "
+                f"{resolved_package_root}"
+            )
+        if skills_candidate.exists() and not skills_candidate.is_dir():
+            raise ValueError(
+                f"Policy graph package skills must be a directory: "
+                f"{skills_candidate}"
+            )
+        if overlay_candidate.exists() and not overlay_candidate.is_file():
+            raise ValueError(
+                f"Policy graph package overlay.json must be a file: "
+                f"{overlay_candidate}"
+            )
+        overlay_path = overlay_candidate if overlay_candidate.is_file() else None
         graph = load_json_object(graph_path)
         validate_graph(graph, schema_path=graph_schema_path)
         graph_hash = canonical_graph_hash(graph)
@@ -44,7 +76,9 @@ class PolicyGraph:
             validate_overlay(overlay, graph, schema_path=overlay_schema_path)
         return cls(
             _graph=graph,
+            _package_root=resolved_package_root,
             _graph_path=graph_path,
+            _memory_template_path=memory_template_path,
             _graph_hash=graph_hash,
             _overlay=overlay,
             _overlay_path=overlay_path,
@@ -67,8 +101,22 @@ class PolicyGraph:
         return self._graph_hash
 
     @property
+    def package_root(self) -> Path:
+        return self._package_root
+
+    @property
     def graph_path(self) -> Path:
         return self._graph_path
+
+    @property
+    def memory_template_path(self) -> Path:
+        return self._memory_template_path
+
+    @property
+    def skills_directory(self) -> Path:
+        """Return the package's default native skills directory."""
+
+        return self._package_root / "skills"
 
     @property
     def overlay_path(self) -> Path | None:

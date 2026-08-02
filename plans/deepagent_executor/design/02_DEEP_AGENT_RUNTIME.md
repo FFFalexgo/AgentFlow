@@ -2,7 +2,7 @@
 
 ## Scope
 
-This subplan defines system-prompt construction, native Deep Agents configuration, filesystem permissions, structured output, attempt isolation, and the current-node execution request.
+This subplan defines system-prompt construction, native Deep Agents configuration, filesystem permissions, structured output, attempt isolation, and caller-supplied attempt messages.
 
 ## Placement rules
 
@@ -14,7 +14,7 @@ Each kind of information has one home:
 | Stable executor rules | Runtime `/.agents/executor.md`, copied into `system_prompt=` |
 | Current memory contents | `/memory.md`, loaded through `memory=` |
 | Current node ID, category, attempt, prompt, applicable overlay guidance, result requirement, and allowed outcomes | Node instruction appended to `system_prompt=` |
-| User message | Fixed request to execute the current node and return its structured result |
+| User messages | Caller-selected user input or relevant transcript for the current attempt |
 | Workspace file availability and enforcement | `FilesystemBackend` and `permissions=` |
 | Result shape | `response_format=NodeResult` |
 | Workflow persistence | `checkpointer=` |
@@ -112,7 +112,7 @@ FilesystemBackend(
 
 Deep Agents provides `ls`, `read_file`, `write_file`, `edit_file`, `glob`, and `grep`. There is no separate `files` argument and no need to implement wrappers for workspace files.
 
-The fixed execution request does not explain how to use these tools. Deep Agents documents its built-in tools in its default prompt, while the custom system prompt identifies the executor's stable restrictions and current node contract.
+The caller-supplied attempt messages do not need to explain how to use these tools. Deep Agents documents its built-in tools in its default prompt, while the custom system prompt identifies the executor's stable restrictions and current node contract.
 
 ## Filesystem permissions
 
@@ -130,18 +130,48 @@ Permission tests verify both allowed and denied operations. Instruction text in 
 
 Deep Agents includes `execute` and a general-purpose `task` subagent by default. Passing `tools=[]` or `subagents=[]` does not remove those built-ins.
 
-The executor registers a Deep Agents `HarnessProfile` for the configured model that:
+Agent model selection is stored in the editable repository configuration at `config/agents.toml`:
+
+```toml
+[agents.executor]
+model = "openai:gpt-5.4"
+```
+
+Each named agent table requires a model string and may provide a separate `profile_key`. When omitted, `profile_key` defaults to the model string. `load_agent_model_profiles()` validates the file and returns plain dictionaries for the coordinator to reuse across attempts.
+
+```python
+agent_models = load_agent_model_profiles()
+executor_model_profile = agent_models["executor"]
+
+node = NodeExecutionSpec(
+    workspace=workspace,
+    node_id=node_id,
+)
+runtime = NodeExecutor(
+    workspace=workspace,
+    model_profile=executor_model_profile,
+)
+result = runtime.run_attempt(
+    node=node,
+    attempt=attempt_number,
+    messages=attempt_messages,
+)
+```
+
+When constructing an executor node agent, the executor registers a Deep Agents `HarnessProfile` for the selected profile key that:
 
 - excludes the `execute` tool; and
 - sets `GeneralPurposeSubagentProfile(enabled=False)`.
 
-No custom subagents are supplied. This removes `task` rather than merely instructing the model not to use it.
+No custom subagents are supplied. This removes `task` rather than merely instructing the model not to use it. Model selection remains external configuration rather than execution-workspace state. A pre-built chat model requires an explicit provider or `provider:model` profile key so Deep Agents can apply the registered restrictions.
 
 ## Skills
 
 For the current node, the executor reads skill bindings from both the graph node and its overlay node entry. It merges them by `ref`, preserves graph order followed by overlay additions, and collapses duplicates.
 
-The merged references are mapped to supplied skill directories under the execution workspace's `/inputs` tree, where the permission contract allows the agent to read them. The executor rejects an unresolved binding, missing directory, or directory outside `/inputs` before agent creation, then passes the resolved virtual directories through Deep Agents' native `skills=` argument. Deep Agents validates discovered `SKILL.md` metadata, but missing or invalid skills are recoverable load warnings rather than a fail-closed binding check. No plugin framework or remote registry is introduced.
+`ExecutionWorkspace.initialize()` configures a direct mapping from binding references to custom source roots. Package defaults come from `<policy-graph-package>/skills/`; optional per-binding custom source roots may be anywhere and are not copied. `NodeExecutionSpec` asks the workspace to validate each merged binding. If `SKILL.md` contains `metadata.version`, that value must equal the version in the binding reference; an omitted version is accepted without comparison.
+
+`NodeExecutor` constructs and caches one filtered backend view per node. Virtual `/skills` lists only that node's bound skill names, and each visible directory routes to the complete real skill directory, including scripts and supporting assets. Unbound skill directories are neither discoverable nor readable. Deep Agents receives only `skills=["/skills"]`. No plugin framework or remote registry is introduced.
 
 Skill resolution tests use local fixture directories. No remote skill registry is introduced.
 
@@ -237,25 +267,29 @@ Overlay guidance is additive. It cannot replace the graph prompt, result require
 
 ## Deep Agent construction
 
-Conceptual construction:
+`NodeExecutionSpec` resolves the graph node, overlay guidance, knowledge references, and skill bindings when it is constructed. The caller reuses that specification across attempts. `NodeExecutor` reads the executor prompt, configures the model harness, and creates the workspace backend plus read-only skill-source mounts once. `run_attempt()` creates and invokes a fresh Deep Agent with current memory and a unique checkpoint thread.
+
+By default, `run_attempt()` opens the workspace's `audit/langgraph-checkpoints.sqlite` through `SqliteSaver`, invokes the agent, and closes the database connection. Supplying an explicit `checkpointer` to `NodeExecutor` overrides this default, primarily for tests or an externally managed persistence backend.
+
+Conceptual per-attempt construction:
 
 ```python
 agent = create_deep_agent(
-    model=configured_model,
+    model=executor_model_profile["model"],
     system_prompt=executor_prompt + "\n\n" + node_instruction,
-    memory=["/memory.md"],
+    memory=[workspace_virtual_memory_path],
     backend=FilesystemBackend(
         root_dir=execution_workspace,
         virtual_mode=True,
     ),
-    permissions=filesystem_permissions,
-    skills=resolved_node_skill_directories or None,
+    permissions=filesystem_permissions(workspace),
+    skills=node_skill_sources or None,
     response_format=NodeResult,
-    checkpointer=checkpointer,
+    checkpointer=workspace_sqlite_checkpointer,
 )
 ```
 
-The invocation contains one fixed user message: `Execute the current graph node and return the required structured result.` The executor uses no custom input, memory, knowledge, history, checkpoint, shell, or subagent tools.
+The invocation messages are supplied for each attempt by the coordinator from the applicable user input or transcript. They do not repeat the node instruction because the current node contract is already included in `system_prompt=`.
 
 ## Attempt isolation
 
@@ -265,18 +299,24 @@ Each attempt uses a distinct LangGraph thread ID:
 <execution_id>:<node_id>:<attempt>
 ```
 
-Cross-attempt information is communicated through the current `memory.md` and finalized `node-history.json`, not hidden conversation state.
+Cross-attempt executor state is communicated through the current `memory.md` and finalized `node-history.json`, not hidden agent conversation state. The coordinator may explicitly supply relevant user transcript messages to a later attempt.
+
+The checkpoint database retains raw LangGraph state for inspection and recovery. It is not validated as executor history and may contain intermediate or failed states. `node-history.json` remains the stable record of finalized attempts.
 
 ## Acceptance criteria
 
 - `system_prompt=` contains `/.agents/executor.md` followed by the assembled node instruction.
 - Only `/memory.md` is loaded through `memory=`.
 - The default Deep Agents prompt remains appended by the SDK.
-- The user message is a fixed execution request and does not duplicate the node instruction.
 - Graph and node overlay guidance appear in deterministic labeled sections.
-- Node skills are merged from graph and overlay bindings.
-- Native filesystem tools can read allowed workspace files.
+- Node skills are merged from graph and overlay bindings and only those bound skills are discoverable.
+- Native filesystem tools can read allowed workspace files, including workspace-configured skills at `/skills`.
 - Only `memory.md` is writable by the agent.
 - `execute` and `task` are absent.
 - `NodeResult` is returned and category-validated.
 - A retry reloads the current `memory.md`.
+- Agent model selection is loaded from `config/agents.toml`.
+- The coordinator reuses the loaded executor model profile across node attempts.
+- `NodeExecutionSpec` holds resolved node information independently of the Deep Agents runnable.
+- Reusing one `NodeExecutionSpec` avoids repeating node lookup and skill resolution for retries; reusing one `NodeExecutor` avoids repeating prompt reading, backend construction, permissions, and profile registration.
+- Attempt messages contain caller-selected user input or transcript rather than a fixed executor request.

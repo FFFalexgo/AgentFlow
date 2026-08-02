@@ -51,6 +51,7 @@ Pass the live workspace through LangGraph's run-scoped context:
 @dataclass
 class ExecutorContext:
     workspace: ExecutionWorkspace
+    agent_model_profiles: dict[str, dict[str, str]]
 ```
 
 Construct the workflow with separate state and context schemas:
@@ -62,17 +63,17 @@ workflow = StateGraph(
 )
 ```
 
-Coordinator nodes receive the small checkpointed state and access execution resources through `runtime.context.workspace`.
+Coordinator nodes receive the small checkpointed state and access execution resources and the centrally loaded agent model profiles through `runtime.context`.
 
-The context reference remains stable for one invocation, while the workspace-owned memory and history may change through their defined interfaces. LangGraph does not checkpoint the workspace object. On resume, the caller reconstructs `ExecutionWorkspace` from durable files and supplies a new `ExecutorContext` alongside the resumed LangGraph thread.
+The context reference remains stable for one invocation, while the workspace-owned memory and history may change through their defined interfaces. LangGraph does not checkpoint the workspace or agent model profiles. On resume, the caller reloads the original policy graph package as `PolicyGraph`, uses it to load the complete `ExecutionWorkspace`, reloads the agent model profiles from TOML, and supplies a new `ExecutorContext` alongside the resumed LangGraph thread.
 
 ## Workflow
 
 The outer LangGraph workflow has five deterministic steps:
 
 1. `select_node` chooses the current entry node or routed successor using `workspace.graph`.
-2. `prepare_attempt` increments the attempt, resolves graph and overlay guidance, knowledge, and skills through `workspace.graph`, and assembles the current-node message.
-3. `execute_attempt` invokes the Deep Agent with a unique attempt thread ID.
+2. `prepare_attempt` receives the prepared `NodeExecutionSpec`, increments the attempt, and selects the applicable user input or transcript messages.
+3. `execute_attempt` asks `NodeExecutor` to create and invoke a fresh Deep Agent with a unique attempt thread ID.
 4. `finalize_attempt` validates the result, appends through `workspace.history`, and applies controls.
 5. `route` chooses a retry, successor, next entry path, or terminal execution status.
 
@@ -138,9 +139,9 @@ Only a completed semantic attempt selects a graph route.
 
 ## Native checkpointing
 
-Use the LangGraph `checkpointer=` interface for durable workflow state. For local durable execution, use the official SQLite checkpointer package.
+Use the LangGraph `checkpointer=` interface for durable workflow state. Local node attempts use the official SQLite checkpointer at `audit/langgraph-checkpoints.sqlite` inside the execution workspace.
 
-The outer workflow and Deep Agent runner use distinct thread IDs or namespaces within the checkpointer.
+The outer workflow and Deep Agent runner use distinct thread IDs or namespaces within the checkpointer. The SQLite contents are raw LangGraph state retained for inspection and recovery; validated finalized attempts remain in `node-history.json`.
 
 The executor does not define a checkpoint JSON schema or write `checkpoint.json`.
 
@@ -148,16 +149,17 @@ The executor does not define a checkpoint JSON schema or write `checkpoint.json`
 
 On resume:
 
-1. reconstruct `ExecutionWorkspace` from its durable workspace files;
-2. load `node-history.json` once into its `HistorySession`;
-3. load the latest LangGraph workflow checkpoint;
-4. pass the reconstructed workspace through a new `ExecutorContext`;
-5. compare the checkpointed attempt position with finalized in-memory history;
-6. do not repeat a finalized attempt;
-7. treat an invocation that started but did not finalize as interrupted;
-8. append the interrupted attempt when it is not already present;
-9. apply `on_error` and remaining-attempt rules; and
-10. continue from the deterministic resulting state.
+1. reload the original policy graph package as `PolicyGraph`;
+2. reject the workspace if `.complete` or its audit snapshots do not match that package;
+3. reconstruct `ExecutionWorkspace` and load `node-history.json` once into its `HistorySession`;
+4. load the latest LangGraph workflow checkpoint;
+5. pass the reconstructed workspace and loaded agent model profiles through a new `ExecutorContext`;
+6. compare the checkpointed attempt position with finalized in-memory history;
+7. do not repeat a finalized attempt;
+8. treat an invocation that started but did not finalize as interrupted;
+9. append the interrupted attempt when it is not already present;
+10. apply `on_error` and remaining-attempt rules; and
+11. continue from the deterministic resulting state.
 
 `memory.md` is not rolled back.
 

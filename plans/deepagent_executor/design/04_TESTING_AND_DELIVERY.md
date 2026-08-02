@@ -24,7 +24,7 @@ src/executor/
 |-- agent/
 |   `-- deepagent.py
 `-- guidance/
-    `-- execution_agent.md
+    `-- executor.md
 ```
 
 Tests live under:
@@ -40,13 +40,13 @@ Combine modules when fewer files are clearer.
 Initial commands:
 
 ```text
-python -m executor validate <graph.json>
+python -m executor validate <policy-graph-package>
 python -m executor run <execution-workspace>
 python -m executor resume <execution-workspace>
 python -m executor inspect <execution-workspace>
 ```
 
-For a new run, the caller provides the graph-construction bundle, optional overlay, inputs, and any referenced skill directories. The bundle contains the runtime graph and its graph-bound `memory.md`. The executor creates the execution workspace and replaces only the file's execution-ID placeholder.
+For a new run, the caller separately loads the policy graph package and provides execution inputs plus any custom skill-source overrides. The package contains named `graph.json`, optional `overlay.json`, graph-bound `memory.md`, and the default `skills/` source. Workspace initialization validates and retains skill source paths without copying their content, stores byte-preserved graph and memory snapshots under `audit/`, creates root working `memory.md`, and replaces only its execution-ID placeholder.
 
 ## Graph and workspace tests
 
@@ -68,19 +68,25 @@ For a new run, the caller provides the graph-construction bundle, optional overl
 - deterministic graph and overlay knowledge merge;
 - deterministic graph and overlay skill merge;
 - overlay application leaves graph-owned fields unchanged;
-- `PolicyGraph` loads graph and optional overlay once;
-- `PolicyGraph` retains source paths and canonical graph identity;
+- `PolicyGraph` resolves one package root and loads graph and optional overlay once;
+- `PolicyGraph` retains the package root, named source paths, and canonical graph identity;
 - `PolicyGraph` exposes deterministic node guidance, knowledge, and skill resolution;
 - `ExecutionWorkspace` initialization;
 - `ExecutionWorkspace` loading for an existing execution;
 - the workspace aggregate contains one `PolicyGraph` and one `HistorySession`;
+- workspace paths are derived directly from one root;
+- source graph, overlay, and memory-template bytes are preserved under audit-only names;
 - memory-file execution-ID substitution;
-- `memory.md` preservation apart from the execution-ID placeholder; and
+- `memory.md` preservation apart from the execution-ID placeholder;
+- successful initialization writes `.complete` last;
+- failed initialization retains the final incomplete directory without `.complete`;
+- loading rejects incomplete workspaces and mismatched graph packages;
+- no temporary or staging workspace directory is created; and
 - `HistorySession` initialization and loading;
 - multiple appends do not reread `node-history.json`;
 - failed appends roll back in-memory state and preserve the file.
 
-## Runtime `AGENTS.md` tests
+## Runtime executor guidance tests
 
 - current-node scope is explicit;
 - original-policy reading is prohibited;
@@ -91,12 +97,16 @@ For a new run, the caller provides the graph-construction bundle, optional overl
 
 ## Deep Agents configuration tests
 
-- `memory=` loads `/AGENTS.md` and `/memory.md`;
-- the default Deep Agents system prompt remains enabled;
+- `config/agents.toml` loads named agent model profiles;
+- omitted profile keys default to their model strings;
+- malformed or incomplete profiles fail validation;
+- `system_prompt=` combines `/.agents/executor.md` with the node instruction;
+- `memory=` loads only `/memory.md`;
+- the default Deep Agents prompt remains appended by the SDK;
 - `FilesystemBackend` is rooted at the execution workspace;
 - allowed files are readable;
 - only `/memory.md` is writable;
-- `/graph.json` and `/overlay.json` are inaccessible to the agent;
+- audit-only graph, overlay, and memory-template snapshots are inaccessible to the agent;
 - paths outside the workspace are inaccessible;
 - `execute` is absent;
 - `task` is absent;
@@ -169,7 +179,7 @@ Exit condition: the example graph validates, unsupported topology returns clear 
 
 ### Phase 2: runtime agent contract
 
-Deliver runtime `AGENTS.md`, native memory loading, filesystem permissions, shell and subagent removal, graph-and-overlay skill binding, `NodeResult`, additive overlay guidance assembly, and fake-agent boundaries.
+Deliver runtime `/.agents/executor.md`, combined system-prompt construction, native working-memory loading, filesystem permissions, shell and subagent removal, graph-and-overlay skill binding, `NodeResult`, additive overlay guidance assembly, and fake-agent boundaries.
 
 Exit condition: complete Observe, Process, and Decide messages pass review, and configuration tests prove the intended Deep Agents capability boundary.
 

@@ -26,10 +26,12 @@ Graph construction or adaptation produces one package:
 <policy-graph-package>/
 |-- graph.json
 |-- memory.md
-`-- overlay.json (when supplied)
+|-- overlay.json (when supplied)
+`-- skills/
+    `-- <skill-name>/SKILL.md
 ```
 
-The executor resolves only these exact root-level names. Other package content is outside the package contract. In particular, an `artifacts/` subdirectory is ignored and is not copied into an execution workspace.
+The executor resolves `skills/` as the default source for graph and overlay skill bindings. A binding such as `skill://extract_fields@1.0.0` defaults to `skills/extract_fields/SKILL.md`. Callers may override individual bindings with custom skill directories. When `SKILL.md` declares `metadata.version`, it must equal the binding version; when it omits that metadata, the executor does not enforce a version. Other package content is outside the package contract. In particular, an `artifacts/` subdirectory is ignored and is not copied into an execution workspace.
 
 Package `memory.md` is a reviewed template created with the graph. It contains the graph ID, one `<execution_id>` placeholder, and the predefined variable names, definitions, scopes, and empty value areas required by that graph. The executor does not derive memory variables from the graph, policy, node prompts, or runtime inputs.
 
@@ -55,7 +57,8 @@ The Phase 3 coordinator owns control flow but receives the live `ExecutionWorksp
 4. loads and validates the graph once;
 5. computes the canonical graph hash once;
 6. loads and validates the optional overlay once; and
-7. retains the package root, source paths, validated documents, and graph identity for the object lifetime.
+7. resolves the package's default `skills/` directory; and
+8. retains the package root, source paths, validated documents, and graph identity for the object lifetime.
 
 The object exposes graph identity, node access, graph guidance, node guidance, merged knowledge references, and merged skill bindings through methods or read-only properties. It does not expose mutable internal documents.
 
@@ -130,14 +133,13 @@ runtime/<policy_id>/<execution_id>/
 |-- inputs/
 |   `-- ...
 `-- audit/
+    |-- langgraph-checkpoints.sqlite (after an agent attempt)
     |-- source-graph.json
     |-- source-memory-template.md
     `-- source-overlay.json (when supplied)
 ```
 
-Files under `audit/` are byte-preserved source snapshots for inspection. They are not runtime graph, overlay, or memory inputs. Root `memory.md` is the execution's writable working copy.
-
-LangGraph checkpoint storage is configured outside this tree through its native checkpointer interface.
+The `source-*` files under `audit/` are byte-preserved package snapshots for inspection. They are not runtime graph, overlay, or memory inputs. `audit/langgraph-checkpoints.sqlite` is different: it is a mutable database of raw LangGraph attempt state. Root `memory.md` is the execution's writable working copy.
 
 The in-process representation is:
 
@@ -158,21 +160,22 @@ class ExecutionWorkspace:
 - `source_inputs_directory`; and
 - a separately loaded and validated `PolicyGraph`.
 
-The optional `workspace_store_root` defaults to the project's `runtime/` directory. Supplying it explicitly overrides that default, primarily for isolated tests or an external runtime store.
+The optional `workspace_store_root` defaults to the project's `runtime/` directory. Supplying it explicitly overrides that default, primarily for isolated tests or an external runtime store. Optional `skill_directories` maps individual `skill://<name>@<version>` bindings to custom native skill-source roots. Each source root contains `<name>/SKILL.md`. These sources may be outside the input tree and override package defaults without being copied.
 
 Initialization:
 
 1. validates the execution ID;
 2. creates the final `runtime/<policy_id>/<execution_id>/` directory directly;
-3. creates `.agents/`, `audit/`, and `inputs/` directly under that root;
-4. copies graph, memory-template, and optional overlay sources to their audit-only names without reserialization;
-5. copies the packaged executor system prompt to `.agents/executor.md`;
-6. confirms that package `memory.md` contains exactly one execution-ID placeholder;
-7. creates root `memory.md` while replacing only that placeholder;
-8. copies supplied execution inputs under `inputs/`;
-9. creates and validates `node-history.json` through `HistorySession.initialize()`;
-10. writes `.complete` with the fixed completion value; and
-11. returns the live workspace.
+3. validates the package default skill source and optional custom binding sources without copying them;
+4. creates `.agents/`, `audit/`, and `inputs/` directly under that root;
+5. copies graph, memory-template, and optional overlay sources to their audit-only names without reserialization;
+6. copies the packaged executor system prompt to `.agents/executor.md`;
+7. confirms that package `memory.md` contains exactly one execution-ID placeholder;
+8. creates root `memory.md` while replacing only that placeholder;
+9. copies supplied execution inputs under `inputs/`;
+10. creates and validates `node-history.json` through `HistorySession.initialize()`;
+11. writes `.complete` with the fixed completion value; and
+12. returns the live workspace.
 
 The executor does not create, rename, move, or recursively delete a temporary or staging workspace directory. If initialization fails after the final directory is created, the executor leaves that incomplete directory intact, does not write a valid `.complete`, and reports its exact location. A later initialization never overwrites either a complete or incomplete workspace with the same execution ID.
 
@@ -205,6 +208,10 @@ When present, this file is an immutable audit snapshot and is not loaded for exe
 
 This file preserves the exact graph-package memory template for audit. It is read-only and is not agent working memory.
 
+### `audit/langgraph-checkpoints.sqlite`
+
+`NodeExecutor` creates this database on the first attempt and uses the official SQLite checkpointer for raw LangGraph messages, intermediate writes, and execution state. The database is supporting audit and debugging material, not the stable executor record. `node-history.json` remains the validated record of finalized attempts. Agents cannot read or write the checkpoint database.
+
 ### `.agents/`
 
 `.agents/` contains one named system-prompt file for each agent role used in the execution. The current executor role uses `.agents/executor.md`. The executor reads that file, appends the current node instruction, and passes the combined string through Deep Agents' `system_prompt=` argument. Agents cannot modify prompt files during execution.
@@ -223,7 +230,11 @@ Individual history updates retain their separate temporary-file and atomic-repla
 
 ### `inputs/`
 
-`inputs/` contains copied primary execution inputs, optional knowledge, and workspace-local skill directories. No input manifest or custom input-reading tool is introduced.
+`inputs/` contains copied primary execution inputs and optional knowledge. Skill resolution never searches this directory. No input manifest or custom input-reading tool is introduced.
+
+### Virtual `/skills/`
+
+No physical `skills/` directory is created in the execution runtime. `ExecutionWorkspace` retains the package default source and optional per-binding custom source paths. `NodeExecutor` mounts those sources read-only below virtual `/skills/`. Resume callers supply the same custom source configuration to `ExecutionWorkspace.load()`; package defaults come from the separately loaded `PolicyGraph`.
 
 ### `.complete`
 

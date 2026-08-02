@@ -37,7 +37,7 @@ These boundaries resolve requirements that appear in more than one design docume
 
 ## Current status
 
-Phase 1 implementation is in progress and remains under review.
+Phase 2 implementation is complete. The Phase 1 and Phase 2 gates pass with deterministic offline tests.
 
 Completed:
 
@@ -56,6 +56,15 @@ Completed:
 - Optional overlay workspace support.
 - Atomic finalized-history appends.
 - Populated-history and missing negative validation tests.
+- Bounded `NodeResult` and category-aware result validation.
+- Deterministic Observe, Process, and Decide instruction assembly.
+- Complete packaged `executor.md` system prompt.
+- Combined executor-role and node-specific system-prompt construction for every fresh attempt.
+- Native `/memory.md` loading for current working memory.
+- Workspace-rooted virtual filesystem access with fail-closed permissions.
+- Harness-profile removal of `execute` and the general-purpose `task` subagent.
+- Fail-closed graph-and-overlay skill resolution from workspace `skills/`, configured from package defaults and optional per-binding source overrides.
+- Unique checkpoint thread IDs and fresh agent construction for every attempt.
 
 ## Phase 1: Graph and history contracts
 
@@ -67,26 +76,26 @@ Completed:
 
 Primary files:
 
-- `src/policy_graph_executor/validation.py`
-- `tests/policy_graph_executor/test_validation.py`
+- `src/executor/validation.py`
+- `tests/executor/test_validation.py`
 
 ### Work package 1.2: Implement `PolicyGraph`
 
-- Add `src/policy_graph_executor/graph.py`.
-- Load and validate `graph.json` through `PolicyGraph.load()`.
-- Accept an optional overlay source in the same load operation.
-- Retain the validated graph, optional overlay, source paths, and canonical graph hash for the object lifetime.
+- Add `src/executor/graph.py`.
+- Load one policy graph package root through `PolicyGraph.load()`.
+- Resolve required `graph.json` and `memory.md` plus optional `overlay.json` inside the package.
+- Retain the package root, validated graph, optional overlay, named source paths, and canonical graph hash for the object lifetime.
 - Expose graph identity and node access through methods and properties without exposing mutable internal documents.
 - Validate overlay schema, graph ID, graph hash, and node IDs during construction.
 - Do not create or persist an effective graph.
 
 Primary files:
 
-- `src/policy_graph_executor/graph.py`
-- `src/policy_graph_executor/validation.py`
-- `src/policy_graph_executor/__init__.py`
-- `tests/policy_graph_executor/test_graph.py`
-- `tests/policy_graph_executor/test_overlay.py`
+- `src/executor/graph.py`
+- `src/executor/validation.py`
+- `src/executor/__init__.py`
+- `tests/executor/test_graph.py`
+- `tests/executor/test_overlay.py`
 
 ### Work package 1.3: Implement reference merging
 
@@ -98,14 +107,14 @@ Primary files:
 
 Primary files:
 
-- `src/policy_graph_executor/graph.py`
-- `src/policy_graph_executor/validation.py`
-- `tests/policy_graph_executor/test_graph.py`
-- `tests/policy_graph_executor/test_overlay.py`
+- `src/executor/graph.py`
+- `src/executor/validation.py`
+- `tests/executor/test_graph.py`
+- `tests/executor/test_overlay.py`
 
 ### Work package 1.4: Implement `HistorySession`
 
-- Add `src/policy_graph_executor/history.py`.
+- Add `src/executor/history.py`.
 - Implement a workspace-owned `HistorySession`.
 - Add `HistorySession.initialize()` for new execution history and `HistorySession.load()` for existing history.
 - Load and validate `node-history.json` once per execution session.
@@ -120,26 +129,30 @@ Primary files:
 
 Primary files:
 
-- `src/policy_graph_executor/history.py`
-- `src/policy_graph_executor/__init__.py`
-- `tests/policy_graph_executor/test_history.py`
+- `src/executor/history.py`
+- `src/executor/__init__.py`
+- `tests/executor/test_history.py`
 
 ### Work package 1.5: Implement the `ExecutionWorkspace` aggregate
 
-- Keep `WorkspaceConfig` as initialization input rather than a lifecycle owner.
-- Make `ExecutionWorkspace` the execution aggregate containing execution identity, canonical paths, one `PolicyGraph`, and one `HistorySession`.
+- Use explicit initialization arguments and do not introduce `WorkspaceConfig` or `WorkspacePaths`.
+- Make `ExecutionWorkspace` the execution aggregate containing execution identity, one root path, one separately loaded `PolicyGraph`, and one `HistorySession`.
+- Derive executor-used guidance, memory, history, input, skill, and completion-marker paths from the workspace root.
 - Implement `ExecutionWorkspace.initialize()` for new workspaces and `ExecutionWorkspace.load()` for existing workspaces and resume.
-- Copy the validated graph and optional overlay source files without JSON reserialization.
-- Omit `overlay.json` when the graph object has no overlay.
-- Copy the supplied memory file while substituting its execution-ID placeholder.
-- Preserve temporary-workspace cleanup on failure.
+- Copy graph, optional overlay, and memory-template sources without reserialization under audit-only names.
+- Create root working `memory.md` from the package template while substituting its execution-ID placeholder.
+- Retain default package skills and optional per-binding custom source paths without copying skill content.
+- Create the final execution directory directly without a temporary or staging workspace.
+- Write `.complete` only after all workspace artifacts and history are created and validated.
+- Retain incomplete workspaces on failure and report their exact locations.
+- Make `load()` reject an absent or invalid marker. Audit snapshots remain human records and are never runtime inputs.
 - Return a live `ExecutionWorkspace`, not independent paths and documents.
 
 Primary files:
 
-- `src/policy_graph_executor/workspace.py`
-- `src/policy_graph_executor/__init__.py`
-- `tests/policy_graph_executor/test_workspace.py`
+- `src/executor/workspace.py`
+- `src/executor/__init__.py`
+- `tests/executor/test_workspace.py`
 
 ### Phase 1 gate
 
@@ -151,6 +164,8 @@ Phase 1 is complete when:
 - Knowledge and skill merges are deterministic and non-mutating.
 - `PolicyGraph` loads once with or without an overlay and owns graph identity and merged bindings.
 - `ExecutionWorkspace` initializes and loads with its graph and history session attached.
+- Incomplete workspaces are retained for inspection and rejected by `load()`.
+- No directory-level staging, rename, or cleanup occurs during initialization.
 - Empty and populated history documents remain schema-valid.
 - Multiple history appends reuse one in-memory session without rereading `node-history.json`.
 - Failed history updates preserve the previous file.
@@ -158,7 +173,7 @@ Phase 1 is complete when:
 Required checks:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests\policy_graph_executor -q
+.\.venv\Scripts\python.exe -m pytest tests\executor -q
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
@@ -169,23 +184,24 @@ Required checks:
 1. Inspect the installed Deep Agents version and supported construction APIs.
 2. Implement bounded `NodeResult` and category-aware result validation.
 3. Implement deterministic Observe, Process, and Decide instruction assembly.
-4. Complete the packaged runtime `AGENTS.md`.
-5. Configure native memory loading for `/AGENTS.md` and `/memory.md`.
-6. Root the native filesystem backend at the execution workspace.
-7. Enforce read and write permissions with tests.
-8. Remove `execute` and disable the general-purpose `task` subagent.
-9. Resolve merged node skills to existing native skill directories and reject unresolved bindings before agent creation.
-10. Assign a unique thread ID to every attempt.
+4. Complete the packaged `executor.md` role prompt.
+5. Combine `/.agents/executor.md` with the node instruction and pass the result through `system_prompt=`.
+6. Configure native memory loading for `/memory.md` only.
+7. Root the native filesystem backend at the execution workspace.
+8. Enforce read and write permissions with tests.
+9. Remove `execute` and disable the general-purpose `task` subagent.
+10. Resolve merged node skills to existing native skill directories and reject unresolved bindings before agent creation.
+11. Assign a unique thread ID to every attempt.
 
 Primary files:
 
-- `src/policy_graph_executor/models.py`
-- `src/policy_graph_executor/prompt.py`
-- `src/policy_graph_executor/agent/AGENTS.md`
-- `src/policy_graph_executor/agent/deepagent.py`
-- `tests/policy_graph_executor/test_models.py`
-- `tests/policy_graph_executor/test_prompt.py`
-- `tests/policy_graph_executor/test_deepagent_config.py`
+- `src/executor/node.py`
+- `src/executor/prompt.py`
+- `src/executor/guidance/executor.md`
+- `src/executor/agent/deepagent.py`
+- `tests/executor/test_node.py`
+- `tests/executor/test_prompt.py`
+- `tests/executor/test_deepagent_config.py`
 
 ### Phase 2 gate
 
@@ -193,7 +209,8 @@ Phase 2 is complete when:
 
 - All three node-category instruction snapshots pass review.
 - `NodeResult` accepts only category-valid results.
-- Both required memory files load through the native interface.
+- The custom system prompt contains the executor role prompt followed by the current node instruction.
+- Only `/memory.md` loads through the native memory interface.
 - Permission tests prove that only `memory.md` is writable.
 - `execute` and `task` are absent.
 - Retries construct a new attempt that reloads current memory.
@@ -212,15 +229,15 @@ Phase 2 is complete when:
 7. Apply missing-input, invalid-output, error, and attempt controls.
 8. Add graph-aware history cross-validation.
 9. Add the native SQLite checkpointer.
-10. Reconstruct `ExecutionWorkspace` before reconciling checkpoints with finalized history on resume.
+10. Reload the original policy graph package and reconstruct the complete `ExecutionWorkspace` before reconciling checkpoints with finalized history on resume.
 11. Record interrupted attempts exactly once.
 
 Primary files:
 
-- `src/policy_graph_executor/runtime.py`
-- `src/policy_graph_executor/history.py`
-- `tests/policy_graph_executor/test_runtime.py`
-- `tests/policy_graph_executor/test_resume.py`
+- `src/executor/runtime.py`
+- `src/executor/history.py`
+- `tests/executor/test_runtime.py`
+- `tests/executor/test_resume.py`
 
 ### Phase 3 gate
 
@@ -238,10 +255,10 @@ Phase 3 is complete when:
 
 ### Ordered work
 
-1. Prepare the reviewed graph, overlay, and graph-bound memory bundle.
-2. Replace the memory Graph ID placeholder with `paystub_checks`.
-3. Add representative inputs and optional Markdown knowledge.
-4. Initialize a paystub execution workspace from the bundle.
+1. Review the named graph, overlay, and graph-bound memory sources in the policy graph package.
+2. Confirm package `memory.md` identifies `paystub_checks` and retains exactly one execution-ID placeholder.
+3. Add representative execution inputs and optional Markdown knowledge outside the policy graph package.
+4. Load the package as one `PolicyGraph` and initialize a paystub execution workspace from it.
 5. Execute representative paths with a fake agent.
 6. Produce graph-consistent finalized history with traceable evidence.
 7. Verify missing resources follow graph controls.
@@ -250,11 +267,10 @@ Phase 3 is complete when:
 
 Primary files:
 
-- `SOPstruct-adapter/adapted-input/`
-- `src/policy_graph_executor/cli.py`
-- `src/policy_graph_executor/__main__.py`
-- `tests/policy_graph_executor/fixtures/`
-- `tests/policy_graph_executor/test_cli.py`
+- `fixtures/paystub/`
+- `src/executor/cli.py`
+- `src/executor/__main__.py`
+- `tests/executor/test_cli.py`
 
 ### Phase 4 gate
 
@@ -270,7 +286,7 @@ Phase 4 is complete when:
 
 ### Ordered work
 
-1. Add explicit environment-based live configuration.
+1. Use `config/agents.toml` for agent model selection and explicit environment-based credentials for live providers.
 2. Mark live tests so ordinary pytest runs exclude them.
 3. Select one bounded node with complete fixture evidence.
 4. Run one live attempt in a fresh workspace.
@@ -292,8 +308,8 @@ Phase 5 is complete when:
 
 | Phase | Status | Gate status |
 | --- | --- | --- |
-| Phase 1: Graph and history contracts | In progress | Implementation under review |
-| Phase 2: Runtime agent contract | Not started | Waiting for Phase 1 |
+| Phase 1: Graph and history contracts | Complete | Passed |
+| Phase 2: Runtime agent contract | Complete | Passed |
 | Phase 3: LangGraph coordinator | Not started | Waiting for Phase 2 |
 | Phase 4: Paystub fixture and CLI | Not started | Waiting for Phase 3 |
 | Phase 5: Opt-in live execution | Not started | Waiting for Phase 4 |

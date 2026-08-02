@@ -3,6 +3,8 @@
 from executor.graph import PolicyGraph
 from executor.history import HistorySession
 from executor.node import (
+    NodeExecutionSpec,
+    NodeExecutionSpecError,
     NodeResult,
     NodeResultCategoryError,
     validate_node_result,
@@ -21,9 +23,7 @@ from executor.validation import (
 )
 from executor.workspace import (
     ExecutionWorkspace,
-    WorkspaceConfig,
     WorkspaceError,
-    WorkspacePaths,
 )
 
 __all__ = [
@@ -31,15 +31,15 @@ __all__ = [
     "GraphValidationError",
     "HistoryValidationError",
     "HistorySession",
+    "NodeExecutionSpec",
+    "NodeExecutionSpecError",
     "NodeResult",
     "NodeResultCategoryError",
     "OverlayValidationError",
     "PolicyGraph",
     "ValidationError",
     "ValidationIssue",
-    "WorkspaceConfig",
     "WorkspaceError",
-    "WorkspacePaths",
     "canonical_graph_hash",
     "assemble_node_instruction",
     "validate_graph",

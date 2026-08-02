@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 import pytest
@@ -7,24 +8,28 @@ from executor.graph import PolicyGraph
 from executor.validation import ValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
+POLICY_PACKAGE = ROOT / "fixtures" / "paystub"
 
 
 def test_policy_graph_exposes_identity_and_isolated_nodes() -> None:
-    graph = PolicyGraph.load(ROOT / "schema" / "graph.example.json")
-    assert graph.policy_id == "paystub"
-    assert graph.graph_id == "paystub_ei_validation"
-    assert graph.graph_version == "2.0.0"
+    graph = PolicyGraph.load(POLICY_PACKAGE)
+    assert graph.policy_id == "dlmlfraud_124_paystub"
+    assert graph.graph_id == "paystub_checks"
+    assert graph.graph_version == "0.1.0"
     assert graph.graph_hash.startswith("sha256:")
-    assert graph.entry_nodes == ("extract_fields",)
-    node = graph.node("extract_fields")
+    assert graph.entry_nodes == ("check_1_1_side_by_side_template",)
+    node = graph.node("check_1_1_side_by_side_template")
     node["prompt"] = "Changed"
-    assert graph.node("extract_fields")["prompt"] != "Changed"
+    assert graph.node("check_1_1_side_by_side_template")["prompt"] != "Changed"
 
 
-def test_policy_graph_retains_source_path(tmp_path: Path) -> None:
-    path = ROOT / "schema" / "graph.example.json"
-    graph = PolicyGraph.load(path)
-    assert graph.graph_path == path
+def test_policy_graph_retains_source_path() -> None:
+    graph = PolicyGraph.load(POLICY_PACKAGE)
+    assert graph.package_root == POLICY_PACKAGE.resolve()
+    assert graph.graph_path == POLICY_PACKAGE.resolve() / "graph.json"
+    assert graph.memory_template_path == POLICY_PACKAGE.resolve() / "memory.md"
+    assert graph.skills_directory == POLICY_PACKAGE.resolve() / "skills"
+    assert graph.overlay_path == POLICY_PACKAGE.resolve() / "overlay.json"
 
 
 def test_policy_graph_reads_each_source_once(
@@ -38,16 +43,37 @@ def test_policy_graph_reads_each_source_once(
         return original_reader(path, encoding=encoding)
 
     monkeypatch.setattr(validation_module.Path, "read_text", counted_reader)
-    graph_path = ROOT / "schema" / "graph.example.json"
-    overlay_path = ROOT / "schema" / "overlay.example.json"
-    PolicyGraph.load(graph_path, overlay_path=overlay_path)
+    graph_path = POLICY_PACKAGE.resolve() / "graph.json"
+    overlay_path = POLICY_PACKAGE.resolve() / "overlay.json"
+    PolicyGraph.load(POLICY_PACKAGE)
     assert read_counts[graph_path] == 1
     assert read_counts[overlay_path] == 1
 
 
 def test_policy_graph_rejects_non_object_graph(tmp_path: Path) -> None:
-    path = tmp_path / "graph.json"
-    path.write_text("[]", encoding="utf-8")
+    package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    (package_root / "graph.json").write_text("[]", encoding="utf-8")
     with pytest.raises(ValidationError) as raised:
-        PolicyGraph.load(path)
+        PolicyGraph.load(package_root)
     assert raised.value.issues[0].code == "schema_type"
+
+
+@pytest.mark.parametrize("missing_name", ["graph.json", "memory.md"])
+def test_policy_graph_requires_named_package_files(
+    tmp_path: Path,
+    missing_name: str,
+) -> None:
+    package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    (package_root / missing_name).unlink()
+    with pytest.raises(ValueError, match=missing_name):
+        PolicyGraph.load(package_root)
+
+
+def test_policy_graph_rejects_non_directory_skills_path(
+    tmp_path: Path,
+) -> None:
+    package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    (package_root / "skills").rmdir()
+    (package_root / "skills").write_text("invalid\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="skills must be a directory"):
+        PolicyGraph.load(package_root)
