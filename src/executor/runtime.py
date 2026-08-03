@@ -2,7 +2,6 @@
 
 from collections.abc import Mapping
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Literal
 
 from langchain_aws import ChatBedrockConverse
@@ -14,7 +13,6 @@ from aws.settings import (
     load_bedrock_model_ids,
 )
 from executor.agent.deepagent import NodeExecutor
-from executor.graph import PolicyGraph
 from executor.node import NodeExecutionSpec, NodeExecutionSpecError, NodeResult
 from executor.validation import validate_node_result
 from executor.workspace import ExecutionWorkspace
@@ -341,25 +339,6 @@ class ExecutionCoordinator:
             "model": self.model_id,
             "reasoning_effort": "unspecified",
         }
-
-
-def resume_execution(
-    *,
-    policy_package_root: Path,
-    workspace_root: Path,
-    execution_id: str,
-    skill_directories: Mapping[str, Path] | None = None,
-) -> ExecutionStatus:
-    """Reconstruct the original workspace and resume from its history."""
-
-    graph = PolicyGraph.load(policy_package_root)
-    workspace = ExecutionWorkspace.load(
-        workspace_root,
-        execution_id=execution_id,
-        graph=graph,
-        skill_directories=skill_directories,
-    )
-    return ExecutionCoordinator(workspace=workspace).resume()
 
 
 def _deterministic_route(

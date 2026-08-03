@@ -192,7 +192,6 @@ This module is the deterministic scheduler and control-policy engine.
 
 | Function | Input | Output | Why and where needed |
 | --- | --- | --- | --- |
-| `resume_execution()` | Policy package root, workspace root, execution ID, optional skill directories | Final `ExecutionStatus` | Convenience API that reconstructs graph, workspace, and coordinator. |
 | `_deterministic_route()` | Graph node and validated `NodeResult` | Zero- or one-element next-node list | Ensures route comes only from graph and declared outcome. |
 | `_control_for_error()` | History error code | Control field name | Replays failure policy during resume; missing input and invalid output are specialized, all others use `on_error`. |
 
