@@ -5,9 +5,12 @@ import json
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Iterator
+from typing import TYPE_CHECKING, Any, Iterator, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker
+
+if TYPE_CHECKING:
+    from executor.node import NodeResult
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GRAPH_SCHEMA = PROJECT_ROOT / "schema" / "graph.schema.json"
@@ -44,6 +47,14 @@ class OverlayValidationError(ValidationError):
 
 class HistoryValidationError(ValidationError):
     """Raised when node history violates its schema or execution identity."""
+
+
+class HistoryGraphValidationError(ValueError):
+    """Raised when loaded history conflicts with its policy graph."""
+
+
+class NodeResultCategoryError(ValueError):
+    """Raised when a result violates its graph node category."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +148,91 @@ def validate_history(
                 )
     if issues:
         raise HistoryValidationError(issues)
+
+
+def validate_history_graph(history: dict[str, Any], graph: Any) -> None:
+    """Check the graph facts needed to resume trusted scheduling state."""
+
+    attempts: dict[str, int] = {}
+    for index, entry in enumerate(history["entries"]):
+        node_id = entry["node_id"]
+        try:
+            node = graph.node(node_id)
+        except KeyError as error:
+            raise HistoryGraphValidationError(
+                f"History entry {index} references unknown node {node_id!r}."
+            ) from error
+
+        expected_attempt = attempts.get(node_id, 0) + 1
+        if entry["category"] != node["category"]:
+            raise HistoryGraphValidationError(
+                f"History entry {index} has the wrong node category."
+            )
+        if entry["attempt"] != expected_attempt:
+            raise HistoryGraphValidationError(
+                f"History attempts for {node_id!r} must be contiguous from 1."
+            )
+        if entry["attempt"] > node["control"]["max_attempts"]:
+            raise HistoryGraphValidationError(
+                f"History attempts for {node_id!r} exceed max_attempts."
+            )
+        attempts[node_id] = entry["attempt"]
+
+        if entry["status"] != "completed":
+            continue
+        result = entry["result"]
+        if node["category"] == "decide":
+            outcome = result["outcome"]
+            if outcome not in node["branches"]:
+                raise HistoryGraphValidationError(
+                    f"History entry {index} has an undeclared outcome."
+                )
+            expected_next = node["branches"][outcome]["next"]
+        else:
+            expected_next = node["next"]
+        if entry["next_nodes"] != expected_next:
+            raise HistoryGraphValidationError(
+                f"History entry {index} next_nodes do not match the graph."
+            )
+
+
+def validate_node_result(
+    result: "NodeResult",
+    node: Mapping[str, Any],
+) -> "NodeResult":
+    """Validate a bounded result against one validated graph node."""
+
+    category = node.get("category")
+    if category == "observe":
+        if result.outcome is not None:
+            raise NodeResultCategoryError(
+                "Observe results must not include an outcome."
+            )
+        if not result.evidence_refs:
+            raise NodeResultCategoryError(
+                "Observe results require at least one evidence reference."
+            )
+    elif category == "process":
+        if result.outcome is not None:
+            raise NodeResultCategoryError(
+                "Process results must not include an outcome."
+            )
+    elif category == "decide":
+        if not result.evidence_refs:
+            raise NodeResultCategoryError(
+                "Decide results require at least one evidence reference."
+            )
+        allowed_outcomes = node.get("branches", {})
+        if result.outcome not in allowed_outcomes:
+            declared = ", ".join(allowed_outcomes) or "<none>"
+            raise NodeResultCategoryError(
+                f"Decide outcome must be one of: {declared}."
+            )
+    else:
+        raise NodeResultCategoryError(
+            f"Unsupported node category: {category!r}."
+        )
+    return result
 
 
 def validate_overlay(

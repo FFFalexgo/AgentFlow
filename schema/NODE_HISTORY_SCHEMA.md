@@ -103,7 +103,6 @@ The node agent writes the per-run memory directly. Failed-attempt edits are not 
 | `completed` | Produced a valid semantic result and completed deterministic routing |
 | `failed` | Ended with an execution or validation failure |
 | `blocked` | Could not run because required information or an execution condition was unavailable |
-| `skipped` | Was deliberately not executed under graph control |
 | `needs_review` | Requires human review before the workflow can continue |
 
 A completed attempt requires a valid `result`, a non-null `agent_record`, and an empty `errors` array. A failed attempt requires at least one error. Every status other than `completed` requires an empty `next_nodes` array.
@@ -153,7 +152,7 @@ An empty `next_nodes` array means that the completed path terminates. Arrays pre
 | `model` | Model used for the attempt |
 | `reasoning_effort` | Reasoning setting used |
 
-`agent_record` may be `null` when an attempt was blocked or skipped before an agent was invoked.
+`agent_record` may be `null` when an attempt was blocked before an agent was invoked.
 
 ### `skill_calls`
 

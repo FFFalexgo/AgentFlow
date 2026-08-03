@@ -4,11 +4,8 @@ import pytest
 from pydantic import ValidationError
 
 from executor.graph import PolicyGraph
-from executor.node import (
-    NodeResult,
-    NodeResultCategoryError,
-    validate_node_result,
-)
+from executor.node import NodeResult
+from executor.validation import NodeResultCategoryError, validate_node_result
 
 ROOT = Path(__file__).resolve().parents[2]
 POLICY_PACKAGE = ROOT / "fixtures" / "paystub"

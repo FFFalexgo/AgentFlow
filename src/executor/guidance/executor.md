@@ -45,6 +45,7 @@
 ## Response
 
 - Return only the structured semantic result.
+- If required information is unavailable, explain what is missing in `summary`, return `reason_codes: ["missing_input"]`, leave `evidence_refs` empty, and omit `outcome`.
 - For Decide nodes, return exactly one allowed outcome.
 - Never return a next-node ID.
 - Include evidence required by the node category and result requirement.

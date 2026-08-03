@@ -135,8 +135,7 @@ For a new run, the caller separately loads the policy graph package and provides
 
 ## Coordinator tests with a fake agent
 
-- `ExecutionWorkspace` is supplied through LangGraph runtime context;
-- checkpointed state contains only scheduling data;
+- coordinator state is reconstructed from `ExecutionWorkspace.graph` and finalized history;
 - multiple entry paths execute in declared order;
 - Observe routing;
 - Process routing;
@@ -154,14 +153,13 @@ For a new run, the caller separately loads the policy graph package and provides
 
 ## Checkpoint tests
 
-- workflow state is persisted through the native checkpointer;
-- stopped execution resumes from saved state;
+- Deep Agent attempt state is persisted through its native SQLite checkpointer;
+- resume reconstructs scheduling position from finalized history;
 - finalized attempts do not restart;
-- interrupted attempts are recorded once;
-- outer workflow and Deep Agent thread IDs do not collide; and
-- resume reconstructs `ExecutionWorkspace` before checkpoint reconciliation;
-- workspace objects are not serialized into checkpoints; and
-- no custom checkpoint file is created.
+- a checkpointed attempt without finalized history is recorded as interrupted once;
+- an attempt interrupted before its first Deep Agent checkpoint reruns with the same attempt number;
+- SQLite contains only Deep Agent attempt threads; and
+- no coordinator checkpoint or custom checkpoint file is created.
 
 ## Live tests
 
@@ -183,9 +181,9 @@ Deliver runtime `/.agents/executor.md`, combined system-prompt construction, nat
 
 Exit condition: complete Observe, Process, and Decide messages pass review, and configuration tests prove the intended Deep Agents capability boundary.
 
-### Phase 3: LangGraph coordinator
+### Phase 3: direct execution coordinator
 
-Deliver typed checkpointed execution state, dataclass runtime context carrying `ExecutionWorkspace`, sequential entry scheduling, attempt lifecycle, deterministic routing, graph controls, native checkpointing, and workspace-aware resume behavior.
+Deliver a direct execution loop, sequential entry scheduling, complete attempt lifecycle, deterministic routing, graph controls, Deep Agent checkpoint inspection, and history-based resume behavior.
 
 Exit condition: fixture-backed independent paths execute and resume without duplicate attempts or a custom checkpoint document.
 

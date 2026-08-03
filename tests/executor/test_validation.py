@@ -161,6 +161,7 @@ def test_decide_node_rejects_linear_routing(graph: dict) -> None:
     ("field", "value", "code"),
     [
         ("on_missing_input", "retry", "schema_enum"),
+        ("on_missing_input", "skip", "schema_enum"),
         ("on_invalid_output", "skip", "schema_enum"),
         ("on_error", "block", "schema_enum"),
         ("max_attempts", 0, "schema_minimum"),

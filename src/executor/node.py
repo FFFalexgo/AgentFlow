@@ -1,6 +1,5 @@
 """Node execution contracts and structured semantic results."""
 
-from collections.abc import Mapping
 from dataclasses import InitVar, dataclass, field
 from typing import Annotated, Any
 
@@ -120,44 +119,3 @@ class NodeResult(BaseModel):
         if len(self.reason_codes) != len(set(self.reason_codes)):
             raise ValueError("reason_codes must be unique")
         return self
-
-
-class NodeResultCategoryError(ValueError):
-    """Raised when a result violates its graph node category."""
-
-
-def validate_node_result(
-    result: NodeResult,
-    node: Mapping[str, Any],
-) -> NodeResult:
-    """Validate a bounded result against one validated graph node."""
-
-    category = node.get("category")
-    if category == "observe":
-        if result.outcome is not None:
-            raise NodeResultCategoryError(
-                "Observe results must not include an outcome."
-            )
-        if not result.evidence_refs:
-            raise NodeResultCategoryError(
-                "Observe results require at least one evidence reference."
-            )
-    elif category == "process":
-        if result.outcome is not None:
-            raise NodeResultCategoryError(
-                "Process results must not include an outcome."
-            )
-    elif category == "decide":
-        if not result.evidence_refs:
-            raise NodeResultCategoryError(
-                "Decide results require at least one evidence reference."
-            )
-        allowed_outcomes = node.get("branches", {})
-        if result.outcome not in allowed_outcomes:
-            declared = ", ".join(allowed_outcomes) or "<none>"
-            raise NodeResultCategoryError(
-                f"Decide outcome must be one of: {declared}."
-            )
-    else:
-        raise NodeResultCategoryError(f"Unsupported node category: {category!r}.")
-    return result

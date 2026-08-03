@@ -8,7 +8,7 @@ The design documents define what the finished system must do:
 
 1. [Graph contracts and execution workspace](deepagent_executor/design/01_GRAPH_AND_WORKSPACE.md)
 2. [Deep Agent runtime and node instruction](deepagent_executor/design/02_DEEP_AGENT_RUNTIME.md)
-3. [LangGraph workflow, controls, and history](deepagent_executor/design/03_WORKFLOW_AND_HISTORY.md)
+3. [Direct execution, controls, and history](deepagent_executor/design/03_WORKFLOW_AND_HISTORY.md)
 4. [Testing and delivery roadmap](deepagent_executor/design/04_TESTING_AND_DELIVERY.md)
 
 Implementation follows the phases in the testing and delivery roadmap. It does not follow the design documents one by one.
@@ -30,14 +30,14 @@ These boundaries resolve requirements that appear in more than one design docume
 
 - Phase 1 implements overlay validation and reference merging. Phase 2 maps validated skill bindings to native Deep Agents skills.
 - Phase 1 implements schema-valid atomic history writes. Phase 3 adds graph-aware attempt, result, and routing cross-validation.
-- Phase 1 establishes `PolicyGraph`, `ExecutionWorkspace`, and `HistorySession`. Phase 3 passes the live `ExecutionWorkspace` to LangGraph nodes through run-scoped context.
+- Phase 1 establishes `PolicyGraph`, `ExecutionWorkspace`, and `HistorySession`. Phase 3 coordinates them directly without an outer workflow.
 - Phase 1 uses small deterministic graph, overlay, memory, and history fixtures. Phase 4 integrates the complete paystub bundle.
 - Phase 2 constructs one isolated node attempt. Phase 3 owns traversal, retries, controls, and resume.
 - Phase 4 adds the CLI after the deterministic runtime exists.
 
 ## Current status
 
-Phase 2 implementation is complete. The Phase 1 and Phase 2 gates pass with deterministic offline tests.
+Phase 3 implementation is complete. The Phase 1 through Phase 3 gates pass with deterministic offline tests.
 
 Completed:
 
@@ -65,6 +65,13 @@ Completed:
 - Harness-profile removal of `execute` and the general-purpose `task` subagent.
 - Fail-closed graph-and-overlay skill resolution from workspace `skills/`, configured from package defaults and optional per-binding source overrides.
 - Unique checkpoint thread IDs and fresh agent construction for every attempt.
+- Direct coordinator state reconstructed from the graph and finalized history.
+- Sequential independent entry-path scheduling and deterministic category routing.
+- Injectable agent attempts with missing-input, invalid-output, invocation-error, and retry controls.
+- Graph-aware history validation for nodes, categories, attempts, routes, results, timestamps, and skill calls.
+- Native SQLite checkpointing only inside Deep Agent attempts.
+- Package-backed workspace reconstruction and audit-snapshot verification on resume.
+- Exactly-once reconciliation for interrupted and already-finalized attempts.
 
 ## Phase 1: Graph and history contracts
 
@@ -216,21 +223,20 @@ Phase 2 is complete when:
 - Retries construct a new attempt that reloads current memory.
 - Ordinary tests make no live model calls.
 
-## Phase 3: LangGraph coordinator
+## Phase 3: Direct execution coordinator
 
 ### Ordered work
 
-1. Add the small typed checkpointed execution state.
-2. Add a dataclass LangGraph context containing the live `ExecutionWorkspace`.
-3. Add sequential entry scheduling, node selection, and attempt preparation through the workspace context.
-4. Invoke an injectable agent runner.
-5. Validate and finalize attempt results through `workspace.history`.
-6. Apply deterministic routing for every node category through `workspace.graph`.
-7. Apply missing-input, invalid-output, error, and attempt controls.
-8. Add graph-aware history cross-validation.
-9. Add the native SQLite checkpointer.
-10. Reload the original policy graph package and reconstruct the complete `ExecutionWorkspace` before reconciling checkpoints with finalized history on resume.
-11. Record interrupted attempts exactly once.
+1. Add a direct deterministic execution loop with coordinator-owned in-memory fields.
+2. Add sequential entry scheduling and attempt numbering from `workspace.graph` and finalized history.
+3. Invoke `NodeExecutor` directly for one complete attempt lifecycle.
+4. Validate and finalize attempt results through `workspace.history`.
+5. Apply deterministic routing for every node category through `workspace.graph`.
+6. Apply missing-input, invalid-output, error, and attempt controls.
+7. Add graph-aware history cross-validation.
+8. Keep native SQLite checkpointing inside Deep Agent attempts only.
+9. Reload the original policy graph package and reconstruct the complete `ExecutionWorkspace` before replaying finalized history on resume.
+10. Record an unfinalized Deep Agent checkpoint exactly once as interrupted.
 
 Primary files:
 
@@ -249,7 +255,7 @@ Phase 3 is complete when:
 - Every graph control has deterministic coverage.
 - Retry exhaustion produces the declared terminal status.
 - Resume does not repeat finalized or interrupted work.
-- No custom checkpoint document exists.
+- SQLite contains only Deep Agent attempt threads and no custom checkpoint document exists.
 
 ## Phase 4: Paystub fixture and CLI
 
@@ -310,6 +316,6 @@ Phase 5 is complete when:
 | --- | --- | --- |
 | Phase 1: Graph and history contracts | Complete | Passed |
 | Phase 2: Runtime agent contract | Complete | Passed |
-| Phase 3: LangGraph coordinator | Not started | Waiting for Phase 2 |
-| Phase 4: Paystub fixture and CLI | Not started | Waiting for Phase 3 |
+| Phase 3: Direct execution coordinator | Complete | Passed |
+| Phase 4: Paystub fixture and CLI | Not started | Ready |
 | Phase 5: Opt-in live execution | Not started | Waiting for Phase 4 |

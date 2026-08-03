@@ -4,14 +4,10 @@ from typing import Any
 
 import pytest
 from deepagents.middleware.filesystem import FilesystemMiddleware
-from langchain_core.language_models.fake_chat_models import (
-    FakeMessagesListChatModel,
-)
-from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.graph import START, StateGraph
 from langgraph.prebuilt import ToolRuntime
-from pydantic import PrivateAttr
 
 import executor.agent.deepagent as deepagent_module
 from executor.agent.deepagent import (
@@ -35,28 +31,6 @@ ATTEMPT_MESSAGES = [
         "content": "Use the supplied case and transcript for this attempt.",
     }
 ]
-
-
-class RecordingFakeChatModel(FakeMessagesListChatModel):
-    """Offline chat model that records the effective bound tool names."""
-
-    _bound_tool_names: list[str] = PrivateAttr(default_factory=list)
-    _system_text: str = PrivateAttr(default="")
-
-    def bind_tools(self, tools: list[Any], **_: Any) -> "RecordingFakeChatModel":
-        self._bound_tool_names = [
-            getattr(tool, "name", getattr(tool, "__name__", str(tool)))
-            for tool in tools
-        ]
-        return self
-
-    def _generate(self, messages: list[Any], **kwargs: Any) -> Any:
-        self._system_text = "\n".join(
-            str(message.content)
-            for message in messages
-            if message.type == "system"
-        )
-        return super()._generate(messages, **kwargs)
 
 
 def initialized_workspace(
@@ -169,6 +143,7 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert captured["memory"] == ["/memory.md"]
     assert captured["skills"] is None
     assert captured["response_format"] is NodeResult
+    assert isinstance(captured["checkpointer"], SqliteSaver)
     assert captured["system_prompt"].startswith(
         workspace.executor_prompt_path.read_text(encoding="utf-8").rstrip()
         + "\n\n"
@@ -195,10 +170,10 @@ def test_node_execution_spec_rejects_unknown_node(tmp_path: Path) -> None:
         NodeExecutionSpec(workspace=workspace, node_id="missing_node")
 
 
-def test_prebuilt_model_requires_explicit_profile_key(tmp_path: Path) -> None:
+@pytest.mark.parametrize("model", [None, object(), " "])
+def test_model_must_be_non_empty_string(tmp_path: Path, model: Any) -> None:
     workspace = initialized_workspace(tmp_path)
-    model = RecordingFakeChatModel(responses=[AIMessage(content="Done.")])
-    with pytest.raises(DeepAgentConfigurationError, match="profile_key"):
+    with pytest.raises(DeepAgentConfigurationError, match="non-empty string"):
         NodeExecutor(
             workspace=workspace,
             model_profile={"model": model},
@@ -403,49 +378,27 @@ def test_skill_version_is_checked_only_when_declared(
         NodeExecutionSpec(workspace=workspace, node_id=NODE_ID)
 
 
-def test_installed_deep_agents_discovers_only_bound_skill(
+def test_default_checkpointer_persists_raw_attempt_state(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    package = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
-    create_skill(package / "skills" / "required", "required")
-    create_skill(package / "skills" / "unbound", "unbound")
-    workspace = initialized_workspace(tmp_path, package)
-    monkeypatch.setattr(
-        PolicyGraph,
-        "skill_bindings",
-        lambda *_: [{"ref": "skill://required@1"}],
-    )
-    model = RecordingFakeChatModel(responses=[AIMessage(content="Done.")])
-    executor = NodeExecutor(
-        workspace=workspace,
-        model_profile={
-            "model": model,
-            "profile_key": "recordingfakechatmodel",
-        },
-    )
-
-    executor.run_attempt(
-        node=NodeExecutionSpec(workspace=workspace, node_id=NODE_ID),
-        attempt=1,
-        messages=ATTEMPT_MESSAGES,
-    )
-
-    assert "required test skill" in model._system_text
-    assert "unbound test skill" not in model._system_text
-
-
-def test_default_checkpointer_persists_raw_attempt_state(
-    tmp_path: Path,
-) -> None:
     workspace = initialized_workspace(tmp_path)
-    model = RecordingFakeChatModel(responses=[AIMessage(content="Done.")])
+
+    def factory(*, checkpointer: Any, **_: Any) -> Any:
+        graph = StateGraph(dict)
+        graph.add_node("echo", lambda state: state)
+        graph.add_edge(START, "echo")
+        return graph.compile(checkpointer=checkpointer)
+
+    monkeypatch.setattr(deepagent_module, "create_deep_agent", factory)
+    monkeypatch.setattr(
+        deepagent_module,
+        "register_harness_profile",
+        lambda *_: None,
+    )
     executor = NodeExecutor(
         workspace=workspace,
-        model_profile={
-            "model": model,
-            "profile_key": "recordingfakechatmodel",
-        },
+        model_profile={"model": "test-provider:test-model"},
     )
     executor.run_attempt(
         node=NodeExecutionSpec(workspace=workspace, node_id=NODE_ID),
@@ -454,6 +407,7 @@ def test_default_checkpointer_persists_raw_attempt_state(
     )
 
     assert workspace.raw_checkpoints_path.is_file()
+    assert executor.has_attempt_checkpoint(NODE_ID, 1)
     thread_config = {
         "configurable": {
             "thread_id": f"{workspace.execution_id}:{NODE_ID}:1"
@@ -549,40 +503,6 @@ def test_retry_builds_fresh_agent_and_reloads_current_memory(
     assert registered == ["test-provider:test-model"]
 
 
-def test_installed_deep_agents_excludes_execute_and_task_offline(
-    tmp_path: Path,
-) -> None:
-    workspace = initialized_workspace(tmp_path)
-    model = RecordingFakeChatModel(responses=[AIMessage(content="Done.")])
-    runtime = NodeExecutor(
-        workspace=workspace,
-        model_profile={
-            "model": model,
-            "profile_key": "recordingfakechatmodel",
-        },
-    )
-    runtime.run_attempt(
-        node=NodeExecutionSpec(workspace=workspace, node_id=NODE_ID),
-        attempt=1,
-        messages=ATTEMPT_MESSAGES,
-    )
-    assert "execute" not in model._bound_tool_names
-    assert "task" not in model._bound_tool_names
-    assert "# Runtime Agent Instructions" in model._system_text
-    assert "# Graph Node Execution" in model._system_text
-    assert f"Node ID: {NODE_ID}" in model._system_text
-    assert "# Runtime Memory" in model._system_text
-    assert "Execution ID: `execution_001`" in model._system_text
-    assert {
-        "ls",
-        "read_file",
-        "write_file",
-        "edit_file",
-        "glob",
-        "grep",
-    }.issubset(model._bound_tool_names)
-
-
 def test_executor_prompt_contains_stable_contract() -> None:
     text = (
         ROOT / "src" / "executor" / "guidance" / "executor.md"
@@ -593,6 +513,7 @@ def test_executor_prompt_contains_stable_contract() -> None:
         "Do not continue to another graph node",
         "Do not retry autonomously",
         "Do not invent missing evidence",
+        'reason_codes: ["missing_input"]',
         "Match variables by meaning and scope",
         "Do not copy node history into `memory.md`",
         "Do not read files under `/audit`",

@@ -6,19 +6,27 @@ from executor.node import (
     NodeExecutionSpec,
     NodeExecutionSpecError,
     NodeResult,
-    NodeResultCategoryError,
-    validate_node_result,
 )
 from executor.prompt import assemble_node_instruction
+from executor.runtime import (
+    ExecutionCoordinator,
+    ExecutionRuntimeError,
+    ExecutionStatus,
+    resume_execution,
+)
 from executor.validation import (
     GraphValidationError,
+    HistoryGraphValidationError,
     HistoryValidationError,
+    NodeResultCategoryError,
     OverlayValidationError,
     ValidationError,
     ValidationIssue,
     canonical_graph_hash,
     validate_graph,
     validate_history,
+    validate_history_graph,
+    validate_node_result,
     validate_overlay,
 )
 from executor.workspace import (
@@ -31,10 +39,14 @@ __all__ = [
     "GraphValidationError",
     "HistoryValidationError",
     "HistorySession",
+    "HistoryGraphValidationError",
     "NodeExecutionSpec",
     "NodeExecutionSpecError",
     "NodeResult",
     "NodeResultCategoryError",
+    "ExecutionCoordinator",
+    "ExecutionRuntimeError",
+    "ExecutionStatus",
     "OverlayValidationError",
     "PolicyGraph",
     "ValidationError",
@@ -44,6 +56,8 @@ __all__ = [
     "assemble_node_instruction",
     "validate_graph",
     "validate_history",
+    "validate_history_graph",
     "validate_overlay",
     "validate_node_result",
+    "resume_execution",
 ]

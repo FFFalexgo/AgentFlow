@@ -289,7 +289,7 @@ agent = create_deep_agent(
 )
 ```
 
-The invocation messages are supplied for each attempt by the coordinator from the applicable user input or transcript. They do not repeat the node instruction because the current node contract is already included in `system_prompt=`.
+The coordinator supplies one minimal fixed kickoff message for each attempt. It does not repeat the node instruction because the current node contract is already included in `system_prompt=`, and execution inputs are available in the workspace.
 
 ## Attempt isolation
 
@@ -299,7 +299,7 @@ Each attempt uses a distinct LangGraph thread ID:
 <execution_id>:<node_id>:<attempt>
 ```
 
-Cross-attempt executor state is communicated through the current `memory.md` and finalized `node-history.json`, not hidden agent conversation state. The coordinator may explicitly supply relevant user transcript messages to a later attempt.
+Cross-attempt executor state is communicated through the current `memory.md` and finalized `node-history.json`, not hidden agent conversation state or injected transcript messages.
 
 The checkpoint database retains raw LangGraph state for inspection and recovery. It is not validated as executor history and may contain intermediate or failed states. `node-history.json` remains the stable record of finalized attempts.
 
@@ -319,4 +319,4 @@ The checkpoint database retains raw LangGraph state for inspection and recovery.
 - The coordinator reuses the loaded executor model profile across node attempts.
 - `NodeExecutionSpec` holds resolved node information independently of the Deep Agents runnable.
 - Reusing one `NodeExecutionSpec` avoids repeating node lookup and skill resolution for retries; reusing one `NodeExecutor` avoids repeating prompt reading, backend construction, permissions, and profile registration.
-- Attempt messages contain caller-selected user input or transcript rather than a fixed executor request.
+- Attempt messages contain only the minimal fixed kickoff request; node-specific instructions and execution inputs come from the system prompt and workspace.

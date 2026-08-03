@@ -298,6 +298,7 @@ class ExecutionWorkspace:
             raise WorkspaceError(
                 f"Complete workspace paths are missing: {', '.join(missing)}"
             )
+        _validate_audit_snapshots(workspace_root, graph)
         history = HistorySession.load(
             workspace_root / cls.HISTORY_FILENAME,
             execution_id=execution_id,
@@ -309,6 +310,38 @@ class ExecutionWorkspace:
             graph=graph,
             history=history,
             skill_directories=resolved_skill_directories,
+        )
+
+
+def _validate_audit_snapshots(
+    workspace_root: Path,
+    graph: PolicyGraph,
+) -> None:
+    audit_directory = workspace_root / ExecutionWorkspace.AUDIT_DIRECTORY_NAME
+    expected = {
+        "source-graph.json": graph.graph_path,
+        "source-memory-template.md": graph.memory_template_path,
+    }
+    if graph.overlay_path is not None:
+        expected["source-overlay.json"] = graph.overlay_path
+    for filename, source in expected.items():
+        snapshot = audit_directory / filename
+        try:
+            matches = snapshot.read_bytes() == source.read_bytes()
+        except OSError as error:
+            raise WorkspaceError(
+                f"Cannot verify workspace audit snapshot {snapshot}: {error}"
+            ) from error
+        if not matches:
+            raise WorkspaceError(
+                f"Workspace audit snapshot does not match the original "
+                f"policy graph package: {snapshot}"
+            )
+    unexpected_overlay = audit_directory / "source-overlay.json"
+    if graph.overlay_path is None and unexpected_overlay.exists():
+        raise WorkspaceError(
+            "Workspace contains an overlay snapshot but the original policy "
+            "graph package does not."
         )
 
 def _validate_execution_id(execution_id: str) -> None:

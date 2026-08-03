@@ -1,7 +1,7 @@
 """Reusable Deep Agents runtime for isolated node attempts."""
 
+import sqlite3
 from collections.abc import Mapping, Sequence
-from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +15,6 @@ from deepagents import (
 from deepagents.backends import CompositeBackend
 from deepagents.backends.filesystem import FilesystemBackend
 from deepagents.backends.protocol import BackendProtocol, FileInfo, LsResult
-from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 
@@ -59,19 +58,13 @@ class NodeExecutor:
         *,
         workspace: ExecutionWorkspace,
         model_profile: Mapping[str, Any],
-        checkpointer: BaseCheckpointSaver[Any] | bool | None = None,
     ) -> None:
         model = model_profile.get("model")
-        if not isinstance(model, (str, BaseChatModel)):
+        if not isinstance(model, str) or not model.strip():
             raise DeepAgentConfigurationError(
-                "model_profile requires a model string or BaseChatModel."
+                "model_profile model must be a non-empty string."
             )
-        if isinstance(model, str):
-            model = model.strip()
-            if not model:
-                raise DeepAgentConfigurationError(
-                    "model_profile model must be a non-empty string."
-                )
+        model = model.strip()
         profile_key = model_profile.get("profile_key")
         if profile_key is not None and (
             not isinstance(profile_key, str) or not profile_key.strip()
@@ -82,11 +75,6 @@ class NodeExecutor:
         if isinstance(profile_key, str):
             profile_key = profile_key.strip()
         if profile_key is None:
-            if not isinstance(model, str):
-                raise DeepAgentConfigurationError(
-                    "profile_key is required when model is a pre-built chat "
-                    "model."
-                )
             profile_key = model
         register_harness_profile(
             profile_key,
@@ -100,7 +88,12 @@ class NodeExecutor:
 
         self.workspace = workspace
         self.model = model
-        self.checkpointer = checkpointer
+        self.checkpointer: BaseCheckpointSaver[Any] = SqliteSaver(
+            sqlite3.connect(
+                workspace.raw_checkpoints_path,
+                check_same_thread=False,
+            )
+        )
         self.executor_prompt = workspace.executor_prompt_path.read_text(
             encoding="utf-8"
         )
@@ -148,33 +141,35 @@ class NodeExecutor:
             f"{self._node_instructions[instruction_key].lstrip()}"
         )
         backend, permissions, skills = self._resources_for(node)
-        checkpointer_context = (
-            SqliteSaver.from_conn_string(
-                str(self.workspace.raw_checkpoints_path)
-            )
-            if self.checkpointer is None
-            else nullcontext(self.checkpointer)
+        agent = create_deep_agent(
+            model=self.model,
+            tools=[],
+            subagents=[],
+            system_prompt=system_prompt,
+            memory=self.memory_sources,
+            backend=backend,
+            permissions=permissions,
+            skills=skills,
+            response_format=NodeResult,
+            checkpointer=self.checkpointer,
         )
-        with checkpointer_context as checkpointer:
-            agent = create_deep_agent(
-                model=self.model,
-                tools=[],
-                subagents=[],
-                system_prompt=system_prompt,
-                memory=self.memory_sources,
-                backend=backend,
-                permissions=permissions,
-                skills=skills,
-                response_format=NodeResult,
-                checkpointer=checkpointer,
-            )
-            thread_id = (
-                f"{self.workspace.execution_id}:{node.node_id}:{attempt}"
-            )
-            return agent.invoke(
-                {"messages": [dict(message) for message in messages]},
-                config={"configurable": {"thread_id": thread_id}},
-            )
+        thread_id = f"{self.workspace.execution_id}:{node.node_id}:{attempt}"
+        return agent.invoke(
+            {"messages": [dict(message) for message in messages]},
+            config={"configurable": {"thread_id": thread_id}},
+        )
+
+    def has_attempt_checkpoint(self, node_id: str, attempt: int) -> bool:
+        """Return whether one Deep Agent attempt persisted a checkpoint."""
+
+        config = {
+            "configurable": {
+                "thread_id": (
+                    f"{self.workspace.execution_id}:{node_id}:{attempt}"
+                )
+            }
+        }
+        return next(self.checkpointer.list(config, limit=1), None) is not None
 
     def _resources_for(
         self,

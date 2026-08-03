@@ -14,6 +14,7 @@ from executor.validation import (
     DEFAULT_HISTORY_SCHEMA,
     load_json_object,
     validate_history,
+    validate_history_graph,
 )
 
 
@@ -92,6 +93,7 @@ class HistorySession:
             graph_hash=graph.graph_hash,
             schema_path=schema_path,
         )
+        validate_history_graph(document, graph)
         return cls(
             path=path,
             execution_id=execution_id,
@@ -107,6 +109,18 @@ class HistorySession:
     @property
     def entries(self) -> tuple[dict[str, Any], ...]:
         return tuple(copy.deepcopy(self._document["entries"]))
+
+    def find_entry(
+        self,
+        node_id: str,
+        attempt: int,
+    ) -> dict[str, Any] | None:
+        """Return one isolated finalized attempt without copying history."""
+
+        for entry in self._document["entries"]:
+            if entry["node_id"] == node_id and entry["attempt"] == attempt:
+                return copy.deepcopy(entry)
+        return None
 
     def append(self, entry: dict[str, Any]) -> None:
         """Validate and atomically persist one finalized history entry."""
@@ -125,7 +139,6 @@ class HistorySession:
         except Exception:
             self._document["entries"].pop()
             raise
-
 
 def _atomic_write_json(path: Path, document: dict[str, Any]) -> None:
     temporary_path: Path | None = None

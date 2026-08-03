@@ -1,0 +1,278 @@
+from pathlib import Path
+from typing import get_args
+
+import pytest
+
+from executor.runtime import (
+    ExecutionStatus,
+)
+from tests.executor.runtime_helpers import (
+    ScriptedRunner,
+    control,
+    coordinator,
+    create_workspace,
+    node,
+)
+
+
+def test_execution_status_has_one_minimal_mutually_exclusive_vocabulary() -> None:
+    assert set(get_args(ExecutionStatus)) == {
+        "completed",
+        "failed",
+        "blocked",
+        "needs_review",
+    }
+
+
+def test_coordinator_routes_categories_and_entries_in_declared_order(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["observe_a", "observe_b"],
+        nodes={
+            "observe_a": node("observe", next_nodes=["process_a"]),
+            "process_a": node("process", next_nodes=["decide_a"]),
+            "decide_a": node(
+                "decide",
+                branches={"passed": [], "failed": []},
+            ),
+            "observe_b": node("observe"),
+        },
+    )
+    runner = ScriptedRunner(
+        {
+            "observe_a": [
+                {"summary": "Observed A.", "evidence_refs": ["input://a"]}
+            ],
+            "process_a": [{"summary": "Processed A."}],
+            "decide_a": [
+                {
+                    "summary": "Business check failed.",
+                    "outcome": "failed",
+                    "evidence_refs": ["input://a"],
+                }
+            ],
+            "observe_b": [
+                {"summary": "Observed B.", "evidence_refs": ["input://b"]}
+            ],
+        }
+    )
+
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == "completed"
+    assert runner.calls == [
+        ("observe_a", 1),
+        ("process_a", 1),
+        ("decide_a", 1),
+        ("observe_b", 1),
+    ]
+    history = workspace.history.entries
+    assert [entry["status"] for entry in history] == ["completed"] * 4
+    assert history[2]["result"]["outcome"] == "failed"
+    assert history[2]["next_nodes"] == []
+    assert not (workspace.root / "checkpoint.json").exists()
+
+
+def test_invalid_output_retries_and_preserves_attempt_numbering(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["observe"],
+        nodes={
+            "observe": node(
+                "observe",
+                node_control=control(invalid="retry", max_attempts=2),
+            )
+        },
+    )
+    runner = ScriptedRunner(
+        {
+            "observe": [
+                {"summary": "Missing evidence."},
+                {"summary": "Valid.", "evidence_refs": ["input://case"]},
+            ]
+        }
+    )
+
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == "completed"
+    assert [entry["status"] for entry in workspace.history.entries] == [
+        "failed",
+        "completed",
+    ]
+    assert workspace.history.entries[0]["errors"][0]["code"] == (
+        "invalid_output"
+    )
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [("needs_review", "needs_review"), ("fail", "failed")],
+)
+def test_invalid_output_terminal_controls(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    action: str,
+    expected: str,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["observe"],
+        nodes={
+            "observe": node(
+                "observe",
+                node_control=control(invalid=action),
+            )
+        },
+    )
+
+    runner = ScriptedRunner({"observe": [{"summary": "No evidence."}]})
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == expected
+    assert workspace.history.entries[0]["status"] == expected
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        ("block", "blocked"),
+        ("needs_review", "needs_review"),
+        ("fail", "failed"),
+    ],
+)
+def test_missing_input_uses_declared_control(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    action: str,
+    expected: str,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={
+            "process": node(
+                "process",
+                node_control=control(missing=action),
+            )
+        },
+    )
+    runner = ScriptedRunner(
+        {
+            "process": [
+                {
+                    "summary": "Required case field is absent.",
+                    "reason_codes": ["missing_input"],
+                }
+            ]
+        }
+    )
+
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == expected
+    entry = workspace.history.entries[0]
+    assert entry["status"] == expected
+    assert entry["errors"][0]["code"] == "missing_input"
+    assert entry["next_nodes"] == []
+
+
+def test_invocation_retry_exhaustion_is_terminal_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={
+            "process": node(
+                "process",
+                node_control=control(error="retry", max_attempts=2),
+            )
+        },
+    )
+    runner = ScriptedRunner(
+        {"process": [RuntimeError("first"), RuntimeError("second")]}
+    )
+
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == "failed"
+    assert [entry["attempt"] for entry in workspace.history.entries] == [1, 2]
+    assert workspace.history.entries[-1]["errors"][0]["retryable"] is False
+
+
+def test_retry_preserves_memory_written_by_failed_attempt(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={
+            "process": node(
+                "process",
+                node_control=control(error="retry", max_attempts=2),
+            )
+        },
+    )
+
+    class MemoryRunner:
+        def run_attempt(self, *, node, attempt, messages):
+            if attempt == 1:
+                workspace.memory_path.write_text(
+                    "Failed-attempt memory.\n",
+                    encoding="utf-8",
+                )
+                raise RuntimeError("Retry me.")
+            assert workspace.memory_path.read_text(encoding="utf-8") == (
+                "Failed-attempt memory.\n"
+            )
+            return {
+                "structured_response": {
+                    "summary": "Recovered using current memory."
+                }
+            }
+
+    status = coordinator(workspace, MemoryRunner(), monkeypatch).run()
+
+    assert status == "completed"
+    assert workspace.memory_path.read_text(encoding="utf-8") == (
+        "Failed-attempt memory.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [("needs_review", "needs_review"), ("fail", "failed")],
+)
+def test_invocation_error_terminal_controls(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    action: str,
+    expected: str,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={
+            "process": node(
+                "process",
+                node_control=control(error=action),
+            )
+        },
+    )
+
+    runner = ScriptedRunner({"process": [RuntimeError("Agent failed.")]})
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == expected
+    entry = workspace.history.entries[0]
+    assert entry["status"] == expected
+    assert entry["errors"][0]["code"] == "invocation_error"

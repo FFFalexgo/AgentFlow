@@ -217,7 +217,7 @@ If the executor later exposes a read-only history tool, its availability and usa
 
 | Key | Allowed behavior |
 | --- | --- |
-| `on_missing_input` | `block`, `skip`, `needs_review`, or `fail`; applies when required information cannot be obtained from memory, tools, or a human |
+| `on_missing_input` | `block`, `needs_review`, or `fail`; applies when required information cannot be obtained from memory, tools, or a human |
 | `on_invalid_output` | `retry`, `needs_review`, or `fail`; applies when the semantic result or resulting memory is invalid |
 | `on_error` | `retry`, `needs_review`, or `fail` |
 | `max_attempts` | Maximum attempts for the same node activation, including the first attempt |

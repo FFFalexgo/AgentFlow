@@ -46,6 +46,11 @@ Avoid:
 - Excessive error handling for impossible or irrelevant cases.
 - Flexibility for hypothetical future requirements.
 - Clever one-liners that hide behavior.
+- Do not introduce an abstraction for a single current use.
+- Do not add provider, factory, wrapper, adapter, context, configuration, or dependency-injection types unless the task explicitly requires multiple current implementations.
+- Do not add constructor parameters solely to make testing easier.
+- Do not wrap a single standard-library call in a function unless the wrapper enforces meaningful domain behavior used in multiple places.
+- Do not create a dataclass that only groups objects already owned by another object.
 
 If the task can be solved clearly in 50 lines, do not write 200.
 
@@ -167,6 +172,7 @@ For Python:
 - Keep fixtures small.
 - Keep unit tests deterministic and offline.
 - Use stubs or fakes for providers and external services.
+- Do not introduce or expand production injection boundaries solely to make tests easier; test through existing boundaries instead.
 - Mark live-provider, model, integration, and expensive tests separately.
 - Avoid slow tests unless they are explicitly needed.
 

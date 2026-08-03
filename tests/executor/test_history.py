@@ -8,7 +8,11 @@ import pytest
 import executor.history as history_module
 from executor.graph import PolicyGraph
 from executor.history import HistorySession
-from executor.validation import HistoryValidationError, ValidationError
+from executor.validation import (
+    HistoryGraphValidationError,
+    HistoryValidationError,
+    ValidationError,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 POLICY_PACKAGE = ROOT / "fixtures" / "paystub"
@@ -32,13 +36,31 @@ def history_path(tmp_path: Path, graph: PolicyGraph) -> Path:
 
 
 @pytest.fixture
-def completed_entry() -> dict:
-    example = json.loads(
-        (ROOT / "schema" / "node-history.example.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    return example["entries"][0]
+def completed_entry(graph: PolicyGraph) -> dict:
+    node_id = graph.entry_nodes[0]
+    node = graph.node(node_id)
+    return {
+        "node_id": node_id,
+        "attempt": 1,
+        "category": node["category"],
+        "status": "completed",
+        "started_at": "2026-07-29T12:00:01Z",
+        "completed_at": "2026-07-29T12:00:02Z",
+        "result": {
+            "summary": "Prepared the requested comparison.",
+            "evidence_refs": [],
+            "reason_codes": [],
+        },
+        "next_nodes": list(node["next"]),
+        "agent_record": {
+            "model": "example-agent-model",
+            "reasoning_effort": "high",
+        },
+        "skill_calls": [],
+        "tool_calls": [],
+        "errors": [],
+        "approvals": [],
+    }
 
 
 def test_initialize_creates_graph_bound_empty_history(
@@ -124,6 +146,48 @@ def test_invalid_entry_rolls_back_memory_and_preserves_file(
     )
     assert history_path.read_bytes() == before
     assert session.entries == ()
+
+
+def test_load_rejects_graph_inconsistent_route(
+    history_path: Path,
+    graph: PolicyGraph,
+    completed_entry: dict,
+) -> None:
+    session = HistorySession.load(
+        history_path,
+        execution_id="execution_001",
+        graph=graph,
+    )
+    completed_entry["next_nodes"] = []
+    session.append(completed_entry)
+
+    with pytest.raises(HistoryGraphValidationError, match="next_nodes"):
+        HistorySession.load(
+            history_path,
+            execution_id="execution_001",
+            graph=graph,
+        )
+
+
+def test_load_rejects_graph_inconsistent_attempt_gap(
+    history_path: Path,
+    graph: PolicyGraph,
+    completed_entry: dict,
+) -> None:
+    session = HistorySession.load(
+        history_path,
+        execution_id="execution_001",
+        graph=graph,
+    )
+    completed_entry["attempt"] = 2
+    session.append(completed_entry)
+
+    with pytest.raises(HistoryGraphValidationError, match="contiguous"):
+        HistorySession.load(
+            history_path,
+            execution_id="execution_001",
+            graph=graph,
+        )
 
 
 @pytest.mark.parametrize(
@@ -235,8 +299,14 @@ def test_history_file_is_loaded_once_for_multiple_appends(
         graph=graph,
     )
     session.append(completed_entry)
+    second_node_id = completed_entry["next_nodes"][0]
+    second_node = graph.node(second_node_id)
     second_entry = copy.deepcopy(completed_entry)
-    second_entry["attempt"] = 2
+    second_entry["node_id"] = second_node_id
+    second_entry["category"] = second_node["category"]
+    second_entry["next_nodes"] = list(second_node["next"])
+    second_entry["started_at"] = "2026-07-29T12:00:03Z"
+    second_entry["completed_at"] = "2026-07-29T12:00:04Z"
     session.append(second_entry)
     assert load_count == 1
     assert len(session.entries) == 2

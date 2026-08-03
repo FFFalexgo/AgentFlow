@@ -313,7 +313,7 @@ def test_load_rejects_mismatched_workspace_directory(tmp_path: Path) -> None:
         )
 
 
-def test_load_does_not_use_audit_snapshots_as_runtime_inputs(
+def test_load_rejects_audit_snapshot_mismatch_with_original_package(
     tmp_path: Path,
 ) -> None:
     initialized = initialize_workspace(tmp_path)
@@ -325,13 +325,12 @@ def test_load_does_not_use_audit_snapshots_as_runtime_inputs(
         graph_file.write("\n")
     second_graph = PolicyGraph.load(second_package)
 
-    loaded = ExecutionWorkspace.load(
-        initialized.root,
-        execution_id=initialized.execution_id,
-        graph=second_graph,
-    )
-
-    assert loaded.graph is second_graph
+    with pytest.raises(WorkspaceError, match="audit snapshot"):
+        ExecutionWorkspace.load(
+            initialized.root,
+            execution_id=initialized.execution_id,
+            graph=second_graph,
+        )
 
 
 def test_load_rejects_missing_file_even_with_complete_marker(
