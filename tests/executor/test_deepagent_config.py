@@ -164,6 +164,43 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert node.graph_guidance == workspace.graph.graph_guidance
 
 
+def test_sequential_nodes_receive_their_own_instruction(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = initialized_workspace(tmp_path)
+    prompts: list[str] = []
+
+    def factory(**kwargs: Any) -> RunnableLambda:
+        prompts.append(kwargs["system_prompt"])
+        return RunnableLambda(lambda value: value)
+
+    monkeypatch.setattr(
+        deepagent_module,
+        "register_harness_profile",
+        lambda *_: None,
+    )
+    monkeypatch.setattr(deepagent_module, "create_deep_agent", factory)
+    monkeypatch.setattr(deepagent_module, "id", lambda _: 1, raising=False)
+    executor = NodeExecutor(
+        workspace=workspace,
+        model_profile={"model": "test-provider:test-model"},
+    )
+    first_node_id = NODE_ID
+    second_node_id = workspace.graph.node(first_node_id)["next"][0]
+
+    for node_id in [first_node_id, second_node_id]:
+        executor.run_attempt(
+            node=NodeExecutionSpec(workspace=workspace, node_id=node_id),
+            attempt=1,
+            messages=ATTEMPT_MESSAGES,
+        )
+
+    assert f"Node ID: {first_node_id}" in prompts[0]
+    assert f"Node ID: {second_node_id}" in prompts[1]
+    assert f"Node ID: {first_node_id}" not in prompts[1]
+
+
 def test_node_execution_spec_rejects_unknown_node(tmp_path: Path) -> None:
     workspace = initialized_workspace(tmp_path)
     with pytest.raises(NodeExecutionSpecError, match="does not exist"):

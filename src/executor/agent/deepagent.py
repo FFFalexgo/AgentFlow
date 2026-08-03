@@ -104,7 +104,6 @@ class NodeExecutor:
         self.memory_sources = [
             "/" + workspace.memory_path.relative_to(workspace.root).as_posix()
         ]
-        self._node_instructions: dict[tuple[int, int], str] = {}
         self._node_resources: dict[
             str,
             tuple[
@@ -125,20 +124,16 @@ class NodeExecutor:
 
         if attempt < 1:
             raise DeepAgentConfigurationError("attempt must be at least 1")
-        instruction_key = (id(node), attempt)
-        if instruction_key not in self._node_instructions:
-            self._node_instructions[instruction_key] = (
-                assemble_node_instruction(
-                    node_id=node.node_id,
-                    attempt=attempt,
-                    node=node.node,
-                    graph_guidance=node.graph_guidance,
-                    node_guidance=node.node_guidance,
-                )
-            )
+        node_instruction = assemble_node_instruction(
+            node_id=node.node_id,
+            attempt=attempt,
+            node=node.node,
+            graph_guidance=node.graph_guidance,
+            node_guidance=node.node_guidance,
+        )
         system_prompt = (
             f"{self.executor_prompt.rstrip()}\n\n"
-            f"{self._node_instructions[instruction_key].lstrip()}"
+            f"{node_instruction.lstrip()}"
         )
         backend, permissions, skills = self._resources_for(node)
         agent = create_deep_agent(
