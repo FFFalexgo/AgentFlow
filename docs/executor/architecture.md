@@ -1,0 +1,289 @@
+# Executor high-level architecture
+
+## Purpose and design
+
+The executor runs a validated policy workflow as a sequence of isolated node attempts. Deterministic Python code owns graph validation, scheduling, retry policy, routing, resume reconstruction, and finalized history. A Deep Agent is used only for the semantic work inside the current node.
+
+The main design boundary is therefore:
+
+- The model interprets evidence, updates shared working memory, and returns a bounded `NodeResult`.
+- The coordinator decides whether that result is valid, which route follows, whether another attempt is allowed, and what is durably recorded.
+- The model never chooses a next-node ID and cannot directly write the finalized history or audit state.
+
+## Component view
+
+```mermaid
+flowchart LR
+    CLI["CLI or Python caller"]
+    PG["PolicyGraph"]
+    WS["ExecutionWorkspace"]
+    HC["HistorySession"]
+    EC["ExecutionCoordinator"]
+    NS["NodeExecutionSpec"]
+    NE["NodeExecutor"]
+    DA["Fresh Deep Agent per attempt"]
+    VAL["Schema and semantic validation"]
+    CFG["config/agents.toml"]
+    PKG["Policy package"]
+    STORE["Execution workspace files"]
+
+    CLI --> PG
+    CLI --> WS
+    PKG --> PG
+    PG --> VAL
+    WS --> HC
+    WS --> STORE
+    WS --> EC
+    CFG --> EC
+    EC --> NS
+    NS --> PG
+    NS --> WS
+    EC --> NE
+    NE --> DA
+    DA --> STORE
+    DA --> EC
+    EC --> VAL
+    EC --> HC
+    HC --> STORE
+```
+
+## Architectural layers
+
+| Layer | Main types | Responsibility | Does not own |
+| --- | --- | --- | --- |
+| Interface | `cli.py`, `__main__.py` | Parse commands, load graph/workspace, print JSON, convert expected failures to exit code 1. | Workspace creation, scheduling rules, semantic work. |
+| Graph package | `PolicyGraph` | Load required package files, validate graph and optional overlay, compute graph hash, expose immutable-style copies and merged bindings. | Execution progress or mutable memory. |
+| Workspace | `ExecutionWorkspace`, `HistorySession` | Create/load the execution directory, preserve source snapshots, copy inputs, initialize memory, validate skills, and atomically persist finalized history. | Model reasoning or route selection. |
+| Contracts | `NodeExecutionSpec`, `NodeResult`, validation functions | Resolve one node's effective inputs and enforce schema, topology, category, graph identity, and history invariants. | Agent invocation. |
+| Coordination | `ExecutionCoordinator` | Run/resume loop, attempt numbering, error classification, control-policy application, deterministic routing, and terminal status. | Direct file access by the model. |
+| Agent boundary | `NodeExecutor` | Create one fresh Deep Agent for each attempt with structured output, bounded filesystem permissions, skill mounts, and persistent raw checkpoints. | Retry, routing, or finalized history. |
+
+## Policy package lifecycle
+
+A policy package is a directory with the following shape:
+
+```text
+<policy-package>/
+|-- graph.json                 required
+|-- memory.md                  required
+|-- overlay.json               optional
+`-- skills/                    optional directory
+    `-- <skill-name>/
+        `-- SKILL.md
+```
+
+`PolicyGraph.load()` resolves the package path and validates all present structural elements. `graph.json` is validated against JSON Schema and additional graph-aware rules. The canonical SHA-256 hash is calculated from sorted, compact JSON. An optional overlay must target both the graph ID and that exact hash.
+
+The loaded `PolicyGraph` stores the source paths and in-memory documents. Node data returned to callers is deep-copied. Graph and overlay knowledge references and skill bindings are merged in graph-first order and deduplicated by `ref`.
+
+## Workspace lifecycle
+
+### Initialization
+
+`ExecutionWorkspace.initialize()` is a Python API. It is not a CLI command in the current implementation.
+
+```mermaid
+sequenceDiagram
+    participant Caller
+    participant Graph as PolicyGraph
+    participant Workspace as ExecutionWorkspace
+    participant History as HistorySession
+    participant Disk
+
+    Caller->>Graph: load(policy_package)
+    Graph->>Graph: validate graph and overlay
+    Caller->>Workspace: initialize(execution_id, inputs, graph)
+    Workspace->>Disk: create policy/execution directory
+    Workspace->>Disk: copy graph, overlay, and memory-template snapshots
+    Workspace->>Disk: copy bundled executor prompt
+    Workspace->>Disk: instantiate memory with execution ID
+    Workspace->>Disk: copy inputs without symlinks
+    Workspace->>History: initialize empty graph-bound history
+    History->>Disk: atomically write node-history.json
+    Workspace->>Disk: write .complete last
+    Workspace-->>Caller: ExecutionWorkspace
+```
+
+The default location is `runtime/<policy_id>/<execution_id>`. A custom store root can be supplied. The execution ID must be one safe path segment.
+
+Initialization deliberately retains an incomplete workspace if a step fails. The `.complete` marker is written only after all required content and empty history are successfully created. A pre-existing complete or incomplete workspace is never overwritten.
+
+### On-disk workspace
+
+```text
+<store-root>/<policy-id>/<execution-id>/
+|-- .complete
+|-- .agents/
+|   `-- executor.md
+|-- audit/
+|   |-- source-graph.json
+|   |-- source-overlay.json                 only when the package has an overlay
+|   |-- source-memory-template.md
+|   `-- langgraph-checkpoints.sqlite        created when NodeExecutor opens it
+|-- inputs/
+|   `-- <copied execution inputs>
+|-- memory.md
+`-- node-history.json
+```
+
+| Path | Owner | Mutability during execution | Purpose |
+| --- | --- | --- | --- |
+| `.complete` | Workspace | Immutable | Exact completion sentinel for safe loading. |
+| `.agents/executor.md` | Workspace | Immutable | Snapshot of stable runtime agent instructions. |
+| `audit/source-*` | Workspace | Immutable | Byte-for-byte provenance snapshots checked on load. |
+| `audit/langgraph-checkpoints.sqlite` | LangGraph checkpointer | Mutable | Raw per-attempt checkpoint state used to detect interrupted invocations. |
+| `inputs/` | Workspace | Read-only to agent | Primary evidence copied from the caller's source directory. |
+| `memory.md` | Agent | Read/write | Shared working memory retained across nodes and retries. |
+| `node-history.json` | `HistorySession` | Append-only through atomic replacement | Finalized, validated attempt history and resume source of truth. |
+
+### Loading
+
+`ExecutionWorkspace.load()` requires the original policy package to be loaded again. It verifies:
+
+- The execution ID is safe and matches the workspace directory name.
+- The parent directory matches the graph's policy ID.
+- The exact `.complete` content is present.
+- Required workspace paths exist.
+- Audit snapshots match the supplied graph package byte for byte.
+- Overlay presence is consistent with the original package.
+- History schema, execution ID, graph ID, graph version, graph hash, attempts, categories, and successful routes remain consistent.
+
+Custom skill-source mappings are configuration supplied again at load time; they are not persisted in the workspace.
+
+## New execution flow
+
+```mermaid
+sequenceDiagram
+    participant Coordinator as ExecutionCoordinator
+    participant Spec as NodeExecutionSpec
+    participant Executor as NodeExecutor
+    participant Agent as Deep Agent
+    participant Validator
+    participant History as HistorySession
+
+    Coordinator->>Coordinator: require empty history and select first entry node
+    loop Until terminal status or all entry paths finish
+        Coordinator->>Spec: resolve current node and effective bindings
+        Spec->>Spec: validate bound skill directories and versions
+        Coordinator->>Executor: run_attempt(node, attempt, user message)
+        Executor->>Agent: create fresh agent and invoke with unique thread ID
+        Agent-->>Coordinator: structured_response
+        Coordinator->>Validator: parse NodeResult and validate node category
+        alt Valid result
+            Coordinator->>Coordinator: derive next node from graph only
+            Coordinator->>History: append completed attempt atomically
+            Coordinator->>Coordinator: advance route or next entry node
+        else Missing input, invalid output, or invocation error
+            Coordinator->>Coordinator: apply node control and max_attempts
+            Coordinator->>History: append failed or terminal attempt atomically
+        end
+    end
+```
+
+### Node preparation
+
+`NodeExecutionSpec` resolves the graph node, graph-level guidance, node-level guidance, merged knowledge references, and merged skill bindings. Skill bindings are checked before model invocation. An unknown node or unresolved/mismatched skill becomes `missing_input` without invoking the agent.
+
+### Prompt construction
+
+The system prompt is the stable workspace copy of `guidance/executor.md` followed by a deterministic current-node instruction. The variable instruction contains node ID, category, attempt, graph prompt, optional additive guidance, result requirement, and allowed decide outcomes. It deliberately omits next-node IDs.
+
+### Agent isolation
+
+`NodeExecutor` reuses the checkpointer, workspace filesystem backend, executor prompt, and cached per-node resource layouts. It creates a fresh Deep Agent object for every attempt. The invocation thread ID is `<execution_id>:<node_id>:<attempt>`.
+
+The harness disables the `execute` tool and general-purpose subagents. No explicit tools or subagents are passed to the agent. The response format is the Pydantic `NodeResult` model.
+
+### Result and routing
+
+The coordinator parses `raw["structured_response"]` into `NodeResult`. A result containing reason code `missing_input` is classified as a missing-input failure before category validation.
+
+For a successful result:
+
+- `observe` requires evidence and prohibits an outcome.
+- `process` allows optional evidence and prohibits an outcome.
+- `decide` requires evidence and exactly one outcome declared by the node.
+- `observe` and `process` route through the graph node's `next` list.
+- `decide` routes through `branches[result.outcome].next`.
+- The graph validator guarantees that any successful route contains at most one next node.
+- An empty route finishes the current entry path; the coordinator then starts the next entry node in declared order.
+
+## Failure and control flow
+
+| Failure source | Error code | Node control field | Agent invoked |
+| --- | --- | --- | --- |
+| Node specification or skill binding cannot be prepared | `missing_input` | `on_missing_input` | No |
+| Agent reports `reason_codes` containing `missing_input` | `missing_input` | `on_missing_input` | Yes |
+| Deep Agent invocation raises an ordinary exception | `invocation_error` | `on_error` | Yes |
+| Structured response is absent, malformed, or invalid for the node category | `invalid_output` | `on_invalid_output` | Yes |
+| Resume finds a raw checkpoint without finalized history | `interrupted` | `on_error` | Yes, in the interrupted attempt |
+
+`retry` is effective only while `attempt < max_attempts`. An exhausted retry becomes terminal `failed`. Other actions produce `blocked`, `needs_review`, or `failed`. Each attempt, including a retryable failure, is finalized in history before the loop proceeds.
+
+Memory changes made by a failed attempt are not rolled back. A subsequent attempt reads the current `memory.md`.
+
+`KeyboardInterrupt` and other `BaseException` subclasses are not converted into an invocation failure by `_run_current_node()`. This allows process interruption to leave raw checkpoints for resume detection.
+
+## Resume architecture
+
+Finalized history is replayed from the first declared entry node. The coordinator verifies exact schedule order in addition to the graph-aware validation performed when history is loaded.
+
+```mermaid
+flowchart TD
+    A["Load complete workspace and graph-bound history"] --> B["Replay entries from first entry node"]
+    B --> C{"Terminal state reconstructed?"}
+    C -- Yes --> Z["Return terminal status"]
+    C -- No --> D["Calculate next attempt for current node"]
+    D --> E{"Raw checkpoint exists for that attempt?"}
+    E -- No --> G["Run the calculated attempt"]
+    E -- Yes --> F["Finalize interrupted failure using on_error"]
+    F --> H{"Control is retry and attempts remain?"}
+    H -- Yes --> G
+    H -- No --> Z
+    G --> I["Continue normal execution loop"]
+    I --> Z
+```
+
+Resume behavior distinguishes three interruption windows:
+
+| State found | Resume behavior |
+| --- | --- |
+| No finalized entry and no raw checkpoint for the calculated attempt | Re-run that same attempt number. |
+| Raw checkpoint exists but no finalized entry | Append one `interrupted` failure for that attempt, then apply `on_error`. |
+| Finalized history entry exists | Replay it and do not duplicate it, even if raw checkpoint data also exists. |
+
+History after a terminal attempt is rejected during coordinator reconstruction.
+
+## Trust and permission boundaries
+
+The agent receives virtual filesystem access through a backend rooted at the workspace. Permissions are evaluated in ordered allow/deny rules.
+
+| Operation | Allowed | Explicitly denied |
+| --- | --- | --- |
+| Read | `inputs`, all descendants, `memory.md`, `node-history.json`, and current-node bound skill paths. | `.agents`, `.complete`, and every other path including `audit`. |
+| Write | `memory.md` only. | `.agents`, `.complete`, and every other path including inputs, history, audit, and skills. |
+
+When skills are bound, a composite backend mounts only their names beneath `/skills`. Unbound skills are not listed or routed. Skill references must use `skill://<name>@<version>`. If `SKILL.md` declares `metadata.version`, it must equal the requested version; a skill without declared version is accepted.
+
+## Deterministic and model-mediated responsibilities
+
+| Deterministic Python responsibility | Model-mediated responsibility |
+| --- | --- |
+| Graph, overlay, history, and output validation | Interpret node prompt and evidence. |
+| Package and workspace identity | Read relevant input and prior finalized results. |
+| Node/attempt selection | Use bound skill instructions. |
+| Retry and terminal control | Update working memory. |
+| Route selection from a validated outcome | Produce summary, evidence references, reason codes, and decide outcome. |
+| Atomic finalized-history persistence | Express uncertainty or missing input. |
+
+## Current implementation boundaries
+
+These points describe present behavior rather than intended future behavior:
+
+- The CLI exposes `validate`, `run`, `resume`, and `inspect`, but not workspace initialization.
+- Effective `knowledge_refs` are resolved into `NodeExecutionSpec`, but `NodeExecutor` does not independently mount or fetch them. Knowledge must already be available through permitted workspace inputs or another bound resource to be usable by the current agent implementation.
+- History fields `skill_calls`, `tool_calls`, and `approvals` are part of the schema, but the coordinator currently writes empty lists. It does not extract detailed call records from the Deep Agent response.
+- `agent_record.reasoning_effort` defaults to `"unspecified"`. The current TOML profile loader accepts only `model` and `profile_key`, so reasoning effort cannot be configured through `config/agents.toml`.
+- Raw LangGraph checkpoints are audit/interruption state, not the scheduling source of truth. Finalized `node-history.json` controls reconstruction.
+- The graph hash covers `graph.json` only. Overlay and memory-template identity are protected during workspace reload by byte-for-byte audit snapshots, not by the graph hash.
+
