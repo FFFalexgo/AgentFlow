@@ -134,14 +134,14 @@ Agent model selection is stored in the editable repository configuration at `con
 
 ```toml
 [agents.executor]
-model = "openai:gpt-5.4"
+model_id = "<approved-model-id>"
 ```
 
-Each named agent table requires a model string and may provide a separate `profile_key`. When omitted, `profile_key` defaults to the model string. `load_agent_model_profiles()` validates the file and returns plain dictionaries for the coordinator to reuse across attempts.
+Each named agent table uses a Bedrock `model_id`. `load_bedrock_model_ids()` loads the mapping, and the coordinator constructs the executor's `ChatBedrockConverse` model directly. The Deep Agents harness profile key remains an internal runtime detail.
 
 ```python
-agent_models = load_agent_model_profiles()
-executor_model_profile = agent_models["executor"]
+model_id = load_bedrock_model_ids()["executor"]
+model = ChatBedrockConverse(model=model_id, client=client)
 
 node = NodeExecutionSpec(
     workspace=workspace,
@@ -149,7 +149,8 @@ node = NodeExecutionSpec(
 )
 runtime = NodeExecutor(
     workspace=workspace,
-    model_profile=executor_model_profile,
+    model=model,
+    profile_key="amazon_bedrock",
 )
 result = runtime.run_attempt(
     node=node,
@@ -158,7 +159,7 @@ result = runtime.run_attempt(
 )
 ```
 
-When constructing an executor node agent, the executor registers a Deep Agents `HarnessProfile` for the selected profile key that:
+When constructing an executor node agent, the executor registers a Deep Agents `HarnessProfile` for its internal profile key that:
 
 - excludes the `execute` tool; and
 - sets `GeneralPurposeSubagentProfile(enabled=False)`.
@@ -275,7 +276,7 @@ Conceptual per-attempt construction:
 
 ```python
 agent = create_deep_agent(
-    model=executor_model_profile["model"],
+    model=model,
     system_prompt=executor_prompt + "\n\n" + node_instruction,
     memory=[workspace_virtual_memory_path],
     backend=FilesystemBackend(
@@ -316,7 +317,7 @@ The checkpoint database retains raw LangGraph state for inspection and recovery.
 - `NodeResult` is returned and category-validated.
 - A retry reloads the current `memory.md`.
 - Agent model selection is loaded from `config/agents.toml`.
-- The coordinator reuses the loaded executor model profile across node attempts.
+- The coordinator reuses the constructed executor model across node attempts.
 - `NodeExecutionSpec` holds resolved node information independently of the Deep Agents runnable.
 - Reusing one `NodeExecutionSpec` avoids repeating node lookup and skill resolution for retries; reusing one `NodeExecutor` avoids repeating prompt reading, backend construction, permissions, and profile registration.
 - Attempt messages contain only the minimal fixed kickoff request; node-specific instructions and execution inputs come from the system prompt and workspace.

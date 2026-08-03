@@ -20,14 +20,13 @@ Graph authoring and policy-to-graph translation are outside this package. Worksp
 
 | Area | Primary source |
 | --- | --- |
-| Public package API | `src/executor/__init__.py` |
+| Python APIs | Import each symbol from its defining module below. |
 | CLI | `src/executor/__main__.py`, `src/executor/cli.py` |
 | Graph package | `src/executor/graph.py` |
 | Workspace and persistence | `src/executor/workspace.py`, `src/executor/history.py` |
 | Node contracts and prompt | `src/executor/node.py`, `src/executor/prompt.py` |
 | Scheduling | `src/executor/runtime.py` |
-| Agent boundary | `src/executor/agent/deepagent.py`, `src/executor/agent/model_config.py` |
+| Agent boundary | `src/executor/agent/deepagent.py` |
 | Validation | `src/executor/validation.py` |
 | Runtime agent instructions | `src/executor/guidance/executor.md` |
 | Data contracts | `schema/graph.schema.json`, `schema/overlay.schema.json`, `schema/node-history.schema.json` |
-

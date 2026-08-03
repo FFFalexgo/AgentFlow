@@ -9,7 +9,7 @@ from botocore.config import Config
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_AWS_CONFIG = PROJECT_ROOT / "config" / "aws.toml"
-DEFAULT_BEDROCK_MODELS_CONFIG = PROJECT_ROOT / "config" / "models.toml"
+DEFAULT_AGENT_CONFIG = PROJECT_ROOT / "config" / "agents.toml"
 DEFAULT_ENV_FILE = PROJECT_ROOT / ".env"
 
 
@@ -114,7 +114,7 @@ def load_aws_settings(
 
 
 def load_bedrock_model_ids(
-    config_path: Path = DEFAULT_BEDROCK_MODELS_CONFIG,
+    config_path: Path = DEFAULT_AGENT_CONFIG,
 ) -> dict[str, str | None]:
     """Load Bedrock model IDs keyed by agent name."""
 

@@ -5,6 +5,7 @@ import pytest
 from aws.settings import (
     AWSConfigurationError,
     AWSSettings,
+    DEFAULT_AGENT_CONFIG,
     load_aws_settings,
     load_bedrock_model_ids,
 )
@@ -29,10 +30,11 @@ def test_checked_in_configuration_has_requested_defaults() -> None:
 
 def test_loads_checked_in_bedrock_model_ids() -> None:
     assert load_bedrock_model_ids() == {"executor": None}
+    assert DEFAULT_AGENT_CONFIG.name == "agents.toml"
 
 
 def test_loads_bedrock_model_ids_by_agent(tmp_path: Path) -> None:
-    config_path = tmp_path / "models.toml"
+    config_path = tmp_path / "agents.toml"
     config_path.write_text(
         """
 [agents.executor]
@@ -51,7 +53,7 @@ model_id = "validator-model"
 
 
 def test_reports_invalid_bedrock_model_configuration(tmp_path: Path) -> None:
-    config_path = tmp_path / "models.toml"
+    config_path = tmp_path / "agents.toml"
     config_path.write_text("[models]\n", encoding="utf-8")
 
     with pytest.raises(AWSConfigurationError, match="Cannot load Bedrock"):

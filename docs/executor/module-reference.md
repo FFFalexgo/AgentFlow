@@ -6,16 +6,7 @@ Each table describes the current implementation rather than a proposed API. “O
 
 ## `src/executor/__init__.py`
 
-This is the package facade. It contains no classes or executable logic of its own.
-
-| Export group | Exported names | Why and where needed |
-| --- | --- | --- |
-| Graph and workspace | `PolicyGraph`, `ExecutionWorkspace`, `HistorySession`, `WorkspaceError` | Lets Python callers load packages and create/load execution workspaces without importing implementation modules. |
-| Node contracts | `NodeExecutionSpec`, `NodeExecutionSpecError`, `NodeResult`, `assemble_node_instruction` | Supports preparing or validating individual node attempts and testing prompt construction. |
-| Runtime | `ExecutionCoordinator`, `ExecutionRuntimeError`, `ExecutionStatus`, `resume_execution` | Main programmatic run/resume interface. |
-| Validation | Validation error types, `ValidationIssue`, graph/history/overlay/result validators, `canonical_graph_hash` | Public contract validation and actionable error reporting. |
-
-Input is ordinary Python import resolution. Output is the explicitly bounded `__all__` namespace.
+This module contains only the package docstring. Callers import APIs from their defining modules so graph and validation use does not load the agent, AWS, or LangGraph runtime dependencies.
 
 ## `src/executor/__main__.py`
 
@@ -180,13 +171,13 @@ This module is the deterministic scheduler and control-policy engine.
 | --- | --- | --- | --- | --- |
 | `ExecutionStatus` | Closed terminal-status vocabulary. | N/A | Literal `completed`, `failed`, `blocked`, or `needs_review` | Shared return type and CLI status. |
 | `ExecutionRuntimeError` | Report unsafe run/resume state or impossible routing state. | Message | `RuntimeError` subtype | Prevents silent continuation from inconsistent history. |
-| `ExecutionCoordinator` | Own current position, attempts, status, model profile, node executor, run/resume loop, routing, and history finalization. | Keyword-only `ExecutionWorkspace` | Stateful coordinator returning `ExecutionStatus` | Central orchestration object used by CLI and Python API. |
+| `ExecutionCoordinator` | Own current position, attempts, status, model ID, node executor, run/resume loop, routing, and history finalization. | Keyword-only `ExecutionWorkspace` | Stateful coordinator returning `ExecutionStatus` | Central orchestration object used by CLI and Python API. |
 
 ### `ExecutionCoordinator` operations
 
 | Operation | Input | Output or state transition | Why and where needed |
 | --- | --- | --- | --- |
-| Constructor | Workspace | Loads `executor` model profile, creates `NodeExecutor`, initializes scheduling state | Establishes stable resources for one execution session. |
+| Constructor | Workspace | Loads the executor `model_id` from `config/agents.toml`, creates `NodeExecutor`, initializes scheduling state | Establishes stable resources for one execution session. |
 | `run()` | Empty finalized history | Final status after synchronous loop | Starts a new execution at the first entry node. |
 | `resume()` | Loaded finalized history and raw checkpoint database | Reconstructed or eventual final status | Safely continues interrupted work. |
 | `_continue_execution()` | Current coordinator state | Loops until terminal status | Shared run/resume engine. |
@@ -195,7 +186,7 @@ This module is the deterministic scheduler and control-policy engine.
 | `_rebuild_from_history()` | Workspace history | Restored entry index, current node, attempts, and status | Verifies exact scheduling history before resume. |
 | `_advance(next_nodes)` | Validated route list | Selects successor or next entry path | Implements single-successor and sequential-entry semantics. |
 | `_current_node()` | Current state | Node ID or `ExecutionRuntimeError` | Central non-null assertion. |
-| `_agent_record()` | Loaded model profile | Model/reasoning dictionary | History provenance. |
+| `_agent_record()` | Loaded model ID | Model/reasoning dictionary | History provenance. |
 
 ### Module functions
 
@@ -253,19 +244,6 @@ This is the agent subpackage facade and defines no classes of its own.
 | Export | Source | Why and where needed |
 | --- | --- | --- |
 | `DeepAgentConfigurationError`, `NodeExecutor` | `agent.deepagent` | Stable imports for bounded agent construction. |
-| `load_agent_model_profiles` | `agent.model_config` | Stable import for model configuration loading. |
-
-## `src/executor/agent/model_config.py`
-
-This module loads editable agent model profiles from TOML and defines no classes.
-
-| Function or constant | Input | Output | Why and where needed |
-| --- | --- | --- | --- |
-| `PROJECT_ROOT` | Module location | Repository root path | Builds a location independent of the process working directory. |
-| `DEFAULT_AGENT_MODEL_CONFIG` | Project root | `config/agents.toml` path | Default profile source. |
-| `load_agent_model_profiles()` | Optional TOML path | Dictionary of agent names to normalized `model` and `profile_key` strings | `ExecutionCoordinator` selects the `executor` profile; `NodeExecutor` uses both values. |
-
-The loader requires a non-empty `[agents]` table. Each profile accepts only `model` and optional `profile_key`; unknown keys and blank/non-string values are rejected. `profile_key` defaults to the model string.
 
 ## `src/executor/agent/deepagent.py`
 
@@ -275,15 +253,15 @@ This module builds the isolated model runtime for each node attempt.
 
 | Class | Responsibility | Input | Output/state | Why and where needed |
 | --- | --- | --- | --- | --- |
-| `DeepAgentConfigurationError` | Report invalid model profile or attempt configuration. | Message | `ValueError` subtype | Fails before unsafe or ambiguous agent construction. |
+| `DeepAgentConfigurationError` | Report invalid model or attempt configuration. | Message | `ValueError` subtype | Fails before unsafe or ambiguous agent construction. |
 | `_BoundSkillsIndex` | Minimal backend that lists only current-node bound skill directory names. | Sequence of names | `BackendProtocol` implementation with root-only `ls()` | Prevents skill enumeration outside declared bindings. |
-| `NodeExecutor` | Reuse stable workspace/checkpoint resources while creating a fresh bounded Deep Agent per attempt. | Workspace and model profile mapping | Model identity, SQLite saver, prompt, workspace backend, memory source, per-node resource cache | Semantic execution boundary called by coordinator. |
+| `NodeExecutor` | Reuse stable workspace/checkpoint resources while creating a fresh bounded Deep Agent per attempt. | Workspace, chat model, and harness profile key | Model, SQLite saver, prompt, workspace backend, memory source, per-node resource cache | Semantic execution boundary called by coordinator. |
 
 ### `NodeExecutor` operations
 
 | Operation | Input | Output or side effect | Why and where needed |
 | --- | --- | --- | --- |
-| Constructor | Workspace and model profile | Registers restrictive harness profile, opens SQLite checkpointer, reads prompt, creates workspace backend | Establishes stable resources once per coordinator. |
+| Constructor | Workspace, chat model, and harness profile key | Registers restrictive harness profile, opens SQLite checkpointer, reads prompt, creates workspace backend | Establishes stable resources once per coordinator. |
 | `run_attempt()` | `NodeExecutionSpec`, attempt number, input messages | Raw Deep Agent invocation result | Builds current system prompt, resources, and structured response contract for one attempt. |
 | `has_attempt_checkpoint()` | Node ID and attempt | Boolean | Resume detects invocation state not represented in finalized history. |
 | `_resources_for()` | Effective node specification | Backend, permissions, optional skills search roots | Caches per-node skill mounts while using current workspace files at access time. |
@@ -298,7 +276,7 @@ This module builds the isolated model runtime for each node attempt.
 
 | Aspect | Current value |
 | --- | --- |
-| Model | `model_profile["model"]` |
+| Model | Coordinator-constructed `ChatBedrockConverse` using the configured `model_id` |
 | Stable prompt | Workspace `.agents/executor.md` |
 | Variable prompt | Result of `assemble_node_instruction()` |
 | Tools | Empty list |
@@ -322,4 +300,3 @@ This is a packaged runtime asset rather than a Python script. Workspace initiali
 | Working memory | Read definitions/scopes, update matching variables, avoid copying history into memory. | Keeps cross-node state useful and bounded. |
 | Workspace boundaries | Read permitted inputs/memory/history, write only memory, avoid audit and executor-owned paths. | Reinforces backend permissions at the prompt layer. |
 | Response | Return only structured result and use a standard missing-input signal. | Enables reliable parsing and control classification. |
-

@@ -6,7 +6,7 @@ Add project-wide agent model configuration so each agent can use a different mod
 
 ## Model catalog
 
-Create `config/models.toml`.
+Use `config/agents.toml` as the single agent model configuration.
 
 ```toml
 [agents.executor]
@@ -15,7 +15,7 @@ Create `config/models.toml`.
 
 The table key identifies the agent, not a model family. This allows the executor and validator to use different model classes. `model_id` is a manually configured fallback and remains omitted until an approved value is supplied.
 
-`config/models.toml` is the model source used during execution. The legacy provider string in `config/agents.toml` is not used for Bedrock resolution. Deep Agents harness registration remains internal, so provider-specific syntax does not leak into agent configuration.
+`config/agents.toml` is the model source used during execution. Each agent uses a Bedrock `model_id`. Deep Agents harness registration remains internal, so provider-specific syntax does not leak into agent configuration.
 
 ## Middle-layer API
 

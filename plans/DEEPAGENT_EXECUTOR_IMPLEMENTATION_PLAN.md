@@ -101,7 +101,6 @@ Primary files:
 
 - `src/executor/graph.py`
 - `src/executor/validation.py`
-- `src/executor/__init__.py`
 - `tests/executor/test_graph.py`
 - `tests/executor/test_overlay.py`
 
@@ -138,7 +137,6 @@ Primary files:
 Primary files:
 
 - `src/executor/history.py`
-- `src/executor/__init__.py`
 - `tests/executor/test_history.py`
 
 ### Work package 1.5: Implement the `ExecutionWorkspace` aggregate
@@ -159,7 +157,6 @@ Primary files:
 Primary files:
 
 - `src/executor/workspace.py`
-- `src/executor/__init__.py`
 - `tests/executor/test_workspace.py`
 
 ### Phase 1 gate
