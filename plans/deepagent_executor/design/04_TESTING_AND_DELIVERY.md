@@ -41,12 +41,12 @@ Initial commands:
 
 ```text
 python -m executor validate <policy-graph-package>
-python -m executor run <execution-workspace>
-python -m executor resume <execution-workspace>
-python -m executor inspect <execution-workspace>
+python -m executor run <execution-workspace> --policy-package <policy-graph-package>
+python -m executor resume <execution-workspace> --policy-package <policy-graph-package>
+python -m executor inspect <execution-workspace> --policy-package <policy-graph-package>
 ```
 
-For a new run, the caller separately loads the policy graph package and provides execution inputs plus any custom skill-source overrides. The package contains named `graph.json`, optional `overlay.json`, graph-bound `memory.md`, and the default `skills/` source. Workspace initialization validates and retains skill source paths without copying their content, stores byte-preserved graph and memory snapshots under `audit/`, creates root working `memory.md`, and replaces only its execution-ID placeholder.
+For a new run, the caller first initializes the execution workspace through `ExecutionWorkspace.initialize()` with the policy graph package, execution inputs, and any custom skill-source overrides. The `run`, `resume`, and `inspect` commands reload that workspace using the separately supplied original policy graph package; audit snapshots are never runtime inputs. Repeat `--skill-source REF=PATH` for any custom skill-source overrides required by graph bindings.
 
 ## Graph and workspace tests
 

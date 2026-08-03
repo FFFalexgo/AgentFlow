@@ -37,7 +37,7 @@ These boundaries resolve requirements that appear in more than one design docume
 
 ## Current status
 
-Phase 3 implementation is complete. The Phase 1 through Phase 3 gates pass with deterministic offline tests.
+Phase 4 implementation is in progress. The Phase 1 through Phase 3 gates pass with deterministic offline tests.
 
 Completed:
 
@@ -72,6 +72,7 @@ Completed:
 - Native SQLite checkpointing only inside Deep Agent attempts.
 - Package-backed workspace reconstruction and audit-snapshot verification on resume.
 - Exactly-once reconciliation for interrupted and already-finalized attempts.
+- `validate`, `run`, `resume`, and `inspect` CLI commands with original-package reload and optional custom skill-source bindings.
 
 ## Phase 1: Graph and history contracts
 
@@ -317,5 +318,5 @@ Phase 5 is complete when:
 | Phase 1: Graph and history contracts | Complete | Passed |
 | Phase 2: Runtime agent contract | Complete | Passed |
 | Phase 3: Direct execution coordinator | Complete | Passed |
-| Phase 4: Paystub fixture and CLI | Not started | Ready |
+| Phase 4: Paystub fixture and CLI | In progress | Fixture integration pending |
 | Phase 5: Opt-in live execution | Not started | Waiting for Phase 4 |
