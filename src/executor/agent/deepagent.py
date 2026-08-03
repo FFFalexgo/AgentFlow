@@ -17,6 +17,7 @@ from deepagents.backends.filesystem import FilesystemBackend
 from deepagents.backends.protocol import BackendProtocol, FileInfo, LsResult
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite import SqliteSaver
+from langchain_core.language_models import BaseChatModel
 
 from executor.node import NodeExecutionSpec, NodeResult
 from executor.prompt import assemble_node_instruction
@@ -57,25 +58,18 @@ class NodeExecutor:
         self,
         *,
         workspace: ExecutionWorkspace,
-        model_profile: Mapping[str, Any],
+        model: BaseChatModel,
+        profile_key: str,
     ) -> None:
-        model = model_profile.get("model")
-        if not isinstance(model, str) or not model.strip():
+        if not isinstance(model, BaseChatModel):
             raise DeepAgentConfigurationError(
-                "model_profile model must be a non-empty string."
+                "model must be a BaseChatModel."
             )
-        model = model.strip()
-        profile_key = model_profile.get("profile_key")
-        if profile_key is not None and (
-            not isinstance(profile_key, str) or not profile_key.strip()
-        ):
+        if not isinstance(profile_key, str) or not profile_key.strip():
             raise DeepAgentConfigurationError(
-                "model_profile profile_key must be a non-empty string."
+                "profile_key must be a non-empty string."
             )
-        if isinstance(profile_key, str):
-            profile_key = profile_key.strip()
-        if profile_key is None:
-            profile_key = model
+        profile_key = profile_key.strip()
         register_harness_profile(
             profile_key,
             HarnessProfile(

@@ -3,7 +3,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from langchain_core.language_models.fake_chat_models import (
+    FakeMessagesListChatModel,
+)
 
+import executor.runtime as runtime_module
 from executor.agent.deepagent import NodeExecutor
 from executor.cli import main
 from tests.executor.runtime_helpers import create_workspace, node
@@ -42,6 +46,21 @@ def test_run_resume_and_inspect_commands_are_deterministic(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    monkeypatch.setattr(
+        runtime_module,
+        "create_bedrock_client",
+        lambda _: object(),
+    )
+    monkeypatch.setattr(
+        runtime_module,
+        "load_bedrock_model_ids",
+        lambda: {"executor": "test-model-id"},
+    )
+    monkeypatch.setattr(
+        runtime_module,
+        "ChatBedrockConverse",
+        lambda **_: FakeMessagesListChatModel(responses=[]),
+    )
     workspace, package = create_workspace(
         tmp_path,
         entries=["process"],

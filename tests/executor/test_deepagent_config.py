@@ -4,6 +4,9 @@ from typing import Any
 
 import pytest
 from deepagents.middleware.filesystem import FilesystemMiddleware
+from langchain_core.language_models.fake_chat_models import (
+    FakeMessagesListChatModel,
+)
 from langchain_core.runnables import RunnableLambda
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import START, StateGraph
@@ -114,7 +117,8 @@ def capture_attempt(
     monkeypatch.setattr(deepagent_module, "create_deep_agent", factory)
     runtime = NodeExecutor(
         workspace=workspace,
-        model_profile={"model": "test-provider:test-model"},
+        model=FakeMessagesListChatModel(responses=[]),
+        profile_key="test-provider:test-model",
     )
     node = NodeExecutionSpec(workspace=workspace, node_id=node_id)
     result = runtime.run_attempt(
@@ -184,7 +188,8 @@ def test_sequential_nodes_receive_their_own_instruction(
     monkeypatch.setattr(deepagent_module, "id", lambda _: 1, raising=False)
     executor = NodeExecutor(
         workspace=workspace,
-        model_profile={"model": "test-provider:test-model"},
+        model=FakeMessagesListChatModel(responses=[]),
+        profile_key="test-provider:test-model",
     )
     first_node_id = NODE_ID
     second_node_id = workspace.graph.node(first_node_id)["next"][0]
@@ -207,14 +212,52 @@ def test_node_execution_spec_rejects_unknown_node(tmp_path: Path) -> None:
         NodeExecutionSpec(workspace=workspace, node_id="missing_node")
 
 
-@pytest.mark.parametrize("model", [None, object(), " "])
-def test_model_must_be_non_empty_string(tmp_path: Path, model: Any) -> None:
+@pytest.mark.parametrize("model", [None, object(), "model-id"])
+def test_model_must_be_chat_model(
+    tmp_path: Path,
+    model: Any,
+) -> None:
     workspace = initialized_workspace(tmp_path)
-    with pytest.raises(DeepAgentConfigurationError, match="non-empty string"):
+    with pytest.raises(DeepAgentConfigurationError, match="model must"):
         NodeExecutor(
             workspace=workspace,
-            model_profile={"model": model},
+            model=model,
+            profile_key="test-provider:test-model",
         )
+
+
+def test_preconfigured_chat_model_is_passed_to_deep_agents(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = initialized_workspace(tmp_path)
+    model = FakeMessagesListChatModel(responses=[])
+    captured: dict[str, Any] = {}
+
+    monkeypatch.setattr(
+        deepagent_module,
+        "register_harness_profile",
+        lambda *_: None,
+    )
+    monkeypatch.setattr(
+        deepagent_module,
+        "create_deep_agent",
+        lambda **kwargs: captured.update(kwargs)
+        or RunnableLambda(lambda value: value),
+    )
+    executor = NodeExecutor(
+        workspace=workspace,
+        model=model,
+        profile_key="test-provider",
+    )
+
+    executor.run_attempt(
+        node=NodeExecutionSpec(workspace=workspace, node_id=NODE_ID),
+        attempt=1,
+        messages=ATTEMPT_MESSAGES,
+    )
+
+    assert captured["model"] is model
 
 
 def test_native_filesystem_permissions_allow_only_declared_access(
@@ -435,7 +478,8 @@ def test_default_checkpointer_persists_raw_attempt_state(
     )
     executor = NodeExecutor(
         workspace=workspace,
-        model_profile={"model": "test-provider:test-model"},
+        model=FakeMessagesListChatModel(responses=[]),
+        profile_key="test-provider:test-model",
     )
     executor.run_attempt(
         node=NodeExecutionSpec(workspace=workspace, node_id=NODE_ID),
@@ -518,7 +562,8 @@ def test_retry_builds_fresh_agent_and_reloads_current_memory(
     monkeypatch.setattr(deepagent_module, "create_deep_agent", factory)
     runtime = NodeExecutor(
         workspace=workspace,
-        model_profile={"model": "test-provider:test-model"},
+        model=FakeMessagesListChatModel(responses=[]),
+        profile_key="test-provider:test-model",
     )
     node = NodeExecutionSpec(workspace=workspace, node_id=NODE_ID)
 

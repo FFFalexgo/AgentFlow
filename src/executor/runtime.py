@@ -5,8 +5,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
+from langchain_aws import ChatBedrockConverse
+
+from aws.bedrock import create_bedrock_client
+from aws.settings import (
+    AWSConfigurationError,
+    load_aws_settings,
+    load_bedrock_model_ids,
+)
 from executor.agent.deepagent import NodeExecutor
-from executor.agent.model_config import load_agent_model_profiles
 from executor.graph import PolicyGraph
 from executor.node import NodeExecutionSpec, NodeExecutionSpecError, NodeResult
 from executor.validation import validate_node_result
@@ -28,12 +35,29 @@ class ExecutionCoordinator:
     """Execute one workspace directly from its graph and finalized history."""
 
     def __init__(self, *, workspace: ExecutionWorkspace) -> None:
-        profiles = load_agent_model_profiles()
+        try:
+            model_id = load_bedrock_model_ids()["executor"]
+        except KeyError as error:
+            raise AWSConfigurationError(
+                "Bedrock model configuration requires [agents.executor]."
+            ) from error
+        if not model_id or not model_id.strip():
+            raise AWSConfigurationError(
+                "Agent 'executor' requires a model_id before execution."
+            )
+        model_id = model_id.strip()
+        client = create_bedrock_client(load_aws_settings())
+        model = ChatBedrockConverse(
+            model=model_id,
+            client=client,
+            bedrock_client=client,
+        )
         self.workspace = workspace
-        self.model_profile = profiles["executor"]
+        self.model_id = model_id
         self.node_executor = NodeExecutor(
             workspace=workspace,
-            model_profile=self.model_profile,
+            model=model,
+            profile_key="amazon_bedrock",
         )
         self.entry_index = 0
         self.current_node_id: str | None = None
@@ -314,11 +338,8 @@ class ExecutionCoordinator:
 
     def _agent_record(self) -> dict[str, str]:
         return {
-            "model": self.model_profile["model"],
-            "reasoning_effort": self.model_profile.get(
-                "reasoning_effort",
-                "unspecified",
-            ),
+            "model": self.model_id,
+            "reasoning_effort": "unspecified",
         }
 
 

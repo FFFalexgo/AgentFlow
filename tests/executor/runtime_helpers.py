@@ -3,6 +3,11 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from langchain_core.language_models.fake_chat_models import (
+    FakeMessagesListChatModel,
+)
+
+
 from executor.graph import PolicyGraph
 from executor.runtime import ExecutionCoordinator
 from executor.workspace import ExecutionWorkspace
@@ -123,6 +128,23 @@ def coordinator(
     *,
     has_checkpoint: bool = False,
 ) -> ExecutionCoordinator:
+    import executor.runtime as runtime_module
+
+    monkeypatch.setattr(
+        runtime_module,
+        "create_bedrock_client",
+        lambda _: object(),
+    )
+    monkeypatch.setattr(
+        runtime_module,
+        "load_bedrock_model_ids",
+        lambda: {"executor": "test-model-id"},
+    )
+    monkeypatch.setattr(
+        runtime_module,
+        "ChatBedrockConverse",
+        lambda **_: FakeMessagesListChatModel(responses=[]),
+    )
     value = ExecutionCoordinator(workspace=workspace)
     monkeypatch.setattr(
         value.node_executor,
