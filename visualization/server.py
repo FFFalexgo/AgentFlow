@@ -1,0 +1,821 @@
+"""Serve the local executor visualization and its JSON API."""
+
+import argparse
+import json
+import mimetypes
+import os
+import re
+import sys
+import tempfile
+import threading
+import time
+import tomllib
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote, urlsplit
+
+import boto3
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SOURCE_ROOT = PROJECT_ROOT / "src"
+if str(SOURCE_ROOT) not in sys.path:
+    sys.path.insert(0, str(SOURCE_ROOT))
+
+from aws.settings import (
+    DEFAULT_AGENT_CONFIG,
+    DEFAULT_ENV_FILE,
+    load_aws_settings,
+    load_bedrock_model_ids,
+)
+from executor.graph import PolicyGraph
+from executor.runtime import ExecutionCoordinator
+from executor.workspace import ExecutionWorkspace
+
+STATIC_ROOT = Path(__file__).resolve().parent / "frontend" / "dist"
+PACKAGE_SEARCH_ROOTS = ("fixtures", "data", "SOPstruct-adapter")
+MAX_REQUEST_BYTES = 2_000_000
+SAFE_AGENT_ROLE = re.compile(r"^[a-z][a-z0-9_-]*$")
+
+
+class APIError(ValueError):
+    """An expected client error with an HTTP status."""
+
+    def __init__(self, message: str, status: HTTPStatus) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class BedrockCredentials:
+    """Temporary credentials accepted by the local visualization only."""
+
+    access_key_id: str = ""
+    secret_access_key: str = ""
+    session_token: str = ""
+
+    @classmethod
+    def from_payload(cls, payload: Any) -> "BedrockCredentials":
+        if payload is None:
+            return cls()
+        if not isinstance(payload, dict):
+            raise APIError(
+                "The credentials field must be an object.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        values: dict[str, str] = {}
+        for key in ("access_key_id", "secret_access_key", "session_token"):
+            value = payload.get(key, "")
+            if not isinstance(value, str):
+                raise APIError(
+                    f"Credential field '{key}' must be a string.",
+                    HTTPStatus.BAD_REQUEST,
+                )
+            values[key] = value.strip()
+        if bool(values["access_key_id"]) != bool(values["secret_access_key"]):
+            raise APIError(
+                "Access key ID and secret access key must be provided together.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        if values["session_token"] and not values["access_key_id"]:
+            raise APIError(
+                "A session token requires an access key ID and secret access key.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        return cls(**values)
+
+    def create_session(self) -> Any:
+        """Create a boto3 session without retaining credential values."""
+
+        if not self.access_key_id:
+            load_dotenv(DEFAULT_ENV_FILE, override=False)
+            return boto3.Session()
+        arguments = {
+            "aws_access_key_id": self.access_key_id,
+            "aws_secret_access_key": self.secret_access_key,
+        }
+        if self.session_token:
+            arguments["aws_session_token"] = self.session_token
+        return boto3.Session(**arguments)
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+@dataclass(slots=True)
+class ExecutionRecord:
+    """Mutable state for the one execution displayed by the console."""
+
+    execution_id: str
+    package_path: Path
+    graph_document: dict[str, Any]
+    mode: str
+    status: str = "starting"
+    started_at: str = field(default_factory=_utc_now)
+    completed_at: str | None = None
+    current_node_id: str | None = None
+    history: list[dict[str, Any]] = field(default_factory=list)
+    messages: list[dict[str, str]] = field(default_factory=list)
+    error: str | None = None
+    workspace: ExecutionWorkspace | None = None
+    coordinator: ExecutionCoordinator | None = None
+    thread: threading.Thread | None = None
+
+
+class VisualizationState:
+    """Coordinate validated packages, executor runs, and UI state."""
+
+    def __init__(self, *, simulation_delay: float = 0.55) -> None:
+        self.simulation_delay = simulation_delay
+        self.lock = threading.RLock()
+        self.current: ExecutionRecord | None = None
+
+    def bootstrap(self) -> dict[str, Any]:
+        """Return sanitized configuration required for first render."""
+
+        settings = load_aws_settings()
+        return {
+            "packages": self.list_packages(),
+            "aws": {
+                **settings.sanitized_diagnostics(),
+                "status": "not_tested",
+            },
+            "agents": load_bedrock_model_ids(),
+        }
+
+    def list_packages(self) -> list[dict[str, Any]]:
+        """Find valid graph packages below the approved project roots."""
+
+        packages: list[dict[str, Any]] = []
+        for root_name in PACKAGE_SEARCH_ROOTS:
+            search_root = PROJECT_ROOT / root_name
+            if not search_root.is_dir():
+                continue
+            for graph_path in sorted(search_root.rglob("graph.json")):
+                package_root = graph_path.parent
+                if not (package_root / "memory.md").is_file():
+                    continue
+                try:
+                    graph = PolicyGraph.load(package_root)
+                except (OSError, TypeError, ValueError):
+                    continue
+                packages.append(
+                    {
+                        "path": package_root.relative_to(PROJECT_ROOT).as_posix(),
+                        "graph_id": graph.graph_id,
+                        "policy_id": graph.policy_id,
+                        "version": graph.graph_version,
+                    }
+                )
+        return packages
+
+    def load_graph(self, package_text: str) -> dict[str, Any]:
+        """Load one validated graph and add non-authoritative UI guidance."""
+
+        package_path = self._resolve_package(package_text)
+        graph = PolicyGraph.load(package_path)
+        document = json.loads(graph.graph_path.read_text(encoding="utf-8"))
+        for node_id, node in document["nodes"].items():
+            guidance = graph.node_guidance(node_id)
+            if guidance:
+                node["guidance"] = guidance
+        document["package"] = {
+            "path": package_path.relative_to(PROJECT_ROOT).as_posix(),
+            "graph_hash": graph.graph_hash,
+            "has_overlay": graph.has_overlay,
+        }
+        return document
+
+    def load_policy(self, package_text: str) -> dict[str, str]:
+        """Return the package's original local policy markdown."""
+
+        package_path = self._resolve_package(package_text)
+        graph = PolicyGraph.load(package_path)
+        document = json.loads(graph.graph_path.read_text(encoding="utf-8"))
+        sources = document.get("policy_sources", {})
+        if not isinstance(sources, dict) or not sources:
+            raise APIError(
+                "The graph does not declare a policy source.",
+                HTTPStatus.NOT_FOUND,
+            )
+        source = next(iter(sources.values()))
+        if not isinstance(source, dict) or not isinstance(source.get("uri"), str):
+            raise APIError(
+                "The graph policy source is invalid.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        policy_path = (package_path / source["uri"]).resolve()
+        try:
+            policy_path.relative_to(package_path)
+        except ValueError as error:
+            raise APIError(
+                "The policy source must be inside its graph package.",
+                HTTPStatus.BAD_REQUEST,
+            ) from error
+        if not policy_path.is_file():
+            raise APIError(
+                "The original policy markdown was not found.",
+                HTTPStatus.NOT_FOUND,
+            )
+        return {
+            "package": package_path.relative_to(PROJECT_ROOT).as_posix(),
+            "title": str(source.get("title") or policy_path.stem),
+            "source": policy_path.relative_to(PROJECT_ROOT).as_posix(),
+            "content": policy_path.read_text(encoding="utf-8"),
+        }
+
+    def start_execution(
+        self,
+        *,
+        package_text: str,
+        user_request: str,
+        mode: str,
+        credentials: BedrockCredentials | None = None,
+    ) -> dict[str, Any]:
+        """Start a simulated preview or the real ExecutionCoordinator."""
+
+        if mode not in {"simulate", "live"}:
+            raise APIError(
+                "Execution mode must be 'simulate' or 'live'.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        user_request = user_request.strip()
+        if not user_request:
+            raise APIError(
+                "Add a user request before starting the graph.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        with self.lock:
+            if self.current is not None and self.current.status in {
+                "starting",
+                "running",
+            }:
+                raise APIError(
+                    "An execution is already running.",
+                    HTTPStatus.CONFLICT,
+                )
+
+        package_path = self._resolve_package(package_text)
+        graph = PolicyGraph.load(package_path)
+        graph_document = self.load_graph(package_text)
+        execution_id = (
+            f"console-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-"
+            f"{uuid.uuid4().hex[:6]}"
+        )
+        record = ExecutionRecord(
+            execution_id=execution_id,
+            package_path=package_path,
+            graph_document=graph_document,
+            mode=mode,
+        )
+        record.messages.append(
+            {
+                "role": "user",
+                "content": user_request,
+                "received_at": _utc_now(),
+            }
+        )
+
+        if mode == "live":
+            executor_model = load_bedrock_model_ids().get("executor")
+            if not executor_model or not executor_model.strip():
+                raise APIError(
+                    "Configure an executor model before a live run.",
+                    HTTPStatus.BAD_REQUEST,
+                )
+            with tempfile.TemporaryDirectory(prefix="executor-console-") as temp:
+                inputs = Path(temp)
+                (inputs / "user-request.txt").write_text(
+                    user_request + "\n",
+                    encoding="utf-8",
+                )
+                record.workspace = ExecutionWorkspace.initialize(
+                    execution_id=execution_id,
+                    source_inputs_directory=inputs,
+                    graph=graph,
+                )
+            record.coordinator = ExecutionCoordinator(
+                workspace=record.workspace,
+                session=(credentials or BedrockCredentials()).create_session(),
+            )
+
+        target = (
+            self._run_simulation if mode == "simulate" else self._run_live
+        )
+        record.thread = threading.Thread(
+            target=target,
+            args=(record,),
+            name=f"executor-visualization-{execution_id}",
+            daemon=True,
+        )
+        with self.lock:
+            self.current = record
+            record.status = "running"
+        record.thread.start()
+        return self.execution_snapshot()
+
+    def execution_snapshot(self) -> dict[str, Any]:
+        """Return a thread-safe, JSON-ready view of the current execution."""
+
+        with self.lock:
+            record = self.current
+            if record is None:
+                return {
+                    "execution_id": None,
+                    "status": "idle",
+                    "current_node_id": None,
+                    "history": [],
+                    "messages": [],
+                }
+            history = record.history
+            current_node_id = record.current_node_id
+            if record.workspace is not None:
+                history = list(record.workspace.history.entries)
+            if record.coordinator is not None and record.status == "running":
+                current_node_id = record.coordinator.current_node_id
+            return {
+                "execution_id": record.execution_id,
+                "package": record.package_path.relative_to(
+                    PROJECT_ROOT
+                ).as_posix(),
+                "mode": record.mode,
+                "status": record.status,
+                "started_at": record.started_at,
+                "completed_at": record.completed_at,
+                "current_node_id": current_node_id,
+                "history": list(history),
+                "messages": list(record.messages),
+                "error": record.error,
+                "workspace": (
+                    str(record.workspace.root)
+                    if record.workspace is not None
+                    else None
+                ),
+            }
+
+    def add_message(self, content: str) -> dict[str, Any]:
+        """Persist operator input for later node attempts and display it."""
+
+        content = content.strip()
+        if not content:
+            raise APIError("Message cannot be empty.", HTTPStatus.BAD_REQUEST)
+        with self.lock:
+            if self.current is None:
+                raise APIError(
+                    "Start an execution before sending operator input.",
+                    HTTPStatus.CONFLICT,
+                )
+            message = {
+                "role": "user",
+                "content": content,
+                "received_at": _utc_now(),
+            }
+            self.current.messages.append(message)
+            workspace = self.current.workspace
+            if workspace is not None:
+                message_path = workspace.inputs_directory / (
+                    "operator-messages.jsonl"
+                )
+                with message_path.open("a", encoding="utf-8") as stream:
+                    stream.write(json.dumps(message, ensure_ascii=False) + "\n")
+        return self.execution_snapshot()
+
+    def test_bedrock(
+        self,
+        credentials: BedrockCredentials | None = None,
+    ) -> dict[str, Any]:
+        """Run a non-inference Bedrock control-plane request and list models."""
+
+        settings = load_aws_settings()
+        session = (credentials or BedrockCredentials()).create_session()
+        client_arguments: dict[str, str] = {}
+        if settings.effective_region:
+            client_arguments["region_name"] = settings.effective_region
+        try:
+            control_client = session.client("bedrock", **client_arguments)
+            response = control_client.list_foundation_models(
+                byOutputModality="TEXT"
+            )
+        except Exception as error:
+            return {
+                "status": "failed",
+                "aws": settings.sanitized_diagnostics(),
+                "models": [],
+                "error": (
+                    "Bedrock model discovery failed "
+                    f"({type(error).__name__}). Check credentials, region, "
+                    "network access, and Bedrock permissions."
+                ),
+            }
+
+        models = []
+        for summary in response.get("modelSummaries", []):
+            if "TEXT" not in summary.get("inputModalities", []):
+                continue
+            models.append(
+                {
+                    "id": summary.get("modelId"),
+                    "name": summary.get("modelName"),
+                    "provider": summary.get("providerName"),
+                    "streaming": summary.get(
+                        "responseStreamingSupported", False
+                    ),
+                }
+            )
+        models.sort(
+            key=lambda model: (
+                model["provider"] or "",
+                model["name"] or "",
+            )
+        )
+        return {
+            "status": "ready",
+            "aws": settings.sanitized_diagnostics(),
+            "models": models,
+            "error": None,
+        }
+
+    def save_agent_models(self, agents: dict[str, Any]) -> dict[str, Any]:
+        """Persist model selections for the currently declared agent roles."""
+
+        configured = load_bedrock_model_ids()
+        if set(agents) != set(configured):
+            raise APIError(
+                "Model settings must include each configured agent role once.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        normalized: dict[str, str | None] = {}
+        for role, model_id in agents.items():
+            if not SAFE_AGENT_ROLE.fullmatch(role):
+                raise APIError("Agent role is invalid.", HTTPStatus.BAD_REQUEST)
+            if model_id is None:
+                normalized[role] = None
+                continue
+            if not isinstance(model_id, str) or not model_id.strip():
+                raise APIError(
+                    f"Model for agent '{role}' must be a non-empty string.",
+                    HTTPStatus.BAD_REQUEST,
+                )
+            normalized[role] = model_id.strip()
+        _write_agent_config(normalized)
+        return {"agents": load_bedrock_model_ids()}
+
+    def _resolve_package(self, package_text: str) -> Path:
+        if not isinstance(package_text, str) or not package_text.strip():
+            raise APIError("Select a graph package.", HTTPStatus.BAD_REQUEST)
+        candidate = (PROJECT_ROOT / package_text).resolve()
+        try:
+            candidate.relative_to(PROJECT_ROOT)
+        except ValueError as error:
+            raise APIError(
+                "Graph packages must be inside the project.",
+                HTTPStatus.BAD_REQUEST,
+            ) from error
+        if not candidate.is_dir():
+            raise APIError(
+                "The selected graph package does not exist.",
+                HTTPStatus.NOT_FOUND,
+            )
+        return candidate
+
+    def _run_live(self, record: ExecutionRecord) -> None:
+        try:
+            if record.coordinator is None:
+                raise RuntimeError("Execution coordinator was not initialized.")
+            status = record.coordinator.run()
+            with self.lock:
+                record.status = status
+                record.current_node_id = None
+                record.completed_at = _utc_now()
+        except Exception as error:
+            with self.lock:
+                record.status = "failed"
+                record.error = (
+                    f"Executor failed ({type(error).__name__}): {error}"
+                )
+                record.current_node_id = None
+                record.completed_at = _utc_now()
+        finally:
+            with self.lock:
+                record.coordinator = None
+
+    def _run_simulation(self, record: ExecutionRecord) -> None:
+        try:
+            document = record.graph_document
+            nodes = document["nodes"]
+            configured_model = load_bedrock_model_ids().get("executor")
+            for entry_id in document["entry_nodes"]:
+                node_id: str | None = entry_id
+                visited: set[str] = set()
+                while node_id is not None:
+                    if node_id in visited:
+                        raise RuntimeError(
+                            f"Simulation encountered a cycle at {node_id}."
+                        )
+                    visited.add(node_id)
+                    node = nodes[node_id]
+                    started_at = _utc_now()
+                    with self.lock:
+                        record.current_node_id = node_id
+                    time.sleep(self.simulation_delay)
+                    next_nodes, outcome = _preview_route(node)
+                    completed_at = _utc_now()
+                    result: dict[str, Any] = {
+                        "summary": (
+                            "Simulation completed this node without invoking "
+                            "a model."
+                        )
+                    }
+                    if outcome is not None:
+                        result["outcome"] = outcome
+                    with self.lock:
+                        record.history.append(
+                            {
+                                "node_id": node_id,
+                                "attempt": 1,
+                                "category": node["category"],
+                                "status": "completed",
+                                "started_at": started_at,
+                                "completed_at": completed_at,
+                                "result": result,
+                                "next_nodes": next_nodes,
+                                "agent_record": {
+                                    "model": configured_model or "not-configured",
+                                    "reasoning_effort": "simulation",
+                                },
+                                "skill_calls": [],
+                                "tool_calls": [],
+                                "errors": [],
+                                "approvals": [],
+                            }
+                        )
+                    node_id = next_nodes[0] if next_nodes else None
+            with self.lock:
+                record.current_node_id = None
+                record.status = "completed"
+                record.completed_at = _utc_now()
+        except Exception as error:
+            with self.lock:
+                record.current_node_id = None
+                record.status = "failed"
+                record.error = f"Simulation failed: {error}"
+                record.completed_at = _utc_now()
+
+
+def _preview_route(node: dict[str, Any]) -> tuple[list[str], str | None]:
+    if node["category"] != "decide":
+        return list(node.get("next", [])), None
+    outcome, branch = next(iter(node["branches"].items()))
+    return list(branch["next"]), outcome
+
+
+def _write_agent_config(agents: dict[str, str | None]) -> None:
+    lines = [
+        "# Model assignments managed by the executor visualization.",
+        "# Live execution may be networked and billable.",
+        "",
+    ]
+    for role in sorted(agents):
+        lines.append(f"[agents.{role}]")
+        model_id = agents[role]
+        if model_id is None:
+            lines.append("# model_id = \"<approved-model-id>\"")
+        else:
+            lines.append(f"model_id = {json.dumps(model_id)}")
+        lines.append("")
+    document = "\n".join(lines)
+    tomllib.loads(document)
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=DEFAULT_AGENT_CONFIG.parent,
+            delete=False,
+        ) as stream:
+            stream.write(document)
+            temporary_path = Path(stream.name)
+        os.replace(temporary_path, DEFAULT_AGENT_CONFIG)
+    finally:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
+
+
+class VisualizationHandler(BaseHTTPRequestHandler):
+    """HTTP handler for static assets and the local JSON API."""
+
+    state: VisualizationState
+
+    def do_GET(self) -> None:
+        path = urlsplit(self.path).path
+        try:
+            if path == "/api/bootstrap":
+                self._send_json(self.state.bootstrap())
+            elif path == "/api/executions/current":
+                self._send_json(self.state.execution_snapshot())
+            elif not path.startswith("/api/"):
+                self._send_static(path)
+            else:
+                self._send_error("Route not found.", HTTPStatus.NOT_FOUND)
+        except APIError as error:
+            self._send_error(str(error), error.status)
+        except Exception as error:
+            self._send_error(
+                f"Server error ({type(error).__name__}).",
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+
+    def do_POST(self) -> None:
+        path = urlsplit(self.path).path
+        try:
+            payload = self._read_json()
+            if path == "/api/graph":
+                self._send_json(self.state.load_graph(payload.get("package", "")))
+            elif path == "/api/policy":
+                self._send_json(self.state.load_policy(payload.get("package", "")))
+            elif path == "/api/executions":
+                result = self.state.start_execution(
+                    package_text=payload.get("package", ""),
+                    user_request=payload.get("user_request", ""),
+                    mode=payload.get("mode", "simulate"),
+                    credentials=BedrockCredentials.from_payload(
+                        payload.get("credentials")
+                    ),
+                )
+                self._send_json(result, HTTPStatus.ACCEPTED)
+            elif path == "/api/messages":
+                self._send_json(
+                    self.state.add_message(payload.get("content", "")),
+                    HTTPStatus.CREATED,
+                )
+            elif path == "/api/aws/check":
+                self._send_json(
+                    self.state.test_bedrock(
+                        BedrockCredentials.from_payload(
+                            payload.get("credentials")
+                        )
+                    )
+                )
+            else:
+                self._send_error("Route not found.", HTTPStatus.NOT_FOUND)
+        except APIError as error:
+            self._send_error(str(error), error.status)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._send_error("Request body must be valid JSON.", HTTPStatus.BAD_REQUEST)
+        except Exception as error:
+            self._send_error(
+                f"Server error ({type(error).__name__}).",
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+
+    def do_PUT(self) -> None:
+        path = urlsplit(self.path).path
+        try:
+            payload = self._read_json()
+            if path != "/api/agents":
+                self._send_error("Route not found.", HTTPStatus.NOT_FOUND)
+                return
+            agents = payload.get("agents")
+            if not isinstance(agents, dict):
+                raise APIError(
+                    "The agents field must be an object.",
+                    HTTPStatus.BAD_REQUEST,
+                )
+            self._send_json(self.state.save_agent_models(agents))
+        except APIError as error:
+            self._send_error(str(error), error.status)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._send_error("Request body must be valid JSON.", HTTPStatus.BAD_REQUEST)
+        except Exception as error:
+            self._send_error(
+                f"Server error ({type(error).__name__}).",
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+
+    def _read_json(self) -> dict[str, Any]:
+        length_text = self.headers.get("Content-Length", "0")
+        try:
+            length = int(length_text)
+        except ValueError as error:
+            raise APIError(
+                "Content-Length must be an integer.",
+                HTTPStatus.BAD_REQUEST,
+            ) from error
+        if length <= 0 or length > MAX_REQUEST_BYTES:
+            raise APIError(
+                "Request body is empty or too large.",
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+            )
+        payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise APIError(
+                "Request body must be a JSON object.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        return payload
+
+    def _send_static(self, request_path: str) -> None:
+        relative_path = unquote(request_path).lstrip("/") or "index.html"
+        candidate = (STATIC_ROOT / relative_path).resolve()
+        try:
+            candidate.relative_to(STATIC_ROOT)
+        except ValueError as error:
+            raise APIError("Static path is invalid.", HTTPStatus.BAD_REQUEST) from error
+        if not candidate.is_file():
+            raise APIError(
+                "Frontend asset not found. Run 'npm run build' in "
+                "visualization/frontend.",
+                HTTPStatus.NOT_FOUND,
+            )
+        content_type = mimetypes.guess_type(candidate.name)[0] or (
+            "application/octet-stream"
+        )
+        if content_type.startswith("text/") or content_type in {
+            "application/javascript",
+            "application/json",
+        }:
+            content_type += "; charset=utf-8"
+        content = candidate.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self._security_headers()
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _send_json(
+        self,
+        document: dict[str, Any] | list[Any],
+        status: HTTPStatus = HTTPStatus.OK,
+    ) -> None:
+        content = json.dumps(document, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self._security_headers()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _send_error(self, message: str, status: HTTPStatus) -> None:
+        self._send_json({"error": message}, status)
+
+    def _security_headers(self) -> None:
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self'; img-src 'self' data:; font-src 'self'; "
+            "connect-src 'self'; frame-ancestors 'none'",
+        )
+
+    def log_message(self, format_text: str, *arguments: Any) -> None:
+        message = format_text % arguments
+        if '"GET /api/executions/current ' in message:
+            return
+        print(f"[{self.log_date_time_string()}] {message}")
+
+
+def create_server(
+    host: str,
+    port: int,
+    *,
+    state: VisualizationState | None = None,
+) -> ThreadingHTTPServer:
+    """Create a configured local visualization server."""
+
+    handler = type(
+        "ConfiguredVisualizationHandler",
+        (VisualizationHandler,),
+        {"state": state or VisualizationState()},
+    )
+    server = ThreadingHTTPServer((host, port), handler)
+    server.daemon_threads = True
+    return server
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8766)
+    arguments = parser.parse_args()
+    server = create_server(arguments.host, arguments.port)
+    print(f"Executor visualization: http://{arguments.host}:{arguments.port}")
+    print("Press Ctrl+C to stop.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

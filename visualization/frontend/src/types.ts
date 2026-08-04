@@ -1,0 +1,99 @@
+export type PackageSummary = {
+  path: string
+  graph_id: string
+  policy_id: string
+  version: string
+}
+
+export type AwsDiagnostics = {
+  region: string | null
+  endpoint_host: string | null
+  credential_source: string
+  status: string
+}
+
+export type Bootstrap = {
+  packages: PackageSummary[]
+  aws: AwsDiagnostics
+  agents: Record<string, string | null>
+}
+
+export type NodeControl = {
+  on_missing_input: string
+  on_invalid_output: string
+  on_error: string
+  max_attempts: number
+}
+
+export type GraphNode = {
+  title: string
+  category: string
+  prompt: string
+  result_requirement: string
+  guidance?: string
+  policy_refs: Array<Record<string, string>>
+  knowledge_refs: Array<Record<string, string>>
+  skills: Array<Record<string, unknown> | string>
+  control: NodeControl
+  next?: string[]
+  branches?: Record<string, { description: string; next: string[] }>
+}
+
+export type GraphDocument = {
+  graph_metadata: {
+    graph_id: string
+    graph_version: string
+    policy_id: string
+    lifecycle_status: string
+  }
+  entry_nodes: string[]
+  nodes: Record<string, GraphNode>
+  package: { path: string; graph_hash: string; has_overlay: boolean }
+}
+
+export type HistoryEntry = {
+  node_id: string
+  attempt: number
+  status: string
+  result: Record<string, unknown> | null
+  agent_record: { model?: string; reasoning_effort?: string } | null
+  errors: Array<{ code: string; message: string }>
+  next_nodes: string[]
+}
+
+export type ExecutionSnapshot = {
+  execution_id: string | null
+  status: string
+  current_node_id: string | null
+  history: HistoryEntry[]
+  messages: Array<{ role: string; content: string; received_at: string }>
+  error?: string | null
+  mode?: string
+}
+
+export type ModelSummary = {
+  id: string
+  name: string
+  provider: string
+  streaming: boolean
+}
+
+export type BedrockCredentials = {
+  access_key_id: string
+  secret_access_key: string
+  session_token: string
+}
+
+export type AwsCheck = {
+  status: string
+  aws: AwsDiagnostics
+  models: ModelSummary[]
+  error: string | null
+}
+
+export type PolicyDocument = {
+  package: string
+  title: string
+  source: string
+  content: string
+}
