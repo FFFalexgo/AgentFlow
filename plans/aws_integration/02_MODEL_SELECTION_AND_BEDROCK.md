@@ -1,10 +1,10 @@
-# Model Selection and Bedrock Client
+# Agent Model Configuration and Bedrock Client
 
 ## Objective
 
 Add project-wide agent model configuration so each agent can use a different model while provider-specific construction remains internal.
 
-## Model catalog
+## Agent configuration
 
 Use `config/agents.toml` as the single agent model configuration.
 
@@ -32,18 +32,16 @@ Add `src/aws/bedrock.py` with one function that:
 3. Create one `bedrock-runtime` client with the selected region, required endpoint, botocore retry and timeout configuration, and optional CA bundle.
 4. Return the configured runtime client.
 
-At execution initialization, construct `langchain_aws.ChatBedrockConverse` directly from the selected model ID and runtime client. No custom Bedrock payload serializer or response parser is needed. `ChatBedrockConverse` and LangChain remain responsible for Converse messages, tool calls, streaming support, and structured output integration.
+At execution runtime construction, construct `langchain_aws.ChatBedrockConverse` directly from the configured model ID and runtime client. No custom Bedrock payload serializer or response parser is needed. `ChatBedrockConverse` and LangChain remain responsible for Converse messages, tool calls, streaming support, and structured output integration.
 
 The executor passes the configured `ChatBedrockConverse` object to `create_deep_agent`. It does not pass a raw model ID or a `bedrock_converse:` provider string.
 
-## Model selection behavior
+## Model configuration behavior
 
 - CLI initialization uses the model assigned to the executor agent.
-- The UI identifies models by their agent assignment and resolved model ID.
-- An agent's selected model is fixed when the execution is initialized.
-- Resume loads the persisted selection rather than whichever model is currently the default.
-- Changing a model definition after execution initialization must be detected through persisted resolved metadata or a configuration fingerprint.
-- Switching models during an existing execution is rejected in the first version.
+- Run and resume use the executor model currently assigned in `config/agents.toml`.
+- The current design assumes this configuration does not change during an execution.
+- Historical model binding and configuration-drift detection are deferred until that assumption no longer holds.
 
 ## Diagnostics
 
@@ -59,10 +57,9 @@ The diagnostic output may include the agent, model ID, region, endpoint host, an
 Use fake boto3 sessions and clients to test:
 
 - Agent model configuration validation.
-- Default and explicit model selection.
+- Executor model configuration loading.
 - Runtime client arguments.
 - CA bundle propagation.
 - Chat model construction.
-- Model-specific provenance.
-- Rejection of unknown or unsupported models.
+- Missing executor model handling.
 - Absence of secrets from errors and diagnostics.

@@ -38,6 +38,14 @@ class AWSSettings:
         return self.bedrock_runtime_region or self.aws_default_region
 
     @property
+    def endpoint_host(self) -> str | None:
+        """Return only the non-secret hostname of the runtime endpoint."""
+
+        if self.bedrock_runtime_endpoint_url is None:
+            return None
+        return urlsplit(self.bedrock_runtime_endpoint_url).hostname
+
+    @property
     def bedrock_client_arguments(self) -> dict[str, object]:
         """Return boto3 arguments for the Bedrock Runtime client."""
 
@@ -62,14 +70,9 @@ class AWSSettings:
     def sanitized_diagnostics(self) -> dict[str, object]:
         """Return non-secret settings for diagnostics."""
 
-        endpoint_host = None
-        if self.bedrock_runtime_endpoint_url:
-            endpoint_host = urlsplit(
-                self.bedrock_runtime_endpoint_url
-            ).hostname
         return {
             "region": self.effective_region,
-            "endpoint_host": endpoint_host,
+            "endpoint_host": self.endpoint_host,
             "aws_ca_bundle": (
                 str(self.aws_ca_bundle) if self.aws_ca_bundle else None
             ),

@@ -7,6 +7,14 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from botocore.exceptions import BotoCoreError
+
+from aws import (
+    AWSConfigurationError,
+    create_bedrock_client,
+    load_aws_settings,
+    load_bedrock_model_ids,
+)
 from executor.graph import PolicyGraph
 from executor.runtime import ExecutionCoordinator
 from executor.workspace import ExecutionWorkspace
@@ -24,6 +32,34 @@ def build_parser() -> argparse.ArgumentParser:
     )
     validate_parser.add_argument("policy_package", type=Path)
     validate_parser.set_defaults(handler=_validate)
+
+    init_parser = subparsers.add_parser(
+        "init",
+        help="Initialize one execution workspace.",
+    )
+    init_parser.add_argument("execution_id")
+    init_parser.add_argument("--policy-package", required=True, type=Path)
+    init_parser.add_argument("--inputs", required=True, type=Path)
+    init_parser.add_argument("--workspace-store-root", type=Path)
+    init_parser.add_argument(
+        "--skill-source",
+        action="append",
+        default=[],
+        metavar="REF=PATH",
+        help="Custom source root for one skill binding; repeat as needed.",
+    )
+    init_parser.set_defaults(handler=_init)
+
+    aws_parser = subparsers.add_parser(
+        "aws-check",
+        help="Construct the Bedrock runtime client without a network claim.",
+    )
+    aws_parser.add_argument(
+        "--live",
+        action="store_true",
+        help="Make a networked, potentially billable Converse request.",
+    )
+    aws_parser.set_defaults(handler=_aws_check)
 
     for command, help_text, handler in (
         ("run", "Run one initialized execution workspace.", _run),
@@ -56,7 +92,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     try:
         arguments.handler(arguments)
-    except (OSError, RuntimeError, ValueError) as error:
+    except (BotoCoreError, OSError, RuntimeError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0
@@ -94,16 +130,107 @@ def _inspect(arguments: argparse.Namespace) -> None:
     _print_json(workspace.history.document)
 
 
+def _init(arguments: argparse.Namespace) -> None:
+    _executor_model_id()
+    workspace = ExecutionWorkspace.initialize(
+        execution_id=arguments.execution_id,
+        source_inputs_directory=arguments.inputs,
+        graph=PolicyGraph.load(arguments.policy_package),
+        workspace_store_root=arguments.workspace_store_root,
+        skill_directories=_parse_skill_sources(arguments.skill_source),
+    )
+    _print_json(
+        {
+            "command": "init",
+            "execution_id": workspace.execution_id,
+            "status": "initialized",
+            "workspace": str(workspace.root),
+        }
+    )
+
+
+def _aws_check(arguments: argparse.Namespace) -> None:
+    settings = load_aws_settings()
+    model_id = _configured_executor_model_id()
+    client = create_bedrock_client(settings)
+    result = {
+        "agent": "executor",
+        "aws": settings.sanitized_diagnostics(),
+        "client_constructed": True,
+        "connectivity": "not_checked",
+        "inference_settings": {},
+        "live": arguments.live,
+        "model_id": model_id,
+        "potentially_billable": arguments.live,
+    }
+    if arguments.live:
+        if model_id is None:
+            raise AWSConfigurationError(
+                "Agent 'executor' requires a model_id for a live AWS check."
+            )
+        response = client.converse(
+            modelId=model_id,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [{"text": "Reply with OK."}],
+                }
+            ],
+            inferenceConfig={"maxTokens": 1},
+        )
+        result["connectivity"] = "verified_by_converse"
+        result["usage"] = _sanitized_usage(response)
+    _print_json(result)
+
+
 def _load_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
-    graph = PolicyGraph.load(arguments.policy_package)
     skill_directories = _parse_skill_sources(arguments.skill_source)
     workspace_root = arguments.workspace.resolve()
     return ExecutionWorkspace.load(
         workspace_root,
         execution_id=workspace_root.name,
-        graph=graph,
+        graph=PolicyGraph.load(arguments.policy_package),
         skill_directories=skill_directories,
     )
+
+
+def _executor_model_id() -> str:
+    model_id = _configured_executor_model_id()
+    if model_id is None:
+        raise AWSConfigurationError("Agent 'executor' requires a model_id.")
+    return model_id
+
+
+def _configured_executor_model_id() -> str | None:
+    try:
+        model_id = load_bedrock_model_ids()["executor"]
+    except KeyError as error:
+        raise AWSConfigurationError(
+            "Bedrock model configuration requires [agents.executor]."
+        ) from error
+    if model_id is None:
+        return None
+    if not isinstance(model_id, str):
+        raise AWSConfigurationError(
+            "Agent 'executor' model_id must be a string."
+        )
+    return model_id.strip() or None
+
+
+def _sanitized_usage(response: Any) -> dict[str, int]:
+    if not isinstance(response, Mapping):
+        return {}
+    usage = response.get("usage")
+    if not isinstance(usage, Mapping):
+        return {}
+    allowed = {"inputTokens", "outputTokens", "totalTokens"}
+    return {
+        key: value
+        for key, value in usage.items()
+        if key in allowed
+        and isinstance(value, int)
+        and not isinstance(value, bool)
+    }
 
 
 def _parse_skill_sources(values: Sequence[str]) -> dict[str, Path]:

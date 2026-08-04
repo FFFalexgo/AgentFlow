@@ -80,7 +80,7 @@ The loaded `PolicyGraph` stores the source paths and in-memory documents. Node d
 
 ### Initialization
 
-`ExecutionWorkspace.initialize()` is a Python API. It is not a CLI command in the current implementation.
+`ExecutionWorkspace.initialize()` is used directly by Python callers and the CLI `init` command.
 
 ```mermaid
 sequenceDiagram

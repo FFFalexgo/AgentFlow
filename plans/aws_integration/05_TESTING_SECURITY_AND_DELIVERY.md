@@ -1,117 +1,50 @@
 # Testing, Security, and Delivery
 
-## Objective
+## Completed offline coverage
 
-Deliver the Bedrock integration in independently verifiable increments while keeping ordinary tests deterministic, offline, and free of secrets.
+AWS tests are located under `tests/aws`. Ordinary tests are deterministic, offline, and exclude the `live_aws` marker.
 
-## Phase 1 gate: Configuration
+Coverage includes:
 
-Complete when:
-
-- `config/aws.toml` loads through a strict typed schema.
-- Corrected setting names are documented and enforced.
-- Secret-shaped TOML keys are rejected.
-- Runtime environment credentials resolve through a mocked boto3 session.
-- Diagnostics are proven not to expose credential values.
-
-Required checks:
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest tests\executor\aws -q
-```
-
-## Phase 2 gate: Model selection and client construction
-
-Complete when:
-
-- The model catalog exposes stable model-specific aliases.
-- The executor default resolves through the catalog.
-- A configured agent constructs `ChatBedrockConverse` with one mocked runtime client.
-- Runtime endpoint and CA-bundle behavior are verified.
-- No custom Bedrock message parser exists.
-
-## Phase 3 gate: CLI executor run
-
-Complete when:
-
-- A new workspace persists sanitized model selection metadata.
-- CLI run and resume use the persisted selection.
-- One bounded node completes through a mocked Bedrock model.
-- The current executor tests still pass.
-- One opt-in live bounded-node test completes with approved credentials and model access.
+- Non-secret `config/aws.toml` loading and region precedence.
+- Relative CA-bundle handling and Bedrock Runtime client arguments.
+- Ignored `.env` credential loading through boto3.
+- `config/agents.toml` executor model IDs.
+- Sanitized diagnostics.
+- Coordinator routing, retry, status, and resume behavior.
+- CLI initialization, run, resume, inspection, and AWS checks.
+- Existing bounded executor capability restrictions.
 
 Required offline checks:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests\executor -q
+.\.venv\Scripts\python.exe -m pytest tests\aws -q
+.\.venv\Scripts\python.exe -m pytest tests\executor\test_cli.py -q
+.\.venv\Scripts\python.exe -m pytest tests\executor\test_workspace.py tests\executor\test_runtime.py tests\executor\test_resume.py -q
 .\.venv\Scripts\python.exe -m pytest -q
+git diff --check
 ```
 
-## Phase 4 gate: UI
+## Live Bedrock gate
 
-Complete when:
+The opt-in `live_aws` test runs one bounded executor node through `ChatBedrockConverse`, verifies structured output and finalized history, and confirms the `execute` and general-purpose-subagent restrictions. It records only the model ID, region, dependency versions, latency, and usage metadata available at the integration boundary.
 
-- The UI and CLI list the same model catalog.
-- The UI can validate, initialize, run, inspect, and resume through shared functions.
-- All network calls are mocked in ordinary UI tests.
-- UI output contains no credentials.
-- The main flows pass visual and interaction review at desktop and narrow widths.
+Run it only with an approved model, temporary credentials, network access, and explicit opt-in:
 
-## Live-test policy
+```powershell
+$env:P2G_RUN_LIVE_AWS = "1"
+.\.venv\Scripts\python.exe -m pytest tests\aws\test_live_bedrock.py -m live_aws -q
+```
 
-Live tests are opt-in and excluded from ordinary pytest runs. They must:
+A missing model, credentials, or network path is a blocked live gate, not a successful result. The test must never fabricate a pass.
 
-- Use a fresh bounded workspace.
-- Use the explicitly selected model alias.
-- Make the smallest request that validates the required Converse and structured-output behavior.
-- Record model ID, region, package versions, latency, and available usage metadata.
-- Avoid storing prompts or provider responses when they contain sensitive execution input.
-- Report cost and limitations without fabricating estimates.
+## Security review
 
-Do not add a generic connectivity ping. Bedrock Runtime has no universal no-cost ping that proves model-invocation permission. A configuration check and an explicitly billable live model check must remain distinct.
+- Never persist or print credentials, boto3 sessions, clients, signed headers, or raw AWS responses.
+- Keep temporary credentials in the ignored project `.env` file.
+- Use `bedrock:InvokeModel` as the minimum expected live invocation permission, with additional permissions only when the chosen model or execution mode requires them.
+- Treat `aws-check` as construction-only and `aws-check --live` as explicitly networked and potentially billable.
 
-## IAM and network review
+## Delivery status
 
-Confirm the runtime identity has only the actions required by the selected model and execution mode. Expected actions may include:
-
-- `bedrock:InvokeModel`
-- `bedrock:InvokeModelWithResponseStream` when streaming is enabled
-- `bedrock:GetInferenceProfile` when an application inference profile requires it
-
-Verify whether the runtime endpoint, STS access, and CA bundle are available from both CLI and UI hosts.
-
-## Secret-safety review
-
-Before delivery, search tracked and generated files for:
-
-- AWS access-key patterns.
-- Secret-access-key field names paired with values.
-- Session tokens.
-- Authorization headers.
-- Raw boto3 credential objects.
-
-Review logging, exception translation, Streamlit state, execution history, checkpoint data, test output, screenshots, and documentation examples.
-
-## Documentation
-
-Add concise durable documentation under `docs/` covering:
-
-- `config/aws.toml` and `config/agents.toml`.
-- How to inject temporary credentials before starting CLI or UI processes.
-- How to select a model for a new execution.
-- CLI initialization, diagnostics, run, resume, and inspect commands.
-- UI startup and limitations.
-- Required IAM actions.
-- Custom endpoint and CA-bundle troubleshooting.
-- Credential expiry and restart behavior.
-
-## Final delivery gate
-
-Delivery is complete when:
-
-- All offline tests pass.
-- One approved opt-in live bounded-node run passes.
-- Model selection is reproducible across resume.
-- CLI and UI share the same execution path.
-- No credential values are persisted or displayed.
-- Documentation describes the exact configuration and operational workflow.
+AWS foundation, direct coordinator integration, direct CLI integration, and the live-test implementation are complete. Model reproducibility metadata and UI work remain deferred. Delivery can claim a live pass only after the opt-in test genuinely completes against Bedrock.

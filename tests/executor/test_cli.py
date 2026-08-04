@@ -7,7 +7,9 @@ from langchain_core.language_models.fake_chat_models import (
     FakeMessagesListChatModel,
 )
 
+import executor.cli as cli_module
 import executor.runtime as runtime_module
+from aws.settings import AWSSettings
 from executor.agent.deepagent import NodeExecutor
 from executor.cli import main
 from tests.executor.runtime_helpers import create_workspace, node
@@ -132,3 +134,73 @@ def test_workspace_command_rejects_invalid_skill_source(
 
     assert exit_code == 1
     assert "REF=PATH" in capsys.readouterr().err
+
+
+def test_init_and_aws_check_commands_emit_deterministic_json(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    inputs = tmp_path / "inputs"
+    inputs.mkdir()
+    (inputs / "case.md").write_text("Evidence.\n", encoding="utf-8")
+    runtime_root = tmp_path / "runtime"
+    monkeypatch.setattr(
+        cli_module,
+        "load_bedrock_model_ids",
+        lambda: {"executor": "test-model"},
+    )
+    monkeypatch.setattr(
+        cli_module,
+        "load_aws_settings",
+        lambda: AWSSettings(bedrock_runtime_region="us-east-1"),
+    )
+
+    class Client:
+        def converse(self, **_: Any) -> dict[str, Any]:
+            return {
+                "usage": {
+                    "inputTokens": 4,
+                    "outputTokens": 1,
+                    "totalTokens": 5,
+                },
+                "ResponseMetadata": {"RequestId": "not-returned"},
+            }
+
+    monkeypatch.setattr(
+        cli_module,
+        "create_bedrock_client",
+        lambda _: Client(),
+    )
+
+    assert main(
+        [
+            "init",
+            "execution_001",
+            "--policy-package",
+            str(POLICY_PACKAGE),
+            "--inputs",
+            str(inputs),
+            "--workspace-store-root",
+            str(runtime_root),
+        ]
+    ) == 0
+    initialized = json.loads(capsys.readouterr().out)
+    assert initialized["status"] == "initialized"
+    assert Path(initialized["workspace"]).is_dir()
+
+    assert main(["aws-check"]) == 0
+    diagnostic = json.loads(capsys.readouterr().out)
+    assert diagnostic["client_constructed"] is True
+    assert diagnostic["connectivity"] == "not_checked"
+    assert diagnostic["live"] is False
+
+    assert main(["aws-check", "--live"]) == 0
+    live = json.loads(capsys.readouterr().out)
+    assert live["connectivity"] == "verified_by_converse"
+    assert live["usage"] == {
+        "inputTokens": 4,
+        "outputTokens": 1,
+        "totalTokens": 5,
+    }
+    assert "ResponseMetadata" not in live

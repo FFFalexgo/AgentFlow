@@ -18,7 +18,7 @@ This is the `python -m executor` entry point. It contains no classes.
 
 ## `src/executor/cli.py`
 
-The CLI is a thin adapter over `PolicyGraph`, `ExecutionWorkspace`, and `ExecutionCoordinator`.
+The CLI instantiates `PolicyGraph`, `ExecutionWorkspace`, and `ExecutionCoordinator` directly.
 
 ### Classes
 

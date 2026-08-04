@@ -323,4 +323,3 @@ sha256(UTF-8 JSON with sorted keys and separators ',' and ':')
 ```
 
 The returned value is prefixed with `sha256:`. Whitespace and object key order do not affect it; array order does. This hash binds overlays and history to exact graph content.
-
