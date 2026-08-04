@@ -5,6 +5,12 @@ export type PackageSummary = {
   version: string
 }
 
+export type InputPackageSummary = {
+  path: string
+  name: string
+  policy_id: string
+}
+
 export type AwsDiagnostics = {
   region: string | null
   endpoint_host: string | null
@@ -14,6 +20,7 @@ export type AwsDiagnostics = {
 
 export type Bootstrap = {
   packages: PackageSummary[]
+  input_packages: InputPackageSummary[]
   aws: AwsDiagnostics
   agents: Record<string, string | null>
 }
@@ -69,6 +76,7 @@ export type ExecutionSnapshot = {
   messages: Array<{ role: string; content: string; received_at: string }>
   error?: string | null
   mode?: string
+  input_package?: string | null
 }
 
 export type ModelSummary = {

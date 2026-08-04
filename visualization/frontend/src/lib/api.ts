@@ -43,6 +43,7 @@ export const api = {
     }),
   startExecution: (
     packagePath: string,
+    inputPackagePath: string,
     userRequest: string,
     mode: "simulate" | "live",
     credentials: BedrockCredentials
@@ -51,6 +52,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({
         package: packagePath,
+        input_package: inputPackagePath,
         user_request: userRequest,
         mode,
         credentials,

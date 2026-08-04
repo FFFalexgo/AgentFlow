@@ -58,6 +58,8 @@ const emptyCredentials: BedrockCredentials = {
   session_token: "",
 }
 
+const RUNTIME_REQUEST_ONLY = "__runtime_request_only__"
+
 type GraphPageProps = {
   bootstrap: Bootstrap
   packagePath: string
@@ -85,6 +87,7 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
   const [graph, setGraph] = useState<GraphDocument | null>(null)
   const [execution, setExecution] = useState<ExecutionSnapshot>(idleExecution)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [inputPackagePath, setInputPackagePath] = useState("")
   const [request, setRequest] = useState("")
   const [credentials, setCredentials] = useState(emptyCredentials)
   const [agents, setAgents] = useState(bootstrap.agents)
@@ -138,6 +141,10 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
   )
   const responseEntry = selectedHistory ?? execution.history.at(-1) ?? null
   const running = ["starting", "running"].includes(execution.status)
+  const selectedPackage = bootstrap.packages.find((item) => item.path === packagePath)
+  const inputPackages = bootstrap.input_packages.filter(
+    (item) => item.policy_id === selectedPackage?.policy_id
+  )
 
   async function checkAws() {
     setBusy("aws")
@@ -175,7 +182,13 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
   async function run(mode: "simulate" | "live") {
     setBusy(mode)
     try {
-      const snapshot = await api.startExecution(packagePath, request, mode, credentials)
+      const snapshot = await api.startExecution(
+        packagePath,
+        inputPackagePath,
+        request,
+        mode,
+        credentials
+      )
       setExecution(snapshot)
       toast.success(mode === "live" ? "Live execution started." : "Preview started.")
     } catch (error) {
@@ -228,7 +241,14 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
             <CardDescription>Select a validated JSON DAG.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            <Select value={packagePath} onValueChange={(value) => value && onPackageChange(value)}>
+            <Select
+              value={packagePath}
+              onValueChange={(value) => {
+                if (!value) return
+                setInputPackagePath("")
+                onPackageChange(value)
+              }}
+            >
               <SelectTrigger className="w-full" aria-label="Graph package">
                 <SelectValue placeholder="Select a package" />
               </SelectTrigger>
@@ -243,6 +263,31 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
                 </SelectGroup>
               </SelectContent>
             </Select>
+            <Field>
+              <FieldLabel htmlFor="execution-input">Execution input</FieldLabel>
+              <Select
+                value={inputPackagePath || RUNTIME_REQUEST_ONLY}
+                onValueChange={(value) => {
+                  if (!value) return
+                  setInputPackagePath(value === RUNTIME_REQUEST_ONLY ? "" : value)
+                }}
+              >
+                <SelectTrigger id="execution-input" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectLabel>{selectedPackage?.policy_id ?? "Policy inputs"}</SelectLabel>
+                    <SelectItem value={RUNTIME_REQUEST_ONLY}>Runtime request only</SelectItem>
+                    {inputPackages.map((item) => (
+                      <SelectItem key={item.path} value={item.path}>
+                        {item.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
             <div className="flex items-center gap-2">
               <Button size="sm" onClick={loadGraph} disabled={!packagePath || busy === "graph"}>
                 {busy === "graph" ? (

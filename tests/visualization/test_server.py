@@ -2,6 +2,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 import pytest
+import visualization.server as server_module
 
 from visualization.server import (
     APIError,
@@ -9,14 +10,16 @@ from visualization.server import (
     VisualizationState,
 )
 
+PACKAGE_PATH = "graph/DLMLFRAUD-124-PAYSTUB"
+
 
 def test_load_graph_returns_validated_package_with_ui_metadata() -> None:
     state = VisualizationState(simulation_delay=0)
 
-    document = state.load_graph("fixtures/paystub")
+    document = state.load_graph(PACKAGE_PATH)
 
     assert document["graph_metadata"]["graph_id"] == "paystub_checks"
-    assert document["package"]["path"] == "fixtures/paystub"
+    assert document["package"]["path"] == PACKAGE_PATH
     assert document["package"]["has_overlay"] is True
     assert document["nodes"]["check_1_1_side_by_side_template"][
         "guidance"
@@ -26,13 +29,65 @@ def test_load_graph_returns_validated_package_with_ui_metadata() -> None:
 def test_load_policy_returns_original_markdown() -> None:
     state = VisualizationState()
 
-    policy = state.load_policy("fixtures/paystub")
+    policy = state.load_policy(PACKAGE_PATH)
 
-    assert policy["source"] == "fixtures/paystub/policy.md"
+    assert policy["source"] == f"{PACKAGE_PATH}/policy.md"
     assert policy["title"] == "Paystub Checks"
-    assert policy["content"] == Path("fixtures/paystub/policy.md").read_text(
+    assert policy["content"] == Path(PACKAGE_PATH, "policy.md").read_text(
         encoding="utf-8"
     )
+
+
+def test_lists_execution_inputs_for_one_policy(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    input_root = tmp_path / "input"
+    policy_root = input_root / "policy_a"
+    (policy_root / "execution_b").mkdir(parents=True)
+    (policy_root / "execution_a").mkdir()
+    (policy_root / "notes.txt").write_text("ignored", encoding="utf-8")
+    monkeypatch.setattr(server_module, "INPUT_SEARCH_ROOT", input_root)
+
+    packages = VisualizationState().list_input_packages("policy_a")
+
+    assert packages == [
+        {
+            "path": "input/policy_a/execution_a",
+            "name": "execution_a",
+            "policy_id": "policy_a",
+        },
+        {
+            "path": "input/policy_a/execution_b",
+            "name": "execution_b",
+            "policy_id": "policy_a",
+        },
+    ]
+
+
+def test_resolves_input_only_below_matching_policy(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    input_root = tmp_path / "input"
+    selected = input_root / "policy_a" / "execution_001"
+    selected.mkdir(parents=True)
+    (input_root / "policy_b" / "execution_001").mkdir(parents=True)
+    monkeypatch.setattr(server_module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(server_module, "INPUT_SEARCH_ROOT", input_root)
+    state = VisualizationState()
+
+    assert state._resolve_input_package(
+        "input/policy_a/execution_001",
+        "policy_a",
+    ) == selected
+    with pytest.raises(APIError) as error:
+        state._resolve_input_package(
+            "input/policy_b/execution_001",
+            "policy_a",
+        )
+
+    assert error.value.status == HTTPStatus.BAD_REQUEST
 
 
 def test_temporary_credentials_require_access_key_pair() -> None:
@@ -52,6 +107,7 @@ def test_bedrock_check_does_not_return_temporary_credentials(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict[str, str] = {}
+    client_arguments: dict[str, object] = {}
 
     class FakeClient:
         def list_foundation_models(self, **_: str) -> dict[str, list[object]]:
@@ -61,7 +117,8 @@ def test_bedrock_check_does_not_return_temporary_credentials(
         def __init__(self, **arguments: str) -> None:
             captured.update(arguments)
 
-        def client(self, *_: object, **__: object) -> FakeClient:
+        def client(self, *_: object, **arguments: object) -> FakeClient:
+            client_arguments.update(arguments)
             return FakeClient()
 
     monkeypatch.setattr("visualization.server.boto3.Session", FakeSession)
@@ -76,6 +133,7 @@ def test_bedrock_check_does_not_return_temporary_credentials(
     result = VisualizationState().test_bedrock(credentials)
 
     assert captured["aws_access_key_id"] == "test-access"
+    assert str(client_arguments["verify"]).endswith("corp-ca-bundle.pem")
     assert result["status"] == "ready"
     assert "test-secret" not in str(result)
 
@@ -84,7 +142,7 @@ def test_simulation_exposes_node_transitions_and_finalized_history() -> None:
     state = VisualizationState(simulation_delay=0)
 
     state.start_execution(
-        package_text="fixtures/paystub",
+        package_text=PACKAGE_PATH,
         user_request="Evaluate this paystub request.",
         mode="simulate",
     )
@@ -105,7 +163,7 @@ def test_simulation_exposes_node_transitions_and_finalized_history() -> None:
 def test_operator_message_is_retained_for_the_active_console_run() -> None:
     state = VisualizationState(simulation_delay=0)
     state.start_execution(
-        package_text="fixtures/paystub",
+        package_text=PACKAGE_PATH,
         user_request="Initial user request.",
         mode="simulate",
     )

@@ -38,7 +38,8 @@ from executor.runtime import ExecutionCoordinator
 from executor.workspace import ExecutionWorkspace
 
 STATIC_ROOT = Path(__file__).resolve().parent / "frontend" / "dist"
-PACKAGE_SEARCH_ROOTS = ("fixtures", "data", "SOPstruct-adapter")
+GRAPH_SEARCH_ROOT = PROJECT_ROOT / "graph"
+INPUT_SEARCH_ROOT = PROJECT_ROOT / "input"
 MAX_REQUEST_BYTES = 2_000_000
 SAFE_AGENT_ROLE = re.compile(r"^[a-z][a-z0-9_-]*$")
 
@@ -114,6 +115,7 @@ class ExecutionRecord:
 
     execution_id: str
     package_path: Path
+    input_package_path: Path | None
     graph_document: dict[str, Any]
     mode: str
     status: str = "starting"
@@ -140,8 +142,15 @@ class VisualizationState:
         """Return sanitized configuration required for first render."""
 
         settings = load_aws_settings()
+        packages = self.list_packages()
+        policy_ids = sorted({package["policy_id"] for package in packages})
         return {
-            "packages": self.list_packages(),
+            "packages": packages,
+            "input_packages": [
+                input_package
+                for policy_id in policy_ids
+                for input_package in self.list_input_packages(policy_id)
+            ],
             "aws": {
                 **settings.sanitized_diagnostics(),
                 "status": "not_tested",
@@ -150,30 +159,46 @@ class VisualizationState:
         }
 
     def list_packages(self) -> list[dict[str, Any]]:
-        """Find valid graph packages below the approved project roots."""
+        """Find valid graph packages below the standard graph root."""
 
         packages: list[dict[str, Any]] = []
-        for root_name in PACKAGE_SEARCH_ROOTS:
-            search_root = PROJECT_ROOT / root_name
-            if not search_root.is_dir():
+        if not GRAPH_SEARCH_ROOT.is_dir():
+            return packages
+        for graph_path in sorted(GRAPH_SEARCH_ROOT.rglob("graph.json")):
+            package_root = graph_path.parent
+            if not (package_root / "memory.md").is_file():
                 continue
-            for graph_path in sorted(search_root.rglob("graph.json")):
-                package_root = graph_path.parent
-                if not (package_root / "memory.md").is_file():
-                    continue
-                try:
-                    graph = PolicyGraph.load(package_root)
-                except (OSError, TypeError, ValueError):
-                    continue
-                packages.append(
-                    {
-                        "path": package_root.relative_to(PROJECT_ROOT).as_posix(),
-                        "graph_id": graph.graph_id,
-                        "policy_id": graph.policy_id,
-                        "version": graph.graph_version,
-                    }
-                )
+            try:
+                graph = PolicyGraph.load(package_root)
+            except (OSError, TypeError, ValueError):
+                continue
+            packages.append(
+                {
+                    "path": package_root.relative_to(PROJECT_ROOT).as_posix(),
+                    "graph_id": graph.graph_id,
+                    "policy_id": graph.policy_id,
+                    "version": graph.graph_version,
+                }
+            )
         return packages
+
+    def list_input_packages(self, policy_id: str) -> list[dict[str, str]]:
+        """List reusable execution-input directories for one policy."""
+
+        policy_root = INPUT_SEARCH_ROOT / policy_id
+        if not policy_root.is_dir():
+            return []
+        return [
+            {
+                "path": (
+                    Path("input") / policy_id / input_package.name
+                ).as_posix(),
+                "name": input_package.name,
+                "policy_id": policy_id,
+            }
+            for input_package in sorted(policy_root.iterdir())
+            if input_package.is_dir() and not input_package.is_symlink()
+        ]
 
     def load_graph(self, package_text: str) -> dict[str, Any]:
         """Load one validated graph and add non-authoritative UI guidance."""
@@ -236,6 +261,7 @@ class VisualizationState:
         package_text: str,
         user_request: str,
         mode: str,
+        input_package_text: str = "",
         credentials: BedrockCredentials | None = None,
     ) -> dict[str, Any]:
         """Start a simulated preview or the real ExecutionCoordinator."""
@@ -263,6 +289,10 @@ class VisualizationState:
 
         package_path = self._resolve_package(package_text)
         graph = PolicyGraph.load(package_path)
+        input_package_path = self._resolve_input_package(
+            input_package_text,
+            graph.policy_id,
+        )
         graph_document = self.load_graph(package_text)
         execution_id = (
             f"console-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-"
@@ -271,6 +301,7 @@ class VisualizationState:
         record = ExecutionRecord(
             execution_id=execution_id,
             package_path=package_path,
+            input_package_path=input_package_path,
             graph_document=graph_document,
             mode=mode,
         )
@@ -290,16 +321,16 @@ class VisualizationState:
                     HTTPStatus.BAD_REQUEST,
                 )
             with tempfile.TemporaryDirectory(prefix="executor-console-") as temp:
-                inputs = Path(temp)
-                (inputs / "user-request.txt").write_text(
-                    user_request + "\n",
-                    encoding="utf-8",
-                )
+                inputs = input_package_path or Path(temp)
                 record.workspace = ExecutionWorkspace.initialize(
                     execution_id=execution_id,
                     source_inputs_directory=inputs,
                     graph=graph,
                 )
+            (record.workspace.inputs_directory / "user-request.txt").write_text(
+                user_request + "\n",
+                encoding="utf-8",
+            )
             record.coordinator = ExecutionCoordinator(
                 workspace=record.workspace,
                 session=(credentials or BedrockCredentials()).create_session(),
@@ -330,6 +361,7 @@ class VisualizationState:
                     "execution_id": None,
                     "status": "idle",
                     "current_node_id": None,
+                    "input_package": None,
                     "history": [],
                     "messages": [],
                 }
@@ -344,6 +376,13 @@ class VisualizationState:
                 "package": record.package_path.relative_to(
                     PROJECT_ROOT
                 ).as_posix(),
+                "input_package": (
+                    record.input_package_path.relative_to(
+                        PROJECT_ROOT
+                    ).as_posix()
+                    if record.input_package_path is not None
+                    else None
+                ),
                 "mode": record.mode,
                 "status": record.status,
                 "started_at": record.started_at,
@@ -394,9 +433,11 @@ class VisualizationState:
 
         settings = load_aws_settings()
         session = (credentials or BedrockCredentials()).create_session()
-        client_arguments: dict[str, str] = {}
+        client_arguments: dict[str, object] = {}
         if settings.effective_region:
             client_arguments["region_name"] = settings.effective_region
+        if settings.aws_ca_bundle:
+            client_arguments["verify"] = str(settings.aws_ca_bundle)
         try:
             control_client = session.client("bedrock", **client_arguments)
             response = control_client.list_foundation_models(
@@ -471,15 +512,42 @@ class VisualizationState:
             raise APIError("Select a graph package.", HTTPStatus.BAD_REQUEST)
         candidate = (PROJECT_ROOT / package_text).resolve()
         try:
-            candidate.relative_to(PROJECT_ROOT)
+            candidate.relative_to(GRAPH_SEARCH_ROOT.resolve())
         except ValueError as error:
             raise APIError(
-                "Graph packages must be inside the project.",
+                "Graph packages must be inside the graph directory.",
                 HTTPStatus.BAD_REQUEST,
             ) from error
         if not candidate.is_dir():
             raise APIError(
                 "The selected graph package does not exist.",
+                HTTPStatus.NOT_FOUND,
+            )
+        return candidate
+
+    def _resolve_input_package(
+        self,
+        input_package_text: str,
+        policy_id: str,
+    ) -> Path | None:
+        if not isinstance(input_package_text, str):
+            raise APIError(
+                "The input package path must be a string.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        if not input_package_text.strip():
+            return None
+        policy_root = (INPUT_SEARCH_ROOT / policy_id).resolve()
+        candidate = (PROJECT_ROOT / input_package_text).resolve()
+        if candidate.parent != policy_root:
+            raise APIError(
+                "Execution inputs must be an immediate child of "
+                f"input/{policy_id}.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        if not candidate.is_dir() or candidate.is_symlink():
+            raise APIError(
+                "The selected execution input does not exist.",
                 HTTPStatus.NOT_FOUND,
             )
         return candidate
@@ -642,6 +710,7 @@ class VisualizationHandler(BaseHTTPRequestHandler):
             elif path == "/api/executions":
                 result = self.state.start_execution(
                     package_text=payload.get("package", ""),
+                    input_package_text=payload.get("input_package", ""),
                     user_request=payload.get("user_request", ""),
                     mode=payload.get("mode", "simulate"),
                     credentials=BedrockCredentials.from_payload(

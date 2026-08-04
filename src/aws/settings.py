@@ -97,7 +97,10 @@ def load_aws_settings(
     resolved_ca_bundle = None
     if ca_bundle:
         resolved_ca_bundle = Path(ca_bundle).expanduser()
-        if not resolved_ca_bundle.is_absolute():
+        if (
+            not resolved_ca_bundle.is_absolute()
+            and not str(ca_bundle).startswith(("/", "\\"))
+        ):
             resolved_ca_bundle = config_path.parent / resolved_ca_bundle
         resolved_ca_bundle = resolved_ca_bundle.resolve()
 

@@ -29,21 +29,24 @@ Use a different local port when needed:
 
 ## Interface
 
-- Validated graph package discovery under `fixtures`, `data`, and `SOPstruct-adapter`.
+- Validated graph package discovery under `graph/`.
+- Optional execution-input discovery under `input/<policy_id>/<execution-input>/`.
 - A collapsed AgentFlow sidebar with Policy and Graph pages only.
 - GitHub-style rendering of the original package policy markdown.
 - A D3 DAG canvas with pan, zoom, node status, active-node lighting, and click-through details.
-- Compact graph package, AWS control, and user request cards.
+- Compact graph package, execution input, AWS control, and user request cards.
 - A node inspector for prompts, required outputs, guidance, controls, references, model, results, and errors.
 - A preview mode that exercises the monitoring interface without invoking a model.
 - A live mode that instantiates `PolicyGraph`, `ExecutionWorkspace`, and `ExecutionCoordinator` directly.
 - A non-inference Bedrock connection check and available text model discovery.
 - Agent-role model assignment persisted to `config/agents.toml`.
-- Bulk user request staging and subsequent operator messages written to `inputs/operator-messages.jsonl` in a live workspace.
+- Runtime user request staging and subsequent operator messages written to the live workspace `inputs/` directory.
 
 ## Live execution
 
 Live execution uses the executor model assigned in `config/agents.toml`. It is networked, may incur AWS charges, and creates a durable workspace under `runtime/<policy-id>/<execution-id>`.
+
+An execution input is optional. When selected, the server copies the contents of `input/<policy_id>/<execution-input>/` into the new workspace and writes the current request to `inputs/user-request.txt`. The reusable source folder is not modified. If no folder is selected, the workspace contains only the runtime request.
 
 AWS access keys entered in the interface are masked and held only in frontend memory long enough to make the requested connection check or live run. They are never written to disk, logged, returned in API responses, or included in diagnostics. Leaving the fields empty uses the repository's normal boto3 credential chain.
 

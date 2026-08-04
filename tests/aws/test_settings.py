@@ -13,6 +13,10 @@ from aws.settings import (
 
 def test_checked_in_configuration_has_requested_defaults() -> None:
     settings = load_aws_settings()
+    ca_bundle = Path(
+        "/Users/cchen96/Library/CloudStorage/OneDrive-BMOFinancialGroup/"
+        "Desktop/Coding/aws/config/cert/corp-ca-bundle.pem"
+    ).resolve()
 
     assert settings == AWSSettings(
         aws_default_region="us-east-1",
@@ -20,6 +24,7 @@ def test_checked_in_configuration_has_requested_defaults() -> None:
         bedrock_runtime_endpoint_url=(
             "https://bedrock-runtime.us-east-1.amazonaws.com"
         ),
+        aws_ca_bundle=ca_bundle,
         credential_source=".env",
         connect_timeout=10,
         read_timeout=120,
@@ -29,7 +34,9 @@ def test_checked_in_configuration_has_requested_defaults() -> None:
 
 
 def test_loads_checked_in_bedrock_model_ids() -> None:
-    assert load_bedrock_model_ids() == {"executor": None}
+    assert load_bedrock_model_ids() == {
+        "executor": "global.anthropic.claude-sonnet-5"
+    }
     assert DEFAULT_AGENT_CONFIG.name == "agents.toml"
 
 
