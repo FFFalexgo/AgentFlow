@@ -32,7 +32,12 @@ class ExecutionRuntimeError(RuntimeError):
 class ExecutionCoordinator:
     """Execute one workspace directly from its graph and finalized history."""
 
-    def __init__(self, *, workspace: ExecutionWorkspace) -> None:
+    def __init__(
+        self,
+        *,
+        workspace: ExecutionWorkspace,
+        session: Any | None = None,
+    ) -> None:
         try:
             model_id = load_bedrock_model_ids()["executor"]
         except KeyError as error:
@@ -44,7 +49,12 @@ class ExecutionCoordinator:
                 "Agent 'executor' requires a model_id before execution."
             )
         model_id = model_id.strip()
-        client = create_bedrock_client(load_aws_settings())
+        settings = load_aws_settings()
+        client = (
+            create_bedrock_client(settings, session=session)
+            if session is not None
+            else create_bedrock_client(settings)
+        )
         model = ChatBedrockConverse(
             model=model_id,
             client=client,
