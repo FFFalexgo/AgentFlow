@@ -1,8 +1,14 @@
-import { FileTextIcon, NetworkIcon, OrbitIcon } from "lucide-react"
+import {
+  FileTextIcon,
+  NetworkIcon,
+  OrbitIcon,
+  PanelLeftIcon,
+} from "lucide-react"
 
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -10,7 +16,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar"
 
 export type Page = "policy" | "graph"
@@ -26,12 +32,28 @@ const pages = [
 ]
 
 export function AppSidebar({ page, onNavigate, ...props }: AppSidebarProps) {
+  const { isMobile, setOpen, setOpenMobile, state, toggleSidebar } = useSidebar()
+  const toggleLabel = state === "collapsed" ? "Expand sidebar" : "Collapse sidebar"
+
+  function expandSidebar() {
+    if (isMobile) {
+      setOpenMobile(true)
+    } else if (state === "collapsed") {
+      setOpen(true)
+    }
+  }
+
   return (
     <Sidebar collapsible="icon" variant="inset" {...props}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" tooltip="AgentFlow">
+            <SidebarMenuButton
+              size="lg"
+              tooltip="AgentFlow"
+              onClick={expandSidebar}
+              aria-label="Expand AgentFlow sidebar"
+            >
               <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                 <OrbitIcon />
               </span>
@@ -66,7 +88,20 @@ export function AppSidebar({ page, onNavigate, ...props }: AppSidebarProps) {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarRail />
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              onClick={toggleSidebar}
+              tooltip={toggleLabel}
+              aria-label={toggleLabel}
+            >
+              <PanelLeftIcon />
+              <span>{toggleLabel}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
     </Sidebar>
   )
 }

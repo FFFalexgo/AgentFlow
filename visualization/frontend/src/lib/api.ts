@@ -4,6 +4,7 @@ import type {
   Bootstrap,
   ExecutionSnapshot,
   GraphDocument,
+  InputPackageSummary,
   PolicyDocument,
 } from "@/types"
 
@@ -31,22 +32,27 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ package: packagePath }),
     }),
+  importInputPackage: (
+    packagePath: string,
+    name: string,
+    files: Array<{ path: string; content_base64: string }>
+  ) =>
+    request<InputPackageSummary>("/api/input-packages", {
+      method: "POST",
+      body: JSON.stringify({ package: packagePath, name, files }),
+    }),
   checkAws: (credentials: BedrockCredentials) =>
     request<AwsCheck>("/api/aws/check", {
       method: "POST",
       body: JSON.stringify({ credentials }),
-    }),
-  saveAgents: (agents: Record<string, string | null>) =>
-    request<{ agents: Record<string, string | null> }>("/api/agents", {
-      method: "PUT",
-      body: JSON.stringify({ agents }),
     }),
   startExecution: (
     packagePath: string,
     inputPackagePath: string,
     userRequest: string,
     mode: "simulate" | "live",
-    credentials: BedrockCredentials
+    credentials: BedrockCredentials,
+    agents: Record<string, string | null>
   ) =>
     request<ExecutionSnapshot>("/api/executions", {
       method: "POST",
@@ -56,6 +62,7 @@ export const api = {
         user_request: userRequest,
         mode,
         credentials,
+        agents,
       }),
     }),
   execution: () => request<ExecutionSnapshot>("/api/executions/current"),

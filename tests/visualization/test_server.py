@@ -1,3 +1,4 @@
+import base64
 from http import HTTPStatus
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from visualization.server import (
 )
 
 PACKAGE_PATH = "graph/DLMLFRAUD-124-PAYSTUB"
+POLICY_ID = "dlmlfraud_124_paystub"
 
 
 def test_static_frontend_bundle_is_packaged() -> None:
@@ -21,7 +23,7 @@ def test_static_frontend_bundle_is_packaged() -> None:
     assert next((static_root / "assets").glob("*.css"), None) is not None
 
 
-def test_load_graph_returns_validated_package_with_ui_metadata() -> None:
+def test_load_graph_returns_validated_graph_and_overlay_layers() -> None:
     state = VisualizationState(simulation_delay=0)
 
     document = state.load_graph(PACKAGE_PATH)
@@ -29,9 +31,9 @@ def test_load_graph_returns_validated_package_with_ui_metadata() -> None:
     assert document["graph_metadata"]["graph_id"] == "paystub_checks"
     assert document["package"]["path"] == PACKAGE_PATH
     assert document["package"]["has_overlay"] is True
-    assert document["nodes"]["check_1_1_side_by_side_template"][
-        "guidance"
-    ]
+    node_id = "check_1_1_side_by_side_template"
+    assert "guidance" not in document["nodes"][node_id]
+    assert document["overlay"]["nodes"][node_id]["guidance"]
 
 
 def test_load_policy_returns_original_markdown() -> None:
@@ -96,6 +98,60 @@ def test_resolves_input_only_below_matching_policy(
         )
 
     assert error.value.status == HTTPStatus.BAD_REQUEST
+
+
+def test_imports_browser_folder_below_configured_input_root(
+    tmp_path: Path,
+) -> None:
+    input_root = tmp_path / "reusable-inputs"
+    state = VisualizationState(input_root=input_root)
+
+    imported = state.import_input_package(
+        PACKAGE_PATH,
+        "paystub-example",
+        [
+            {
+                "path": "documents/paystub.txt",
+                "content_base64": base64.b64encode(b"sample paystub").decode(),
+            }
+        ],
+    )
+
+    assert imported == {
+        "path": f"input/{POLICY_ID}/paystub-example",
+        "name": "paystub-example",
+        "policy_id": POLICY_ID,
+    }
+    assert (
+        input_root
+        / POLICY_ID
+        / "paystub-example"
+        / "documents"
+        / "paystub.txt"
+    ).read_bytes() == b"sample paystub"
+    assert state._resolve_input_package(
+        imported["path"],
+        POLICY_ID,
+    ) == input_root / POLICY_ID / "paystub-example"
+
+
+def test_import_rejects_files_outside_selected_folder(tmp_path: Path) -> None:
+    state = VisualizationState(input_root=tmp_path / "inputs")
+
+    with pytest.raises(APIError) as error:
+        state.import_input_package(
+            PACKAGE_PATH,
+            "unsafe-example",
+            [
+                {
+                    "path": "../outside.txt",
+                    "content_base64": base64.b64encode(b"unsafe").decode(),
+                }
+            ],
+        )
+
+    assert error.value.status == HTTPStatus.BAD_REQUEST
+    assert not (tmp_path / "outside.txt").exists()
 
 
 def test_temporary_credentials_require_access_key_pair() -> None:
@@ -166,6 +222,56 @@ def test_simulation_exposes_node_transitions_and_finalized_history() -> None:
     assert snapshot["history"][0]["node_id"] == (
         state.current.graph_document["entry_nodes"][0]
     )
+
+
+def test_live_execution_uses_session_model_selection(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeHistory:
+        entries: list[object] = []
+
+    class FakeWorkspace:
+        inputs_directory = tmp_path
+        root = tmp_path
+        history = FakeHistory()
+
+    class FakeCoordinator:
+        current_node_id = None
+
+        def __init__(self, **arguments: object) -> None:
+            captured.update(arguments)
+
+        def run(self) -> str:
+            return "completed"
+
+    monkeypatch.setattr(
+        server_module.ExecutionWorkspace,
+        "initialize",
+        lambda **_: FakeWorkspace(),
+    )
+    monkeypatch.setattr(server_module, "ExecutionCoordinator", FakeCoordinator)
+    monkeypatch.setattr(
+        BedrockCredentials,
+        "create_session",
+        lambda _: object(),
+    )
+    state = VisualizationState(simulation_delay=0)
+
+    state.start_execution(
+        package_text=PACKAGE_PATH,
+        user_request="Evaluate this paystub request.",
+        mode="live",
+        agents={"executor": "session-executor-model"},
+    )
+    assert state.current is not None
+    assert state.current.thread is not None
+    state.current.thread.join(timeout=2)
+
+    assert captured["model_id"] == "session-executor-model"
+    assert state.execution_snapshot()["status"] == "completed"
 
 
 def test_operator_message_is_retained_for_the_active_console_run() -> None:

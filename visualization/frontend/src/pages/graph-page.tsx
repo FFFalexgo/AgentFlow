@@ -1,11 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
 import {
+  type ChangeEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import {
+  ChevronDownIcon,
   CloudIcon,
+  FolderUpIcon,
   LoaderCircleIcon,
   NetworkIcon,
   PlayIcon,
   RadioIcon,
-  SaveIcon,
   SendIcon,
   XIcon,
 } from "lucide-react"
@@ -22,8 +30,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Select,
@@ -35,7 +47,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api } from "@/lib/api"
+import { cn } from "@/lib/utils"
 import type {
   BedrockCredentials,
   Bootstrap,
@@ -59,6 +73,50 @@ const emptyCredentials: BedrockCredentials = {
 }
 
 const RUNTIME_REQUEST_ONLY = "__runtime_request_only__"
+const credentialFieldByVariable: Record<string, keyof BedrockCredentials> = {
+  AWS_ACCESS_KEY_ID: "access_key_id",
+  AWS_SECRET_ACCESS_KEY: "secret_access_key",
+  AWS_SESSION_TOKEN: "session_token",
+}
+
+function parseAwsCredentialBlock(block: string) {
+  const credentials = { ...emptyCredentials }
+  for (const sourceLine of block.split(/\r?\n/)) {
+    const line = sourceLine.trim()
+    if (!line) continue
+    const match = line.match(
+      /^(?:export\s+)?(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN)\s*=\s*(.*)$/
+    )
+    if (!match) {
+      throw new Error('AWS credentials must use export AWS_NAME="value" lines.')
+    }
+    const field = credentialFieldByVariable[match[1]]
+    let value = match[2].trim()
+    const quote = value[0]
+    if (quote === '"' || quote === "'") {
+      if (!value.endsWith(quote)) {
+        throw new Error(`AWS credential ${match[1]} has an unmatched quote.`)
+      }
+      value = value.slice(1, -1)
+    }
+    credentials[field] = value
+  }
+  return credentials
+}
+
+function fileAsBase64(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () =>
+      reject(reader.error ?? new Error(`Could not read ${file.name}.`))
+    reader.onload = () => {
+      const result = String(reader.result ?? "")
+      const separator = result.indexOf(",")
+      resolve(separator >= 0 ? result.slice(separator + 1) : result)
+    }
+    reader.readAsDataURL(file)
+  })
+}
 
 type GraphPageProps = {
   bootstrap: Bootstrap
@@ -68,32 +126,51 @@ type GraphPageProps = {
 
 function statusVariant(status: string) {
   if (["failed", "blocked"].includes(status)) return "destructive" as const
-  if (["ready", "completed", "running"].includes(status)) return "default" as const
+  if (["ready", "completed", "running"].includes(status))
+    return "default" as const
   return "outline" as const
+}
+
+function awsStatusLabel(status: string) {
+  return (
+    {
+      not_tested: "disconnected",
+      checking: "connecting",
+      ready: "connected",
+    }[status] ?? status.replaceAll("_", " ")
+  )
 }
 
 function JsonValue({ value }: { value: unknown }) {
   if (value === null || value === undefined) {
-    return <p className="text-xs text-muted-foreground">No response recorded.</p>
+    return (
+      <p className="text-xs text-muted-foreground">No response recorded.</p>
+    )
   }
   return (
-    <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border bg-background/70 p-3 font-mono text-xs leading-relaxed">
+    <pre className="max-h-40 overflow-auto rounded-lg border bg-background/70 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
       {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
     </pre>
   )
 }
 
-export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPageProps) {
+export function GraphPage({
+  bootstrap,
+  packagePath,
+  onPackageChange,
+}: GraphPageProps) {
   const [graph, setGraph] = useState<GraphDocument | null>(null)
   const [execution, setExecution] = useState<ExecutionSnapshot>(idleExecution)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [inputPackagePath, setInputPackagePath] = useState("")
+  const [inputPackages, setInputPackages] = useState(bootstrap.input_packages)
   const [request, setRequest] = useState("")
-  const [credentials, setCredentials] = useState(emptyCredentials)
+  const [credentialBlock, setCredentialBlock] = useState("")
   const [agents, setAgents] = useState(bootstrap.agents)
   const [models, setModels] = useState<ModelSummary[]>([])
   const [awsStatus, setAwsStatus] = useState(bootstrap.aws.status)
   const [busy, setBusy] = useState<string | null>(null)
+  const folderInputRef = useRef<HTMLInputElement>(null)
 
   const loadGraph = useCallback(async () => {
     if (!packagePath) return
@@ -111,7 +188,8 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
   useEffect(() => {
     if (!packagePath) return
     let active = true
-    api.graph(packagePath)
+    api
+      .graph(packagePath)
       .then((document) => {
         if (active) setGraph(document)
       })
@@ -122,16 +200,23 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
   }, [packagePath])
 
   useEffect(() => {
-    if (!execution.execution_id || !["starting", "running"].includes(execution.status)) {
+    if (
+      !execution.execution_id ||
+      !["starting", "running"].includes(execution.status)
+    ) {
       return
     }
     const timer = window.setInterval(() => {
-      api.execution().then(setExecution).catch(() => undefined)
+      api
+        .execution()
+        .then(setExecution)
+        .catch(() => undefined)
     }, 600)
     return () => window.clearInterval(timer)
   }, [execution.execution_id, execution.status])
 
-  const selectedNode = selectedNodeId && graph ? graph.nodes[selectedNodeId] : null
+  const selectedNode =
+    selectedNodeId && graph ? graph.nodes[selectedNodeId] : null
   const selectedHistory = useMemo(
     () =>
       execution.history
@@ -139,22 +224,41 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
         .at(-1) ?? null,
     [execution.history, selectedNodeId]
   )
+  const selectedOverlay = graph?.overlay ?? null
+  const selectedOverlayNode =
+    selectedNodeId && selectedOverlay
+      ? (selectedOverlay.nodes[selectedNodeId] ?? null)
+      : null
+  const selectedStatus =
+    execution.current_node_id === selectedNodeId
+      ? "running"
+      : (selectedHistory?.status ?? "pending")
   const responseEntry = selectedHistory ?? execution.history.at(-1) ?? null
   const running = ["starting", "running"].includes(execution.status)
-  const selectedPackage = bootstrap.packages.find((item) => item.path === packagePath)
-  const inputPackages = bootstrap.input_packages.filter(
+  const selectedPackage = bootstrap.packages.find(
+    (item) => item.path === packagePath
+  )
+  const availableInputPackages = inputPackages.filter(
     (item) => item.policy_id === selectedPackage?.policy_id
   )
+  const selectedInputName = inputPackagePath
+    ? (availableInputPackages.find((item) => item.path === inputPackagePath)
+        ?.name ?? inputPackagePath)
+    : "None"
+  const graphName = packagePath.split("/").filter(Boolean).at(-1) ?? ""
 
   async function checkAws() {
     setBusy("aws")
     setAwsStatus("checking")
     try {
+      const credentials = parseAwsCredentialBlock(credentialBlock)
       const result = await api.checkAws(credentials)
       setModels(result.models)
       setAwsStatus(result.status)
       if (result.status === "ready") {
-        toast.success(`${result.models.length} Bedrock text models available.`)
+        toast.success(
+          `Connected. ${result.models.length} Bedrock text models available.`
+        )
       } else {
         toast.error(result.error || "Bedrock connection failed.")
       }
@@ -166,15 +270,57 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
     }
   }
 
-  async function saveModels() {
-    setBusy("models")
+  async function importInputFolder(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+    const selectedFiles = Array.from(input.files ?? [])
+    if (!selectedPackage || !selectedFiles.length) {
+      input.value = ""
+      return
+    }
+    const fileEntries = selectedFiles.map((file) => {
+      const parts = (file.webkitRelativePath || file.name)
+        .split("/")
+        .filter(Boolean)
+      const [folderName, ...relativeParts] = parts
+      return {
+        file,
+        folderName,
+        path: (relativeParts.length ? relativeParts : [folderName]).join("/"),
+      }
+    })
+    const folderNames = new Set(fileEntries.map((entry) => entry.folderName))
+    if (folderNames.size !== 1) {
+      toast.error("Select one input folder at a time.")
+      input.value = ""
+      return
+    }
+
+    setBusy("input")
     try {
-      const result = await api.saveAgents(agents)
-      setAgents(result.agents)
-      toast.success("Agent model configuration saved.")
+      const imported = await api.importInputPackage(
+        packagePath,
+        fileEntries[0].folderName,
+        await Promise.all(
+          fileEntries.map(async ({ file, path }) => ({
+            path,
+            content_base64: await fileAsBase64(file),
+          }))
+        )
+      )
+      setInputPackages((current) =>
+        [
+          ...current.filter((item) => item.path !== imported.path),
+          imported,
+        ].sort((left, right) => left.name.localeCompare(right.name))
+      )
+      setInputPackagePath(imported.path)
+      toast.success(
+        `${imported.name} imported with ${selectedFiles.length} files.`
+      )
     } catch (error) {
       toast.error((error as Error).message)
     } finally {
+      input.value = ""
       setBusy(null)
     }
   }
@@ -182,15 +328,22 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
   async function run(mode: "simulate" | "live") {
     setBusy(mode)
     try {
+      const credentials =
+        mode === "live"
+          ? parseAwsCredentialBlock(credentialBlock)
+          : emptyCredentials
       const snapshot = await api.startExecution(
         packagePath,
         inputPackagePath,
         request,
         mode,
-        credentials
+        credentials,
+        agents
       )
       setExecution(snapshot)
-      toast.success(mode === "live" ? "Live execution started." : "Preview started.")
+      toast.success(
+        mode === "live" ? "Live execution started." : "Preview started."
+      )
     } catch (error) {
       toast.error((error as Error).message)
     } finally {
@@ -214,7 +367,12 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
   const modelOptions = [...models]
   Object.values(agents).forEach((modelId) => {
     if (modelId && !modelOptions.some((model) => model.id === modelId)) {
-      modelOptions.unshift({ id: modelId, name: modelId, provider: "Configured", streaming: false })
+      modelOptions.unshift({
+        id: modelId,
+        name: modelId,
+        provider: "Configured",
+        streaming: false,
+      })
     }
   })
 
@@ -238,67 +396,128 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
         <Card size="sm" className="glass-card">
           <CardHeader>
             <CardTitle>Graph package</CardTitle>
-            <CardDescription>Select a validated JSON DAG.</CardDescription>
+            <CardDescription>
+              Load a validated DAG and optional reusable inputs.
+            </CardDescription>
+            {graph && (
+              <CardAction>
+                <Badge variant="outline">
+                  {Object.keys(graph.nodes).length} nodes
+                </Badge>
+              </CardAction>
+            )}
           </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <Select
-              value={packagePath}
-              onValueChange={(value) => {
-                if (!value) return
-                setInputPackagePath("")
-                onPackageChange(value)
-              }}
-            >
-              <SelectTrigger className="w-full" aria-label="Graph package">
-                <SelectValue placeholder="Select a package" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectLabel>Available packages</SelectLabel>
-                  {bootstrap.packages.map((item) => (
-                    <SelectItem key={item.path} value={item.path}>
-                      {item.graph_id} · {item.version}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            <Field>
-              <FieldLabel htmlFor="execution-input">Execution input</FieldLabel>
-              <Select
-                value={inputPackagePath || RUNTIME_REQUEST_ONLY}
-                onValueChange={(value) => {
-                  if (!value) return
-                  setInputPackagePath(value === RUNTIME_REQUEST_ONLY ? "" : value)
-                }}
-              >
-                <SelectTrigger id="execution-input" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectLabel>{selectedPackage?.policy_id ?? "Policy inputs"}</SelectLabel>
-                    <SelectItem value={RUNTIME_REQUEST_ONLY}>Runtime request only</SelectItem>
-                    {inputPackages.map((item) => (
-                      <SelectItem key={item.path} value={item.path}>
-                        {item.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </Field>
-            <div className="flex items-center gap-2">
-              <Button size="sm" onClick={loadGraph} disabled={!packagePath || busy === "graph"}>
-                {busy === "graph" ? (
-                  <LoaderCircleIcon data-icon="inline-start" className="animate-spin" />
-                ) : (
-                  <NetworkIcon data-icon="inline-start" />
-                )}
-                Load graph
-              </Button>
-              {graph && <Badge variant="outline">{Object.keys(graph.nodes).length} nodes</Badge>}
-            </div>
+          <CardContent>
+            <FieldGroup className="gap-3">
+              <Field>
+                <FieldLabel htmlFor="graph-package" className="sr-only">
+                  Graph package
+                </FieldLabel>
+                <div className="flex items-center gap-2">
+                  <Select
+                    value={packagePath}
+                    onValueChange={(value) => {
+                      if (!value) return
+                      setInputPackagePath("")
+                      onPackageChange(value)
+                    }}
+                  >
+                    <SelectTrigger
+                      id="graph-package"
+                      className="min-w-0 flex-1"
+                    >
+                      <SelectValue placeholder="Select a package" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectLabel>Available packages</SelectLabel>
+                        {bootstrap.packages.map((item) => (
+                          <SelectItem key={item.path} value={item.path}>
+                            {item.graph_id} · {item.version}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    className="w-20"
+                    onClick={loadGraph}
+                    disabled={!packagePath || busy === "graph"}
+                    aria-label="Load graph"
+                  >
+                    {busy === "graph" ? (
+                      <LoaderCircleIcon
+                        data-icon="inline-start"
+                        className="animate-spin"
+                      />
+                    ) : (
+                      <NetworkIcon data-icon="inline-start" />
+                    )}
+                    Load
+                  </Button>
+                </div>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="input-source">Input source</FieldLabel>
+                <div className="flex items-center gap-2">
+                  <Select
+                    value={inputPackagePath || RUNTIME_REQUEST_ONLY}
+                    onValueChange={(value) => {
+                      if (!value) return
+                      setInputPackagePath(
+                        value === RUNTIME_REQUEST_ONLY ? "" : value
+                      )
+                    }}
+                    disabled={!selectedPackage}
+                  >
+                    <SelectTrigger id="input-source" className="min-w-0 flex-1">
+                      <SelectValue>{selectedInputName}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectLabel>
+                          {selectedPackage?.policy_id ?? "Policy inputs"}
+                        </SelectLabel>
+                        <SelectItem value={RUNTIME_REQUEST_ONLY}>
+                          None
+                        </SelectItem>
+                        {availableInputPackages.map((item) => (
+                          <SelectItem key={item.path} value={item.path}>
+                            {item.name}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    className="w-20"
+                    onClick={() => folderInputRef.current?.click()}
+                    disabled={!selectedPackage || busy === "input"}
+                  >
+                    {busy === "input" ? (
+                      <LoaderCircleIcon
+                        data-icon="inline-start"
+                        className="animate-spin"
+                      />
+                    ) : (
+                      <FolderUpIcon data-icon="inline-start" />
+                    )}
+                    Import
+                  </Button>
+                  <input
+                    ref={folderInputRef}
+                    type="file"
+                    className="sr-only"
+                    multiple
+                    onChange={importInputFolder}
+                    aria-label="Import input folder"
+                    {...{ webkitdirectory: "" }}
+                  />
+                </div>
+              </Field>
+            </FieldGroup>
           </CardContent>
         </Card>
 
@@ -306,24 +525,30 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
           <CardHeader>
             <CardTitle>AWS control</CardTitle>
             <CardDescription>
-              {bootstrap.aws.region ?? "No region"} · credentials stay in this session
+              {bootstrap.aws.region ?? "No region"}
             </CardDescription>
             <CardAction>
-              <Badge variant={statusVariant(awsStatus)}>{awsStatus.replaceAll("_", " ")}</Badge>
+              <Badge variant={statusVariant(awsStatus)}>
+                {awsStatusLabel(awsStatus)}
+              </Badge>
             </CardAction>
           </CardHeader>
           <CardContent>
             <FieldGroup className="gap-3">
               {Object.keys(agents).map((role) => (
                 <Field key={role}>
-                  <FieldLabel htmlFor={`agent-${role}`}>{role} model</FieldLabel>
+                  <FieldLabel htmlFor={`agent-${role}`}>
+                    {role} model
+                  </FieldLabel>
                   <Select
                     value={agents[role] ?? ""}
-                    onValueChange={(value) => setAgents((current) => ({ ...current, [role]: value }))}
+                    onValueChange={(value) =>
+                      setAgents((current) => ({ ...current, [role]: value }))
+                    }
                     disabled={!modelOptions.length}
                   >
                     <SelectTrigger id={`agent-${role}`} className="w-full">
-                      <SelectValue placeholder="Test connection to load models" />
+                      <SelectValue placeholder="Connect to load models" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
@@ -339,55 +564,38 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
                 </Field>
               ))}
               <Field>
-                <FieldLabel htmlFor="aws-access-key">AWS access key ID</FieldLabel>
-                <Input
-                  id="aws-access-key"
-                  type="password"
+                <FieldLabel htmlFor="aws-credentials">
+                  AWS credentials
+                </FieldLabel>
+                <Textarea
+                  id="aws-credentials"
+                  rows={4}
+                  wrap="off"
                   autoComplete="off"
-                  value={credentials.access_key_id}
-                  onChange={(event) =>
-                    setCredentials((current) => ({ ...current, access_key_id: event.target.value }))
-                  }
-                  placeholder="Uses default credential chain when empty"
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="aws-secret-key">AWS secret access key</FieldLabel>
-                <Input
-                  id="aws-secret-key"
-                  type="password"
-                  autoComplete="off"
-                  value={credentials.secret_access_key}
-                  onChange={(event) =>
-                    setCredentials((current) => ({ ...current, secret_access_key: event.target.value }))
-                  }
-                  placeholder="Session only"
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="aws-session-token">Session token (optional)</FieldLabel>
-                <Input
-                  id="aws-session-token"
-                  type="password"
-                  autoComplete="off"
-                  value={credentials.session_token}
-                  onChange={(event) =>
-                    setCredentials((current) => ({ ...current, session_token: event.target.value }))
+                  spellCheck={false}
+                  className="min-h-24 font-mono text-xs"
+                  value={credentialBlock}
+                  onChange={(event) => setCredentialBlock(event.target.value)}
+                  placeholder={
+                    'export AWS_ACCESS_KEY_ID="..."\nexport AWS_SECRET_ACCESS_KEY="..."\nexport AWS_SESSION_TOKEN="..."'
                   }
                 />
               </Field>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={checkAws} disabled={busy === "aws"}>
+                <Button
+                  size="sm"
+                  onClick={checkAws}
+                  disabled={busy === "aws"}
+                >
                   {busy === "aws" ? (
-                    <LoaderCircleIcon data-icon="inline-start" className="animate-spin" />
+                    <LoaderCircleIcon
+                      data-icon="inline-start"
+                      className="animate-spin"
+                    />
                   ) : (
                     <RadioIcon data-icon="inline-start" />
                   )}
-                  Test connection
-                </Button>
-                <Button size="sm" onClick={saveModels} disabled={busy === "models"}>
-                  <SaveIcon data-icon="inline-start" />
-                  Save
+                  Connect
                 </Button>
               </div>
             </FieldGroup>
@@ -395,111 +603,286 @@ export function GraphPage({ bootstrap, packagePath, onPackageChange }: GraphPage
         </Card>
 
         <Card size="sm" className="graph-response glass-card">
-        <CardHeader>
-          <CardTitle>Node response & user request</CardTitle>
-          <CardDescription>
-            {responseEntry ? `${responseEntry.node_id} · attempt ${responseEntry.attempt}` : "No node response yet"}
-          </CardDescription>
-          <CardAction>
-            <Badge variant={statusVariant(execution.status)}>{execution.status}</Badge>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <JsonValue value={responseEntry?.result ?? responseEntry?.errors?.[0]?.message} />
-          <Field>
-            <FieldLabel htmlFor="user-request">User request or human input</FieldLabel>
-            <Textarea
-              id="user-request"
-              rows={3}
-              value={request}
-              onChange={(event) => setRequest(event.target.value)}
-              placeholder="Paste a complete request, or respond when a node needs review."
+          <CardHeader>
+            <CardTitle>Node response & user request</CardTitle>
+            <CardDescription>
+              {responseEntry
+                ? `${responseEntry.node_id} · attempt ${responseEntry.attempt}`
+                : "No node response yet"}
+            </CardDescription>
+            <CardAction>
+              <Badge variant={statusVariant(execution.status)}>
+                {execution.status}
+              </Badge>
+            </CardAction>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <JsonValue
+              value={
+                responseEntry?.result ?? responseEntry?.errors?.[0]?.message
+              }
             />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            {execution.execution_id && ["needs_review", "blocked"].includes(execution.status) && (
-              <Button size="sm" onClick={sendInput} disabled={!request.trim() || busy === "message"}>
-                <SendIcon data-icon="inline-start" />
-                Send input
+            <Field>
+              <FieldLabel htmlFor="user-request">
+                User request or human input
+              </FieldLabel>
+              <Textarea
+                id="user-request"
+                rows={3}
+                value={request}
+                onChange={(event) => setRequest(event.target.value)}
+                placeholder="Paste a complete request, or respond when a node needs review."
+              />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              {execution.execution_id &&
+                ["needs_review", "blocked"].includes(execution.status) && (
+                  <Button
+                    size="sm"
+                    onClick={sendInput}
+                    disabled={!request.trim() || busy === "message"}
+                  >
+                    <SendIcon data-icon="inline-start" />
+                    Send input
+                  </Button>
+                )}
+              <Button
+                size="sm"
+                onClick={() => run("simulate")}
+                disabled={!request.trim() || running}
+              >
+                <PlayIcon data-icon="inline-start" />
+                Preview
               </Button>
-            )}
-            <Button size="sm" onClick={() => run("simulate")} disabled={!request.trim() || running}>
-              <PlayIcon data-icon="inline-start" />
-              Preview
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => run("live")} disabled={!request.trim() || running}>
-              <CloudIcon data-icon="inline-start" />
-              Run live
-            </Button>
-          </div>
-        </CardContent>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => run("live")}
+                disabled={!request.trim() || running}
+              >
+                <CloudIcon data-icon="inline-start" />
+                Run live
+              </Button>
+            </div>
+          </CardContent>
         </Card>
       </div>
 
       {selectedNode && selectedNodeId && (
-        <Card size="sm" className="graph-inspector glass-card">
+        <Card
+          key={selectedNodeId}
+          size="sm"
+          className="graph-inspector glass-card"
+        >
           <CardHeader className="border-b">
             <CardTitle>{selectedNode.title}</CardTitle>
-            <CardDescription className="font-mono text-[11px]">{selectedNodeId}</CardDescription>
-            <CardAction>
-              <Button variant="ghost" size="icon-sm" onClick={() => setSelectedNodeId(null)} aria-label="Close node details">
+            <CardDescription className="font-mono text-[11px]">
+              {selectedNodeId}
+            </CardDescription>
+            <CardAction className="flex items-center gap-2">
+              <Badge variant={statusVariant(selectedStatus)}>
+                {selectedStatus}
+              </Badge>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setSelectedNodeId(null)}
+                aria-label="Close node details"
+              >
                 <XIcon data-icon="inline-start" />
               </Button>
             </CardAction>
           </CardHeader>
           <CardContent className="min-h-0 flex-1 p-0">
-            <ScrollArea className="h-full">
-              <div className="flex flex-col gap-5 p-4">
-                <div className="flex flex-wrap gap-2">
-                  <Badge>{selectedNode.category}</Badge>
-                  <Badge variant={statusVariant(selectedHistory?.status ?? "pending")}>
-                    {execution.current_node_id === selectedNodeId ? "running" : selectedHistory?.status ?? "pending"}
-                  </Badge>
-                  {selectedHistory?.agent_record?.model && (
-                    <Badge variant="outline">{selectedHistory.agent_record.model}</Badge>
-                  )}
-                </div>
-                <Detail title="Prompt" value={selectedNode.prompt} />
-                <Detail title="Required output" value={selectedNode.result_requirement} />
-                {selectedNode.guidance && <Detail title="Guidance" value={selectedNode.guidance} />}
-                <Detail title="Control" value={JSON.stringify(selectedNode.control, null, 2)} mono />
-                <Detail
-                  title="References"
-                  value={JSON.stringify(
-                    {
-                      policy: selectedNode.policy_refs,
-                      knowledge: selectedNode.knowledge_refs,
-                      skills: selectedNode.skills,
-                    },
-                    null,
-                    2
-                  )}
-                  mono
-                />
-                <div>
-                  <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">Latest response</p>
-                  <JsonValue value={selectedHistory?.result ?? selectedHistory?.errors} />
-                </div>
-              </div>
-            </ScrollArea>
+            <Tabs defaultValue="graph" className="h-full min-h-0 gap-0">
+              <TabsList
+                variant="line"
+                className="h-10 w-full shrink-0 rounded-none border-b px-4"
+              >
+                <TabsTrigger value="graph">Graph</TabsTrigger>
+                <TabsTrigger value="overlay">Overlay</TabsTrigger>
+              </TabsList>
+              <TabsContent value="graph" className="min-h-0">
+                <ScrollArea className="h-full">
+                  <div className="flex flex-col gap-5 p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-mono text-[11px] text-muted-foreground">
+                        graph.json
+                      </p>
+                      {selectedHistory?.agent_record?.model && (
+                        <Badge variant="outline">
+                          {selectedHistory.agent_record.model}
+                        </Badge>
+                      )}
+                    </div>
+                    <Detail title="Prompt" value={selectedNode.prompt} />
+                    <Detail
+                      title="Required output"
+                      value={selectedNode.result_requirement}
+                    />
+                    <SkillTags skills={selectedNode.skills} />
+                    <Disclosure
+                      title="Control"
+                      value={selectedNode.control}
+                    />
+                    <Disclosure
+                      title="References"
+                      value={{
+                        policy: selectedNode.policy_refs,
+                        knowledge: selectedNode.knowledge_refs,
+                      }}
+                    />
+                    <LatestResponse
+                      value={
+                        selectedHistory?.result ?? selectedHistory?.errors
+                      }
+                    />
+                  </div>
+                </ScrollArea>
+              </TabsContent>
+              <TabsContent value="overlay" className="min-h-0">
+                <ScrollArea className="h-full">
+                  <div className="flex flex-col gap-5 p-4">
+                    <p className="font-mono text-[11px] text-muted-foreground">
+                      {selectedOverlay
+                        ? `overlay.json / ${selectedOverlay.overlay_metadata.overlay_id} v${selectedOverlay.overlay_metadata.version}`
+                        : "No overlay.json"}
+                    </p>
+                    {selectedOverlayNode?.guidance ? (
+                      <Detail
+                        title="Guidance"
+                        value={selectedOverlayNode.guidance}
+                      />
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        No node-specific overlay guidance.
+                      </p>
+                    )}
+                    <SkillTags skills={selectedOverlayNode?.skills ?? []} />
+                    <Disclosure
+                      title="References"
+                      value={{
+                        knowledge: selectedOverlayNode?.knowledge_refs ?? [],
+                      }}
+                    />
+                  </div>
+                </ScrollArea>
+              </TabsContent>
+            </Tabs>
           </CardContent>
         </Card>
       )}
 
-      <div className="graph-legend" aria-hidden="true">
-        {['pending', 'running', 'completed', 'needs review'].map((status) => (
-          <span key={status}><i className={`legend-dot is-${status.replace(' ', '_')}`} />{status}</span>
-        ))}
+      <div className="graph-status-panel">
+        <p className="graph-package-name">{graphName}</p>
+        <div className="graph-legend" aria-hidden="true">
+          {["pending", "running", "completed", "needs review"].map(
+            (status) => (
+              <span key={status}>
+                <i className={`legend-dot is-${status.replace(" ", "_")}`} />
+                {status}
+              </span>
+            )
+          )}
+        </div>
       </div>
     </main>
   )
 }
 
-function Detail({ title, value, mono = false }: { title: string; value: string; mono?: boolean }) {
+function Detail({
+  title,
+  value,
+}: {
+  title: string
+  value: string
+}) {
   return (
     <section>
-      <p className="mb-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</p>
-      <p className={mono ? "whitespace-pre-wrap font-mono text-xs leading-relaxed" : "text-sm leading-relaxed"}>{value}</p>
+      <p className="mb-1.5 text-xs font-medium tracking-wider text-muted-foreground uppercase">
+        {title}
+      </p>
+      <p className="text-[13px] leading-relaxed">{value}</p>
+    </section>
+  )
+}
+
+function SkillTags({
+  skills,
+}: {
+  skills: Array<Record<string, unknown> | string>
+}) {
+  return (
+    <section>
+      <p className="mb-2 text-xs font-medium tracking-wider text-muted-foreground uppercase">
+        Skills
+      </p>
+      {skills.length ? (
+        <div className="flex flex-wrap gap-2">
+          {skills.map((skill, index) => {
+            const label =
+              typeof skill === "string"
+                ? skill
+                : typeof skill.ref === "string"
+                  ? skill.ref
+                  : JSON.stringify(skill)
+            return (
+              <Badge key={`${label}-${index}`} variant="secondary" title={label}>
+                {label}
+              </Badge>
+            )
+          })}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          No skills bound in this layer.
+        </p>
+      )}
+    </section>
+  )
+}
+
+function Disclosure({ title, value }: { title: string; value: unknown }) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <Collapsible open={open} onOpenChange={(nextOpen) => setOpen(nextOpen)}>
+      <CollapsibleTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-between px-0"
+          />
+        }
+      >
+        <span className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+          {title}
+        </span>
+        <ChevronDownIcon
+          data-icon="inline-end"
+          className={cn(
+            "text-muted-foreground transition-transform",
+            open && "rotate-180"
+          )}
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <pre className="mt-2 overflow-auto rounded-lg border bg-background/70 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+          {JSON.stringify(value, null, 2)}
+        </pre>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function LatestResponse({ value }: { value: unknown }) {
+  return (
+    <section>
+      <p className="mb-2 text-xs font-medium tracking-wider text-muted-foreground uppercase">
+        Latest response
+      </p>
+      <JsonValue value={value} />
     </section>
   )
 }

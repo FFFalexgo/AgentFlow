@@ -3,7 +3,7 @@ import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { AppSidebar, type Page } from "@/components/app-sidebar"
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { GraphPage } from "@/pages/graph-page"
 import { PolicyPage } from "@/pages/policy-page"
@@ -28,16 +28,6 @@ export function App() {
     <SidebarProvider defaultOpen={false}>
       <AppSidebar page={page} onNavigate={setPage} />
       <SidebarInset className="min-w-0 overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border/60 px-4">
-          <SidebarTrigger />
-          <div className="h-4 w-px bg-border" />
-          <div className="min-w-0">
-            <p className="text-sm font-medium capitalize">{page}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {packagePath || "No graph package discovered"}
-            </p>
-          </div>
-        </header>
         {!bootstrap ? (
           <div className="flex flex-1 items-center justify-center text-muted-foreground">
             <LoaderCircleIcon className="animate-spin" />

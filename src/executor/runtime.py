@@ -37,13 +37,15 @@ class ExecutionCoordinator:
         *,
         workspace: ExecutionWorkspace,
         session: Any | None = None,
+        model_id: str | None = None,
     ) -> None:
-        try:
-            model_id = load_bedrock_model_ids()["executor"]
-        except KeyError as error:
-            raise AWSConfigurationError(
-                "Bedrock model configuration requires [agents.executor]."
-            ) from error
+        if model_id is None:
+            try:
+                model_id = load_bedrock_model_ids()["executor"]
+            except KeyError as error:
+                raise AWSConfigurationError(
+                    "Bedrock model configuration requires [agents.executor]."
+                ) from error
         if not model_id or not model_id.strip():
             raise AWSConfigurationError(
                 "Agent 'executor' requires a model_id before execution."

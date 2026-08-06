@@ -37,13 +37,18 @@ export type GraphNode = {
   category: string
   prompt: string
   result_requirement: string
-  guidance?: string
   policy_refs: Array<Record<string, string>>
   knowledge_refs: Array<Record<string, string>>
   skills: Array<Record<string, unknown> | string>
   control: NodeControl
   next?: string[]
   branches?: Record<string, { description: string; next: string[] }>
+}
+
+export type OverlayNode = {
+  guidance?: string
+  knowledge_refs?: Array<Record<string, string>>
+  skills?: Array<Record<string, unknown> | string>
 }
 
 export type GraphDocument = {
@@ -55,6 +60,14 @@ export type GraphDocument = {
   }
   entry_nodes: string[]
   nodes: Record<string, GraphNode>
+  overlay: {
+    overlay_metadata: {
+      overlay_id: string
+      version: string
+    }
+    graph_guidance?: string
+    nodes: Record<string, OverlayNode>
+  } | null
   package: { path: string; graph_hash: string; has_overlay: boolean }
 }
 

@@ -1,21 +1,21 @@
 """Serve the local executor visualization and its JSON API."""
 
 import argparse
+import base64
+import binascii
 import json
 import mimetypes
-import os
 import re
 import sys
 import tempfile
 import threading
 import time
-import tomllib
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
@@ -28,7 +28,6 @@ if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
 from aws.settings import (
-    DEFAULT_AGENT_CONFIG,
     DEFAULT_ENV_FILE,
     load_aws_settings,
     load_bedrock_model_ids,
@@ -41,6 +40,9 @@ STATIC_ROOT = Path(__file__).resolve().parent / "frontend" / "dist"
 GRAPH_SEARCH_ROOT = PROJECT_ROOT / "graph"
 INPUT_SEARCH_ROOT = PROJECT_ROOT / "input"
 MAX_REQUEST_BYTES = 2_000_000
+MAX_IMPORT_REQUEST_BYTES = 36_000_000
+MAX_IMPORTED_BYTES = 24_000_000
+MAX_IMPORTED_FILES = 500
 SAFE_AGENT_ROLE = re.compile(r"^[a-z][a-z0-9_-]*$")
 
 
@@ -118,6 +120,7 @@ class ExecutionRecord:
     input_package_path: Path | None
     graph_document: dict[str, Any]
     mode: str
+    executor_model_id: str | None
     status: str = "starting"
     started_at: str = field(default_factory=_utc_now)
     completed_at: str | None = None
@@ -133,8 +136,14 @@ class ExecutionRecord:
 class VisualizationState:
     """Coordinate validated packages, executor runs, and UI state."""
 
-    def __init__(self, *, simulation_delay: float = 0.55) -> None:
+    def __init__(
+        self,
+        *,
+        simulation_delay: float = 0.55,
+        input_root: Path | str | None = None,
+    ) -> None:
         self.simulation_delay = simulation_delay
+        self.input_root = Path(input_root or INPUT_SEARCH_ROOT).resolve()
         self.lock = threading.RLock()
         self.current: ExecutionRecord | None = None
 
@@ -185,7 +194,7 @@ class VisualizationState:
     def list_input_packages(self, policy_id: str) -> list[dict[str, str]]:
         """List reusable execution-input directories for one policy."""
 
-        policy_root = INPUT_SEARCH_ROOT / policy_id
+        policy_root = self.input_root / policy_id
         if not policy_root.is_dir():
             return []
         return [
@@ -200,16 +209,145 @@ class VisualizationState:
             if input_package.is_dir() and not input_package.is_symlink()
         ]
 
+    def import_input_package(
+        self,
+        package_text: str,
+        name: str,
+        files: Any,
+    ) -> dict[str, str]:
+        """Import a bounded browser-selected folder below the input root."""
+
+        package_path = self._resolve_package(package_text)
+        policy_id = PolicyGraph.load(package_path).policy_id
+        if not isinstance(name, str) or not name.strip():
+            raise APIError(
+                "The imported folder must have a name.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        name = name.strip()
+        if (
+            name in {".", ".."}
+            or Path(name).name != name
+            or Path(name).is_absolute()
+            or "/" in name
+            or "\\" in name
+        ):
+            raise APIError(
+                "The imported folder name is invalid.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        if not isinstance(files, list) or not files:
+            raise APIError(
+                "Select a folder containing at least one file.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        if len(files) > MAX_IMPORTED_FILES:
+            raise APIError(
+                f"An input folder may contain at most {MAX_IMPORTED_FILES} files.",
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+            )
+
+        decoded_files: list[tuple[PurePosixPath, bytes]] = []
+        seen_paths: set[str] = set()
+        total_bytes = 0
+        for file_entry in files:
+            if not isinstance(file_entry, dict):
+                raise APIError(
+                    "Each imported file must be an object.",
+                    HTTPStatus.BAD_REQUEST,
+                )
+            path_text = file_entry.get("path")
+            content_text = file_entry.get("content_base64")
+            if (
+                not isinstance(path_text, str)
+                or not path_text
+                or "\\" in path_text
+            ):
+                raise APIError(
+                    "An imported file path is invalid.",
+                    HTTPStatus.BAD_REQUEST,
+                )
+            relative_path = PurePosixPath(path_text)
+            if relative_path.is_absolute() or any(
+                part in {"", ".", ".."} for part in relative_path.parts
+            ):
+                raise APIError(
+                    "Imported files must stay inside the selected folder.",
+                    HTTPStatus.BAD_REQUEST,
+                )
+            path_key = relative_path.as_posix().casefold()
+            if path_key in seen_paths:
+                raise APIError(
+                    "The imported folder contains duplicate file paths.",
+                    HTTPStatus.BAD_REQUEST,
+                )
+            seen_paths.add(path_key)
+            if not isinstance(content_text, str):
+                raise APIError(
+                    "Imported file content must be base64 text.",
+                    HTTPStatus.BAD_REQUEST,
+                )
+            try:
+                content = base64.b64decode(content_text, validate=True)
+            except (binascii.Error, ValueError) as error:
+                raise APIError(
+                    "Imported file content is not valid base64.",
+                    HTTPStatus.BAD_REQUEST,
+                ) from error
+            total_bytes += len(content)
+            if total_bytes > MAX_IMPORTED_BYTES:
+                raise APIError(
+                    "The selected input folder is too large.",
+                    HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                )
+            decoded_files.append((relative_path, content))
+
+        policy_root = (self.input_root / policy_id).resolve()
+        destination = (policy_root / name).resolve()
+        if destination.parent != policy_root:
+            raise APIError(
+                "The imported folder must stay inside the policy input root.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        policy_root.mkdir(parents=True, exist_ok=True)
+        if destination.exists():
+            raise APIError(
+                f"Input folder '{name}' already exists.",
+                HTTPStatus.CONFLICT,
+            )
+        try:
+            with tempfile.TemporaryDirectory(
+                prefix=".agentflow-import-",
+                dir=policy_root,
+            ) as temporary_directory:
+                temporary_root = Path(temporary_directory)
+                for relative_path, content in decoded_files:
+                    target = temporary_root.joinpath(*relative_path.parts)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content)
+                temporary_root.replace(destination)
+        except OSError as error:
+            raise APIError(
+                "The input folder could not be imported.",
+                HTTPStatus.BAD_REQUEST,
+            ) from error
+        return {
+            "path": (Path("input") / policy_id / name).as_posix(),
+            "name": name,
+            "policy_id": policy_id,
+        }
+
     def load_graph(self, package_text: str) -> dict[str, Any]:
-        """Load one validated graph and add non-authoritative UI guidance."""
+        """Load one validated graph and its optional overlay."""
 
         package_path = self._resolve_package(package_text)
         graph = PolicyGraph.load(package_path)
         document = json.loads(graph.graph_path.read_text(encoding="utf-8"))
-        for node_id, node in document["nodes"].items():
-            guidance = graph.node_guidance(node_id)
-            if guidance:
-                node["guidance"] = guidance
+        document["overlay"] = (
+            json.loads(graph.overlay_path.read_text(encoding="utf-8"))
+            if graph.overlay_path is not None
+            else None
+        )
         document["package"] = {
             "path": package_path.relative_to(PROJECT_ROOT).as_posix(),
             "graph_hash": graph.graph_hash,
@@ -263,6 +401,7 @@ class VisualizationState:
         mode: str,
         input_package_text: str = "",
         credentials: BedrockCredentials | None = None,
+        agents: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Start a simulated preview or the real ExecutionCoordinator."""
 
@@ -294,6 +433,7 @@ class VisualizationState:
             graph.policy_id,
         )
         graph_document = self.load_graph(package_text)
+        session_agents = self._validate_agent_models(agents)
         execution_id = (
             f"console-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-"
             f"{uuid.uuid4().hex[:6]}"
@@ -304,6 +444,7 @@ class VisualizationState:
             input_package_path=input_package_path,
             graph_document=graph_document,
             mode=mode,
+            executor_model_id=session_agents.get("executor"),
         )
         record.messages.append(
             {
@@ -314,7 +455,7 @@ class VisualizationState:
         )
 
         if mode == "live":
-            executor_model = load_bedrock_model_ids().get("executor")
+            executor_model = record.executor_model_id
             if not executor_model or not executor_model.strip():
                 raise APIError(
                     "Configure an executor model before a live run.",
@@ -334,6 +475,7 @@ class VisualizationState:
             record.coordinator = ExecutionCoordinator(
                 workspace=record.workspace,
                 session=(credentials or BedrockCredentials()).create_session(),
+                model_id=executor_model,
             )
 
         target = (
@@ -377,8 +519,10 @@ class VisualizationState:
                     PROJECT_ROOT
                 ).as_posix(),
                 "input_package": (
-                    record.input_package_path.relative_to(
-                        PROJECT_ROOT
+                    (
+                        Path("input")
+                        / record.graph_document["graph_metadata"]["policy_id"]
+                        / record.input_package_path.name
                     ).as_posix()
                     if record.input_package_path is not None
                     else None
@@ -482,10 +626,20 @@ class VisualizationState:
             "error": None,
         }
 
-    def save_agent_models(self, agents: dict[str, Any]) -> dict[str, Any]:
-        """Persist model selections for the currently declared agent roles."""
+    def _validate_agent_models(
+        self,
+        agents: dict[str, Any] | None,
+    ) -> dict[str, str | None]:
+        """Validate session model selections without persisting them."""
 
         configured = load_bedrock_model_ids()
+        if agents is None:
+            return configured
+        if not isinstance(agents, dict):
+            raise APIError(
+                "The agents field must be an object.",
+                HTTPStatus.BAD_REQUEST,
+            )
         if set(agents) != set(configured):
             raise APIError(
                 "Model settings must include each configured agent role once.",
@@ -504,8 +658,7 @@ class VisualizationState:
                     HTTPStatus.BAD_REQUEST,
                 )
             normalized[role] = model_id.strip()
-        _write_agent_config(normalized)
-        return {"agents": load_bedrock_model_ids()}
+        return normalized
 
     def _resolve_package(self, package_text: str) -> Path:
         if not isinstance(package_text, str) or not package_text.strip():
@@ -537,8 +690,24 @@ class VisualizationState:
             )
         if not input_package_text.strip():
             return None
-        policy_root = (INPUT_SEARCH_ROOT / policy_id).resolve()
-        candidate = (PROJECT_ROOT / input_package_text).resolve()
+        reference = PurePosixPath(input_package_text)
+        if (
+            len(reference.parts) != 3
+            or reference.parts[:2] != ("input", policy_id)
+        ):
+            raise APIError(
+                "Execution inputs must be an immediate child of "
+                f"input/{policy_id}.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        policy_root = (self.input_root / policy_id).resolve()
+        unresolved_candidate = policy_root / reference.name
+        if unresolved_candidate.is_symlink():
+            raise APIError(
+                "The selected execution input does not exist.",
+                HTTPStatus.NOT_FOUND,
+            )
+        candidate = unresolved_candidate.resolve()
         if candidate.parent != policy_root:
             raise APIError(
                 "Execution inputs must be an immediate child of "
@@ -577,7 +746,7 @@ class VisualizationState:
         try:
             document = record.graph_document
             nodes = document["nodes"]
-            configured_model = load_bedrock_model_ids().get("executor")
+            configured_model = record.executor_model_id
             for entry_id in document["entry_nodes"]:
                 node_id: str | None = entry_id
                 visited: set[str] = set()
@@ -643,38 +812,6 @@ def _preview_route(node: dict[str, Any]) -> tuple[list[str], str | None]:
     return list(branch["next"]), outcome
 
 
-def _write_agent_config(agents: dict[str, str | None]) -> None:
-    lines = [
-        "# Model assignments managed by the executor visualization.",
-        "# Live execution may be networked and billable.",
-        "",
-    ]
-    for role in sorted(agents):
-        lines.append(f"[agents.{role}]")
-        model_id = agents[role]
-        if model_id is None:
-            lines.append("# model_id = \"<approved-model-id>\"")
-        else:
-            lines.append(f"model_id = {json.dumps(model_id)}")
-        lines.append("")
-    document = "\n".join(lines)
-    tomllib.loads(document)
-    temporary_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=DEFAULT_AGENT_CONFIG.parent,
-            delete=False,
-        ) as stream:
-            stream.write(document)
-            temporary_path = Path(stream.name)
-        os.replace(temporary_path, DEFAULT_AGENT_CONFIG)
-    finally:
-        if temporary_path is not None and temporary_path.exists():
-            temporary_path.unlink()
-
-
 class VisualizationHandler(BaseHTTPRequestHandler):
     """HTTP handler for static assets and the local JSON API."""
 
@@ -702,11 +839,25 @@ class VisualizationHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         path = urlsplit(self.path).path
         try:
-            payload = self._read_json()
+            request_limit = (
+                MAX_IMPORT_REQUEST_BYTES
+                if path == "/api/input-packages"
+                else MAX_REQUEST_BYTES
+            )
+            payload = self._read_json(request_limit)
             if path == "/api/graph":
                 self._send_json(self.state.load_graph(payload.get("package", "")))
             elif path == "/api/policy":
                 self._send_json(self.state.load_policy(payload.get("package", "")))
+            elif path == "/api/input-packages":
+                self._send_json(
+                    self.state.import_input_package(
+                        payload.get("package", ""),
+                        payload.get("name", ""),
+                        payload.get("files"),
+                    ),
+                    HTTPStatus.CREATED,
+                )
             elif path == "/api/executions":
                 result = self.state.start_execution(
                     package_text=payload.get("package", ""),
@@ -716,6 +867,7 @@ class VisualizationHandler(BaseHTTPRequestHandler):
                     credentials=BedrockCredentials.from_payload(
                         payload.get("credentials")
                     ),
+                    agents=payload.get("agents"),
                 )
                 self._send_json(result, HTTPStatus.ACCEPTED)
             elif path == "/api/messages":
@@ -743,31 +895,7 @@ class VisualizationHandler(BaseHTTPRequestHandler):
                 HTTPStatus.INTERNAL_SERVER_ERROR,
             )
 
-    def do_PUT(self) -> None:
-        path = urlsplit(self.path).path
-        try:
-            payload = self._read_json()
-            if path != "/api/agents":
-                self._send_error("Route not found.", HTTPStatus.NOT_FOUND)
-                return
-            agents = payload.get("agents")
-            if not isinstance(agents, dict):
-                raise APIError(
-                    "The agents field must be an object.",
-                    HTTPStatus.BAD_REQUEST,
-                )
-            self._send_json(self.state.save_agent_models(agents))
-        except APIError as error:
-            self._send_error(str(error), error.status)
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            self._send_error("Request body must be valid JSON.", HTTPStatus.BAD_REQUEST)
-        except Exception as error:
-            self._send_error(
-                f"Server error ({type(error).__name__}).",
-                HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
-
-    def _read_json(self) -> dict[str, Any]:
+    def _read_json(self, max_bytes: int = MAX_REQUEST_BYTES) -> dict[str, Any]:
         length_text = self.headers.get("Content-Length", "0")
         try:
             length = int(length_text)
@@ -776,7 +904,7 @@ class VisualizationHandler(BaseHTTPRequestHandler):
                 "Content-Length must be an integer.",
                 HTTPStatus.BAD_REQUEST,
             ) from error
-        if length <= 0 or length > MAX_REQUEST_BYTES:
+        if length <= 0 or length > max_bytes:
             raise APIError(
                 "Request body is empty or too large.",
                 HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
@@ -873,8 +1001,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument(
+        "--input-root",
+        type=Path,
+        default=INPUT_SEARCH_ROOT,
+        help="Reusable execution-input root (default: project input directory).",
+    )
     arguments = parser.parse_args()
-    server = create_server(arguments.host, arguments.port)
+    server = create_server(
+        arguments.host,
+        arguments.port,
+        state=VisualizationState(input_root=arguments.input_root),
+    )
     print(f"Executor visualization: http://{arguments.host}:{arguments.port}")
     print("Press Ctrl+C to stop.")
     try:

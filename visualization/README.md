@@ -18,6 +18,12 @@ Use a different local port when needed:
 & '.\.venv\Scripts\python.exe' -m visualization.server --port 9000
 ```
 
+Use a different reusable-input root when the inputs should live outside the project:
+
+```powershell
+& '.\.venv\Scripts\python.exe' -m visualization.server --input-root 'D:\AgentFlow Inputs'
+```
+
 ## Frontend development
 
 The compiled frontend under `frontend/dist` is a committed runtime asset. npm is needed only when changing files under `frontend/src`. Rebuild the packaged asset from `visualization/frontend` after a frontend change:
@@ -30,7 +36,7 @@ npm run build
 ## Interface
 
 - Validated graph package discovery under `graph/`.
-- Optional execution-input discovery under `input/<policy_id>/<execution-input>/`.
+- Optional execution-input discovery and safe folder import under `input/<policy_id>/<execution-input>/`.
 - A collapsed AgentFlow sidebar with Policy and Graph pages only.
 - GitHub-style rendering of the original package policy markdown.
 - A D3 DAG canvas with pan, zoom, node status, active-node lighting, and click-through details.
@@ -39,16 +45,16 @@ npm run build
 - A preview mode that exercises the monitoring interface without invoking a model.
 - A live mode that instantiates `PolicyGraph`, `ExecutionWorkspace`, and `ExecutionCoordinator` directly.
 - A non-inference Bedrock connection check and available text model discovery.
-- Agent-role model assignment persisted to `config/agents.toml`.
+- Session-only agent-role model selection used by preview and live runs.
 - Runtime user request staging and subsequent operator messages written to the live workspace `inputs/` directory.
 
 ## Live execution
 
-Live execution uses the executor model assigned in `config/agents.toml`. It is networked, may incur AWS charges, and creates a durable workspace under `runtime/<policy-id>/<execution-id>`.
+Live execution uses the executor model selected in the current browser session. It is networked, may incur AWS charges, and creates a durable workspace under `runtime/<policy-id>/<execution-id>`.
 
-An execution input is optional. When selected, the server copies the contents of `input/<policy_id>/<execution-input>/` into the new workspace and writes the current request to `inputs/user-request.txt`. The reusable source folder is not modified. If no folder is selected, the workspace contains only the runtime request.
+An execution input is optional. The default reusable-input root is the project `input/` directory and can be changed with `--input-root`. The interface can import one browser-selected folder below the selected policy, or use an existing folder. Imports are limited to 500 files and 24 MB, and an existing folder is never overwritten. When selected, the server copies the folder contents into the new workspace and writes the current request to `inputs/user-request.txt`. The reusable source folder is not modified. If no folder is selected, the workspace contains only the runtime request.
 
-AWS access keys entered in the interface are masked and held only in frontend memory long enough to make the requested connection check or live run. They are never written to disk, logged, returned in API responses, or included in diagnostics. Leaving the fields empty uses the repository's normal boto3 credential chain.
+AWS credentials can be pasted into one interface field as `export AWS_NAME="value"` lines. The pasted block is held only in frontend memory for the browser session and is sent only for a connection check or live run. It is never written to disk, logged, returned in API responses, or included in diagnostics. Leaving the field empty uses the repository's normal boto3 credential chain.
 
 ## Human review boundary
 

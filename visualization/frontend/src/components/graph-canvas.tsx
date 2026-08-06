@@ -13,6 +13,7 @@ type GraphCanvasProps = {
 type PositionedNode = {
   id: string
   title: string
+  titleLines: string[]
   category: string
   x: number
   y: number
@@ -21,6 +22,13 @@ type PositionedNode = {
 }
 
 type Edge = { source: string; target: string }
+
+const NODE_WIDTH = 190
+const NODE_HALF_WIDTH = NODE_WIDTH / 2
+const NODE_HORIZONTAL_GAP = 230
+const NODE_VERTICAL_GAP = 56
+const TITLE_LINE_HEIGHT = 17
+const GRAPH_TOP_OFFSET = 76
 
 function graphEdges(graph: GraphDocument): Edge[] {
   const edges = new Map<string, Edge>()
@@ -74,22 +82,31 @@ function graphLayers(graph: GraphDocument, edges: Edge[]): string[][] {
   return layers.filter(Boolean)
 }
 
-function nodeHeight(category: string) {
-  return category === "decide" ? 88 : 72
+function wrapTitle(value: string, maxCharacters: number) {
+  return value.trim().split(/\s+/).reduce((lines, word) => {
+    const current = lines.at(-1)
+    if (!current || `${current} ${word}`.length > maxCharacters) {
+      lines.push(word)
+    } else {
+      lines[lines.length - 1] = `${current} ${word}`
+    }
+    return lines
+  }, [] as string[])
+}
+
+function nodeHeight(category: string, lineCount: number) {
+  const baseHeight = category === "decide" ? 112 : 82
+  return baseHeight + Math.max(0, lineCount - 2) * TITLE_LINE_HEIGHT
 }
 
 function nodePath(category: string, height: number) {
   if (category === "decide") {
-    return `M95,0 L190,${height / 2} L95,${height} L0,${height / 2} Z`
+    return `M${NODE_HALF_WIDTH},0 L${NODE_WIDTH},${height / 2} L${NODE_HALF_WIDTH},${height} L0,${height / 2} Z`
   }
   if (category === "observe") {
-    return `M12,0 H174 L190,16 V${height - 12} Q190,${height} 178,${height} H12 Q0,${height} 0,${height - 12} V12 Q0,0 12,0 Z`
+    return `M12,0 H174 L${NODE_WIDTH},16 V${height - 12} Q${NODE_WIDTH},${height} 178,${height} H12 Q0,${height} 0,${height - 12} V12 Q0,0 12,0 Z`
   }
-  return `M12,0 H178 Q190,0 190,12 V${height - 12} Q190,${height} 178,${height} H12 Q0,${height} 0,${height - 12} V12 Q0,0 12,0 Z`
-}
-
-function truncate(value: string, length: number) {
-  return value.length > length ? `${value.slice(0, length - 1)}…` : value
+  return `M12,0 H178 Q${NODE_WIDTH},0 ${NODE_WIDTH},12 V${height - 12} Q${NODE_WIDTH},${height} 178,${height} H12 Q0,${height} 0,${height - 12} V12 Q0,0 12,0 Z`
 }
 
 export function GraphCanvas({
@@ -102,7 +119,7 @@ export function GraphCanvas({
   const svgRef = useRef<SVGSVGElement>(null)
   const transformRef = useRef(d3.zoomIdentity)
   const graphIdRef = useRef("")
-  const [size, setSize] = useState({ width: 1200, height: 800 })
+  const [size, setSize] = useState({ width: 0, height: 0 })
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -117,7 +134,7 @@ export function GraphCanvas({
   }, [])
 
   useEffect(() => {
-    if (!svgRef.current) return
+    if (!svgRef.current || !size.width || !size.height) return
     const svg = d3.select(svgRef.current)
     svg.selectAll("*").remove()
 
@@ -125,21 +142,35 @@ export function GraphCanvas({
     const layers = graphLayers(graph, edges)
     const history = new Map(execution.history.map((entry) => [entry.node_id, entry.status]))
     const centerX = Math.max(size.width / 2, 470)
-    const nodes: PositionedNode[] = layers.flatMap((layer, depth) =>
-      layer.map((id, index) => {
+    const nodeRows = layers.map((layer) =>
+      layer.map((id) => {
         const category = graph.nodes[id].category
+        const title = graph.nodes[id].title
+        const titleLines = wrapTitle(title, category === "decide" ? 17 : 25)
         return {
           id,
-          title: graph.nodes[id].title,
+          title,
+          titleLines,
           category,
-          x: centerX + (index - (layer.length - 1) / 2) * 230,
-          y: 100 + depth * 140,
-          height: nodeHeight(category),
+          x: 0,
+          y: 0,
+          height: nodeHeight(category, titleLines.length),
           status:
             execution.current_node_id === id ? "running" : history.get(id) ?? "pending",
         }
       })
     )
+    let nextLayerTop = 0
+    const nodes: PositionedNode[] = nodeRows.flatMap((layer) => {
+      const layerHeight = Math.max(...layer.map((item) => item.height))
+      const layerCenterY = nextLayerTop + layerHeight / 2
+      nextLayerTop += layerHeight + NODE_VERTICAL_GAP
+      return layer.map((item, index) => ({
+        ...item,
+        x: centerX + (index - (layer.length - 1) / 2) * NODE_HORIZONTAL_GAP,
+        y: layerCenterY,
+      }))
+    })
     const positions = new Map(nodes.map((node) => [node.id, node]))
     const root = svg.append("g")
 
@@ -199,7 +230,9 @@ export function GraphCanvas({
       .attr("role", "button")
       .attr("tabindex", 0)
       .attr("aria-label", (item) => `${item.title}, ${item.status}`)
-      .attr("transform", (item) => `translate(${item.x - 95},${item.y - item.height / 2})`)
+      .attr("transform", (item) =>
+        `translate(${item.x - NODE_HALF_WIDTH},${item.y - item.height / 2})`
+      )
       .on("click", (_, item) => onSelectNode(item.id))
       .on("keydown", (event: KeyboardEvent, item) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -215,23 +248,32 @@ export function GraphCanvas({
     node
       .append("circle")
       .attr("class", "graph-node-signal")
-      .attr("cx", (item) => (item.category === "decide" ? 95 : 18))
-      .attr("cy", (item) => (item.category === "decide" ? 13 : 18))
-      .attr("r", 4)
+      .attr("cx", (item) => (item.category === "decide" ? 68 : 18))
+      .attr("cy", (item) => (item.category === "decide" ? 30 : 19))
+      .attr("r", 3)
     node
       .append("text")
       .attr("class", "graph-node-category")
-      .attr("x", (item) => (item.category === "decide" ? 95 : 30))
-      .attr("y", (item) => (item.category === "decide" ? 32 : 21))
-      .attr("text-anchor", (item) => (item.category === "decide" ? "middle" : "start"))
-      .text((item) => `${item.category} · ${item.status}`)
+      .attr("x", (item) => (item.category === "decide" ? 78 : 28))
+      .attr("y", (item) => (item.category === "decide" ? 33 : 22))
+      .text((item) => item.category)
     node
       .append("text")
       .attr("class", "graph-node-title")
-      .attr("x", (item) => (item.category === "decide" ? 95 : 16))
-      .attr("y", (item) => (item.category === "decide" ? 59 : 47))
+      .attr("x", (item) => (item.category === "decide" ? NODE_HALF_WIDTH : 16))
       .attr("text-anchor", (item) => (item.category === "decide" ? "middle" : "start"))
-      .text((item) => truncate(item.title, 28))
+      .each(function (item) {
+        const titleCenterY = item.height * (item.category === "decide" ? 0.62 : 0.64)
+        const firstLineY =
+          titleCenterY - ((item.titleLines.length - 1) * TITLE_LINE_HEIGHT) / 2
+        d3.select(this)
+          .selectAll("tspan")
+          .data(item.titleLines)
+          .join("tspan")
+          .attr("x", item.category === "decide" ? NODE_HALF_WIDTH : 16)
+          .attr("y", (_, index) => firstLineY + index * TITLE_LINE_HEIGHT)
+          .text((line) => line)
+      })
     node.append("title").text((item) => `${item.title}\n${item.id}`)
 
     const zoom = d3
@@ -250,7 +292,7 @@ export function GraphCanvas({
       if (bounds) {
         const scale = Math.min(1, (size.width * 0.72) / bounds.width)
         const x = size.width / 2 - scale * (bounds.x + bounds.width / 2)
-        const y = 56 - scale * bounds.y
+        const y = GRAPH_TOP_OFFSET - scale * bounds.y
         svg.call(zoom.transform, d3.zoomIdentity.translate(x, y).scale(scale))
       }
     } else {
