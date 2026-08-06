@@ -1,22 +1,13 @@
 # AgentFlow visualization
 
-AgentFlow is a local shadcn-based interface over the repository's validated policy graph and executor boundaries. The Python backend serves a compiled Vite React frontend and keeps graph loading, policy access, AWS checks, and execution lifecycle behind a small JSON API.
-
-## Build
-
-From `visualization/frontend`:
-
-```powershell
-npm install
-npm run build
-```
+AgentFlow is a local shadcn-based interface over the repository's validated policy graph and executor boundaries. The Python backend serves the packaged static frontend and keeps graph loading, policy access, AWS checks, and execution lifecycle behind a small JSON API.
 
 ## Run
 
-From the project root:
+No Node.js or npm installation is required. From the project root:
 
 ```powershell
-& 'C:\Coding\Policy-to-skill-typed-graph_v0\.venv\Scripts\python.exe' -m visualization.server
+& '.\.venv\Scripts\python.exe' -m visualization.server
 ```
 
 Open [http://127.0.0.1:8766](http://127.0.0.1:8766).
@@ -24,7 +15,16 @@ Open [http://127.0.0.1:8766](http://127.0.0.1:8766).
 Use a different local port when needed:
 
 ```powershell
-& 'C:\Coding\Policy-to-skill-typed-graph_v0\.venv\Scripts\python.exe' -m visualization.server --port 9000
+& '.\.venv\Scripts\python.exe' -m visualization.server --port 9000
+```
+
+## Frontend development
+
+The compiled frontend under `frontend/dist` is a committed runtime asset. npm is needed only when changing files under `frontend/src`. Rebuild the packaged asset from `visualization/frontend` after a frontend change:
+
+```powershell
+npm install
+npm run build
 ```
 
 ## Interface
@@ -58,6 +58,6 @@ The current `ExecutionCoordinator` treats `needs_review` as a terminal status. W
 
 - `server.py` owns package validation, policy access, sanitized AWS operations, model assignments, execution lifecycle, static asset serving, and JSON routes.
 - `frontend/src` contains the React pages, shadcn components, and D3 graph canvas.
-- `frontend/dist` is the ignored Vite build output served by the Python process.
+- `frontend/dist` is the committed static application served directly by the Python process.
 
 The frontend polls the local execution snapshot while a run is visible. For a live run, in-progress state comes from `ExecutionCoordinator.current_node_id`, and finalized status comes from the workspace's validated append-only history.

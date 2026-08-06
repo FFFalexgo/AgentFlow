@@ -13,6 +13,14 @@ from visualization.server import (
 PACKAGE_PATH = "graph/DLMLFRAUD-124-PAYSTUB"
 
 
+def test_static_frontend_bundle_is_packaged() -> None:
+    static_root = server_module.STATIC_ROOT
+
+    assert (static_root / "index.html").is_file()
+    assert next((static_root / "assets").glob("*.js"), None) is not None
+    assert next((static_root / "assets").glob("*.css"), None) is not None
+
+
 def test_load_graph_returns_validated_package_with_ui_metadata() -> None:
     state = VisualizationState(simulation_delay=0)
 

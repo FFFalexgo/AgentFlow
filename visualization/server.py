@@ -798,8 +798,7 @@ class VisualizationHandler(BaseHTTPRequestHandler):
             raise APIError("Static path is invalid.", HTTPStatus.BAD_REQUEST) from error
         if not candidate.is_file():
             raise APIError(
-                "Frontend asset not found. Run 'npm run build' in "
-                "visualization/frontend.",
+                "Packaged frontend asset not found in visualization/frontend/dist.",
                 HTTPStatus.NOT_FOUND,
             )
         content_type = mimetypes.guess_type(candidate.name)[0] or (
