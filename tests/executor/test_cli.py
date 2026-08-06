@@ -8,7 +8,6 @@ from langchain_core.language_models.fake_chat_models import (
 )
 
 import executor.cli as cli_module
-import executor.runtime as runtime_module
 from aws.settings import AWSSettings
 from executor.agent.deepagent import NodeExecutor
 from executor.cli import main
@@ -49,17 +48,17 @@ def test_run_resume_and_inspect_commands_are_deterministic(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(
-        runtime_module,
+        cli_module,
         "create_bedrock_client",
         lambda _: object(),
     )
     monkeypatch.setattr(
-        runtime_module,
+        cli_module,
         "load_bedrock_model_ids",
         lambda: {"executor": "test-model-id"},
     )
     monkeypatch.setattr(
-        runtime_module,
+        cli_module,
         "ChatBedrockConverse",
         lambda **_: FakeMessagesListChatModel(responses=[]),
     )

@@ -1,3 +1,4 @@
+import sqlite3
 import shutil
 from pathlib import Path
 from typing import Any
@@ -8,6 +9,7 @@ from langchain_core.language_models.fake_chat_models import (
     FakeMessagesListChatModel,
 )
 from langchain_core.runnables import RunnableLambda
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import START, StateGraph
 from langgraph.prebuilt import ToolRuntime
@@ -119,6 +121,7 @@ def capture_attempt(
         workspace=workspace,
         model=FakeMessagesListChatModel(responses=[]),
         profile_key="test-provider:test-model",
+        checkpointer=InMemorySaver(),
     )
     node = NodeExecutionSpec(workspace=workspace, node_id=node_id)
     result = runtime.run_attempt(
@@ -147,7 +150,7 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert captured["memory"] == ["/memory.md"]
     assert captured["skills"] is None
     assert captured["response_format"] is NodeResult
-    assert isinstance(captured["checkpointer"], SqliteSaver)
+    assert captured["checkpointer"] is runtime.checkpointer
     assert captured["system_prompt"].startswith(
         workspace.executor_prompt_path.read_text(encoding="utf-8").rstrip()
         + "\n\n"
@@ -190,6 +193,7 @@ def test_sequential_nodes_receive_their_own_instruction(
         workspace=workspace,
         model=FakeMessagesListChatModel(responses=[]),
         profile_key="test-provider:test-model",
+        checkpointer=InMemorySaver(),
     )
     first_node_id = NODE_ID
     second_node_id = workspace.graph.node(first_node_id)["next"][0]
@@ -223,6 +227,7 @@ def test_model_must_be_chat_model(
             workspace=workspace,
             model=model,
             profile_key="test-provider:test-model",
+            checkpointer=InMemorySaver(),
         )
 
 
@@ -249,6 +254,7 @@ def test_preconfigured_chat_model_is_passed_to_deep_agents(
         workspace=workspace,
         model=model,
         profile_key="test-provider",
+        checkpointer=InMemorySaver(),
     )
 
     executor.run_attempt(
@@ -458,7 +464,7 @@ def test_skill_version_is_checked_only_when_declared(
         NodeExecutionSpec(workspace=workspace, node_id=NODE_ID)
 
 
-def test_default_checkpointer_persists_raw_attempt_state(
+def test_configured_sqlite_checkpointer_persists_raw_attempt_state(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -480,6 +486,12 @@ def test_default_checkpointer_persists_raw_attempt_state(
         workspace=workspace,
         model=FakeMessagesListChatModel(responses=[]),
         profile_key="test-provider:test-model",
+        checkpointer=SqliteSaver(
+            sqlite3.connect(
+                workspace.raw_checkpoints_path,
+                check_same_thread=False,
+            )
+        ),
     )
     executor.run_attempt(
         node=NodeExecutionSpec(workspace=workspace, node_id=NODE_ID),
@@ -564,6 +576,7 @@ def test_retry_builds_fresh_agent_and_reloads_current_memory(
         workspace=workspace,
         model=FakeMessagesListChatModel(responses=[]),
         profile_key="test-provider:test-model",
+        checkpointer=InMemorySaver(),
     )
     node = NodeExecutionSpec(workspace=workspace, node_id=NODE_ID)
 

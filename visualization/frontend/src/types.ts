@@ -86,7 +86,18 @@ export type ExecutionSnapshot = {
   status: string
   current_node_id: string | null
   history: HistoryEntry[]
-  messages: Array<{ role: string; content: string; received_at: string }>
+  messages: Array<{
+    role: string
+    content: string
+    received_at: string
+    attachments?: Array<{
+      reference: string
+      name: string
+      media_type: string
+      kind: string
+      size: number | null
+    }>
+  }>
   error?: string | null
   mode?: string
   input_package?: string | null
@@ -103,6 +114,12 @@ export type BedrockCredentials = {
   access_key_id: string
   secret_access_key: string
   session_token: string
+}
+
+export type RequestAttachment = {
+  name: string
+  media_type: string
+  content_base64: string
 }
 
 export type AwsCheck = {

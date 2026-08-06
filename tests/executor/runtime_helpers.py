@@ -3,11 +3,6 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from langchain_core.language_models.fake_chat_models import (
-    FakeMessagesListChatModel,
-)
-
-
 from executor.graph import PolicyGraph
 from executor.runtime import ExecutionCoordinator
 from executor.workspace import ExecutionWorkspace
@@ -121,39 +116,39 @@ class ScriptedRunner:
         return {"structured_response": value}
 
 
+class ScriptedNodeExecutor:
+    def __init__(
+        self,
+        workspace: ExecutionWorkspace,
+        runner: Any,
+        *,
+        has_checkpoint: bool,
+    ) -> None:
+        self.workspace = workspace
+        self.runner = runner
+        self.model_id = "test-model-id"
+        self.has_checkpoint = has_checkpoint
+
+    def run_attempt(self, **arguments: Any) -> Any:
+        return self.runner.run_attempt(**arguments)
+
+    def has_attempt_checkpoint(self, *_: Any) -> bool:
+        return self.has_checkpoint
+
+
 def coordinator(
     workspace: ExecutionWorkspace,
     runner: Any,
-    monkeypatch: Any,
+    _monkeypatch: Any,
     *,
     has_checkpoint: bool = False,
 ) -> ExecutionCoordinator:
-    import executor.runtime as runtime_module
-
-    monkeypatch.setattr(
-        runtime_module,
-        "create_bedrock_client",
-        lambda _: object(),
+    executor = ScriptedNodeExecutor(
+        workspace,
+        runner,
+        has_checkpoint=has_checkpoint,
     )
-    monkeypatch.setattr(
-        runtime_module,
-        "load_bedrock_model_ids",
-        lambda: {"executor": "test-model-id"},
+    return ExecutionCoordinator(
+        workspace=workspace,
+        executor=executor,  # type: ignore[arg-type]
     )
-    monkeypatch.setattr(
-        runtime_module,
-        "ChatBedrockConverse",
-        lambda **_: FakeMessagesListChatModel(responses=[]),
-    )
-    value = ExecutionCoordinator(workspace=workspace)
-    monkeypatch.setattr(
-        value.node_executor,
-        "run_attempt",
-        runner.run_attempt,
-    )
-    monkeypatch.setattr(
-        value.node_executor,
-        "has_attempt_checkpoint",
-        lambda *_: has_checkpoint,
-    )
-    return value

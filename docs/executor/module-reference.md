@@ -18,7 +18,7 @@ This is the `python -m executor` entry point. It contains no classes.
 
 ## `src/executor/cli.py`
 
-The CLI instantiates `PolicyGraph`, `ExecutionWorkspace`, and `ExecutionCoordinator` directly.
+The CLI instantiates `PolicyGraph`, `ExecutionWorkspace`, a SQLite-backed `NodeExecutor`, and `ExecutionCoordinator` directly.
 
 ### Classes
 
@@ -171,13 +171,13 @@ This module is the deterministic scheduler and control-policy engine.
 | --- | --- | --- | --- | --- |
 | `ExecutionStatus` | Closed terminal-status vocabulary. | N/A | Literal `completed`, `failed`, `blocked`, or `needs_review` | Shared return type and CLI status. |
 | `ExecutionRuntimeError` | Report unsafe run/resume state or impossible routing state. | Message | `RuntimeError` subtype | Prevents silent continuation from inconsistent history. |
-| `ExecutionCoordinator` | Own current position, attempts, status, model ID, node executor, run/resume loop, routing, and history finalization. | Keyword-only `ExecutionWorkspace` | Stateful coordinator returning `ExecutionStatus` | Central orchestration object used by CLI and Python API. |
+| `ExecutionCoordinator` | Own current position, attempts, status, run/resume loop, routing, and history finalization. | Keyword-only `ExecutionWorkspace` and configured `NodeExecutor` | Stateful coordinator returning `ExecutionStatus` | Central orchestration object used by CLI and Python API. |
 
 ### `ExecutionCoordinator` operations
 
 | Operation | Input | Output or state transition | Why and where needed |
 | --- | --- | --- | --- |
-| Constructor | Workspace | Loads the executor `model_id` from `config/agents.toml`, creates `NodeExecutor`, initializes scheduling state | Establishes stable resources for one execution session. |
+| Constructor | Workspace and configured node executor | Validates that both use the same workspace and initializes scheduling state | Keeps model, tools, and checkpoint implementation outside graph coordination. |
 | `run()` | Empty finalized history | Final status after synchronous loop | Starts a new execution at the first entry node. |
 | `resume()` | Loaded finalized history and raw checkpoint database | Reconstructed or eventual final status | Safely continues interrupted work. |
 | `_continue_execution()` | Current coordinator state | Loops until terminal status | Shared run/resume engine. |
@@ -186,7 +186,7 @@ This module is the deterministic scheduler and control-policy engine.
 | `_rebuild_from_history()` | Workspace history | Restored entry index, current node, attempts, and status | Verifies exact scheduling history before resume. |
 | `_advance(next_nodes)` | Validated route list | Selects successor or next entry path | Implements single-successor and sequential-entry semantics. |
 | `_current_node()` | Current state | Node ID or `ExecutionRuntimeError` | Central non-null assertion. |
-| `_agent_record()` | Loaded model ID | Model/reasoning dictionary | History provenance. |
+| `_agent_record()` | Executor model ID | Model/reasoning dictionary | History provenance. |
 
 ### Module functions
 

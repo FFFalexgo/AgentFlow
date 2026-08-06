@@ -12,6 +12,7 @@ import {
   FolderUpIcon,
   LoaderCircleIcon,
   NetworkIcon,
+  PaperclipIcon,
   PlayIcon,
   RadioIcon,
   SendIcon,
@@ -36,6 +37,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Select,
@@ -73,6 +75,8 @@ const emptyCredentials: BedrockCredentials = {
 }
 
 const RUNTIME_REQUEST_ONLY = "__runtime_request_only__"
+const MAX_REQUEST_ATTACHMENTS = 10
+const MAX_REQUEST_ATTACHMENT_BYTES = 12_000_000
 const credentialFieldByVariable: Record<string, keyof BedrockCredentials> = {
   AWS_ACCESS_KEY_ID: "access_key_id",
   AWS_SECRET_ACCESS_KEY: "secret_access_key",
@@ -165,12 +169,17 @@ export function GraphPage({
   const [inputPackagePath, setInputPackagePath] = useState("")
   const [inputPackages, setInputPackages] = useState(bootstrap.input_packages)
   const [request, setRequest] = useState("")
+  const [requestFiles, setRequestFiles] = useState<File[]>([])
   const [credentialBlock, setCredentialBlock] = useState("")
+  const [credentialsOpen, setCredentialsOpen] = useState(
+    bootstrap.aws.status !== "ready"
+  )
   const [agents, setAgents] = useState(bootstrap.agents)
   const [models, setModels] = useState<ModelSummary[]>([])
   const [awsStatus, setAwsStatus] = useState(bootstrap.aws.status)
   const [busy, setBusy] = useState<string | null>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
+  const requestFileInputRef = useRef<HTMLInputElement>(null)
 
   const loadGraph = useCallback(async () => {
     if (!packagePath) return
@@ -246,6 +255,9 @@ export function GraphPage({
         ?.name ?? inputPackagePath)
     : "None"
   const graphName = packagePath.split("/").filter(Boolean).at(-1) ?? ""
+  const hasRequestPayload = Boolean(
+    request.trim() || requestFiles.length || inputPackagePath
+  )
 
   async function checkAws() {
     setBusy("aws")
@@ -256,18 +268,56 @@ export function GraphPage({
       setModels(result.models)
       setAwsStatus(result.status)
       if (result.status === "ready") {
+        setCredentialsOpen(false)
         toast.success(
           `Connected. ${result.models.length} Bedrock text models available.`
         )
       } else {
+        setCredentialsOpen(true)
         toast.error(result.error || "Bedrock connection failed.")
       }
     } catch (error) {
       setAwsStatus("failed")
+      setCredentialsOpen(true)
       toast.error((error as Error).message)
     } finally {
       setBusy(null)
     }
+  }
+
+  function selectRequestFiles(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+    const files = Array.from(input.files ?? [])
+    input.value = ""
+    if (files.length > MAX_REQUEST_ATTACHMENTS) {
+      toast.error(
+        `Select at most ${MAX_REQUEST_ATTACHMENTS} files for one request.`
+      )
+      return
+    }
+    if (
+      files.reduce((total, file) => total + file.size, 0) >
+      MAX_REQUEST_ATTACHMENT_BYTES
+    ) {
+      toast.error("Request attachments may total at most 12 MB.")
+      return
+    }
+    const uniqueNames = new Set(files.map((file) => file.name.toLowerCase()))
+    if (uniqueNames.size !== files.length) {
+      toast.error("Attachment filenames must be unique.")
+      return
+    }
+    setRequestFiles(files)
+  }
+
+  async function requestAttachments() {
+    return Promise.all(
+      requestFiles.map(async (file) => ({
+        name: file.name,
+        media_type: file.type || "application/octet-stream",
+        content_base64: await fileAsBase64(file),
+      }))
+    )
   }
 
   async function importInputFolder(event: ChangeEvent<HTMLInputElement>) {
@@ -338,7 +388,8 @@ export function GraphPage({
         request,
         mode,
         credentials,
-        agents
+        agents,
+        await requestAttachments()
       )
       setExecution(snapshot)
       toast.success(
@@ -354,8 +405,9 @@ export function GraphPage({
   async function sendInput() {
     setBusy("message")
     try {
-      setExecution(await api.sendMessage(request))
+      setExecution(await api.sendMessage(request, await requestAttachments()))
       setRequest("")
+      setRequestFiles([])
       toast.success("Operator input added to the execution.")
     } catch (error) {
       toast.error((error as Error).message)
@@ -564,64 +616,50 @@ export function GraphPage({
                 </Field>
               ))}
               <Field>
-                <FieldLabel htmlFor="aws-credentials">
-                  AWS credentials
-                </FieldLabel>
-                <Textarea
-                  id="aws-credentials"
-                  rows={4}
-                  wrap="off"
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="min-h-24 font-mono text-xs"
-                  value={credentialBlock}
-                  onChange={(event) => setCredentialBlock(event.target.value)}
-                  placeholder={
-                    'export AWS_ACCESS_KEY_ID="..."\nexport AWS_SECRET_ACCESS_KEY="..."\nexport AWS_SESSION_TOKEN="..."'
-                  }
-                />
-              </Field>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  onClick={checkAws}
-                  disabled={busy === "aws"}
-                >
-                  {busy === "aws" ? (
-                    <LoaderCircleIcon
-                      data-icon="inline-start"
-                      className="animate-spin"
+                <FieldLabel htmlFor="aws-credentials">AWS credentials</FieldLabel>
+                {credentialsOpen && (
+                  <FieldGroup className="gap-2">
+                    <Textarea
+                      id="aws-credentials"
+                      rows={4}
+                      wrap="off"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="min-h-24 font-mono text-xs"
+                      value={credentialBlock}
+                      onChange={(event) =>
+                        setCredentialBlock(event.target.value)
+                      }
+                      placeholder={
+                        'export AWS_ACCESS_KEY_ID="..."\nexport AWS_SECRET_ACCESS_KEY="..."\nexport AWS_SESSION_TOKEN="..."'
+                      }
                     />
-                  ) : (
-                    <RadioIcon data-icon="inline-start" />
-                  )}
-                  Connect
-                </Button>
-              </div>
+                    <Field orientation="horizontal">
+                      <Button
+                        size="sm"
+                        onClick={checkAws}
+                        disabled={busy === "aws"}
+                      >
+                        {busy === "aws" ? (
+                          <LoaderCircleIcon
+                            data-icon="inline-start"
+                            className="animate-spin"
+                          />
+                        ) : (
+                          <RadioIcon data-icon="inline-start" />
+                        )}
+                        Connect
+                      </Button>
+                    </Field>
+                  </FieldGroup>
+                )}
+              </Field>
             </FieldGroup>
           </CardContent>
         </Card>
 
-        <Card size="sm" className="graph-response glass-card">
-          <CardHeader>
-            <CardTitle>Node response & user request</CardTitle>
-            <CardDescription>
-              {responseEntry
-                ? `${responseEntry.node_id} · attempt ${responseEntry.attempt}`
-                : "No node response yet"}
-            </CardDescription>
-            <CardAction>
-              <Badge variant={statusVariant(execution.status)}>
-                {execution.status}
-              </Badge>
-            </CardAction>
-          </CardHeader>
+        <Card size="sm" className="glass-card">
           <CardContent className="flex flex-col gap-3">
-            <JsonValue
-              value={
-                responseEntry?.result ?? responseEntry?.errors?.[0]?.message
-              }
-            />
             <Field>
               <FieldLabel htmlFor="user-request">
                 User request or human input
@@ -634,13 +672,58 @@ export function GraphPage({
                 placeholder="Paste a complete request, or respond when a node needs review."
               />
             </Field>
+            <Field>
+              <FieldLabel htmlFor="request-files" className="sr-only">
+                Request attachments
+              </FieldLabel>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => requestFileInputRef.current?.click()}
+                >
+                  <PaperclipIcon data-icon="inline-start" />
+                  Attach files
+                </Button>
+                <Input
+                  ref={requestFileInputRef}
+                  id="request-files"
+                  type="file"
+                  multiple
+                  className="sr-only"
+                  onChange={selectRequestFiles}
+                />
+                <span className="text-xs text-muted-foreground">
+                  Up to 10 files / 12 MB
+                </span>
+              </div>
+              {requestFiles.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {requestFiles.map((file) => (
+                    <Badge
+                      key={`${file.name}-${file.size}-${file.lastModified}`}
+                      variant="secondary"
+                    >
+                      <span className="max-w-44 truncate">{file.name}</span>
+                    </Badge>
+                  ))}
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setRequestFiles([])}
+                  >
+                    Clear
+                  </Button>
+                </div>
+              )}
+            </Field>
             <div className="flex flex-wrap gap-2">
               {execution.execution_id &&
                 ["needs_review", "blocked"].includes(execution.status) && (
                   <Button
                     size="sm"
                     onClick={sendInput}
-                    disabled={!request.trim() || busy === "message"}
+                    disabled={!hasRequestPayload || busy === "message"}
                   >
                     <SendIcon data-icon="inline-start" />
                     Send input
@@ -649,7 +732,7 @@ export function GraphPage({
               <Button
                 size="sm"
                 onClick={() => run("simulate")}
-                disabled={!request.trim() || running}
+                disabled={!hasRequestPayload || running}
               >
                 <PlayIcon data-icon="inline-start" />
                 Preview
@@ -658,12 +741,45 @@ export function GraphPage({
                 variant="outline"
                 size="sm"
                 onClick={() => run("live")}
-                disabled={!request.trim() || running}
+                disabled={!hasRequestPayload || running}
               >
                 <CloudIcon data-icon="inline-start" />
                 Run live
               </Button>
             </div>
+          </CardContent>
+        </Card>
+
+        <Card size="sm" className="graph-response glass-card">
+          <CardHeader>
+            <CardTitle>Live node response</CardTitle>
+            {responseEntry && (
+              <CardDescription>
+                {responseEntry.node_id} · attempt {responseEntry.attempt}
+              </CardDescription>
+            )}
+            {execution.status !== "idle" && (
+              <CardAction>
+                <Badge variant={statusVariant(execution.status)}>
+                  {execution.status}
+                </Badge>
+              </CardAction>
+            )}
+          </CardHeader>
+          <CardContent>
+            {responseEntry || execution.error ? (
+              <JsonValue
+                value={
+                  responseEntry?.result ??
+                  responseEntry?.errors?.[0]?.message ??
+                  execution.error
+                }
+              />
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Node responses will appear here during execution.
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>

@@ -51,12 +51,14 @@ flowchart LR
 
 | Layer | Main types | Responsibility | Does not own |
 | --- | --- | --- | --- |
-| Interface | `cli.py`, `__main__.py` | Parse commands, load graph/workspace, print JSON, convert expected failures to exit code 1. | Workspace creation, scheduling rules, semantic work. |
+| Interface | `cli.py`, `__main__.py` | Parse commands, load graph/workspace, configure the durable executor, print JSON, convert expected failures to exit code 1. | Workspace creation, scheduling rules, semantic work. |
 | Graph package | `PolicyGraph` | Load required package files, validate graph and optional overlay, compute graph hash, expose immutable-style copies and merged bindings. | Execution progress or mutable memory. |
 | Workspace | `ExecutionWorkspace`, `HistorySession` | Create/load the execution directory, preserve source snapshots, copy inputs, initialize memory, validate skills, and atomically persist finalized history. | Model reasoning or route selection. |
 | Contracts | `NodeExecutionSpec`, `NodeResult`, validation functions | Resolve one node's effective inputs and enforce schema, topology, category, graph identity, and history invariants. | Agent invocation. |
 | Coordination | `ExecutionCoordinator` | Run/resume loop, attempt numbering, error classification, control-policy application, deterministic routing, and terminal status. | Direct file access by the model. |
-| Agent boundary | `NodeExecutor` | Create one fresh Deep Agent for each attempt with structured output, bounded filesystem permissions, skill mounts, and persistent raw checkpoints. | Retry, routing, or finalized history. |
+| Agent boundary | `NodeExecutor` | Create one fresh Deep Agent for each attempt with structured output, bounded filesystem permissions, skill mounts, and a caller-configured checkpointer. | Retry, routing, finalized history, or checkpoint storage selection. |
+
+Checkpoint storage is selected at the interface boundary. CLI executions construct each `NodeExecutor` with a SQLite saver for durable resume behavior. The visualization constructs a new in-memory saver for every execution so checkpoint state is session-local and never shared between runs.
 
 ## Policy package lifecycle
 

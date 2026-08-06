@@ -4,14 +4,6 @@ from collections.abc import Mapping
 from datetime import datetime, timezone
 from typing import Any, Literal
 
-from langchain_aws import ChatBedrockConverse
-
-from aws.bedrock import create_bedrock_client
-from aws.settings import (
-    AWSConfigurationError,
-    load_aws_settings,
-    load_bedrock_model_ids,
-)
 from executor.agent.deepagent import NodeExecutor
 from executor.node import NodeExecutionSpec, NodeExecutionSpecError, NodeResult
 from executor.validation import validate_node_result
@@ -36,39 +28,14 @@ class ExecutionCoordinator:
         self,
         *,
         workspace: ExecutionWorkspace,
-        session: Any | None = None,
-        model_id: str | None = None,
+        executor: NodeExecutor,
     ) -> None:
-        if model_id is None:
-            try:
-                model_id = load_bedrock_model_ids()["executor"]
-            except KeyError as error:
-                raise AWSConfigurationError(
-                    "Bedrock model configuration requires [agents.executor]."
-                ) from error
-        if not model_id or not model_id.strip():
-            raise AWSConfigurationError(
-                "Agent 'executor' requires a model_id before execution."
+        if executor.workspace is not workspace:
+            raise ExecutionRuntimeError(
+                "The node executor must use the coordinator workspace."
             )
-        model_id = model_id.strip()
-        settings = load_aws_settings()
-        client = (
-            create_bedrock_client(settings, session=session)
-            if session is not None
-            else create_bedrock_client(settings)
-        )
-        model = ChatBedrockConverse(
-            model=model_id,
-            client=client,
-            bedrock_client=client,
-        )
         self.workspace = workspace
-        self.model_id = model_id
-        self.node_executor = NodeExecutor(
-            workspace=workspace,
-            model=model,
-            profile_key="amazon_bedrock",
-        )
+        self.executor = executor
         self.entry_index = 0
         self.current_node_id: str | None = None
         self.attempts: dict[str, int] = {}
@@ -96,7 +63,7 @@ class ExecutionCoordinator:
 
         node_id = self._current_node()
         attempt = self.attempts.get(node_id, 0) + 1
-        if self.node_executor.has_attempt_checkpoint(node_id, attempt):
+        if self.executor.has_attempt_checkpoint(node_id, attempt):
             self.attempts[node_id] = attempt
             now = datetime.now(timezone.utc)
             self._record_failure(
@@ -150,7 +117,7 @@ class ExecutionCoordinator:
             return
 
         try:
-            raw = self.node_executor.run_attempt(
+            raw = self.executor.run_attempt(
                 node=spec,
                 attempt=attempt,
                 messages=(
@@ -348,7 +315,7 @@ class ExecutionCoordinator:
 
     def _agent_record(self) -> dict[str, str]:
         return {
-            "model": self.model_id,
+            "model": self.executor.model_id,
             "reasoning_effort": "unspecified",
         }
 

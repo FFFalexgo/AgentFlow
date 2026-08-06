@@ -6,6 +6,7 @@ import type {
   GraphDocument,
   InputPackageSummary,
   PolicyDocument,
+  RequestAttachment,
 } from "@/types"
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -52,7 +53,8 @@ export const api = {
     userRequest: string,
     mode: "simulate" | "live",
     credentials: BedrockCredentials,
-    agents: Record<string, string | null>
+    agents: Record<string, string | null>,
+    attachments: RequestAttachment[]
   ) =>
     request<ExecutionSnapshot>("/api/executions", {
       method: "POST",
@@ -63,12 +65,13 @@ export const api = {
         mode,
         credentials,
         agents,
+        attachments,
       }),
     }),
   execution: () => request<ExecutionSnapshot>("/api/executions/current"),
-  sendMessage: (content: string) =>
+  sendMessage: (content: string, attachments: RequestAttachment[]) =>
     request<ExecutionSnapshot>("/api/messages", {
       method: "POST",
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({ content, attachments }),
     }),
 }

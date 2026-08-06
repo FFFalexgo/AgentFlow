@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 import time
 from importlib.metadata import version
 from pathlib import Path
@@ -7,10 +8,13 @@ from typing import Any
 
 import pytest
 from langchain_core.callbacks import UsageMetadataCallbackHandler
+from langchain_aws import ChatBedrockConverse
+from langgraph.checkpoint.sqlite import SqliteSaver
 
 import executor.agent.deepagent as deepagent_module
-import executor.runtime as runtime_module
+from aws.bedrock import create_bedrock_client
 from aws.settings import load_aws_settings, load_bedrock_model_ids
+from executor.agent.deepagent import NodeExecutor
 from executor.runtime import ExecutionCoordinator
 from tests.executor.runtime_helpers import create_workspace, node
 
@@ -34,7 +38,6 @@ def test_one_bounded_node_runs_live_through_bedrock(
     )
     registered: list[Any] = []
     original_register = deepagent_module.register_harness_profile
-    original_chat_model = runtime_module.ChatBedrockConverse
     usage_callback = UsageMetadataCallbackHandler()
 
     def capture_profile(key: str, profile: Any) -> None:
@@ -46,16 +49,29 @@ def test_one_bounded_node_runs_live_through_bedrock(
         "register_harness_profile",
         capture_profile,
     )
-    monkeypatch.setattr(
-        runtime_module,
-        "ChatBedrockConverse",
-        lambda **kwargs: original_chat_model(
-            **kwargs,
+    client = create_bedrock_client(load_aws_settings())
+    executor = NodeExecutor(
+        workspace=workspace,
+        model=ChatBedrockConverse(
+            model=model_id.strip(),
+            client=client,
+            bedrock_client=client,
             callbacks=[usage_callback],
+        ),
+        model_id=model_id.strip(),
+        profile_key="amazon_bedrock",
+        checkpointer=SqliteSaver(
+            sqlite3.connect(
+                workspace.raw_checkpoints_path,
+                check_same_thread=False,
+            )
         ),
     )
     started = time.perf_counter()
-    status = ExecutionCoordinator(workspace=workspace).run()
+    status = ExecutionCoordinator(
+        workspace=workspace,
+        executor=executor,
+    ).run()
     latency_seconds = time.perf_counter() - started
 
     assert status == "completed"

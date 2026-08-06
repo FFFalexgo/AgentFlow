@@ -2,12 +2,15 @@
 
 import argparse
 import json
+import sqlite3
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from botocore.exceptions import BotoCoreError
+from langchain_aws import ChatBedrockConverse
+from langgraph.checkpoint.sqlite import SqliteSaver
 
 from aws import (
     AWSConfigurationError,
@@ -15,6 +18,7 @@ from aws import (
     load_aws_settings,
     load_bedrock_model_ids,
 )
+from executor.agent.deepagent import NodeExecutor
 from executor.graph import PolicyGraph
 from executor.runtime import ExecutionCoordinator
 from executor.workspace import ExecutionWorkspace
@@ -115,13 +119,13 @@ def _validate(arguments: argparse.Namespace) -> None:
 
 def _run(arguments: argparse.Namespace) -> None:
     workspace = _load_workspace(arguments)
-    status = ExecutionCoordinator(workspace=workspace).run()
+    status = _coordinator(workspace).run()
     _print_status("run", workspace, status)
 
 
 def _resume(arguments: argparse.Namespace) -> None:
     workspace = _load_workspace(arguments)
-    status = ExecutionCoordinator(workspace=workspace).resume()
+    status = _coordinator(workspace).resume()
     _print_status("resume", workspace, status)
 
 
@@ -192,6 +196,28 @@ def _load_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
         graph=PolicyGraph.load(arguments.policy_package),
         skill_directories=skill_directories,
     )
+
+
+def _coordinator(workspace: ExecutionWorkspace) -> ExecutionCoordinator:
+    model_id = _executor_model_id()
+    client = create_bedrock_client(load_aws_settings())
+    executor = NodeExecutor(
+        workspace=workspace,
+        model=ChatBedrockConverse(
+            model=model_id,
+            client=client,
+            bedrock_client=client,
+        ),
+        model_id=model_id,
+        profile_key="amazon_bedrock",
+        checkpointer=SqliteSaver(
+            sqlite3.connect(
+                workspace.raw_checkpoints_path,
+                check_same_thread=False,
+            )
+        ),
+    )
+    return ExecutionCoordinator(workspace=workspace, executor=executor)
 
 
 def _executor_model_id() -> str:

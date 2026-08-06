@@ -1,6 +1,5 @@
 """Reusable Deep Agents runtime for isolated node attempts."""
 
-import sqlite3
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -16,11 +15,11 @@ from deepagents.backends import CompositeBackend
 from deepagents.backends.filesystem import FilesystemBackend
 from deepagents.backends.protocol import BackendProtocol, FileInfo, LsResult
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.checkpoint.sqlite import SqliteSaver
 from langchain_core.language_models import BaseChatModel
 
 from executor.node import NodeExecutionSpec, NodeResult
 from executor.prompt import assemble_node_instruction
+from executor.user_input import UserInputSource, user_input_tools
 from executor.workspace import ExecutionWorkspace
 
 DEFAULT_SKILLS_PATH = "/skills"
@@ -60,6 +59,9 @@ class NodeExecutor:
         workspace: ExecutionWorkspace,
         model: BaseChatModel,
         profile_key: str,
+        checkpointer: BaseCheckpointSaver[Any],
+        model_id: str | None = None,
+        user_input_sources: list[UserInputSource] | None = None,
     ) -> None:
         if not isinstance(model, BaseChatModel):
             raise DeepAgentConfigurationError(
@@ -82,11 +84,10 @@ class NodeExecutor:
 
         self.workspace = workspace
         self.model = model
-        self.checkpointer: BaseCheckpointSaver[Any] = SqliteSaver(
-            sqlite3.connect(
-                workspace.raw_checkpoints_path,
-                check_same_thread=False,
-            )
+        self.model_id = model_id.strip() if model_id else type(model).__name__
+        self.checkpointer = checkpointer
+        self.user_input_sources = (
+            user_input_sources if user_input_sources is not None else []
         )
         self.executor_prompt = workspace.executor_prompt_path.read_text(
             encoding="utf-8"
@@ -132,7 +133,7 @@ class NodeExecutor:
         backend, permissions, skills = self._resources_for(node)
         agent = create_deep_agent(
             model=self.model,
-            tools=[],
+            tools=user_input_tools(self.user_input_sources),
             subagents=[],
             system_prompt=system_prompt,
             memory=self.memory_sources,

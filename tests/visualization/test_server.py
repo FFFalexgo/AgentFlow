@@ -1,9 +1,11 @@
 import base64
+import json
 from http import HTTPStatus
 from pathlib import Path
 
 import pytest
 import visualization.server as server_module
+from langgraph.checkpoint.memory import InMemorySaver
 
 from visualization.server import (
     APIError,
@@ -228,13 +230,16 @@ def test_live_execution_uses_session_model_selection(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    captured: dict[str, object] = {}
+    coordinator_arguments: dict[str, object] = {}
+    executor_arguments: list[dict[str, object]] = []
+    workspace_inputs = tmp_path / "inputs"
+    workspace_inputs.mkdir()
 
     class FakeHistory:
         entries: list[object] = []
 
     class FakeWorkspace:
-        inputs_directory = tmp_path
+        inputs_directory = workspace_inputs
         root = tmp_path
         history = FakeHistory()
 
@@ -242,10 +247,16 @@ def test_live_execution_uses_session_model_selection(
         current_node_id = None
 
         def __init__(self, **arguments: object) -> None:
-            captured.update(arguments)
+            coordinator_arguments.update(arguments)
 
         def run(self) -> str:
             return "completed"
+
+    class FakeExecutor:
+        def __init__(self, **arguments: object) -> None:
+            executor_arguments.append(arguments)
+            self.workspace = arguments["workspace"]
+            self.model_id = arguments["model_id"]
 
     monkeypatch.setattr(
         server_module.ExecutionWorkspace,
@@ -253,6 +264,17 @@ def test_live_execution_uses_session_model_selection(
         lambda **_: FakeWorkspace(),
     )
     monkeypatch.setattr(server_module, "ExecutionCoordinator", FakeCoordinator)
+    monkeypatch.setattr(server_module, "NodeExecutor", FakeExecutor)
+    monkeypatch.setattr(
+        server_module,
+        "create_bedrock_client",
+        lambda *_, **__: object(),
+    )
+    monkeypatch.setattr(
+        server_module,
+        "ChatBedrockConverse",
+        lambda **arguments: arguments,
+    )
     monkeypatch.setattr(
         BedrockCredentials,
         "create_session",
@@ -265,13 +287,47 @@ def test_live_execution_uses_session_model_selection(
         user_request="Evaluate this paystub request.",
         mode="live",
         agents={"executor": "session-executor-model"},
+        attachments=[
+            {
+                "name": "paystub.png",
+                "media_type": "image/png",
+                "content_base64": base64.b64encode(b"image-bytes").decode(),
+            }
+        ],
     )
     assert state.current is not None
     assert state.current.thread is not None
     state.current.thread.join(timeout=2)
 
-    assert captured["model_id"] == "session-executor-model"
+    configured = executor_arguments[0]
+    assert configured["model_id"] == "session-executor-model"
+    assert isinstance(configured["checkpointer"], InMemorySaver)
+    assert set(coordinator_arguments) == {"workspace", "executor"}
+    assert coordinator_arguments["workspace"] is configured["workspace"]
+    assert isinstance(coordinator_arguments["executor"], FakeExecutor)
     assert state.execution_snapshot()["status"] == "completed"
+    source = configured["user_input_sources"][0]  # type: ignore[index]
+    assert source.value == b"image-bytes"
+    assert not (workspace_inputs / "attachments").exists()
+    saved = (workspace_inputs / "user_input.json").read_text(
+        encoding="utf-8"
+    )
+    assert "image-bytes" not in saved
+    assert json.loads(saved)["sources"][0]["name"] == "paystub.png"
+
+    state.start_execution(
+        package_text=PACKAGE_PATH,
+        user_request="Run a second isolated execution.",
+        mode="live",
+        agents={"executor": "session-executor-model"},
+    )
+    assert state.current is not None
+    assert state.current.thread is not None
+    state.current.thread.join(timeout=2)
+    assert len(executor_arguments) == 2
+    assert executor_arguments[0]["checkpointer"] is not (
+        executor_arguments[1]["checkpointer"]
+    )
 
 
 def test_operator_message_is_retained_for_the_active_console_run() -> None:
@@ -291,6 +347,105 @@ def test_operator_message_is_retained_for_the_active_console_run() -> None:
         "Initial user request.",
         "Reviewer supplied the missing value.",
     ]
+
+
+def test_operator_attachment_is_retained_only_in_session_memory(
+    tmp_path: Path,
+) -> None:
+    state = VisualizationState(simulation_delay=0)
+    state.start_execution(
+        package_text=PACKAGE_PATH,
+        user_request="Initial user request.",
+        mode="simulate",
+    )
+    assert state.current is not None
+    assert state.current.thread is not None
+    state.current.thread.join(timeout=2)
+
+    class FakeHistory:
+        entries = state.current.history
+
+    class FakeWorkspace:
+        inputs_directory = tmp_path / "inputs"
+        root = tmp_path
+        history = FakeHistory()
+
+    FakeWorkspace.inputs_directory.mkdir()
+    state.current.workspace = FakeWorkspace()  # type: ignore[assignment]
+    snapshot = state.add_message(
+        "",
+        [
+            {
+                "name": "review.json",
+                "media_type": "application/json",
+                "content_base64": base64.b64encode(b'{"approved": true}').decode(),
+            }
+        ],
+    )
+
+    assert state.current.input_sources[-1].value == b'{"approved": true}'
+    assert not (FakeWorkspace.inputs_directory / "attachments").exists()
+    assert snapshot["messages"][-1]["attachments"] == [
+        {
+            "reference": "session://user-input/0",
+            "name": "review.json",
+            "media_type": "application/json",
+            "kind": "memory",
+            "size": 18,
+        }
+    ]
+    saved = json.loads(
+        (FakeWorkspace.inputs_directory / "user_input.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert saved["messages"][-1]["text"] == ""
+    assert saved["sources"][-1]["reference"] == "session://user-input/0"
+
+
+def test_user_input_manifest_references_external_paths_and_urls(
+    tmp_path: Path,
+) -> None:
+    external = tmp_path / "outside.md"
+    external.write_text("external evidence", encoding="utf-8")
+    package = tmp_path / "case_001"
+    package.mkdir()
+    (package / "user_input.json").write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {"path": str(external)},
+                    {"url": "https://example.com/evidence.json"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    sources = server_module._manifest_sources(package)
+
+    assert [source.kind for source in sources] == ["path", "url"]
+    assert sources[0].value == external
+    assert sources[1].value == "https://example.com/evidence.json"
+
+
+def test_request_attachment_rejects_unsafe_filename() -> None:
+    state = VisualizationState(simulation_delay=0)
+
+    with pytest.raises(APIError) as error:
+        state.start_execution(
+            package_text=PACKAGE_PATH,
+            user_request="Inspect the attachment.",
+            mode="simulate",
+            attachments=[
+                {
+                    "name": "../secret.txt",
+                    "content_base64": base64.b64encode(b"unsafe").decode(),
+                }
+            ],
+        )
+
+    assert error.value.status == HTTPStatus.BAD_REQUEST
 
 
 def test_package_resolution_rejects_paths_outside_project() -> None:
