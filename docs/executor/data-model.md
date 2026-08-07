@@ -241,6 +241,7 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 | `result` | `NodeResult` or null | Present for completed attempts; runtime writes null on failures. |
 | `next_nodes` | unique node ID array | Graph-derived on success; empty on non-completed entries. |
 | `agent_record` | object or null | Model and reasoning effort; null if failure occurred before agent invocation. |
+| `usage` | object or null | Aggregate input, output, cache-read, and cache-write tokens plus Bedrock model latency for model calls completed during the attempt. Null when no usage was returned. |
 | `skill_calls` | array | Schema supports records; runtime currently writes `[]`. |
 | `tool_calls` | array | Schema supports records; runtime currently writes `[]`. |
 | `errors` | array | Empty on success; runtime writes one record for each failed/terminal attempt. |
@@ -251,6 +252,7 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 | Record | Required content | Current producer behavior |
 | --- | --- | --- |
 | `AgentRecord` | `model`, `reasoning_effort` | Populated whenever an invoked agent attempt is recorded. |
+| `Usage` | Four token counts and model latency in milliseconds | Aggregated from response metadata across all model calls in one node attempt. Session totals are derived rather than persisted. |
 | `SkillCall` | Skill ref, status, timestamps, summary | Defined by schema but not populated by coordinator. |
 | `ToolCall` | Tool, operation, status, timestamps, input/output/error summaries | Defined by schema but not populated by coordinator. |
 | `ErrorRecord` | Identifier code, message, timestamp, retryable flag | One record written for all runtime failure paths. |
@@ -277,6 +279,8 @@ flowchart TD
 ### Atomic append
 
 `HistorySession.append()` deep-copies the proposed entry into memory, validates the complete document, writes a temporary JSON file in the history directory, flushes and `fsync`s it, and replaces the destination with `os.replace()`. If validation or writing fails, the in-memory append is rolled back. The caller's entry object is never retained.
+
+Node wall-clock latency remains derivable from `started_at` and `completed_at`. `usage.model_latency_ms` records only provider-reported inference latency. Persisted token categories can be combined with an external rate card during post-processing.
 
 ## Workspace data relationships
 

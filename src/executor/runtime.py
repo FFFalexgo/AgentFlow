@@ -40,6 +40,13 @@ class ExecutionCoordinator:
         self.current_node_id: str | None = None
         self.attempts: dict[str, int] = {}
         self.status: ExecutionStatus | None = None
+        self._agent_running = False
+
+    @property
+    def current_usage(self) -> Mapping[str, int] | None:
+        """Return live usage only while a node agent is running."""
+
+        return self.executor.current_usage if self._agent_running else None
 
     def run(self) -> ExecutionStatus:
         """Execute a new workspace with empty finalized history."""
@@ -116,6 +123,7 @@ class ExecutionCoordinator:
             )
             return
 
+        self._agent_running = True
         try:
             raw = self.executor.run_attempt(
                 node=spec,
@@ -142,6 +150,8 @@ class ExecutionCoordinator:
                 agent_invoked=True,
             )
             return
+        finally:
+            self._agent_running = False
 
         try:
             if not isinstance(raw, Mapping):
@@ -189,6 +199,7 @@ class ExecutionCoordinator:
                 "result": result.model_dump(exclude_none=True),
                 "next_nodes": next_nodes,
                 "agent_record": self._agent_record(),
+                "usage": self.executor.current_usage,
                 "skill_calls": [],
                 "tool_calls": [],
                 "errors": [],
@@ -237,6 +248,9 @@ class ExecutionCoordinator:
                 "next_nodes": [],
                 "agent_record": (
                     self._agent_record() if agent_invoked else None
+                ),
+                "usage": (
+                    self.executor.current_usage if agent_invoked else None
                 ),
                 "skill_calls": [],
                 "tool_calls": [],

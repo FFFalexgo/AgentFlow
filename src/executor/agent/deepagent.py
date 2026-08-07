@@ -19,6 +19,7 @@ from langchain_core.language_models import BaseChatModel
 
 from executor.node import NodeExecutionSpec, NodeResult
 from executor.prompt import assemble_node_instruction
+from executor.usage import Usage, UsageCallback
 from executor.user_input import UserInputSource, user_input_tools
 from executor.workspace import ExecutionWorkspace
 
@@ -107,6 +108,15 @@ class NodeExecutor:
                 list[str] | None,
             ],
         ] = {}
+        self._usage_callback: UsageCallback | None = None
+
+    @property
+    def current_usage(self) -> Usage | None:
+        """Return usage collected for the current or latest attempt."""
+
+        if self._usage_callback is None:
+            return None
+        return self._usage_callback.snapshot()
 
     def run_attempt(
         self,
@@ -131,6 +141,7 @@ class NodeExecutor:
             f"{node_instruction.lstrip()}"
         )
         backend, permissions, skills = self._resources_for(node)
+        self._usage_callback = UsageCallback()
         agent = create_deep_agent(
             model=self.model,
             tools=user_input_tools(self.user_input_sources),
@@ -146,7 +157,10 @@ class NodeExecutor:
         thread_id = f"{self.workspace.execution_id}:{node.node_id}:{attempt}"
         return agent.invoke(
             {"messages": [dict(message) for message in messages]},
-            config={"configurable": {"thread_id": thread_id}},
+            config={
+                "configurable": {"thread_id": thread_id},
+                "callbacks": [self._usage_callback],
+            },
         )
 
     def has_attempt_checkpoint(self, node_id: str, attempt: int) -> bool:

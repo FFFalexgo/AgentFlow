@@ -75,10 +75,21 @@ export type HistoryEntry = {
   node_id: string
   attempt: number
   status: string
+  started_at: string
+  completed_at: string
   result: Record<string, unknown> | null
   agent_record: { model?: string; reasoning_effort?: string } | null
+  usage?: Usage | null
   errors: Array<{ code: string; message: string }>
   next_nodes: string[]
+}
+
+export type Usage = {
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
+  model_latency_ms: number
 }
 
 export type ExecutionSnapshot = {
@@ -86,6 +97,8 @@ export type ExecutionSnapshot = {
   status: string
   current_node_id: string | null
   history: HistoryEntry[]
+  usage: Usage | null
+  current_usage: Usage | null
   messages: Array<{
     role: string
     content: string
@@ -101,6 +114,8 @@ export type ExecutionSnapshot = {
   error?: string | null
   mode?: string
   input_package?: string | null
+  started_at?: string
+  completed_at?: string | null
 }
 
 export type ModelSummary = {

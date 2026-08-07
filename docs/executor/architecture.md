@@ -285,6 +285,7 @@ These points describe present behavior rather than intended future behavior:
 - The CLI exposes `validate`, `run`, `resume`, and `inspect`, but not workspace initialization.
 - Effective `knowledge_refs` are resolved into `NodeExecutionSpec`, but `NodeExecutor` does not independently mount or fetch them. Knowledge must already be available through permitted workspace inputs or another bound resource to be usable by the current agent implementation.
 - History fields `skill_calls`, `tool_calls`, and `approvals` are part of the schema, but the coordinator currently writes empty lists. It does not extract detailed call records from the Deep Agent response.
+- Each finalized attempt stores one compact usage aggregate. Session usage is derived from finalized entries plus the running attempt, and wall-clock latency is derived from attempt timestamps.
 - `agent_record.reasoning_effort` defaults to `"unspecified"`. Agent model selection uses the `model_id` field in `config/agents.toml`.
 - Raw LangGraph checkpoints are audit/interruption state, not the scheduling source of truth. Finalized `node-history.json` controls reconstruction.
 - The graph hash covers `graph.json` only. Overlay and memory-template identity are protected during workspace reload by byte-for-byte audit snapshots, not by the graph hash.

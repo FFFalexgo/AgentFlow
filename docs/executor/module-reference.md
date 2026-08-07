@@ -197,6 +197,14 @@ This module is the deterministic scheduler and control-policy engine.
 
 The coordinator catches ordinary invocation exceptions but intentionally does not catch `BaseException` values such as `KeyboardInterrupt`.
 
+## `src/executor/usage.py`
+
+This module contains the single per-attempt callback used to aggregate LangChain model response metadata.
+
+| API | Input | Output | Why and where needed |
+| --- | --- | --- | --- |
+| `UsageCallback` | Nested model responses | Thread-safe current usage snapshot | Sums tokens, cache activity, and provider latency across all model calls in one node attempt. |
+
 ## `src/executor/validation.py`
 
 This module combines JSON Schema validation with domain-aware checks.
@@ -262,6 +270,7 @@ This module builds the isolated model runtime for each node attempt.
 | --- | --- | --- | --- |
 | Constructor | Workspace, chat model, and harness profile key | Registers restrictive harness profile, opens SQLite checkpointer, reads prompt, creates workspace backend | Establishes stable resources once per coordinator. |
 | `run_attempt()` | `NodeExecutionSpec`, attempt number, input messages | Raw Deep Agent invocation result | Builds current system prompt, resources, and structured response contract for one attempt. |
+| `current_usage` | None | Current or latest attempt usage, or null before a model response | Supports live monitoring and finalized history without a second usage store. |
 | `has_attempt_checkpoint()` | Node ID and attempt | Boolean | Resume detects invocation state not represented in finalized history. |
 | `_resources_for()` | Effective node specification | Backend, permissions, optional skills search roots | Caches per-node skill mounts while using current workspace files at access time. |
 

@@ -43,6 +43,7 @@ npm run build
 - A D3 DAG canvas with pan, zoom, node status, active-node lighting, and click-through details.
 - Compact graph package, execution input, AWS control, and user request cards.
 - A node inspector for prompts, required outputs, guidance, controls, references, model, results, and errors.
+- Live session and node usage for input, output, cache activity, model latency, and wall latency.
 - A preview mode that exercises the monitoring interface without invoking a model.
 - A live mode that instantiates `PolicyGraph`, `ExecutionWorkspace`, and `ExecutionCoordinator` directly.
 - A non-inference Bedrock connection check and available text model discovery.

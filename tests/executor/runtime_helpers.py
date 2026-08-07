@@ -128,6 +128,7 @@ class ScriptedNodeExecutor:
         self.runner = runner
         self.model_id = "test-model-id"
         self.has_checkpoint = has_checkpoint
+        self.current_usage: dict[str, int] | None = None
 
     def run_attempt(self, **arguments: Any) -> Any:
         return self.runner.run_attempt(**arguments)

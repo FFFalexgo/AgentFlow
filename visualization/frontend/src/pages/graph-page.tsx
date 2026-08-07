@@ -58,6 +58,7 @@ import type {
   ExecutionSnapshot,
   GraphDocument,
   ModelSummary,
+  Usage,
 } from "@/types"
 
 const idleExecution: ExecutionSnapshot = {
@@ -66,6 +67,8 @@ const idleExecution: ExecutionSnapshot = {
   current_node_id: null,
   history: [],
   messages: [],
+  usage: null,
+  current_usage: null,
 }
 
 const emptyCredentials: BedrockCredentials = {
@@ -243,6 +246,10 @@ export function GraphPage({
       ? "running"
       : (selectedHistory?.status ?? "pending")
   const responseEntry = selectedHistory ?? execution.history.at(-1) ?? null
+  const selectedUsage =
+    execution.current_node_id === selectedNodeId
+      ? execution.current_usage
+      : (selectedHistory?.usage ?? null)
   const running = ["starting", "running"].includes(execution.status)
   const selectedPackage = bootstrap.packages.find(
     (item) => item.path === packagePath
@@ -751,15 +758,15 @@ export function GraphPage({
         </Card>
 
         <Card size="sm" className="graph-response glass-card">
-          <CardHeader>
-            <CardTitle>Live node response</CardTitle>
+          <CardHeader className="pr-4 has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_auto]">
+            <CardTitle className="min-w-0">Live node response</CardTitle>
             {responseEntry && (
-              <CardDescription>
+              <CardDescription className="min-w-0 break-all">
                 {responseEntry.node_id} · attempt {responseEntry.attempt}
               </CardDescription>
             )}
             {execution.status !== "idle" && (
-              <CardAction>
+              <CardAction className="mr-1">
                 <Badge variant={statusVariant(execution.status)}>
                   {execution.status}
                 </Badge>
@@ -821,22 +828,35 @@ export function GraphPage({
               <TabsContent value="graph" className="min-h-0">
                 <ScrollArea className="h-full">
                   <div className="flex flex-col gap-5 p-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-mono text-[11px] text-muted-foreground">
-                        graph.json
-                      </p>
-                      {selectedHistory?.agent_record?.model && (
-                        <Badge variant="outline">
-                          {selectedHistory.agent_record.model}
-                        </Badge>
-                      )}
-                    </div>
+                    {selectedHistory?.agent_record?.model && (
+                      <Badge className="self-start" variant="outline">
+                        {selectedHistory.agent_record.model}
+                      </Badge>
+                    )}
                     <Detail title="Prompt" value={selectedNode.prompt} />
                     <Detail
                       title="Required output"
                       value={selectedNode.result_requirement}
                     />
                     <SkillTags skills={selectedNode.skills} />
+                    {selectedUsage && (
+                      <UsageMetrics
+                        title={
+                          execution.current_node_id === selectedNodeId
+                            ? "Current node usage"
+                            : "Node usage"
+                        }
+                        usage={selectedUsage}
+                        wallLatencyMs={
+                          execution.current_node_id === selectedNodeId
+                            ? null
+                            : elapsedMs(
+                                selectedHistory?.started_at,
+                                selectedHistory?.completed_at
+                              )
+                        }
+                      />
+                    )}
                     <Disclosure
                       title="Control"
                       value={selectedNode.control}
@@ -859,11 +879,6 @@ export function GraphPage({
               <TabsContent value="overlay" className="min-h-0">
                 <ScrollArea className="h-full">
                   <div className="flex flex-col gap-5 p-4">
-                    <p className="font-mono text-[11px] text-muted-foreground">
-                      {selectedOverlay
-                        ? `overlay.json / ${selectedOverlay.overlay_metadata.overlay_id} v${selectedOverlay.overlay_metadata.version}`
-                        : "No overlay.json"}
-                    </p>
                     {selectedOverlayNode?.guidance ? (
                       <Detail
                         title="Guidance"
@@ -902,6 +917,23 @@ export function GraphPage({
           )}
         </div>
       </div>
+
+      {execution.usage && (
+        <section className="graph-session-usage" aria-label="Session usage">
+          <p>Session usage</p>
+          <dl>
+            {usageMetrics(
+              execution.usage,
+              elapsedMs(execution.started_at, execution.completed_at)
+            ).map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
     </main>
   )
 }
@@ -1001,4 +1033,73 @@ function LatestResponse({ value }: { value: unknown }) {
       <JsonValue value={value} />
     </section>
   )
+}
+
+function UsageMetrics({
+  title,
+  usage,
+  wallLatencyMs,
+}: {
+  title: string
+  usage: Usage
+  wallLatencyMs: number | null
+}) {
+  const metrics = usageMetrics(usage, wallLatencyMs)
+
+  return (
+    <section>
+      <p className="mb-2 text-xs font-medium tracking-wider text-muted-foreground uppercase">
+        {title}
+      </p>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-3">
+        {metrics.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="mt-0.5 font-mono">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+function usageMetrics(
+  usage: Usage,
+  wallLatencyMs: number | null
+): Array<[string, string]> {
+  const metrics: Array<[string, string]> = [
+    ["Input", formatTokenCount(usage.input_tokens)],
+    ["Output", formatTokenCount(usage.output_tokens)],
+    ["Cache read", formatTokenCount(usage.cache_read_tokens)],
+    ["Cache write", formatTokenCount(usage.cache_write_tokens)],
+    ["Model latency", formatDuration(usage.model_latency_ms)],
+  ]
+  if (wallLatencyMs !== null) {
+    metrics.push(["Wall latency", formatDuration(wallLatencyMs)])
+  }
+  return metrics
+}
+
+function formatTokenCount(tokens: number): string {
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(2)}M`
+  if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(2)}K`
+  return tokens.toFixed(2)
+}
+
+function elapsedMs(
+  startedAt: string | undefined,
+  completedAt: string | null | undefined
+): number | null {
+  if (!startedAt) return null
+  const started = Date.parse(startedAt)
+  const completed = completedAt ? Date.parse(completedAt) : Date.now()
+  return Number.isFinite(started) && Number.isFinite(completed)
+    ? Math.max(0, completed - started)
+    : null
+}
+
+function formatDuration(milliseconds: number): string {
+  return milliseconds < 1000
+    ? `${milliseconds.toFixed(2)} ms`
+    : `${(milliseconds / 1000).toFixed(2)} s`
 }

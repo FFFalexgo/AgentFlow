@@ -294,6 +294,32 @@ class ExecutionRecord:
     thread: threading.Thread | None = None
 
 
+def _aggregate_usage(
+    history: list[dict[str, Any]],
+    current_usage: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    usages = [
+        usage
+        for entry in history
+        if isinstance((usage := entry.get("usage")), dict)
+    ]
+    if current_usage is not None:
+        usages.append(current_usage)
+    if not usages:
+        return None
+
+    return {
+        field: sum(int(usage[field]) for usage in usages)
+        for field in (
+            "input_tokens",
+            "output_tokens",
+            "cache_read_tokens",
+            "cache_write_tokens",
+            "model_latency_ms",
+        )
+    }
+
+
 def _write_user_input(record: ExecutionRecord) -> None:
     if record.workspace is None:
         return
@@ -715,13 +741,21 @@ class VisualizationState:
                     "input_package": None,
                     "history": [],
                     "messages": [],
+                    "usage": None,
+                    "current_usage": None,
                 }
             history = record.history
             current_node_id = record.current_node_id
+            current_usage = None
             if record.workspace is not None:
                 history = list(record.workspace.history.entries)
             if record.coordinator is not None and record.status == "running":
                 current_node_id = record.coordinator.current_node_id
+                current_usage = getattr(
+                    record.coordinator,
+                    "current_usage",
+                    None,
+                )
             return {
                 "execution_id": record.execution_id,
                 "package": record.package_path.relative_to(
@@ -742,6 +776,8 @@ class VisualizationState:
                 "completed_at": record.completed_at,
                 "current_node_id": current_node_id,
                 "history": list(history),
+                "usage": _aggregate_usage(history, current_usage),
+                "current_usage": current_usage,
                 "messages": list(record.messages),
                 "error": record.error,
                 "workspace": (
@@ -1004,6 +1040,7 @@ class VisualizationState:
                                     "model": configured_model or "not-configured",
                                     "reasoning_effort": "simulation",
                                 },
+                                "usage": None,
                                 "skill_calls": [],
                                 "tool_calls": [],
                                 "errors": [],

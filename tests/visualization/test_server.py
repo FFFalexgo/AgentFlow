@@ -224,6 +224,35 @@ def test_simulation_exposes_node_transitions_and_finalized_history() -> None:
     assert snapshot["history"][0]["node_id"] == (
         state.current.graph_document["entry_nodes"][0]
     )
+    assert snapshot["usage"] is None
+    assert snapshot["current_usage"] is None
+
+
+def test_execution_usage_sums_history_and_current_attempt() -> None:
+    finalized = {
+        "usage": {
+            "input_tokens": 100,
+            "output_tokens": 20,
+            "cache_read_tokens": 40,
+            "cache_write_tokens": 10,
+            "model_latency_ms": 125,
+        }
+    }
+    current = {
+        "input_tokens": 50,
+        "output_tokens": 5,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 75,
+    }
+
+    assert server_module._aggregate_usage([finalized], current) == {
+        "input_tokens": 150,
+        "output_tokens": 25,
+        "cache_read_tokens": 40,
+        "cache_write_tokens": 10,
+        "model_latency_ms": 200,
+    }
 
 
 def test_live_execution_uses_session_model_selection(

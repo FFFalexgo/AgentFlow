@@ -15,7 +15,7 @@ def test_checked_in_configuration_has_requested_defaults() -> None:
     settings = load_aws_settings()
     ca_bundle = Path(
         "/Users/cchen96/Library/CloudStorage/OneDrive-BMOFinancialGroup/"
-        "Desktop/Coding/aws/config/cert/corp-ca-bundle.pem"
+        "Desktop/Coding/aws/config/certs/corp-ca-bundle.pem"
     ).resolve()
 
     assert settings == AWSSettings(

@@ -56,6 +56,13 @@ def completed_entry(graph: PolicyGraph) -> dict:
             "model": "example-agent-model",
             "reasoning_effort": "high",
         },
+        "usage": {
+            "input_tokens": 1_000,
+            "output_tokens": 100,
+            "cache_read_tokens": 600,
+            "cache_write_tokens": 200,
+            "model_latency_ms": 750,
+        },
         "skill_calls": [],
         "tool_calls": [],
         "errors": [],

@@ -163,6 +163,8 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert captured["config"]["configurable"] == {
         "thread_id": f"execution_001:{NODE_ID}:1"
     }
+    assert len(captured["config"]["callbacks"].handlers) == 1
+    assert runtime.current_usage is None
     assert captured["input"] == {"messages": ATTEMPT_MESSAGES}
     assert result == {"messages": ATTEMPT_MESSAGES}
     assert ATTEMPT_MESSAGES[0]["content"] not in captured["system_prompt"]
