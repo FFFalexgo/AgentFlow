@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The node-history document is the executor-owned, append-only audit record for one execution of an approved policy graph. It records every finalized node attempt, including failed attempts that are retried.
+The node-history document is the executor-owned, append-only audit record for one execution of an approved policy graph. Schema version `1.1.0` records finalized lifecycle hook attempts alongside graph node attempts. Loading a version `1.0.0` document without hook entries upgrades its in-memory representation to `1.1.0`; the next append persists the upgraded document.
 
 Node history is separate from the per-run memory:
 
@@ -38,6 +38,7 @@ Every attempt produces its own immutable entry. A later retry never replaces or 
 | Key | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `history_metadata` | object | yes | Pins the history to one execution and one exact graph |
+| `hook_entries` | array | no for version 1.0, initialized for version 1.1 | Stores finalized pre-run and post-run hook attempts |
 | `entries` | array | yes | Stores finalized node attempts in append order |
 
 The root object is closed. Keys outside this contract are rejected.
@@ -54,6 +55,12 @@ The root object is closed. Keys outside this contract are rejected.
 | `created_at` | Time at which the history document was initialized |
 
 The graph identity and hash allow every history entry to be checked against the exact executable contract that governed it.
+
+## Lifecycle hook entries
+
+`hook_entries` stores node-like attempts for the reserved `pre_run` and `post_run` lifecycle IDs. Each entry records `node_id`, the configured `hook_class`, attempt number, status, timestamps, a `HookResult` or null, optional agent and usage records, and errors. A deterministic hook has null agent and usage records. A completed hook has a valid result and no errors; a failed hook has a null result and at least one error.
+
+Hook entries do not contain graph category or routing fields because lifecycle hooks are declared by the human-owned overlay and do not participate in graph topology. Attempts for each lifecycle ID are contiguous from one and stop after the first completed attempt.
 
 ## Append-only entries
 

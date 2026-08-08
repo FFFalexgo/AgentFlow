@@ -18,7 +18,7 @@ This is the `python -m executor` entry point. It contains no classes.
 
 ## `src/executor/cli.py`
 
-The CLI instantiates `PolicyGraph`, `ExecutionWorkspace`, a SQLite-backed `NodeExecutor`, and `ExecutionCoordinator` directly.
+The CLI instantiates `PolicyGraph`, `ExecutionWorkspace`, SQLite-backed node and hook executors, and `ExecutionCoordinator` directly.
 
 ### Classes
 
@@ -59,6 +59,7 @@ This module owns the immutable-style policy package lifecycle.
 | Identity properties | None | `policy_id`, `graph_id`, `graph_version`, canonical `graph_hash` | Workspace layout, history identity, status output. |
 | Source-path properties | None | Package, graph, memory-template, default skills, and optional overlay paths | Workspace initialization and audit snapshot checks. |
 | `entry_nodes` | None | Immutable tuple in declared order | Coordinator scheduling. |
+| `hook_classes`, `hook_source_path(node_id)` | Optional overlay hooks | Copied class-reference mapping and validated package path | Workspace snapshots and lifecycle loading. |
 | `graph_guidance`, `node_guidance(node_id)` | Optional node ID | Overlay guidance or empty string | Prompt assembly through `NodeExecutionSpec`. |
 | `node(node_id)` | Node ID | Deep copy of node dictionary | Coordinator, node specification, graph-aware history validation. |
 | `knowledge_refs(node_id)` | Node ID | Merged copied list, graph first | `NodeExecutionSpec`. |
@@ -124,14 +125,26 @@ This module owns validated in-memory history and crash-resistant finalized write
 | `load()` | Existing path, execution ID, graph, optional schema | Validated `HistorySession` | Workspace loading and safe resume. |
 | `document` | None | Deep copy of complete document | CLI `inspect` and callers. |
 | `entries` | None | Tuple of deep-copied entries | Coordinator new-run check and replay. |
+| `hook_entries` | None | Tuple of deep-copied lifecycle-hook attempts | Hook resume and inspection. |
 | `find_entry(node_id, attempt)` | Node ID and attempt number | Deep copy of matching entry or `None` | Indexed lookup utility for finalized attempts. |
 | `append(entry)` | Proposed entry dictionary | Validates and atomically replaces file; rolls back in-memory append on failure | Finalizes every success and failure. |
+| `append_hook(entry)` | Proposed hook entry dictionary | Validates and atomically replaces the same history file | Finalizes lifecycle-hook attempts. |
 
 ### Helper
 
 | Helper | Input | Output or side effect | Purpose |
 | --- | --- | --- | --- |
 | `_atomic_write_json()` | Destination path and document | Temporary-file write, flush, `fsync`, then `os.replace` | Prevents partially written finalized history and cleans temporary files on failure. |
+
+## `src/executor/hooks.py`
+
+| API | Responsibility |
+| --- | --- |
+| `Hook` | Abstract base for a deterministic or optionally agent-backed lifecycle attempt. |
+| `HookExecutor` | Own both configured hook phases, model resources, loading, attempts, result application, hook-history persistence, and the current lifecycle phase for one workspace. |
+| `HookResult` | Validated hook summary and optional executor-applied memory replacement. |
+| `load_hook_class()` | Load one audited concrete hook subclass from a `<path>:<class>` reference. |
+| `apply_hook_result()` | Atomically apply an optional hook-requested memory replacement. |
 
 ## `src/executor/node.py`
 
@@ -171,13 +184,13 @@ This module is the deterministic scheduler and control-policy engine.
 | --- | --- | --- | --- | --- |
 | `ExecutionStatus` | Closed terminal-status vocabulary. | N/A | Literal `completed`, `failed`, `blocked`, or `needs_review` | Shared return type and CLI status. |
 | `ExecutionRuntimeError` | Report unsafe run/resume state or impossible routing state. | Message | `RuntimeError` subtype | Prevents silent continuation from inconsistent history. |
-| `ExecutionCoordinator` | Own current position, attempts, status, run/resume loop, routing, and history finalization. | Keyword-only `ExecutionWorkspace` and configured `NodeExecutor` | Stateful coordinator returning `ExecutionStatus` | Central orchestration object used by CLI and Python API. |
+| `ExecutionCoordinator` | Own current position, attempts, status, run/resume loop, routing, and graph-node history finalization. | Keyword-only `ExecutionWorkspace`, `NodeExecutor`, and `HookExecutor` | Stateful coordinator returning `ExecutionStatus` | Central orchestration object used by CLI and Python API. |
 
 ### `ExecutionCoordinator` operations
 
 | Operation | Input | Output or state transition | Why and where needed |
 | --- | --- | --- | --- |
-| Constructor | Workspace and configured node executor | Validates that both use the same workspace and initializes scheduling state | Keeps model, tools, and checkpoint implementation outside graph coordination. |
+| Constructor | Workspace, configured node executor, and configured hook executor | Validates that all use the same workspace and initializes scheduling state | Keeps model, tools, loading, and checkpoint details outside graph coordination. |
 | `run()` | Empty finalized history | Final status after synchronous loop | Starts a new execution at the first entry node. |
 | `resume()` | Loaded finalized history and raw checkpoint database | Reconstructed or eventual final status | Safely continues interrupted work. |
 | `_continue_execution()` | Current coordinator state | Loops until terminal status | Shared run/resume engine. |
@@ -261,30 +274,24 @@ This module builds the isolated model runtime for each node attempt.
 | Class | Responsibility | Input | Output/state | Why and where needed |
 | --- | --- | --- | --- | --- |
 | `DeepAgentConfigurationError` | Report invalid model or attempt configuration. | Message | `ValueError` subtype | Fails before unsafe or ambiguous agent construction. |
-| `_BoundSkillsIndex` | Minimal backend that lists only current-node bound skill directory names. | Sequence of names | `BackendProtocol` implementation with root-only `ls()` | Prevents skill enumeration outside declared bindings. |
-| `NodeExecutor` | Reuse stable workspace/checkpoint resources while creating a fresh bounded Deep Agent per attempt. | Workspace, chat model, and harness profile key | Model, SQLite saver, prompt, workspace backend, memory source, per-node resource cache | Semantic execution boundary called by coordinator. |
+| `BoundSkillsIndex` | Minimal backend that lists only selected skill directory names. | Sequence of names | `BackendProtocol` implementation with root-only `ls()` | Prevents node and hook agents from enumerating unselected skills. |
+| `NodeExecutor` | Reuse stable workspace/checkpoint resources while creating a fresh bounded Deep Agent per graph-node attempt. | Workspace, node model, and harness profile key | Model, SQLite saver, prompt, workspace backend, memory source, per-node resource cache | Graph-node execution boundary called by coordinator. |
 
 ### `NodeExecutor` operations
 
 | Operation | Input | Output or side effect | Why and where needed |
 | --- | --- | --- | --- |
-| Constructor | Workspace, chat model, and harness profile key | Registers restrictive harness profile, opens SQLite checkpointer, reads prompt, creates workspace backend | Establishes stable resources once per coordinator. |
+| Constructor | Workspace, node model, and harness profile key | Registers restrictive harness profile, opens SQLite checkpointer, reads prompt, creates workspace backend | Establishes stable node resources once per coordinator. |
 | `run_attempt()` | `NodeExecutionSpec`, attempt number, input messages | Raw Deep Agent invocation result | Builds current system prompt, resources, and structured response contract for one attempt. |
 | `current_usage` | None | Current or latest attempt usage, or null before a model response | Supports live monitoring and finalized history without a second usage store. |
 | `has_attempt_checkpoint()` | Node ID and attempt | Boolean | Resume detects invocation state not represented in finalized history. |
 | `_resources_for()` | Effective node specification | Backend, permissions, optional skills search roots | Caches per-node skill mounts while using current workspace files at access time. |
 
-### Module function
-
-| Function | Input | Output | Why and where needed |
-| --- | --- | --- | --- |
-| `filesystem_permissions()` | Workspace and optional bound skill names | Ordered list of `FilesystemPermission` rules | Fail-closed read/write boundary for model-initiated filesystem operations. |
-
 ### Agent construction inputs and outputs
 
 | Aspect | Current value |
 | --- | --- |
-| Model | Coordinator-constructed `ChatBedrockConverse` using the configured `model_id` |
+| Model | Coordinator-constructed `ChatBedrockConverse` using `[agents.executor].model_id` |
 | Stable prompt | Workspace `.agents/executor.md` |
 | Variable prompt | Result of `assemble_node_instruction()` |
 | Tools | Empty list |
@@ -295,6 +302,12 @@ This module builds the isolated model runtime for each node attempt.
 | Response format | `NodeResult` |
 | Checkpointer | SQLite at `audit/langgraph-checkpoints.sqlite` |
 | Invocation thread | `<execution_id>:<node_id>:<attempt>` |
+
+## `src/executor/agent/permissions.py`
+
+| Function | Input | Output | Why and where needed |
+| --- | --- | --- | --- |
+| `filesystem_permissions()` | Workspace, optional bound skill names, and memory-write flag | Ordered list of `FilesystemPermission` rules | Shared fail-closed filesystem boundary for node and hook agents. |
 
 ## `src/executor/guidance/executor.md`
 

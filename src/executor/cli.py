@@ -20,6 +20,7 @@ from aws import (
 )
 from executor.agent.deepagent import NodeExecutor
 from executor.graph import PolicyGraph
+from executor.hooks import HookExecutor
 from executor.runtime import ExecutionCoordinator
 from executor.workspace import ExecutionWorkspace
 
@@ -200,24 +201,47 @@ def _load_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
 
 def _coordinator(workspace: ExecutionWorkspace) -> ExecutionCoordinator:
     model_id = _executor_model_id()
+    hook_model_id = _hook_model_id(model_id)
     client = create_bedrock_client(load_aws_settings())
-    executor = NodeExecutor(
-        workspace=workspace,
-        model=ChatBedrockConverse(
-            model=model_id,
+    model = ChatBedrockConverse(
+        model=model_id,
+        client=client,
+        bedrock_client=client,
+    )
+    hook_model = (
+        model
+        if hook_model_id == model_id
+        else ChatBedrockConverse(
+            model=hook_model_id,
             client=client,
             bedrock_client=client,
-        ),
+        )
+    )
+    checkpointer = SqliteSaver(
+        sqlite3.connect(
+            workspace.raw_checkpoints_path,
+            check_same_thread=False,
+        )
+    )
+    executor = NodeExecutor(
+        workspace=workspace,
+        model=model,
         model_id=model_id,
         profile_key="amazon_bedrock",
-        checkpointer=SqliteSaver(
-            sqlite3.connect(
-                workspace.raw_checkpoints_path,
-                check_same_thread=False,
-            )
-        ),
+        checkpointer=checkpointer,
     )
-    return ExecutionCoordinator(workspace=workspace, executor=executor)
+    hook = HookExecutor(
+        workspace=workspace,
+        model=hook_model,
+        model_id=hook_model_id,
+        profile_key="amazon_bedrock",
+        checkpointer=checkpointer,
+    )
+    return ExecutionCoordinator(
+        workspace=workspace,
+        executor=executor,
+        hook=hook,
+    )
 
 
 def _executor_model_id() -> str:
@@ -241,6 +265,17 @@ def _configured_executor_model_id() -> str | None:
             "Agent 'executor' model_id must be a string."
         )
     return model_id.strip() or None
+
+
+def _hook_model_id(executor_model_id: str) -> str:
+    model_id = load_bedrock_model_ids().get("hook")
+    if model_id is None:
+        return executor_model_id
+    if not isinstance(model_id, str):
+        raise AWSConfigurationError(
+            "Agent 'hook' model_id must be a string."
+        )
+    return model_id.strip() or executor_model_id
 
 
 def _sanitized_usage(response: Any) -> dict[str, int]:

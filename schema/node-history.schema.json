@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:node-history-schema:1.0.0",
-  "title": "Policy Workflow Node History",
-  "description": "Executor-owned append-only history of finalized node attempts for one policy graph execution.",
+  "$id": "urn:node-history-schema:1.1.0",
+  "title": "Policy Workflow Execution History",
+  "description": "Executor-owned append-only history of finalized lifecycle hook and graph node attempts.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,6 +12,12 @@
   "properties": {
     "history_metadata": {
       "$ref": "#/$defs/HistoryMetadata"
+    },
+    "hook_entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/HookHistoryEntry"
+      }
     },
     "entries": {
       "type": "array",
@@ -46,7 +52,10 @@
       ],
       "properties": {
         "schema_version": {
-          "const": "1.0.0"
+          "enum": [
+            "1.0.0",
+            "1.1.0"
+          ]
         },
         "execution_id": {
           "$ref": "#/$defs/NonEmptyString"
@@ -325,6 +334,151 @@
           }
         }
       ]
+    },
+    "HookHistoryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "hook_class",
+        "attempt",
+        "status",
+        "started_at",
+        "completed_at",
+        "result",
+        "agent_record",
+        "usage",
+        "errors"
+      ],
+      "properties": {
+        "node_id": {
+          "type": "string",
+          "enum": [
+            "pre_run",
+            "post_run"
+          ]
+        },
+        "hook_class": {
+          "$ref": "#/$defs/HookClassReference"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "failed"
+          ]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "result": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/HookResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent_record": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AgentRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "usage": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Usage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ErrorRecord"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "result": {
+                "$ref": "#/$defs/HookResult"
+              },
+              "errors": {
+                "maxItems": 0
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "result": {
+                "type": "null"
+              },
+              "errors": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "HookClassReference": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*\\.py:[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "HookResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary"
+      ],
+      "properties": {
+        "summary": {
+          "$ref": "#/$defs/NonEmptyString",
+          "maxLength": 10000
+        },
+        "memory": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
     },
     "NodeResult": {
       "type": "object",

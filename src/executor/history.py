@@ -46,7 +46,7 @@ class HistorySession:
             raise ValueError("created_at must include timezone information.")
         document = {
             "history_metadata": {
-                "schema_version": "1.0.0",
+                "schema_version": "1.1.0",
                 "execution_id": execution_id,
                 "graph_id": graph.graph_id,
                 "graph_version": graph.graph_version,
@@ -55,6 +55,7 @@ class HistorySession:
                 .isoformat()
                 .replace("+00:00", "Z"),
             },
+            "hook_entries": [],
             "entries": [],
         }
         validate_history(
@@ -94,6 +95,9 @@ class HistorySession:
             schema_path=schema_path,
         )
         validate_history_graph(document, graph)
+        if "hook_entries" not in document:
+            document["hook_entries"] = []
+            document["history_metadata"]["schema_version"] = "1.1.0"
         return cls(
             path=path,
             execution_id=execution_id,
@@ -110,6 +114,10 @@ class HistorySession:
     def entries(self) -> tuple[dict[str, Any], ...]:
         return tuple(copy.deepcopy(self._document["entries"]))
 
+    @property
+    def hook_entries(self) -> tuple[dict[str, Any], ...]:
+        return tuple(copy.deepcopy(self._document["hook_entries"]))
+
     def find_entry(
         self,
         node_id: str,
@@ -125,7 +133,15 @@ class HistorySession:
     def append(self, entry: dict[str, Any]) -> None:
         """Validate and atomically persist one finalized history entry."""
 
-        self._document["entries"].append(copy.deepcopy(entry))
+        self._append("entries", entry)
+
+    def append_hook(self, entry: dict[str, Any]) -> None:
+        """Validate and atomically persist one finalized hook attempt."""
+
+        self._append("hook_entries", entry)
+
+    def _append(self, collection: str, entry: dict[str, Any]) -> None:
+        self._document[collection].append(copy.deepcopy(entry))
         try:
             validate_history(
                 self._document,
@@ -137,7 +153,7 @@ class HistorySession:
             )
             _atomic_write_json(self.path, self._document)
         except Exception:
-            self._document["entries"].pop()
+            self._document[collection].pop()
             raise
 
 def _atomic_write_json(path: Path, document: dict[str, Any]) -> None:

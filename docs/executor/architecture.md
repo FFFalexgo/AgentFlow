@@ -21,6 +21,8 @@ flowchart LR
     EC["ExecutionCoordinator"]
     NS["NodeExecutionSpec"]
     NE["NodeExecutor"]
+    HE["HookExecutor"]
+    HK["Configured Hook"]
     DA["Fresh Deep Agent per attempt"]
     VAL["Schema and semantic validation"]
     CFG["config/agents.toml"]
@@ -34,11 +36,14 @@ flowchart LR
     WS --> HC
     WS --> STORE
     WS --> EC
-    CFG --> EC
+    CFG --> NE
+    CFG --> HE
     EC --> NS
     NS --> PG
     NS --> WS
     EC --> NE
+    EC --> HE
+    HE --> HK
     NE --> DA
     DA --> STORE
     DA --> EC
@@ -57,8 +62,9 @@ flowchart LR
 | Contracts | `NodeExecutionSpec`, `NodeResult`, validation functions | Resolve one node's effective inputs and enforce schema, topology, category, graph identity, and history invariants. | Agent invocation. |
 | Coordination | `ExecutionCoordinator` | Run/resume loop, attempt numbering, error classification, control-policy application, deterministic routing, and terminal status. | Direct file access by the model. |
 | Agent boundary | `NodeExecutor` | Create one fresh Deep Agent for each attempt with structured output, bounded filesystem permissions, skill mounts, and a caller-configured checkpointer. | Retry, routing, finalized history, or checkpoint storage selection. |
+| Hook boundary | `HookExecutor`, `Hook` | Own both lifecycle phases, hook model resources, dynamic loading, hook attempts, result application, and hook history. | Graph-node scheduling or routing. |
 
-Checkpoint storage is selected at the interface boundary. CLI executions construct each `NodeExecutor` with a SQLite saver for durable resume behavior. The visualization constructs a new in-memory saver for every execution so checkpoint state is session-local and never shared between runs.
+Checkpoint storage is selected at the interface boundary and shared by `NodeExecutor` and `HookExecutor`. CLI executions use a SQLite saver for durable resume behavior. The visualization creates an in-memory saver for each execution so checkpoint state is session-local and never shared between runs.
 
 ## Policy package lifecycle
 
@@ -68,6 +74,7 @@ A policy package is a directory with the following shape:
 <policy-package>/
 |-- graph.json                 required
 |-- memory.md                  required
+|-- hooks/                     optional human-authored lifecycle code
 |-- overlay.json               optional
 `-- skills/                    optional directory
     `-- <skill-name>/
@@ -121,6 +128,7 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 |   |-- source-graph.json
 |   |-- source-overlay.json                 only when the package has an overlay
 |   |-- source-memory-template.md
+|   |-- hooks/                 audited hook source snapshots when configured
 |   `-- langgraph-checkpoints.sqlite        created when NodeExecutor opens it
 |-- inputs/
 |   `-- <copied execution inputs>
@@ -153,6 +161,8 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 Custom skill-source mappings are configuration supplied again at load time; they are not persisted in the workspace.
 
 ## New execution flow
+
+When configured by the overlay, `HookExecutor` completes `pre_run` before the coordinator selects the first graph node and completes `post_run` after the graph reaches any terminal status. A completed hook is skipped on resume. A failed pre-run hook prevents graph execution; a failed post-run hook preserves the graph status while making the command fail.
 
 ```mermaid
 sequenceDiagram
@@ -196,6 +206,8 @@ The system prompt is the stable workspace copy of `guidance/executor.md` followe
 
 The harness disables the `execute` tool and general-purpose subagents. No explicit tools or subagents are passed to the agent. The response format is the Pydantic `NodeResult` model.
 
+A hook subclass may run deterministic Python or call its inherited `invoke_agent()` method. The base `Hook` creates its own Deep Agent with `HookResult` as the response format and read-only workspace permissions. Relative attachment paths are validated beneath workspace `inputs/`; requested skill names are resolved from existing workspace sources and mounted under `/skills`; already-created Python tools are passed directly. `HookExecutor` owns lifecycle execution and history; `NodeExecutor` remains limited to graph-node attempts.
+
 ### Result and routing
 
 The coordinator parses `raw["structured_response"]` into `NodeResult`. A result containing reason code `missing_input` is classified as a missing-input failure before category validation.
@@ -229,6 +241,8 @@ Memory changes made by a failed attempt are not rolled back. A subsequent attemp
 ## Resume architecture
 
 Finalized history is replayed from the first declared entry node. The coordinator verifies exact schedule order in addition to the graph-aware validation performed when history is loaded.
+
+Before replay, resume completes a missing configured pre-run hook only when graph node history is still empty. After replay establishes or reaches a terminal graph status, resume completes a missing post-run hook.
 
 ```mermaid
 flowchart TD
@@ -286,6 +300,6 @@ These points describe present behavior rather than intended future behavior:
 - Effective `knowledge_refs` are resolved into `NodeExecutionSpec`, but `NodeExecutor` does not independently mount or fetch them. Knowledge must already be available through permitted workspace inputs or another bound resource to be usable by the current agent implementation.
 - History fields `skill_calls`, `tool_calls`, and `approvals` are part of the schema, but the coordinator currently writes empty lists. It does not extract detailed call records from the Deep Agent response.
 - Each finalized attempt stores one compact usage aggregate. Session usage is derived from finalized entries plus the running attempt, and wall-clock latency is derived from attempt timestamps.
-- `agent_record.reasoning_effort` defaults to `"unspecified"`. Agent model selection uses the `model_id` field in `config/agents.toml`.
+- `agent_record.reasoning_effort` defaults to `"unspecified"`. Graph nodes use `[agents.executor].model_id`; hook agents use optional `[agents.hook].model_id` with executor-model fallback.
 - Raw LangGraph checkpoints are audit/interruption state, not the scheduling source of truth. Finalized `node-history.json` controls reconstruction.
 - The graph hash covers `graph.json` only. Overlay and memory-template identity are protected during workspace reload by byte-for-byte audit snapshots, not by the graph hash.

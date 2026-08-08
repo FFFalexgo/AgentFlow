@@ -9,6 +9,7 @@ This documentation describes the implementation in `src/executor` at repository 
 | [High-level architecture](architecture.md) | Components, execution and resume flows, workspace layout, trust boundaries, and important implementation characteristics. |
 | [Data model and graph relationships](data-model.md) | Graph, overlay, node result, history, workspace data, validation rules, and relationship diagrams. |
 | [Module and script reference](module-reference.md) | Per-script classes and functions, their responsibilities, inputs, outputs, and where they are used. |
+| [Lifecycle hooks](hooks-design.md) | How to author pre-run and post-run hooks, supported APIs, configuration, execution, history, and trust boundaries. |
 
 ## Scope
 

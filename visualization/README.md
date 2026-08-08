@@ -42,8 +42,9 @@ npm run build
 - GitHub-style rendering of the original package policy markdown.
 - A D3 DAG canvas with pan, zoom, node status, active-node lighting, and click-through details.
 - Compact graph package, execution input, AWS control, and user request cards.
-- A node inspector for prompts, required outputs, guidance, controls, references, model, results, and errors.
-- Live session and node usage for input, output, cache activity, model latency, and wall latency.
+- A shared inspector for graph-node details and configured lifecycle-hook attempts.
+- A clickable lifecycle strip in the live response card when pre-run or post-run hooks are configured.
+- Live session and node usage for input, output, cache activity, model latency, and wall latency; finalized hook-agent usage is included in session totals.
 - A preview mode that exercises the monitoring interface without invoking a model.
 - A live mode that instantiates `PolicyGraph`, `ExecutionWorkspace`, and `ExecutionCoordinator` directly.
 - A non-inference Bedrock connection check and available text model discovery.
@@ -72,4 +73,4 @@ The current `ExecutionCoordinator` treats `needs_review` as a terminal status. W
 - `frontend/src` contains the React pages, shadcn components, and D3 graph canvas.
 - `frontend/dist` is the committed static application served directly by the Python process.
 
-The frontend polls the local execution snapshot while a run is visible. For a live run, in-progress state comes from `ExecutionCoordinator.current_node_id`, and finalized status comes from the workspace's validated append-only history.
+The frontend polls the local execution snapshot while a run is visible. For a live run, in-progress state comes from `ExecutionCoordinator.current_node_id` and `HookExecutor.current_hook_id`. Finalized node and hook status comes from the workspace's validated append-only history.

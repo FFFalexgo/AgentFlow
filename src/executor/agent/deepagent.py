@@ -17,21 +17,22 @@ from deepagents.backends.protocol import BackendProtocol, FileInfo, LsResult
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langchain_core.language_models import BaseChatModel
 
+from executor.agent.permissions import (
+    DEFAULT_SKILLS_PATH,
+    filesystem_permissions,
+)
 from executor.node import NodeExecutionSpec, NodeResult
 from executor.prompt import assemble_node_instruction
 from executor.usage import Usage, UsageCallback
 from executor.user_input import UserInputSource, user_input_tools
 from executor.workspace import ExecutionWorkspace
 
-DEFAULT_SKILLS_PATH = "/skills"
-
-
 class DeepAgentConfigurationError(ValueError):
     """Raised when a bounded node agent cannot be configured safely."""
 
 
-class _BoundSkillsIndex(BackendProtocol):
-    """Expose only the skill directory names bound to one node."""
+class BoundSkillsIndex(BackendProtocol):
+    """Expose only selected skill directory names."""
 
     def __init__(self, names: Sequence[str]) -> None:
         self.names = tuple(names)
@@ -202,7 +203,7 @@ class NodeExecutor:
             return resources
 
         routes: dict[str, BackendProtocol] = {
-            f"{DEFAULT_SKILLS_PATH}/": _BoundSkillsIndex(
+            f"{DEFAULT_SKILLS_PATH}/": BoundSkillsIndex(
                 tuple(skill_directories)
             )
         }
@@ -221,79 +222,3 @@ class NodeExecutor:
         )
         self._node_resources[node.node_id] = resources
         return resources
-
-
-def filesystem_permissions(
-    workspace: ExecutionWorkspace,
-    *,
-    skill_names: Sequence[str] = (),
-) -> list[FilesystemPermission]:
-    """Return fail-closed model-initiated workspace permissions."""
-
-    inputs_path = "/" + workspace.inputs_directory.relative_to(
-        workspace.root
-    ).as_posix()
-    memory_path = "/" + workspace.memory_path.relative_to(
-        workspace.root
-    ).as_posix()
-    history_path = "/" + workspace.history_path.relative_to(
-        workspace.root
-    ).as_posix()
-    agents_path = "/" + workspace.agents_directory.relative_to(
-        workspace.root
-    ).as_posix()
-    complete_marker_path = "/" + workspace.complete_marker_path.relative_to(
-        workspace.root
-    ).as_posix()
-    skill_paths: list[str] = []
-    if skill_names:
-        skill_paths.append(DEFAULT_SKILLS_PATH)
-    for name in skill_names:
-        skill_path = f"{DEFAULT_SKILLS_PATH}/{name}"
-        skill_paths.extend([skill_path, f"{skill_path}/**"])
-    return [
-        FilesystemPermission(
-            operations=["read"],
-            paths=[
-                inputs_path,
-                f"{inputs_path}/**",
-                memory_path,
-                history_path,
-                *skill_paths,
-            ],
-            mode="allow",
-        ),
-        FilesystemPermission(
-            operations=["read"],
-            paths=[
-                agents_path,
-                f"{agents_path}/**",
-                complete_marker_path,
-            ],
-            mode="deny",
-        ),
-        FilesystemPermission(
-            operations=["read"],
-            paths=["/**"],
-            mode="deny",
-        ),
-        FilesystemPermission(
-            operations=["write"],
-            paths=[memory_path],
-            mode="allow",
-        ),
-        FilesystemPermission(
-            operations=["write"],
-            paths=[
-                agents_path,
-                f"{agents_path}/**",
-                complete_marker_path,
-            ],
-            mode="deny",
-        ),
-        FilesystemPermission(
-            operations=["write"],
-            paths=["/**"],
-            mode="deny",
-        ),
-    ]

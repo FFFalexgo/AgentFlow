@@ -1,4 +1,4 @@
-# Policy Workflow Graph Overlay Schema v2
+# Policy Workflow Graph Overlay Schema v2.1
 
 ## Purpose
 
@@ -7,11 +7,12 @@ An overlay is a human-authored additive layer applied to one exact approved poli
 An overlay may provide:
 
 - graph-wide guidance;
+- pre-run and post-run lifecycle hooks;
 - node-specific guidance;
 - additional immutable knowledge references; and
 - additional node-specific skills.
 
-An overlay does not replace graph fields or modify routing. It also does not modify `memory.md` metadata, predefined variables, or values.
+An overlay does not replace graph fields or modify routing. Guidance and node additions do not modify memory. A configured lifecycle hook may request a runtime memory replacement through its validated `HookResult`; it does not alter the source memory template.
 
 ## Composition model
 
@@ -29,6 +30,7 @@ The resolved node input is the graph node’s prompt, knowledge, and skills plus
 {
   "overlay_metadata": {},
   "graph_guidance": "...",
+  "hooks": {},
   "nodes": {}
 }
 ```
@@ -37,7 +39,23 @@ The resolved node input is the graph node’s prompt, knowledge, and skills plus
 | --- | --- | --- | --- |
 | `overlay_metadata` | object | yes | Identifies the overlay and binds it to one exact graph |
 | `graph_guidance` | string | no | Guidance applied to every graph node; may be empty |
+| `hooks` | object | no | Optional human-authored pre-run and post-run hook class references |
 | `nodes` | map | yes | Additions for specific existing graph nodes; may be empty |
+
+## `hooks`
+
+The closed `hooks` object permits at most one class reference for each lifecycle position:
+
+```json
+{
+  "hooks": {
+    "pre_run": "hooks/runtime_hooks.py:PreRunHook",
+    "post_run": "hooks/runtime_hooks.py:PostRunHook"
+  }
+}
+```
+
+Both fields are optional. Each value uses `<relative-python-path>:<class-name>`. The executor validates that the path stays inside the policy package, snapshots the source file into the execution workspace, and loads a concrete `Hook` subclass at runtime. Hooks add execution behavior without changing graph topology or routing.
 
 The root object is closed. Unsupported keys are rejected.
 
@@ -178,6 +196,7 @@ An overlay may add:
 
 ```text
 graph guidance
+lifecycle hooks
 node guidance
 knowledge references
 skill bindings

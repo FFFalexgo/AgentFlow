@@ -209,6 +209,15 @@ class ExecutionWorkspace:
                     graph.overlay_path,
                     audit_directory / "source-overlay.json",
                 )
+            hook_sources = {
+                graph.hook_source_path(node_id)
+                for node_id in graph.hook_classes
+            }
+            for source in sorted(hook_sources, key=str):
+                relative = source.relative_to(graph.package_root)
+                destination = audit_directory / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
             shutil.copy2(
                 graph.memory_template_path,
                 audit_directory / "source-memory-template.md",
@@ -319,13 +328,16 @@ def _validate_audit_snapshots(
 ) -> None:
     audit_directory = workspace_root / ExecutionWorkspace.AUDIT_DIRECTORY_NAME
     expected = {
-        "source-graph.json": graph.graph_path,
-        "source-memory-template.md": graph.memory_template_path,
+        Path("source-graph.json"): graph.graph_path,
+        Path("source-memory-template.md"): graph.memory_template_path,
     }
     if graph.overlay_path is not None:
-        expected["source-overlay.json"] = graph.overlay_path
-    for filename, source in expected.items():
-        snapshot = audit_directory / filename
+        expected[Path("source-overlay.json")] = graph.overlay_path
+    for node_id in graph.hook_classes:
+        source = graph.hook_source_path(node_id)
+        expected[source.relative_to(graph.package_root)] = source
+    for relative_path, source in expected.items():
+        snapshot = audit_directory / relative_path
         try:
             matches = snapshot.read_bytes() == source.read_bytes()
         except OSError as error:

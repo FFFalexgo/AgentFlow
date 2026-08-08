@@ -4,7 +4,9 @@ from pathlib import Path
 from typing import Any
 
 from executor.graph import PolicyGraph
+from executor.hooks import HookExecutor
 from executor.runtime import ExecutionCoordinator
+from executor.validation import canonical_graph_hash
 from executor.workspace import ExecutionWorkspace
 
 
@@ -56,6 +58,9 @@ def create_workspace(
     nodes: dict[str, dict[str, Any]],
     entries: list[str],
     execution_id: str = "execution_001",
+    hook_classes: dict[str, str] | None = None,
+    hook_module: str | None = None,
+    skill_directories: dict[str, Path] | None = None,
 ) -> tuple[ExecutionWorkspace, Path]:
     package = tmp_path / "package"
     package.mkdir()
@@ -87,6 +92,29 @@ def create_workspace(
         "# Memory\n\nExecution ID: <execution_id>\n",
         encoding="utf-8",
     )
+    if hook_classes is not None:
+        hooks_directory = package / "hooks"
+        hooks_directory.mkdir()
+        (hooks_directory / "runtime_hooks.py").write_text(
+            hook_module or "",
+            encoding="utf-8",
+        )
+        overlay = {
+            "overlay_metadata": {
+                "overlay_id": "runtime_test_overlay",
+                "version": "1.0.0",
+                "target_graph": {
+                    "graph_id": graph_document["graph_metadata"]["graph_id"],
+                    "graph_hash": canonical_graph_hash(graph_document),
+                },
+            },
+            "hooks": hook_classes,
+            "nodes": {},
+        }
+        (package / "overlay.json").write_text(
+            json.dumps(overlay, indent=2) + "\n",
+            encoding="utf-8",
+        )
     inputs = tmp_path / "inputs"
     inputs.mkdir()
     (inputs / "case.txt").write_text("Evidence.\n", encoding="utf-8")
@@ -96,6 +124,7 @@ def create_workspace(
         source_inputs_directory=inputs,
         graph=graph,
         workspace_store_root=tmp_path / "runtime",
+        skill_directories=skill_directories,
     )
     return workspace, package
 
@@ -152,4 +181,5 @@ def coordinator(
     return ExecutionCoordinator(
         workspace=workspace,
         executor=executor,  # type: ignore[arg-type]
+        hook=HookExecutor(workspace=workspace),
     )

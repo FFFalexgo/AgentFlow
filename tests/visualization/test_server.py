@@ -219,7 +219,9 @@ def test_simulation_exposes_node_transitions_and_finalized_history() -> None:
 
     assert snapshot["status"] == "completed"
     assert snapshot["current_node_id"] is None
+    assert snapshot["current_hook_id"] is None
     assert snapshot["history"]
+    assert snapshot["hook_history"] == []
     assert all(entry["status"] == "completed" for entry in snapshot["history"])
     assert snapshot["history"][0]["node_id"] == (
         state.current.graph_document["entry_nodes"][0]
@@ -228,7 +230,7 @@ def test_simulation_exposes_node_transitions_and_finalized_history() -> None:
     assert snapshot["current_usage"] is None
 
 
-def test_execution_usage_sums_history_and_current_attempt() -> None:
+def test_execution_usage_sums_nodes_hooks_and_current_attempt() -> None:
     finalized = {
         "usage": {
             "input_tokens": 100,
@@ -245,13 +247,22 @@ def test_execution_usage_sums_history_and_current_attempt() -> None:
         "cache_write_tokens": 0,
         "model_latency_ms": 75,
     }
+    hook = {
+        "usage": {
+            "input_tokens": 25,
+            "output_tokens": 10,
+            "cache_read_tokens": 5,
+            "cache_write_tokens": 0,
+            "model_latency_ms": 50,
+        }
+    }
 
-    assert server_module._aggregate_usage([finalized], current) == {
-        "input_tokens": 150,
-        "output_tokens": 25,
-        "cache_read_tokens": 40,
+    assert server_module._aggregate_usage([finalized, hook], current) == {
+        "input_tokens": 175,
+        "output_tokens": 35,
+        "cache_read_tokens": 45,
         "cache_write_tokens": 10,
-        "model_latency_ms": 200,
+        "model_latency_ms": 250,
     }
 
 
@@ -266,6 +277,7 @@ def test_live_execution_uses_session_model_selection(
 
     class FakeHistory:
         entries: list[object] = []
+        hook_entries: list[object] = []
 
     class FakeWorkspace:
         inputs_directory = workspace_inputs
@@ -331,9 +343,16 @@ def test_live_execution_uses_session_model_selection(
     configured = executor_arguments[0]
     assert configured["model_id"] == "session-executor-model"
     assert isinstance(configured["checkpointer"], InMemorySaver)
-    assert set(coordinator_arguments) == {"workspace", "executor"}
+    assert set(coordinator_arguments) == {
+        "workspace",
+        "executor",
+        "hook",
+    }
     assert coordinator_arguments["workspace"] is configured["workspace"]
     assert isinstance(coordinator_arguments["executor"], FakeExecutor)
+    assert coordinator_arguments["hook"].model_id == (
+        "global.anthropic.claude-sonnet-5"
+    )
     assert state.execution_snapshot()["status"] == "completed"
     source = configured["user_input_sources"][0]  # type: ignore[index]
     assert source.value == b"image-bytes"
@@ -393,6 +412,7 @@ def test_operator_attachment_is_retained_only_in_session_memory(
 
     class FakeHistory:
         entries = state.current.history
+        hook_entries: list[object] = []
 
     class FakeWorkspace:
         inputs_directory = tmp_path / "inputs"

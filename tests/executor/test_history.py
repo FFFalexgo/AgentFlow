@@ -75,9 +75,10 @@ def test_initialize_creates_graph_bound_empty_history(
     graph: PolicyGraph,
 ) -> None:
     document = json.loads(history_path.read_text(encoding="utf-8"))
+    assert document["hook_entries"] == []
     assert document["entries"] == []
     assert document["history_metadata"] == {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "execution_id": "execution_001",
         "graph_id": graph.graph_id,
         "graph_version": graph.graph_version,
@@ -100,6 +101,25 @@ def test_history_session_keeps_populated_history_schema_valid(
     persisted = json.loads(history_path.read_text(encoding="utf-8"))
     assert session.document == persisted
     assert session.entries == (completed_entry,)
+
+
+def test_load_accepts_version_1_history_without_hook_entries(
+    history_path: Path,
+    graph: PolicyGraph,
+) -> None:
+    document = json.loads(history_path.read_text(encoding="utf-8"))
+    document["history_metadata"]["schema_version"] = "1.0.0"
+    del document["hook_entries"]
+    history_path.write_text(json.dumps(document), encoding="utf-8")
+
+    session = HistorySession.load(
+        history_path,
+        execution_id="execution_001",
+        graph=graph,
+    )
+
+    assert session.hook_entries == ()
+    assert session.document["history_metadata"]["schema_version"] == "1.1.0"
 
 
 def test_missing_history_is_reported_without_creating_a_file(

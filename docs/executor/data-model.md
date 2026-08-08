@@ -7,8 +7,8 @@ The executor uses three versioned JSON documents plus two runtime models:
 | Contract | Version | Defined by | Runtime representation |
 | --- | --- | --- | --- |
 | Policy graph | `2.0.0` | `schema/graph.schema.json` | `PolicyGraph` wrapping a `dict` |
-| Human overlay | `2.0.0` schema ID | `schema/overlay.schema.json` | Optional document inside `PolicyGraph` |
-| Node history | `1.0.0` | `schema/node-history.schema.json` | `HistorySession` wrapping a `dict` |
+| Human overlay | `2.1.0` schema ID | `schema/overlay.schema.json` | Optional document inside `PolicyGraph` |
+| Node history | `1.1.0` | `schema/node-history.schema.json` | `HistorySession` wrapping a `dict` |
 | Effective node execution input | Internal Python contract | `NodeExecutionSpec` dataclass | Immutable resolved node data |
 | Semantic node result | Internal Pydantic contract aligned with history schema | `NodeResult` | Validated structured agent response |
 
@@ -160,6 +160,7 @@ An overlay is optional, human-owned, and additive. It cannot replace graph promp
 | `overlay_metadata.target_graph.graph_id` | identifier | Must equal the loaded graph ID. |
 | `overlay_metadata.target_graph.graph_hash` | `sha256:<64 lowercase hex>` | Must equal the canonical hash of `graph.json`. |
 | `graph_guidance` | string, optional | Added to every node instruction when non-blank. |
+| `hooks` | object, optional | Human-owned `pre_run` and `post_run` hook class references. |
 | `nodes` | node-ID map | Per-node additive content; every named node must exist. |
 | `nodes.<id>.guidance` | string, optional | Added only to that node's instruction when non-blank. |
 | `nodes.<id>.knowledge_refs` | unique array, optional | Appended to graph references, deduplicated by `ref`. |
@@ -216,13 +217,14 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `history_metadata` | object | Binds the file to one execution and one exact graph. |
+| `hook_entries` | ordered array | Finalized lifecycle-hook attempts; empty when no hook has run. |
 | `entries` | ordered array | Append-only finalized node attempts. |
 
 ### History metadata
 
 | Field | Constraint | Runtime source |
 | --- | --- | --- |
-| `schema_version` | Exactly `1.0.0` | Constant in `HistorySession.initialize()`. |
+| `schema_version` | `1.1.0` for new histories; `1.0.0` remains loadable | Constant in `HistorySession.initialize()`. |
 | `execution_id` | Non-empty string | Workspace execution ID. |
 | `graph_id` | Graph identifier | Loaded graph. |
 | `graph_version` | Non-empty string | Loaded graph. |
@@ -248,6 +250,8 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 | `approvals` | array | Schema supports records; runtime currently writes `[]`. |
 
 ### Nested audit records
+
+Lifecycle-hook entries reuse node ID, attempt, timing, status, agent, usage, and error concepts. Their `result` is a `HookResult` containing a summary and an optional complete memory replacement. They use `hook_class` for the audited `<path>:<class>` reference and omit graph category and routing fields.
 
 | Record | Required content | Current producer behavior |
 | --- | --- | --- |

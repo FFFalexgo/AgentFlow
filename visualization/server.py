@@ -37,6 +37,7 @@ from aws.settings import (
 )
 from executor.agent.deepagent import NodeExecutor
 from executor.graph import PolicyGraph
+from executor.hooks import HookExecutor
 from executor.runtime import ExecutionCoordinator
 from executor.user_input import UserInputSource
 from executor.workspace import ExecutionWorkspace
@@ -281,6 +282,7 @@ class ExecutionRecord:
     graph_document: dict[str, Any]
     mode: str
     executor_model_id: str | None
+    hook_model_id: str | None
     status: str = "starting"
     started_at: str = field(default_factory=_utc_now)
     completed_at: str | None = None
@@ -666,6 +668,7 @@ class VisualizationState:
             graph_document=graph_document,
             mode=mode,
             executor_model_id=session_agents.get("executor"),
+            hook_model_id=session_agents.get("hook"),
             input_sources=[*manifest_sources, *decoded_attachments],
         )
         record.messages.append(
@@ -696,21 +699,41 @@ class VisualizationState:
                 load_aws_settings(),
                 session=(credentials or BedrockCredentials()).create_session(),
             )
-            executor = NodeExecutor(
-                workspace=record.workspace,
-                model=ChatBedrockConverse(
-                    model=executor_model,
+            node_model = ChatBedrockConverse(
+                model=executor_model,
+                client=client,
+                bedrock_client=client,
+            )
+            hook_model_id = record.hook_model_id or executor_model
+            hook_model = (
+                node_model
+                if hook_model_id == executor_model
+                else ChatBedrockConverse(
+                    model=hook_model_id,
                     client=client,
                     bedrock_client=client,
-                ),
+                )
+            )
+            checkpointer = InMemorySaver()
+            executor = NodeExecutor(
+                workspace=record.workspace,
+                model=node_model,
                 model_id=executor_model,
                 profile_key="amazon_bedrock",
-                checkpointer=InMemorySaver(),
+                checkpointer=checkpointer,
                 user_input_sources=record.input_sources,
+            )
+            hook = HookExecutor(
+                workspace=record.workspace,
+                model=hook_model,
+                model_id=hook_model_id,
+                profile_key="amazon_bedrock",
+                checkpointer=checkpointer,
             )
             record.coordinator = ExecutionCoordinator(
                 workspace=record.workspace,
                 executor=executor,
+                hook=hook,
             )
 
         target = (
@@ -738,24 +761,30 @@ class VisualizationState:
                     "execution_id": None,
                     "status": "idle",
                     "current_node_id": None,
+                    "current_hook_id": None,
                     "input_package": None,
                     "history": [],
+                    "hook_history": [],
                     "messages": [],
                     "usage": None,
                     "current_usage": None,
                 }
             history = record.history
+            hook_history: list[dict[str, Any]] = []
             current_node_id = record.current_node_id
+            current_hook_id = None
             current_usage = None
             if record.workspace is not None:
                 history = list(record.workspace.history.entries)
+                hook_history = list(record.workspace.history.hook_entries)
             if record.coordinator is not None and record.status == "running":
-                current_node_id = record.coordinator.current_node_id
-                current_usage = getattr(
-                    record.coordinator,
-                    "current_usage",
-                    None,
+                current_hook_id = record.coordinator.hook.current_hook_id
+                current_node_id = (
+                    None
+                    if current_hook_id is not None
+                    else record.coordinator.current_node_id
                 )
+                current_usage = record.coordinator.current_usage
             return {
                 "execution_id": record.execution_id,
                 "package": record.package_path.relative_to(
@@ -775,8 +804,13 @@ class VisualizationState:
                 "started_at": record.started_at,
                 "completed_at": record.completed_at,
                 "current_node_id": current_node_id,
+                "current_hook_id": current_hook_id,
                 "history": list(history),
-                "usage": _aggregate_usage(history, current_usage),
+                "hook_history": hook_history,
+                "usage": _aggregate_usage(
+                    [*history, *hook_history],
+                    current_usage,
+                ),
                 "current_usage": current_usage,
                 "messages": list(record.messages),
                 "error": record.error,
@@ -894,12 +928,12 @@ class VisualizationState:
                 "The agents field must be an object.",
                 HTTPStatus.BAD_REQUEST,
             )
-        if set(agents) != set(configured):
+        if not set(agents).issubset(configured):
             raise APIError(
-                "Model settings must include each configured agent role once.",
+                "Model settings contain an unknown agent role.",
                 HTTPStatus.BAD_REQUEST,
             )
-        normalized: dict[str, str | None] = {}
+        normalized = dict(configured)
         for role, model_id in agents.items():
             if not SAFE_AGENT_ROLE.fullmatch(role):
                 raise APIError("Agent role is invalid.", HTTPStatus.BAD_REQUEST)

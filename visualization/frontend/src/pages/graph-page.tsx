@@ -57,6 +57,7 @@ import type {
   Bootstrap,
   ExecutionSnapshot,
   GraphDocument,
+  HookPhase,
   ModelSummary,
   Usage,
 } from "@/types"
@@ -65,7 +66,9 @@ const idleExecution: ExecutionSnapshot = {
   execution_id: null,
   status: "idle",
   current_node_id: null,
+  current_hook_id: null,
   history: [],
+  hook_history: [],
   messages: [],
   usage: null,
   current_usage: null,
@@ -80,6 +83,9 @@ const emptyCredentials: BedrockCredentials = {
 const RUNTIME_REQUEST_ONLY = "__runtime_request_only__"
 const MAX_REQUEST_ATTACHMENTS = 10
 const MAX_REQUEST_ATTACHMENT_BYTES = 12_000_000
+const hookPhases: HookPhase[] = ["pre_run", "post_run"]
+type InspectorSelection =
+  { kind: "node"; id: string } | { kind: "hook"; id: HookPhase } | null
 const credentialFieldByVariable: Record<string, keyof BedrockCredentials> = {
   AWS_ACCESS_KEY_ID: "access_key_id",
   AWS_SECRET_ACCESS_KEY: "secret_access_key",
@@ -148,6 +154,10 @@ function awsStatusLabel(status: string) {
   )
 }
 
+function hookLabel(phase: HookPhase) {
+  return phase === "pre_run" ? "Pre-run" : "Post-run"
+}
+
 function JsonValue({ value }: { value: unknown }) {
   if (value === null || value === undefined) {
     return (
@@ -168,7 +178,7 @@ export function GraphPage({
 }: GraphPageProps) {
   const [graph, setGraph] = useState<GraphDocument | null>(null)
   const [execution, setExecution] = useState<ExecutionSnapshot>(idleExecution)
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [selection, setSelection] = useState<InspectorSelection>(null)
   const [inputPackagePath, setInputPackagePath] = useState("")
   const [inputPackages, setInputPackages] = useState(bootstrap.input_packages)
   const [request, setRequest] = useState("")
@@ -189,7 +199,7 @@ export function GraphPage({
     setBusy("graph")
     try {
       setGraph(await api.graph(packagePath))
-      setSelectedNodeId(null)
+      setSelection(null)
     } catch (error) {
       toast.error((error as Error).message)
     } finally {
@@ -227,6 +237,8 @@ export function GraphPage({
     return () => window.clearInterval(timer)
   }, [execution.execution_id, execution.status])
 
+  const selectedNodeId = selection?.kind === "node" ? selection.id : null
+  const selectedHookId = selection?.kind === "hook" ? selection.id : null
   const selectedNode =
     selectedNodeId && graph ? graph.nodes[selectedNodeId] : null
   const selectedHistory = useMemo(
@@ -246,10 +258,27 @@ export function GraphPage({
       ? "running"
       : (selectedHistory?.status ?? "pending")
   const responseEntry = selectedHistory ?? execution.history.at(-1) ?? null
-  const selectedUsage =
+  const selectedNodeUsage =
     execution.current_node_id === selectedNodeId
       ? execution.current_usage
       : (selectedHistory?.usage ?? null)
+  const configuredHooks = graph?.overlay?.hooks ?? {}
+  const visibleHookPhases = hookPhases.filter((phase) => configuredHooks[phase])
+  const hookEntry = (phase: HookPhase) =>
+    execution.hook_history.filter((entry) => entry.node_id === phase).at(-1) ??
+    null
+  const hookStatus = (phase: HookPhase) => {
+    if (execution.current_hook_id === phase) return "running"
+    if (execution.mode === "simulate" && execution.execution_id) {
+      return "not_run"
+    }
+    return hookEntry(phase)?.status ?? "pending"
+  }
+  const selectedHookEntry = selectedHookId ? hookEntry(selectedHookId) : null
+  const selectedHookStatus = selectedHookId
+    ? hookStatus(selectedHookId)
+    : "pending"
+  const selectedHookUsage = selectedHookEntry?.usage ?? null
   const running = ["starting", "running"].includes(execution.status)
   const selectedPackage = bootstrap.packages.find(
     (item) => item.path === packagePath
@@ -442,7 +471,7 @@ export function GraphPage({
           graph={graph}
           execution={execution}
           selectedNodeId={selectedNodeId}
-          onSelectNode={setSelectedNodeId}
+          onSelectNode={(id) => setSelection({ kind: "node", id })}
         />
       ) : (
         <div className="flex h-full items-center justify-center text-muted-foreground">
@@ -774,6 +803,60 @@ export function GraphPage({
             )}
           </CardHeader>
           <CardContent>
+            {visibleHookPhases.length > 0 && (
+              <div
+                className="mb-3 flex flex-col items-start gap-2 border-b pb-3"
+                aria-label="Lifecycle hooks"
+              >
+                <span className="text-[9px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                  Hooks
+                </span>
+                <div className="flex w-full flex-wrap gap-1.5">
+                  {visibleHookPhases.map((phase) => {
+                    const status = hookStatus(phase)
+                    const entry = hookEntry(phase)
+                    const description =
+                      entry?.result?.summary ??
+                      entry?.errors?.[0]?.message ??
+                      status.replaceAll("_", " ")
+                    return (
+                      <button
+                        key={phase}
+                        type="button"
+                        className={cn(
+                          "grid min-w-28 cursor-pointer grid-cols-[auto_1fr] items-center gap-x-2 rounded-md border bg-background/60 px-2.5 py-2 text-left transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                          selectedHookId === phase &&
+                            "border-foreground/60 bg-accent/60"
+                        )}
+                        onClick={() =>
+                          setSelection({ kind: "hook", id: phase })
+                        }
+                        aria-pressed={selectedHookId === phase}
+                        aria-label={`${hookLabel(phase)} hook, ${description}`}
+                        title={description}
+                      >
+                        <i
+                          className={cn(
+                            "row-span-2 size-1.5 rounded-full bg-muted-foreground",
+                            status === "running" &&
+                              "bg-primary motion-safe:animate-pulse",
+                            status === "completed" && "bg-chart-2",
+                            status === "failed" && "bg-destructive"
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span className="text-[11px] leading-none font-semibold">
+                          {hookLabel(phase)}
+                        </span>
+                        <small className="mt-0.5 text-[9px] leading-none text-muted-foreground capitalize">
+                          {status.replaceAll("_", " ")}
+                        </small>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
             {responseEntry || execution.error ? (
               <JsonValue
                 value={
@@ -809,7 +892,7 @@ export function GraphPage({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                onClick={() => setSelectedNodeId(null)}
+                onClick={() => setSelection(null)}
                 aria-label="Close node details"
               >
                 <XIcon data-icon="inline-start" />
@@ -839,14 +922,14 @@ export function GraphPage({
                       value={selectedNode.result_requirement}
                     />
                     <SkillTags skills={selectedNode.skills} />
-                    {selectedUsage && (
+                    {selectedNodeUsage && (
                       <UsageMetrics
                         title={
                           execution.current_node_id === selectedNodeId
                             ? "Current node usage"
                             : "Node usage"
                         }
-                        usage={selectedUsage}
+                        usage={selectedNodeUsage}
                         wallLatencyMs={
                           execution.current_node_id === selectedNodeId
                             ? null
@@ -900,6 +983,78 @@ export function GraphPage({
                 </ScrollArea>
               </TabsContent>
             </Tabs>
+          </CardContent>
+        </Card>
+      )}
+
+      {selectedHookId && (
+        <Card
+          key={selectedHookId}
+          size="sm"
+          className="graph-inspector glass-card"
+        >
+          <CardHeader className="border-b">
+            <CardTitle>{hookLabel(selectedHookId)} hook</CardTitle>
+            <CardDescription className="font-mono text-[11px]">
+              {selectedHookId}
+            </CardDescription>
+            <CardAction className="flex items-center gap-2">
+              <Badge variant={statusVariant(selectedHookStatus)}>
+                {selectedHookStatus.replaceAll("_", " ")}
+              </Badge>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setSelection(null)}
+                aria-label="Close hook details"
+              >
+                <XIcon data-icon="inline-start" />
+              </Button>
+            </CardAction>
+          </CardHeader>
+          <CardContent className="min-h-0 flex-1 p-0">
+            <ScrollArea className="h-full">
+              <div className="flex flex-col gap-5 p-4">
+                {selectedHookEntry?.agent_record?.model && (
+                  <Badge className="self-start" variant="outline">
+                    {selectedHookEntry.agent_record.model}
+                  </Badge>
+                )}
+                <Detail
+                  title="Configured class"
+                  value={configuredHooks[selectedHookId] ?? "Not configured"}
+                />
+                {selectedHookEntry && (
+                  <Detail
+                    title="Attempt"
+                    value={String(selectedHookEntry.attempt)}
+                  />
+                )}
+                {selectedHookUsage && (
+                  <UsageMetrics
+                    title="Hook usage"
+                    usage={selectedHookUsage}
+                    wallLatencyMs={
+                      execution.current_hook_id === selectedHookId
+                        ? null
+                        : elapsedMs(
+                            selectedHookEntry?.started_at,
+                            selectedHookEntry?.completed_at
+                          )
+                    }
+                  />
+                )}
+                <LatestResponse
+                  value={
+                    selectedHookEntry?.result ??
+                    selectedHookEntry?.errors ??
+                    (execution.current_hook_id === selectedHookId
+                      ? "Hook is running."
+                      : null)
+                  }
+                />
+              </div>
+            </ScrollArea>
           </CardContent>
         </Card>
       )}

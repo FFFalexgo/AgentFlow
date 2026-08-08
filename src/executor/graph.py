@@ -11,6 +11,7 @@ from executor.validation import (
     canonical_graph_hash,
     load_json_object,
     validate_graph,
+    validate_hook_sources,
     validate_overlay,
 )
 
@@ -74,6 +75,7 @@ class PolicyGraph:
         if overlay_path is not None:
             overlay = load_json_object(overlay_path)
             validate_overlay(overlay, graph, schema_path=overlay_schema_path)
+            validate_hook_sources(resolved_package_root, overlay)
         return cls(
             _graph=graph,
             _package_root=resolved_package_root,
@@ -135,6 +137,21 @@ class PolicyGraph:
         if self._overlay is None:
             return ""
         return self._overlay.get("graph_guidance", "")
+
+    @property
+    def hook_classes(self) -> dict[str, str]:
+        """Return copied human-owned lifecycle hook class references."""
+
+        if self._overlay is None:
+            return {}
+        return dict(self._overlay.get("hooks", {}))
+
+    def hook_source_path(self, node_id: str) -> Path:
+        """Return the validated package source path for one hook."""
+
+        reference = self.hook_classes[node_id]
+        path_text = reference.rpartition(":")[0]
+        return self._package_root / Path(*path_text.split("/"))
 
     def node(self, node_id: str) -> dict[str, Any]:
         """Return an isolated copy of one graph node."""

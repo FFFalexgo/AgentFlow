@@ -9,9 +9,9 @@ This document defines how the policy graph, overlay, memory, and node history wo
 | Artifact | Format | Owner | Responsibility |
 | --- | --- | --- | --- |
 | Policy graph | JSON | Policy author and graph compiler | Defines approved nodes, instructions, resources, controls, and deterministic routing |
-| Overlay | JSON | Human policy owner | Adds optional guidance, knowledge references, and skills without changing graph control flow |
+| Overlay | JSON | Human policy owner | Adds optional guidance, lifecycle hooks, knowledge references, and skills without changing graph control flow |
 | Memory | Markdown | Policy-to-graph generator, human reviewer, and node agents | Holds policy-derived predefined values and agent working information |
-| Node history | JSON | Deterministic executor | Records every finalized node attempt and the route selected after a successful result |
+| Node history | JSON | Deterministic executor | Records every finalized lifecycle-hook and graph-node attempt |
 
 The executable contracts and supporting examples are:
 
@@ -91,11 +91,12 @@ An overlay is optional human-authored context for one exact graph. Its target in
 An overlay may add:
 
 - graph-level guidance;
+- pre-run and post-run lifecycle hooks;
 - node-level guidance;
 - immutable knowledge references; and
 - skill bindings.
 
-An overlay may not change node categories, prompts, result requirements, controls, branches, routes, entry nodes, policy sources, or memory. If any of those need to change, the graph or memory template must be revised directly through its own review process.
+An overlay may not change node categories, prompts, result requirements, controls, branches, routes, entry nodes, policy sources, or the source memory template. A lifecycle hook may request changes to the execution's working memory through its validated result.
 
 Overlay composition is deterministic:
 
@@ -146,7 +147,7 @@ check_ei_cap attempt 2 -> completed -> next_nodes ["prepare_review_note"]
 
 A failed attempt is appended before a retry begins and is never replaced by the later result. Only a completed attempt may contain selected downstream nodes. The executor determines retries from the node control settings, failure type, and current attempt number.
 
-Edits made directly to memory before a failed attempt remain available to the retry. Node history records the attempt outcome but does not copy or version the complete memory file.
+Edits made directly to memory before a failed graph-node attempt remain available to the retry. Graph-node entries do not copy or version the complete memory file. A lifecycle-hook entry retains its validated `HookResult`, including a returned memory replacement when present.
 
 Agents do not write node history. If an executor agent needs prior attempt information, the runtime may expose a read-only history tool through that executor's shared guidance or configuration.
 

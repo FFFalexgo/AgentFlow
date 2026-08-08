@@ -149,6 +149,57 @@ def test_overlay_schema_failure_has_stable_issue(
     )
 
 
+def test_overlay_rejects_unknown_hook_phase(
+    graph: dict,
+    overlay: dict,
+) -> None:
+    overlay["hooks"] = {
+        "before_node": "hooks/runtime_hooks.py:BeforeNodeHook"
+    }
+    with pytest.raises(OverlayValidationError) as raised:
+        validate_overlay(overlay, graph)
+    assert any(
+        issue.code == "schema_additionalProperties"
+        and issue.path == "$.hooks"
+        for issue in raised.value.issues
+    )
+
+
+def test_policy_graph_rejects_missing_hook_source(
+    tmp_path: Path,
+    graph: dict,
+    overlay: dict,
+) -> None:
+    overlay["hooks"] = {
+        "pre_run": "hooks/missing.py:PreRunHook"
+    }
+    package_root = shutil.copytree(
+        POLICY_PACKAGE,
+        tmp_path / "policy-package",
+    )
+    write_overlay(package_root, overlay)
+    with pytest.raises(ValueError, match="source does not exist"):
+        PolicyGraph.load(package_root)
+
+
+def test_policy_graph_rejects_hook_path_traversal(
+    tmp_path: Path,
+    graph: dict,
+    overlay: dict,
+) -> None:
+    overlay["hooks"] = {
+        "pre_run": "hooks/../runtime_hooks.py:PreRunHook"
+    }
+    package_root = shutil.copytree(
+        POLICY_PACKAGE,
+        tmp_path / "policy-package",
+    )
+    write_overlay(package_root, overlay)
+
+    with pytest.raises(ValueError, match="unsafe source path"):
+        PolicyGraph.load(package_root)
+
+
 @pytest.mark.parametrize(
     ("field", "method_name", "new_ref"),
     [

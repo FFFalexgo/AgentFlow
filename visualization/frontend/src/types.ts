@@ -51,6 +51,8 @@ export type OverlayNode = {
   skills?: Array<Record<string, unknown> | string>
 }
 
+export type HookPhase = "pre_run" | "post_run"
+
 export type GraphDocument = {
   graph_metadata: {
     graph_id: string
@@ -66,6 +68,7 @@ export type GraphDocument = {
       version: string
     }
     graph_guidance?: string
+    hooks?: Partial<Record<HookPhase, string>>
     nodes: Record<string, OverlayNode>
   } | null
   package: { path: string; graph_hash: string; has_overlay: boolean }
@@ -84,6 +87,19 @@ export type HistoryEntry = {
   next_nodes: string[]
 }
 
+export type HookHistoryEntry = {
+  node_id: HookPhase
+  hook_class: string
+  attempt: number
+  status: string
+  started_at: string
+  completed_at: string
+  result: { summary?: string; memory?: string | null } | null
+  agent_record: { model?: string; reasoning_effort?: string } | null
+  usage?: Usage | null
+  errors: Array<{ code: string; message: string }>
+}
+
 export type Usage = {
   input_tokens: number
   output_tokens: number
@@ -96,7 +112,9 @@ export type ExecutionSnapshot = {
   execution_id: string | null
   status: string
   current_node_id: string | null
+  current_hook_id: HookPhase | null
   history: HistoryEntry[]
+  hook_history: HookHistoryEntry[]
   usage: Usage | null
   current_usage: Usage | null
   messages: Array<{

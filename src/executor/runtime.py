@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 from executor.agent.deepagent import NodeExecutor
+from executor.hooks import HookExecutor
 from executor.node import NodeExecutionSpec, NodeExecutionSpecError, NodeResult
 from executor.validation import validate_node_result
 from executor.workspace import ExecutionWorkspace
@@ -29,13 +30,19 @@ class ExecutionCoordinator:
         *,
         workspace: ExecutionWorkspace,
         executor: NodeExecutor,
+        hook: HookExecutor,
     ) -> None:
         if executor.workspace is not workspace:
             raise ExecutionRuntimeError(
                 "The node executor must use the coordinator workspace."
             )
+        if hook.workspace is not workspace:
+            raise ExecutionRuntimeError(
+                "The hook executor must use the coordinator workspace."
+            )
         self.workspace = workspace
         self.executor = executor
+        self.hook = hook
         self.entry_index = 0
         self.current_node_id: str | None = None
         self.attempts: dict[str, int] = {}
@@ -55,17 +62,22 @@ class ExecutionCoordinator:
             raise ExecutionRuntimeError(
                 "A new execution requires empty history; use resume()."
             )
+        self.hook.pre_run()
         self.entry_index = 0
         self.current_node_id = self.workspace.graph.entry_nodes[0]
         self.attempts = {}
         self.status = None
-        return self._continue_execution()
+        status = self._continue_execution()
+        self.hook.post_run()
+        return status
 
     def resume(self) -> ExecutionStatus:
         """Resume by reconstructing position from finalized history."""
 
+        self.hook.pre_run()
         self._rebuild_from_history()
         if self.status is not None:
+            self.hook.post_run()
             return self.status
 
         node_id = self._current_node()
@@ -87,8 +99,11 @@ class ExecutionCoordinator:
                 agent_invoked=True,
             )
         if self.status is not None:
+            self.hook.post_run()
             return self.status
-        return self._continue_execution()
+        status = self._continue_execution()
+        self.hook.post_run()
+        return status
 
     def _continue_execution(self) -> ExecutionStatus:
         while self.status is None:

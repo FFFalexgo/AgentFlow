@@ -4,7 +4,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Iterator, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -16,6 +16,44 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GRAPH_SCHEMA = PROJECT_ROOT / "schema" / "graph.schema.json"
 DEFAULT_HISTORY_SCHEMA = PROJECT_ROOT / "schema" / "node-history.schema.json"
 DEFAULT_OVERLAY_SCHEMA = PROJECT_ROOT / "schema" / "overlay.schema.json"
+
+
+def validate_hook_sources(
+    package_root: Path,
+    overlay: dict[str, Any],
+) -> None:
+    resolved_root = package_root.resolve()
+    for node_id, reference in overlay.get("hooks", {}).items():
+        path_text = reference.rpartition(":")[0]
+        relative_path = PurePosixPath(path_text)
+        if (
+            relative_path.is_absolute()
+            or ".." in relative_path.parts
+            or relative_path.as_posix() != path_text
+        ):
+            raise ValueError(
+                f"Overlay hook {node_id!r} has an unsafe source path: "
+                f"{path_text}"
+            )
+        candidate = package_root / Path(*relative_path.parts)
+        resolved = candidate.resolve()
+        if not resolved.is_relative_to(resolved_root):
+            raise ValueError(
+                f"Overlay hook {node_id!r} leaves the policy package: "
+                f"{path_text}"
+            )
+        current = package_root
+        has_symlink = False
+        for part in relative_path.parts:
+            current /= part
+            if current.is_symlink():
+                has_symlink = True
+                break
+        if has_symlink or not candidate.is_file():
+            raise ValueError(
+                f"Overlay hook {node_id!r} source does not exist as a "
+                f"regular file: {candidate}"
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +190,33 @@ def validate_history(
 
 def validate_history_graph(history: dict[str, Any], graph: Any) -> None:
     """Check the graph facts needed to resume trusted scheduling state."""
+
+    hook_attempts: dict[str, int] = {}
+    completed_hooks: set[str] = set()
+    configured_hooks = graph.hook_classes
+    for index, entry in enumerate(history.get("hook_entries", [])):
+        node_id = entry["node_id"]
+        if node_id in completed_hooks:
+            raise HistoryGraphValidationError(
+                f"Hook entry {index} follows a completed {node_id!r} hook."
+            )
+        expected_class = configured_hooks.get(node_id)
+        if expected_class is None:
+            raise HistoryGraphValidationError(
+                f"Hook entry {index} references unconfigured hook {node_id!r}."
+            )
+        if entry["hook_class"] != expected_class:
+            raise HistoryGraphValidationError(
+                f"Hook entry {index} does not match the configured hook class."
+            )
+        expected_attempt = hook_attempts.get(node_id, 0) + 1
+        if entry["attempt"] != expected_attempt:
+            raise HistoryGraphValidationError(
+                f"Hook attempts for {node_id!r} must be contiguous from 1."
+            )
+        hook_attempts[node_id] = entry["attempt"]
+        if entry["status"] == "completed":
+            completed_hooks.add(node_id)
 
     attempts: dict[str, int] = {}
     for index, entry in enumerate(history["entries"]):

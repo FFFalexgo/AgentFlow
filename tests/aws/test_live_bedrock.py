@@ -15,6 +15,7 @@ import executor.agent.deepagent as deepagent_module
 from aws.bedrock import create_bedrock_client
 from aws.settings import load_aws_settings, load_bedrock_model_ids
 from executor.agent.deepagent import NodeExecutor
+from executor.hooks import HookExecutor
 from executor.runtime import ExecutionCoordinator
 from tests.executor.runtime_helpers import create_workspace, node
 
@@ -50,27 +51,36 @@ def test_one_bounded_node_runs_live_through_bedrock(
         capture_profile,
     )
     client = create_bedrock_client(load_aws_settings())
+    model = ChatBedrockConverse(
+        model=model_id.strip(),
+        client=client,
+        bedrock_client=client,
+        callbacks=[usage_callback],
+    )
+    checkpointer = SqliteSaver(
+        sqlite3.connect(
+            workspace.raw_checkpoints_path,
+            check_same_thread=False,
+        )
+    )
     executor = NodeExecutor(
         workspace=workspace,
-        model=ChatBedrockConverse(
-            model=model_id.strip(),
-            client=client,
-            bedrock_client=client,
-            callbacks=[usage_callback],
-        ),
+        model=model,
         model_id=model_id.strip(),
         profile_key="amazon_bedrock",
-        checkpointer=SqliteSaver(
-            sqlite3.connect(
-                workspace.raw_checkpoints_path,
-                check_same_thread=False,
-            )
-        ),
+        checkpointer=checkpointer,
     )
     started = time.perf_counter()
     status = ExecutionCoordinator(
         workspace=workspace,
         executor=executor,
+        hook=HookExecutor(
+            workspace=workspace,
+            model=model,
+            model_id=model_id.strip(),
+            profile_key="amazon_bedrock",
+            checkpointer=checkpointer,
+        ),
     ).run()
     latency_seconds = time.perf_counter() - started
 
