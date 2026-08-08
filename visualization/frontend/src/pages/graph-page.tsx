@@ -13,6 +13,8 @@ import {
   LoaderCircleIcon,
   NetworkIcon,
   PaperclipIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
   PlayIcon,
   RadioIcon,
   SendIcon,
@@ -191,6 +193,7 @@ export function GraphPage({
   const [models, setModels] = useState<ModelSummary[]>([])
   const [awsStatus, setAwsStatus] = useState(bootstrap.aws.status)
   const [busy, setBusy] = useState<string | null>(null)
+  const [controlsOpen, setControlsOpen] = useState(true)
   const folderInputRef = useRef<HTMLInputElement>(null)
   const requestFileInputRef = useRef<HTMLInputElement>(null)
 
@@ -480,7 +483,24 @@ export function GraphPage({
         </div>
       )}
 
-      <div className="graph-controls">
+      <Button
+        variant="outline"
+        size="icon-sm"
+        className="absolute top-4 left-4 z-20 bg-background/90 shadow-sm"
+        onClick={() => setControlsOpen((open) => !open)}
+        aria-controls="graph-controls"
+        aria-expanded={controlsOpen}
+        aria-label={controlsOpen ? "Hide controls" : "Show controls"}
+        title={controlsOpen ? "Hide controls" : "Show controls"}
+      >
+        {controlsOpen ? <PanelLeftCloseIcon /> : <PanelLeftOpenIcon />}
+      </Button>
+
+      <div
+        id="graph-controls"
+        className="graph-controls"
+        hidden={!controlsOpen}
+      >
         <Card size="sm" className="glass-card">
           <CardHeader>
             <CardTitle>Graph package</CardTitle>
