@@ -80,7 +80,7 @@ Use OOP to clarify the code, not to decorate it.
 ## 4. Python Policy
 
 - Use Python 3 only and follow the version declared by the project.
-- Use the project virtual-environment interpreter at `C:\Coding\Policy-to-skill-typed-graph_v0\.venv\Scripts\python.exe`.
+- Use the project virtual-environment interpreter at `.\.venv\Scripts\python.exe`.
 - Use modern syntax and built-in generics such as `list[str]`, `dict[str, int]`, and `X | None`.
 - Do not add `from __future__ import annotations` unless a concrete compatibility need requires it.
 - Follow PEP 8 and the existing project style.
