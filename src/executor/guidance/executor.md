@@ -35,11 +35,11 @@
 
 ## Workspace boundaries
 
-- Read primary inputs and optional knowledge under `/inputs`.
+- Treat `/resources` and request documents as references, not default context. Consult them only when the current node needs their evidence, and read only the smallest relevant files or ranges. When request evidence is needed, discover its available names with the request-document tools before reading a relevant document.
 - Read and update shared working memory only at `/memory.md`.
 - Read finalized prior results from `/node-history.json` when the current node requires them.
 - Do not read files under `/audit`.
-- Do not write files under `/audit`, `/.agents`, `/node-history.json`, or `/inputs`.
+- Do not write files under `/audit`, `/.agents`, `/node-history.json`, `/resources`, or `/request`.
 - Do not access paths outside the execution workspace.
 
 ## Response

@@ -19,11 +19,11 @@ def graph() -> PolicyGraph:
 def test_node_result_accepts_bounded_unique_fields() -> None:
     result = NodeResult(
         summary="  Supported result.  ",
-        evidence_refs=["  /inputs/case.md#L1  "],
+        evidence_refs=["  /request/files/case.md#L1  "],
         reason_codes=["supported"],
     )
     assert result.summary == "Supported result."
-    assert result.evidence_refs == ["/inputs/case.md#L1"]
+    assert result.evidence_refs == ["/request/files/case.md#L1"]
 
 
 @pytest.mark.parametrize(
@@ -35,7 +35,7 @@ def test_node_result_accepts_bounded_unique_fields() -> None:
         {
             "summary": "Result",
             "evidence_refs": [
-                f"/inputs/case.md#{index}"
+                f"/request/files/case.md#{index}"
                 for index in range(51)
             ],
         },
@@ -67,7 +67,10 @@ def test_observe_result_requires_evidence_and_prohibits_outcome(
     graph: PolicyGraph,
 ) -> None:
     node = graph.node("check_3_1_expected_field_presence")
-    valid = NodeResult(summary="Observed.", evidence_refs=["/inputs/case.md"])
+    valid = NodeResult(
+        summary="Observed.",
+        evidence_refs=["/request/files/case.md"],
+    )
     assert validate_node_result(valid, node) is valid
     with pytest.raises(NodeResultCategoryError, match="evidence"):
         validate_node_result(NodeResult(summary="Observed."), node)
@@ -76,7 +79,7 @@ def test_observe_result_requires_evidence_and_prohibits_outcome(
             NodeResult(
                 summary="Observed.",
                 outcome="valid",
-                evidence_refs=["/inputs/case.md"],
+                evidence_refs=["/request/files/case.md"],
             ),
             node,
         )
@@ -93,8 +96,6 @@ def test_process_result_allows_optional_evidence_and_prohibits_outcome(
             NodeResult(summary="Prepared note.", outcome="complete"),
             node,
         )
-
-
 def test_decide_result_requires_evidence_and_declared_outcome(
     graph: PolicyGraph,
 ) -> None:

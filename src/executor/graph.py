@@ -13,6 +13,7 @@ from executor.validation import (
     validate_graph,
     validate_hook_sources,
     validate_overlay,
+    validate_resources_directory,
 )
 
 
@@ -25,6 +26,7 @@ class PolicyGraph:
     _graph_path: Path
     _memory_template_path: Path
     _graph_hash: str
+    _resources_directory: Path | None = None
     _overlay: dict[str, Any] | None = None
     _overlay_path: Path | None = None
 
@@ -46,6 +48,7 @@ class PolicyGraph:
         graph_path = resolved_package_root / "graph.json"
         memory_template_path = resolved_package_root / "memory.md"
         skills_candidate = resolved_package_root / "skills"
+        resources_candidate = resolved_package_root / "resources"
         overlay_candidate = resolved_package_root / "overlay.json"
         if not graph_path.is_file():
             raise ValueError(
@@ -62,6 +65,9 @@ class PolicyGraph:
                 f"Policy graph package skills must be a directory: "
                 f"{skills_candidate}"
             )
+        resources_directory = validate_resources_directory(
+            resources_candidate
+        )
         if overlay_candidate.exists() and not overlay_candidate.is_file():
             raise ValueError(
                 f"Policy graph package overlay.json must be a file: "
@@ -82,6 +88,7 @@ class PolicyGraph:
             _graph_path=graph_path,
             _memory_template_path=memory_template_path,
             _graph_hash=graph_hash,
+            _resources_directory=resources_directory,
             _overlay=overlay,
             _overlay_path=overlay_path,
         )
@@ -119,6 +126,12 @@ class PolicyGraph:
         """Return the package's default native skills directory."""
 
         return self._package_root / "skills"
+
+    @property
+    def resources_directory(self) -> Path | None:
+        """Return the validated optional graph resources directory."""
+
+        return self._resources_directory
 
     @property
     def overlay_path(self) -> Path | None:

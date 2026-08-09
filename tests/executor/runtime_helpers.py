@@ -5,6 +5,7 @@ from typing import Any
 
 from executor.graph import PolicyGraph
 from executor.hooks import HookExecutor
+from executor.request import RunRequest
 from executor.runtime import ExecutionCoordinator
 from executor.validation import canonical_graph_hash
 from executor.workspace import ExecutionWorkspace
@@ -115,14 +116,18 @@ def create_workspace(
             json.dumps(overlay, indent=2) + "\n",
             encoding="utf-8",
         )
-    inputs = tmp_path / "inputs"
-    inputs.mkdir()
-    (inputs / "case.txt").write_text("Evidence.\n", encoding="utf-8")
+    resources = package / "resources"
+    resources.mkdir()
+    (resources / "case.txt").write_text("Evidence.\n", encoding="utf-8")
     graph = PolicyGraph.load(package)
     workspace = ExecutionWorkspace.initialize(
         execution_id=execution_id,
-        source_inputs_directory=inputs,
         graph=graph,
+        request=RunRequest(
+            text="Run the test graph.",
+            documents=(),
+            retain_documents=False,
+        ),
         workspace_store_root=tmp_path / "runtime",
         skill_directories=skill_directories,
     )

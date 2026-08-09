@@ -11,6 +11,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 import executor.hooks as hooks_module
 from executor.graph import PolicyGraph
 from executor.hooks import Hook, HookError, HookResult
+from executor.request import RequestDocument
 from executor.workspace import ExecutionWorkspace, WorkspaceError
 from tests.executor.runtime_helpers import (
     ScriptedRunner,
@@ -182,7 +183,7 @@ def test_workspace_load_rejects_changed_hook_source(tmp_path: Path) -> None:
         )
 
 
-def test_hook_can_invoke_one_agent_with_attachments(
+def test_hook_can_invoke_one_agent_with_resources(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -191,7 +192,7 @@ def test_hook_can_invoke_one_agent_with_attachments(
         entries=["process"],
         nodes={"process": node("process")},
     )
-    (workspace.inputs_directory / "paystub.png").write_bytes(b"image-data")
+    (workspace.resources_directory / "paystub.png").write_bytes(b"image-data")
     skill_directory = workspace.skills_directory / "paystub-ocr"
     skill_directory.mkdir(parents=True)
     (skill_directory / "SKILL.md").write_text(
@@ -226,7 +227,7 @@ def test_hook_can_invoke_one_agent_with_attachments(
         def attempt(self) -> HookResult:
             return self.invoke_agent(
                 "Prepare the report.",
-                attachments=["paystub.png"],
+                resources=["paystub.png"],
                 tools=[employee_lookup],
                 skills=["paystub-ocr"],
             )
@@ -258,7 +259,7 @@ def test_hook_can_invoke_one_agent_with_attachments(
     }
 
 
-def test_hook_rejects_attachment_outside_inputs(tmp_path: Path) -> None:
+def test_hook_rejects_unsafe_resource_path(tmp_path: Path) -> None:
     workspace, _ = create_workspace(
         tmp_path,
         entries=["process"],
@@ -269,7 +270,7 @@ def test_hook_rejects_attachment_outside_inputs(tmp_path: Path) -> None:
         def attempt(self) -> HookResult:
             return self.invoke_agent(
                 "Read the attachment.",
-                attachments=["../paystub.png"],
+                resources=["../paystub.png"],
             )
 
     hook = AgentHook(
@@ -281,8 +282,57 @@ def test_hook_rejects_attachment_outside_inputs(tmp_path: Path) -> None:
         checkpointer=InMemorySaver(),
     )
 
-    with pytest.raises(HookError, match="Unsafe attachment path"):
+    with pytest.raises(HookError, match="Unsafe resource path"):
         hook.attempt()
+
+
+def test_hook_request_tools_are_opt_in_and_discover_dynamic_names(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={"process": node("process")},
+    )
+    document = RequestDocument(
+        name="submission.png",
+        media_type="image/png",
+        value=b"image-data",
+    )
+    workspace.request_documents = (document,)
+    workspace.request_record["documents"] = [document.metadata()]
+    captured: dict[str, Any] = {}
+
+    def factory(**kwargs: Any) -> RunnableLambda:
+        captured.update(kwargs)
+        return RunnableLambda(
+            lambda *_: {"structured_response": {"summary": "Checked."}}
+        )
+
+    monkeypatch.setattr(hooks_module, "register_harness_profile", lambda *_: None)
+    monkeypatch.setattr(hooks_module, "create_deep_agent", factory)
+
+    class AgentHook(Hook):
+        def attempt(self) -> HookResult:
+            return self.invoke_agent("Inspect the request.", include_request=True)
+
+    result = AgentHook(
+        node_id="pre_run",
+        workspace=workspace,
+        attempt=1,
+        model=FakeMessagesListChatModel(responses=[]),
+        profile_key="test-provider:test-model",
+        checkpointer=InMemorySaver(),
+    ).attempt()
+
+    assert result.summary == "Checked."
+    assert [tool.name for tool in captured["tools"]] == [
+        "list_request_documents",
+        "read_request_document",
+    ]
+    listed = captured["tools"][0].invoke({})
+    assert "submission.png" in listed
 
 
 def test_hook_skill_name_uses_configured_workspace_source(

@@ -4,7 +4,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Iterator, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -18,6 +18,64 @@ DEFAULT_HISTORY_SCHEMA = PROJECT_ROOT / "schema" / "node-history.schema.json"
 DEFAULT_OVERLAY_SCHEMA = PROJECT_ROOT / "schema" / "overlay.schema.json"
 
 
+def validate_filename(name: str) -> str:
+    """Validate and return one cross-platform filename."""
+
+    if (
+        not isinstance(name, str)
+        or not name
+        or name in {".", ".."}
+        or "\0" in name
+        or PurePosixPath(name).name != name
+        or PureWindowsPath(name).name != name
+    ):
+        raise ValueError(f"Unsafe filename: {name!r}")
+    return name
+
+
+def validate_relative_path(path_text: str) -> PurePosixPath:
+    """Validate and return one normalized relative POSIX path."""
+
+    if not isinstance(path_text, str):
+        raise ValueError("Relative path must be a string")
+    if "\0" in path_text:
+        raise ValueError("Relative path must not contain NUL characters")
+    path = PurePosixPath(path_text)
+    if (
+        path.is_absolute()
+        or ".." in path.parts
+        or path.as_posix() != path_text
+        or not path.parts
+    ):
+        raise ValueError(f"Unsafe relative path: {path_text!r}")
+    return path
+
+
+def validate_resources_directory(candidate: Path) -> Path | None:
+    """Validate and return an optional graph resources directory."""
+
+    if candidate.is_symlink():
+        raise ValueError(
+            f"Policy graph package resources must be a real directory: "
+            f"{candidate}"
+        )
+    if not candidate.exists():
+        return None
+    if not candidate.is_dir():
+        raise ValueError(
+            f"Policy graph package resources must be a real directory: "
+            f"{candidate}"
+        )
+    for path in candidate.rglob("*"):
+        if path.is_symlink():
+            raise ValueError(
+                f"Graph resources must not contain symbolic links: {path}"
+            )
+        if not path.is_file() and not path.is_dir():
+            raise ValueError(f"Unsupported graph resource path: {path}")
+    return candidate
+
+
 def validate_hook_sources(
     package_root: Path,
     overlay: dict[str, Any],
@@ -25,16 +83,13 @@ def validate_hook_sources(
     resolved_root = package_root.resolve()
     for node_id, reference in overlay.get("hooks", {}).items():
         path_text = reference.rpartition(":")[0]
-        relative_path = PurePosixPath(path_text)
-        if (
-            relative_path.is_absolute()
-            or ".." in relative_path.parts
-            or relative_path.as_posix() != path_text
-        ):
+        try:
+            relative_path = validate_relative_path(path_text)
+        except ValueError as error:
             raise ValueError(
                 f"Overlay hook {node_id!r} has an unsafe source path: "
                 f"{path_text}"
-            )
+            ) from error
         candidate = package_root / Path(*relative_path.parts)
         resolved = candidate.resolve()
         if not resolved.is_relative_to(resolved_root):

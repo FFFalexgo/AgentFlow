@@ -292,12 +292,14 @@ Node wall-clock latency remains derivable from `started_at` and `completed_at`. 
 flowchart TD
     PP["Original policy package"] -->|load and validate| PG["PolicyGraph"]
     PP -->|byte snapshots| AU["workspace/audit"]
-    SI["Source inputs"] -->|copy, reject symlinks| IN["workspace/inputs"]
+    GR["Graph resources"] -->|copy, reject symlinks| RS["workspace/resources"]
+    RR["RunRequest"] -->|metadata and selected retention| RQ["workspace/request"]
     MT["package memory.md"] -->|replace one execution placeholder| MEM["workspace/memory.md"]
     GP["Bundled executor guidance"] --> EP["workspace/.agents/executor.md"]
     PG --> HM["History metadata"]
     PG --> CO["Coordinator routing"]
-    IN --> AG["Current node agent"]
+    RS --> AG["Current node agent"]
+    RQ -->|bounded document tools| AG
     MEM <--> AG
     NH["workspace/node-history.json"] --> AG
     AG -->|NodeResult| CO

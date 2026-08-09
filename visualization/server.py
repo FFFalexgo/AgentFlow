@@ -17,7 +17,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
 
 import boto3
 from dotenv import load_dotenv
@@ -39,7 +39,10 @@ from executor.agent.deepagent import NodeExecutor
 from executor.graph import PolicyGraph
 from executor.hooks import HookExecutor
 from executor.runtime import ExecutionCoordinator
-from executor.user_input import UserInputSource
+from executor.request import (
+    RequestDocument,
+    RunRequest,
+)
 from executor.workspace import ExecutionWorkspace
 
 STATIC_ROOT = Path(__file__).resolve().parent / "frontend" / "dist"
@@ -122,8 +125,7 @@ def _utc_now() -> str:
 
 def _decode_attachments(
     payload: Any,
-    start_index: int = 0,
-) -> list[UserInputSource]:
+) -> list[RequestDocument]:
     if payload is None:
         return []
     if not isinstance(payload, list):
@@ -137,7 +139,7 @@ def _decode_attachments(
             HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
         )
 
-    attachments: list[UserInputSource] = []
+    attachments: list[RequestDocument] = []
     seen_names: set[str] = set()
     total_bytes = 0
     for entry in payload:
@@ -190,42 +192,48 @@ def _decode_attachments(
             )
         if not isinstance(media_type, str) or not media_type:
             media_type = mimetypes.guess_type(name)[0]
-        attachments.append(
-            UserInputSource(
-                reference=f"session://user-input/{start_index + len(attachments)}",
-                name=name,
-                media_type=media_type or "application/octet-stream",
-                kind="memory",
-                value=content,
+        try:
+            attachments.append(
+                RequestDocument(
+                    name=name,
+                    media_type=media_type or "application/octet-stream",
+                    value=content,
+                )
             )
-        )
+        except ValueError as error:
+            raise APIError(str(error), HTTPStatus.BAD_REQUEST) from error
     return attachments
 
 
 def _attachment_summaries(
-    attachments: list[UserInputSource],
+    attachments: list[RequestDocument],
 ) -> list[dict[str, Any]]:
-    return [attachment.summary() for attachment in attachments]
+    return [attachment.metadata() for attachment in attachments]
 
 
-def _manifest_sources(input_package: Path | None) -> list[UserInputSource]:
+def _manifest_sources(input_package: Path | None) -> list[RequestDocument]:
     if input_package is None:
         return []
     manifest_path = input_package / "user_input.json"
     if not manifest_path.is_file():
-        return []
-    try:
-        entries = json.loads(
-            manifest_path.read_text(encoding="utf-8")
-        ).get("sources", [])
-    except (json.JSONDecodeError, OSError, AttributeError) as error:
-        raise APIError(
-            "The selected user_input.json could not be read.",
-            HTTPStatus.BAD_REQUEST,
-        ) from error
+        entries = [
+            {"path": str(path)}
+            for path in sorted(input_package.rglob("*"))
+            if path.is_file() and not path.is_symlink()
+        ]
+    else:
+        try:
+            entries = json.loads(
+                manifest_path.read_text(encoding="utf-8")
+            ).get("sources", [])
+        except (json.JSONDecodeError, OSError, AttributeError) as error:
+            raise APIError(
+                "The selected user_input.json could not be read.",
+                HTTPStatus.BAD_REQUEST,
+            ) from error
 
-    sources: list[UserInputSource] = []
-    for index, entry in enumerate(entries):
+    sources: list[RequestDocument] = []
+    for entry in entries:
         path_text = entry.get("path")
         url = entry.get("url")
         if path_text:
@@ -237,37 +245,23 @@ def _manifest_sources(input_package: Path | None) -> list[UserInputSource]:
                     f"User input path was not found: {path_text}",
                     HTTPStatus.BAD_REQUEST,
                 )
-            sources.append(
-                UserInputSource(
-                    reference=f"source://user-input/{index}",
-                    name=path.name,
-                    media_type=(
-                        mimetypes.guess_type(path.name)[0]
-                        or "application/octet-stream"
-                    ),
-                    kind="path",
-                    value=path,
+            try:
+                sources.append(
+                    RequestDocument(
+                        name=path.name,
+                        media_type=(
+                            mimetypes.guess_type(path.name)[0]
+                            or "application/octet-stream"
+                        ),
+                        value=path,
+                    )
                 )
-            )
+            except ValueError as error:
+                raise APIError(str(error), HTTPStatus.BAD_REQUEST) from error
         elif url:
-            parsed = urlsplit(url)
-            if parsed.scheme not in {"http", "https"}:
-                raise APIError(
-                    "User input URLs must use HTTP or HTTPS.",
-                    HTTPStatus.BAD_REQUEST,
-                )
-            name = Path(unquote(parsed.path)).name or parsed.netloc
-            sources.append(
-                UserInputSource(
-                    reference=f"source://user-input/{index}",
-                    name=name,
-                    media_type=(
-                        mimetypes.guess_type(name)[0]
-                        or "application/octet-stream"
-                    ),
-                    kind="url",
-                    value=url,
-                )
+            raise APIError(
+                "Remote user input URLs are no longer supported.",
+                HTTPStatus.BAD_REQUEST,
             )
     return sources
 
@@ -289,7 +283,7 @@ class ExecutionRecord:
     current_node_id: str | None = None
     history: list[dict[str, Any]] = field(default_factory=list)
     messages: list[dict[str, Any]] = field(default_factory=list)
-    input_sources: list[UserInputSource] = field(default_factory=list)
+    request_documents: list[RequestDocument] = field(default_factory=list)
     error: str | None = None
     workspace: ExecutionWorkspace | None = None
     coordinator: ExecutionCoordinator | None = None
@@ -322,20 +316,22 @@ def _aggregate_usage(
     }
 
 
-def _write_user_input(record: ExecutionRecord) -> None:
+def _write_request_record(record: ExecutionRecord) -> None:
     if record.workspace is None:
         return
-    document = {
-        "messages": [
+    document = dict(record.workspace.request_record)
+    document["messages"] = [
             {
                 "text": message["content"],
                 "attachments": message.get("attachments", []),
             }
             for message in record.messages
-        ],
-        "sources": [source.summary() for source in record.input_sources],
-    }
-    (record.workspace.inputs_directory / "user_input.json").write_text(
+        ]
+    document["documents"] = [
+        source.metadata() for source in record.request_documents
+    ]
+    record.workspace.request_record = document
+    record.workspace.request_path.write_text(
         json.dumps(document, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
@@ -642,10 +638,7 @@ class VisualizationState:
             graph.policy_id,
         )
         manifest_sources = _manifest_sources(input_package_path)
-        decoded_attachments = _decode_attachments(
-            attachments,
-            len(manifest_sources),
-        )
+        decoded_attachments = _decode_attachments(attachments)
         if (
             not user_request
             and not decoded_attachments
@@ -669,7 +662,7 @@ class VisualizationState:
             mode=mode,
             executor_model_id=session_agents.get("executor"),
             hook_model_id=session_agents.get("hook"),
-            input_sources=[*manifest_sources, *decoded_attachments],
+            request_documents=[*manifest_sources, *decoded_attachments],
         )
         record.messages.append(
             {
@@ -687,14 +680,20 @@ class VisualizationState:
                     "Configure an executor model before a live run.",
                     HTTPStatus.BAD_REQUEST,
                 )
-            with tempfile.TemporaryDirectory(prefix="executor-console-") as temp:
-                inputs = input_package_path or Path(temp)
-                record.workspace = ExecutionWorkspace.initialize(
-                    execution_id=execution_id,
-                    source_inputs_directory=inputs,
-                    graph=graph,
+            try:
+                request = RunRequest(
+                    text=user_request,
+                    documents=tuple(record.request_documents),
+                    retain_documents=False,
                 )
-            _write_user_input(record)
+            except ValueError as error:
+                raise APIError(str(error), HTTPStatus.BAD_REQUEST) from error
+            record.workspace = ExecutionWorkspace.initialize(
+                execution_id=execution_id,
+                graph=graph,
+                request=request,
+            )
+            _write_request_record(record)
             client = create_bedrock_client(
                 load_aws_settings(),
                 session=(credentials or BedrockCredentials()).create_session(),
@@ -721,7 +720,6 @@ class VisualizationState:
                 model_id=executor_model,
                 profile_key="amazon_bedrock",
                 checkpointer=checkpointer,
-                user_input_sources=record.input_sources,
             )
             hook = HookExecutor(
                 workspace=record.workspace,
@@ -837,10 +835,7 @@ class VisualizationState:
                     "Start an execution before sending operator input.",
                     HTTPStatus.CONFLICT,
                 )
-            decoded_attachments = _decode_attachments(
-                attachments,
-                len(self.current.input_sources),
-            )
+            decoded_attachments = _decode_attachments(attachments)
             if not content and not decoded_attachments:
                 raise APIError(
                     "Message cannot be empty.",
@@ -853,8 +848,12 @@ class VisualizationState:
                 "attachments": _attachment_summaries(decoded_attachments),
             }
             self.current.messages.append(message)
-            self.current.input_sources.extend(decoded_attachments)
-            _write_user_input(self.current)
+            self.current.request_documents.extend(decoded_attachments)
+            if self.current.workspace is not None:
+                self.current.workspace.request_documents = tuple(
+                    self.current.request_documents
+                )
+            _write_request_record(self.current)
         return self.execution_snapshot()
 
     def test_bedrock(

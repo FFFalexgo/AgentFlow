@@ -1,5 +1,6 @@
 """Execution workspace aggregate and lifecycle."""
 
+import json
 import re
 import shutil
 from collections.abc import Mapping, Sequence
@@ -12,6 +13,13 @@ import yaml
 
 from executor.graph import PolicyGraph
 from executor.history import HistorySession
+from executor.request import (
+    MAX_DOCUMENT_BYTES,
+    MAX_TEXT_CHUNK_BYTES,
+    RequestDocument,
+    RunRequest,
+)
+from executor.validation import validate_relative_path
 
 SAFE_PATH_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 SKILL_REF = re.compile(
@@ -20,6 +28,7 @@ SKILL_REF = re.compile(
 SKILL_FRONTMATTER = re.compile(r"^---\s*\n(.*?)\n---(?:\s*\n|$)", re.DOTALL)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_WORKSPACE_STORE_ROOT = PROJECT_ROOT / "runtime"
+MAX_RESOURCE_READ_BYTES = 20 * 1024 * 1024
 
 
 class WorkspaceError(ValueError):
@@ -38,7 +47,10 @@ class ExecutionWorkspace:
     )
     MEMORY_FILENAME: ClassVar[str] = "memory.md"
     HISTORY_FILENAME: ClassVar[str] = "node-history.json"
-    INPUTS_DIRECTORY_NAME: ClassVar[str] = "inputs"
+    RESOURCES_DIRECTORY_NAME: ClassVar[str] = "resources"
+    REQUEST_DIRECTORY_NAME: ClassVar[str] = "request"
+    REQUEST_FILES_DIRECTORY_NAME: ClassVar[str] = "files"
+    REQUEST_FILENAME: ClassVar[str] = "request.json"
     COMPLETE_MARKER_FILENAME: ClassVar[str] = ".complete"
     COMPLETE_MARKER_CONTENT: ClassVar[str] = "workspace-complete\n"
 
@@ -47,6 +59,8 @@ class ExecutionWorkspace:
     graph: PolicyGraph
     history: HistorySession
     skill_directories: dict[str, Path] = field(default_factory=dict)
+    request_documents: tuple[RequestDocument, ...] = ()
+    request_record: dict[str, Any] = field(default_factory=dict)
 
     @property
     def agents_directory(self) -> Path:
@@ -85,10 +99,103 @@ class ExecutionWorkspace:
         return self.root / self.HISTORY_FILENAME
 
     @property
-    def inputs_directory(self) -> Path:
-        """Return the copied execution inputs directory."""
+    def resources_directory(self) -> Path:
+        """Return the execution's copied graph resources."""
 
-        return self.root / self.INPUTS_DIRECTORY_NAME
+        return self.root / self.RESOURCES_DIRECTORY_NAME
+
+    @property
+    def request_directory(self) -> Path:
+        """Return the execution request metadata directory."""
+
+        return self.root / self.REQUEST_DIRECTORY_NAME
+
+    @property
+    def request_files_directory(self) -> Path:
+        """Return the optional retained request-document directory."""
+
+        return self.request_directory / self.REQUEST_FILES_DIRECTORY_NAME
+
+    @property
+    def request_path(self) -> Path:
+        """Return the sanitized durable request record path."""
+
+        return self.request_directory / self.REQUEST_FILENAME
+
+    def list_resources(self) -> list[dict[str, Any]]:
+        """List copied graph resources for deterministic hook code."""
+
+        return [
+            {
+                "path": path.relative_to(self.resources_directory).as_posix(),
+                "size": path.stat().st_size,
+            }
+            for path in sorted(self.resources_directory.rglob("*"))
+            if path.is_file() and not path.is_symlink()
+        ]
+
+    def read_resource(
+        self,
+        relative_path: str,
+        offset: int = 0,
+        limit: int = 16_000,
+    ) -> bytes:
+        """Read one bounded graph-resource range for deterministic hooks."""
+
+        path = _bounded_workspace_path(
+            self.resources_directory,
+            relative_path,
+        )
+        return _read_bounded(
+            path,
+            offset,
+            limit,
+            max_limit=MAX_RESOURCE_READ_BYTES,
+        )
+
+    def list_request_documents(self) -> list[dict[str, Any]]:
+        """List sanitized request documents for deterministic hook code."""
+
+        return [dict(item) for item in self.request_record["documents"]]
+
+    def read_request_document(
+        self,
+        relative_path: str,
+        offset: int = 0,
+        limit: int = 16_000,
+    ) -> bytes:
+        """Read one bounded request-document range for deterministic hooks."""
+
+        validate_relative_path(relative_path)
+        document = next(
+            (
+                item
+                for item in self.request_documents
+                if item.reference == relative_path
+            ),
+            None,
+        )
+        if document is None:
+            raise WorkspaceError(
+                f"Request document is unavailable: {relative_path}"
+            )
+        _validate_read_bounds(offset, limit)
+        data = document.read(offset, limit)
+        return data[:limit]
+
+    def require_request_documents(self) -> None:
+        """Fail before model use when ephemeral documents are unavailable."""
+
+        expected = {
+            item["name"] for item in self.request_record["documents"]
+        }
+        available = {item.name for item in self.request_documents}
+        missing = sorted(expected - available)
+        if missing:
+            raise WorkspaceError(
+                "Ephemeral request documents must be supplied again: "
+                + ", ".join(missing)
+            )
 
     @property
     def skills_directory(self) -> Path:
@@ -151,8 +258,8 @@ class ExecutionWorkspace:
         cls,
         *,
         execution_id: str,
-        source_inputs_directory: Path,
         graph: PolicyGraph,
+        request: RunRequest,
         workspace_store_root: str | Path | None = None,
         skill_directories: Mapping[str, Path] | None = None,
     ) -> "ExecutionWorkspace":
@@ -192,14 +299,16 @@ class ExecutionWorkspace:
         executor_prompt_path = agents_directory / cls.EXECUTOR_PROMPT_FILENAME
         memory_path = workspace_root / cls.MEMORY_FILENAME
         history_path = workspace_root / cls.HISTORY_FILENAME
-        inputs_directory = workspace_root / cls.INPUTS_DIRECTORY_NAME
+        resources_directory = workspace_root / cls.RESOURCES_DIRECTORY_NAME
+        request_directory = workspace_root / cls.REQUEST_DIRECTORY_NAME
         complete_marker_path = workspace_root / cls.COMPLETE_MARKER_FILENAME
 
         try:
             audit_directory = workspace_root / cls.AUDIT_DIRECTORY_NAME
             audit_directory.mkdir()
             agents_directory.mkdir()
-            inputs_directory.mkdir()
+            resources_directory.mkdir()
+            request_directory.mkdir()
             shutil.copy2(
                 graph.graph_path,
                 audit_directory / "source-graph.json",
@@ -238,7 +347,11 @@ class ExecutionWorkspace:
             memory_path.write_bytes(
                 memory.replace(placeholder, execution_id.encode("utf-8"))
             )
-            _copy_inputs(source_inputs_directory, inputs_directory)
+            _copy_resources(graph.resources_directory, resources_directory)
+            request_documents = _materialize_request(
+                request,
+                request_directory,
+            )
             history = HistorySession.initialize(
                 history_path,
                 execution_id=execution_id,
@@ -260,6 +373,8 @@ class ExecutionWorkspace:
             graph=graph,
             history=history,
             skill_directories=resolved_skill_directories,
+            request_documents=request_documents,
+            request_record=request.metadata(),
         )
 
     @classmethod
@@ -269,6 +384,7 @@ class ExecutionWorkspace:
         *,
         execution_id: str,
         graph: PolicyGraph,
+        request: RunRequest | None = None,
         skill_directories: Mapping[str, Path] | None = None,
     ) -> "ExecutionWorkspace":
         """Load one complete workspace using its original graph package."""
@@ -292,6 +408,14 @@ class ExecutionWorkspace:
             raise WorkspaceError(
                 f"Execution workspace is incomplete: {workspace_root}"
             )
+        if (
+            (workspace_root / "inputs").exists()
+            and not (workspace_root / cls.REQUEST_DIRECTORY_NAME).exists()
+        ):
+            raise WorkspaceError(
+                "Unsupported legacy workspace layout with inputs/; "
+                "initialize a new execution workspace."
+            )
 
         required_paths = [
             workspace_root
@@ -300,7 +424,11 @@ class ExecutionWorkspace:
             workspace_root / cls.AUDIT_DIRECTORY_NAME,
             workspace_root / cls.MEMORY_FILENAME,
             workspace_root / cls.HISTORY_FILENAME,
-            workspace_root / cls.INPUTS_DIRECTORY_NAME,
+            workspace_root / cls.RESOURCES_DIRECTORY_NAME,
+            workspace_root / cls.REQUEST_DIRECTORY_NAME,
+            workspace_root
+            / cls.REQUEST_DIRECTORY_NAME
+            / cls.REQUEST_FILENAME,
         ]
         missing = [str(path) for path in required_paths if not path.exists()]
         if missing:
@@ -308,6 +436,14 @@ class ExecutionWorkspace:
                 f"Complete workspace paths are missing: {', '.join(missing)}"
             )
         _validate_audit_snapshots(workspace_root, graph)
+        request_record = _load_request_record(
+            workspace_root / cls.REQUEST_DIRECTORY_NAME / cls.REQUEST_FILENAME
+        )
+        request_documents = _load_request_documents(
+            workspace_root / cls.REQUEST_DIRECTORY_NAME,
+            request_record,
+            request,
+        )
         history = HistorySession.load(
             workspace_root / cls.HISTORY_FILENAME,
             execution_id=execution_id,
@@ -319,6 +455,8 @@ class ExecutionWorkspace:
             graph=graph,
             history=history,
             skill_directories=resolved_skill_directories,
+            request_documents=request_documents,
+            request_record=request_record,
         )
 
 
@@ -367,24 +505,184 @@ def _validate_execution_id(execution_id: str) -> None:
         )
 
 
-def _copy_inputs(source: Path, target: Path) -> None:
-    if not source.is_dir():
-        raise WorkspaceError(
-            f"source_inputs_directory must be a directory: {source}"
-        )
-    symlinks = [path for path in source.rglob("*") if path.is_symlink()]
-    if symlinks:
-        raise WorkspaceError(
-            f"Input directories must not contain symbolic links: {symlinks[0]}"
-        )
-    for child in source.iterdir():
-        destination = target / child.name
-        if child.is_dir():
-            shutil.copytree(child, destination)
-        elif child.is_file():
-            shutil.copy2(child, destination)
+def _copy_resources(source: Path | None, target: Path) -> None:
+    if source is None:
+        return
+    for path in source.rglob("*"):
+        relative = path.relative_to(source)
+        destination = target / relative
+        if path.is_dir():
+            destination.mkdir(parents=True, exist_ok=True)
+        elif path.is_file():
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, destination)
+
+
+def _materialize_request(
+    request: RunRequest,
+    request_directory: Path,
+) -> tuple[RequestDocument, ...]:
+    request_path = request_directory / ExecutionWorkspace.REQUEST_FILENAME
+    request_path.write_text(
+        json.dumps(request.metadata(), indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    if not request.retain_documents:
+        return request.documents
+
+    files_directory = request_directory / (
+        ExecutionWorkspace.REQUEST_FILES_DIRECTORY_NAME
+    )
+    retained: list[RequestDocument] = []
+    if request.documents:
+        files_directory.mkdir()
+    for document in request.documents:
+        destination = files_directory / document.name
+        if isinstance(document.value, bytes):
+            destination.write_bytes(document.value)
         else:
-            raise WorkspaceError(f"Unsupported input path: {child}")
+            shutil.copy2(document.value, destination)
+        retained.append(
+            RequestDocument(
+                name=document.name,
+                media_type=document.media_type,
+                value=destination,
+            )
+        )
+    return tuple(retained)
+
+
+def _load_request_record(path: Path) -> dict[str, Any]:
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise WorkspaceError(f"Cannot load request record: {path}") from error
+
+    if not isinstance(record, dict):
+        raise WorkspaceError("Unsupported request record structure")
+    text = record.get("text")
+    retained = record.get("retain_documents")
+    documents = record.get("documents")
+    if not isinstance(text, str):
+        raise WorkspaceError("Request text must be a string")
+    if not isinstance(retained, bool):
+        raise WorkspaceError("retain_documents must be a boolean")
+    if not isinstance(documents, list):
+        raise WorkspaceError("Request documents must be a list")
+    if "messages" in record and not isinstance(record["messages"], list):
+        raise WorkspaceError("Request messages must be a list")
+    if not text.strip() and not documents:
+        raise WorkspaceError("A request record requires text or documents")
+
+    names: set[str] = set()
+    for item in documents:
+        if not isinstance(item, dict):
+            raise WorkspaceError("Request document metadata must be an object")
+        name = item.get("name")
+        media_type = item.get("media_type")
+        size = item.get("size")
+        if not isinstance(name, str) or not isinstance(media_type, str):
+            raise WorkspaceError("Invalid request document metadata")
+        if not isinstance(size, int) or isinstance(size, bool):
+            raise WorkspaceError("Invalid request document size")
+        if size < 0 or size > MAX_DOCUMENT_BYTES:
+            raise WorkspaceError("Invalid request document size")
+
+        normalized_name = name.casefold()
+        if normalized_name in names:
+            raise WorkspaceError("Duplicate request document name")
+        names.add(normalized_name)
+
+        try:
+            RequestDocument(name=name, media_type=media_type, value=b"")
+        except ValueError as error:
+            raise WorkspaceError("Invalid request document metadata") from error
+        if retained and item.get("path") != f"files/{name}":
+            raise WorkspaceError("Invalid retained request document path")
+
+    return record
+
+
+def _load_request_documents(
+    request_directory: Path,
+    record: dict[str, Any],
+    supplied_request: RunRequest | None,
+) -> tuple[RequestDocument, ...]:
+    retained = record["retain_documents"]
+    if not retained:
+        if supplied_request is None:
+            return ()
+        if supplied_request.retain_documents:
+            raise WorkspaceError(
+                "Supplied request storage does not match workspace"
+            )
+        persisted_request = {
+            key: record[key]
+            for key in ("text", "retain_documents", "documents")
+        }
+        if supplied_request.metadata() != persisted_request:
+            raise WorkspaceError("Supplied request does not match workspace metadata")
+        return supplied_request.documents
+
+    documents: list[RequestDocument] = []
+    for item in record["documents"]:
+        path = _bounded_workspace_path(request_directory, item["path"])
+        if path.stat().st_size != item["size"]:
+            raise WorkspaceError(
+                f"Retained request document size does not match metadata: {item['name']}"
+            )
+        documents.append(
+            RequestDocument(
+                name=item["name"],
+                media_type=item["media_type"],
+                value=path,
+            )
+        )
+    return tuple(documents)
+
+
+def _bounded_workspace_path(root: Path, relative_path: str) -> Path:
+    parts = validate_relative_path(relative_path).parts
+    resolved_root = root.resolve()
+    candidate = resolved_root.joinpath(*parts)
+    current = resolved_root
+    for part in parts:
+        current /= part
+        if current.is_symlink():
+            raise WorkspaceError(
+                f"Workspace file must not use symbolic links: {relative_path}"
+            )
+    path = candidate.resolve()
+    if (
+        candidate.is_symlink()
+        or not path.is_relative_to(resolved_root)
+        or not path.is_file()
+    ):
+        raise WorkspaceError(f"Workspace file does not exist: {relative_path}")
+    return path
+def _validate_read_bounds(offset: int, limit: int) -> None:
+    if offset < 0:
+        raise WorkspaceError("offset must not be negative")
+    if limit < 1 or limit > MAX_TEXT_CHUNK_BYTES:
+        raise WorkspaceError(
+            f"limit must be between 1 and {MAX_TEXT_CHUNK_BYTES} bytes"
+        )
+
+
+def _read_bounded(
+    path: Path,
+    offset: int,
+    limit: int,
+    *,
+    max_limit: int = MAX_TEXT_CHUNK_BYTES,
+) -> bytes:
+    if offset < 0 or limit < 1 or limit > max_limit:
+        raise WorkspaceError(
+            f"offset must be non-negative and limit at most {max_limit} bytes"
+        )
+    with path.open("rb") as stream:
+        stream.seek(offset)
+        return stream.read(limit)
 
 
 def _resolve_skill_directories(
@@ -393,7 +691,7 @@ def _resolve_skill_directories(
     resolved_directories: dict[str, Path] = {}
     configured_names: set[str] = set()
     for ref, source in directories.items():
-        name = _skill_name(ref)
+        name, _ = _skill_identity(ref)
         if name in configured_names:
             raise WorkspaceError(
                 f"Multiple custom skill bindings use skill name {name!r}."
@@ -421,10 +719,6 @@ def _skill_identity(ref: str) -> tuple[str, str]:
             f"Skill binding must use skill://<name>@<version>: {ref!r}"
         )
     return match.group(1), match.group(2)
-
-
-def _skill_name(ref: str) -> str:
-    return _skill_identity(ref)[0]
 
 
 def _skill_version(skill_file: Path) -> str | None:

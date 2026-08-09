@@ -1,0 +1,211 @@
+"""Typed one-time run requests and bounded document access."""
+
+import base64
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from langchain_core.tools import BaseTool, tool
+
+from executor.validation import validate_filename, validate_relative_path
+
+MAX_DOCUMENT_BYTES = 12_000_000
+MAX_TEXT_CHUNK_BYTES = 64_000
+_DOCUMENT_TYPES = {
+    "application/msword",
+    "application/pdf",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+_TEXT_TYPES = {
+    "application/json",
+    "application/xml",
+    "application/yaml",
+}
+_MEDIA_TYPE = re.compile(r"^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$")
+
+@dataclass(frozen=True, slots=True)
+class RequestDocument:
+    """One validated request document with a unique logical filename."""
+
+    name: str
+    media_type: str
+    value: bytes | Path
+
+    def __post_init__(self) -> None:
+        try:
+            validate_filename(self.name)
+        except ValueError as error:
+            raise ValueError(
+                f"Unsafe request document name: {self.name!r}"
+            ) from error
+        media_type = self.media_type.strip()
+        if len(media_type) > 255 or not _MEDIA_TYPE.fullmatch(media_type):
+            raise ValueError("media_type must be a valid non-empty media type")
+        object.__setattr__(self, "media_type", media_type.lower())
+        if isinstance(self.value, Path):
+            if self.value.is_symlink():
+                raise ValueError(
+                    "Request document paths must not be symbolic links"
+                )
+            if not self.value.is_file():
+                raise ValueError(
+                    f"Request document path is not a file: {self.value}"
+                )
+        elif not isinstance(self.value, bytes):
+            raise ValueError("Request document value must be bytes or a Path")
+        if self.size > MAX_DOCUMENT_BYTES:
+            raise ValueError("Request document exceeds the supported size")
+
+    @property
+    def reference(self) -> str:
+        return f"files/{self.name}"
+
+    @property
+    def size(self) -> int:
+        if isinstance(self.value, bytes):
+            return len(self.value)
+        return self.value.stat().st_size
+
+    def metadata(self, *, retained: bool = False) -> dict[str, Any]:
+        """Return sanitized persistence and tool metadata."""
+
+        result: dict[str, Any] = {
+            "name": self.name,
+            "media_type": self.media_type,
+            "size": self.size,
+        }
+        if retained:
+            result["path"] = self.reference
+        return result
+
+    def read(self, offset: int, limit: int) -> bytes:
+        """Read a bounded byte range without changing storage."""
+
+        if isinstance(self.value, bytes):
+            return self.value[offset : offset + limit + 1]
+        with self.value.open("rb") as stream:
+            stream.seek(offset)
+            return stream.read(limit + 1)
+
+
+@dataclass(frozen=True, slots=True)
+class RunRequest:
+    """Validated text and documents supplied for one execution."""
+
+    text: str
+    documents: tuple[RequestDocument, ...]
+    retain_documents: bool
+
+    def __post_init__(self) -> None:
+        text = self.text.strip()
+        documents = tuple(self.documents)
+        object.__setattr__(self, "text", text)
+        object.__setattr__(self, "documents", documents)
+        if not isinstance(self.retain_documents, bool):
+            raise ValueError("retain_documents must be a boolean")
+        if not text and not documents:
+            raise ValueError("A run request requires text or documents")
+        names = [document.name.casefold() for document in documents]
+        if len(names) != len(set(names)):
+            raise ValueError("Request document names must be unique")
+
+    def metadata(self) -> dict[str, Any]:
+        """Return the sanitized durable request record."""
+
+        return {
+            "text": self.text,
+            "retain_documents": self.retain_documents,
+            "documents": [
+                document.metadata(retained=self.retain_documents)
+                for document in self.documents
+            ],
+        }
+
+
+def request_document_tools(
+    documents: tuple[RequestDocument, ...] | list[RequestDocument],
+    metadata: list[dict[str, Any]] | None = None,
+) -> list[BaseTool]:
+    """Expose request documents without revealing their storage locations."""
+
+    if not documents:
+        return []
+    sources = {document.reference: document for document in documents}
+
+    @tool
+    def list_request_documents() -> str:
+        """List the request documents available to this execution."""
+
+        return json.dumps(
+            metadata or [document.metadata() for document in documents],
+            ensure_ascii=False,
+        )
+
+    @tool
+    def read_request_document(
+        relative_path: str,
+        offset: int = 0,
+        limit: int = 16_000,
+    ) -> str | list[dict[str, Any]]:
+        """Read bounded text or open one image/document by logical path."""
+
+        validate_relative_path(relative_path)
+        if offset < 0 or offset > MAX_DOCUMENT_BYTES:
+            raise ValueError("offset is outside the supported range")
+        if limit < 1 or limit > MAX_TEXT_CHUNK_BYTES:
+            raise ValueError(
+                f"limit must be between 1 and {MAX_TEXT_CHUNK_BYTES} bytes"
+            )
+        document = sources.get(relative_path)
+        if document is None:
+            raise ValueError(f"Unknown request document: {relative_path}")
+
+        full_content = (
+            document.media_type.startswith("image/")
+            or document.media_type in _DOCUMENT_TYPES
+        )
+        read_limit = MAX_DOCUMENT_BYTES if full_content else limit
+        data = document.read(0 if full_content else offset, read_limit)
+        if len(data) > read_limit:
+            if full_content:
+                raise ValueError("Request document exceeds the supported size")
+            data = data[:read_limit]
+
+        encoded = base64.b64encode(data).decode("ascii")
+        if document.media_type.startswith("image/"):
+            return [
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": document.media_type,
+                        "data": encoded,
+                    },
+                }
+            ]
+        if document.media_type in _DOCUMENT_TYPES:
+            return [
+                {
+                    "type": "file",
+                    "base64": encoded,
+                    "mime_type": document.media_type,
+                    "name": Path(document.name).stem or "request-document",
+                }
+            ]
+        if (
+            document.media_type.startswith("text/")
+            or document.media_type in _TEXT_TYPES
+        ):
+            return data.decode("utf-8", errors="replace")
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise ValueError(
+                f"Unsupported request document type: {document.media_type}"
+            ) from error
+
+    return [list_request_documents, read_request_document]

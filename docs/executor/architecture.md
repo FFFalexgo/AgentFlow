@@ -58,7 +58,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | Interface | `cli.py`, `__main__.py` | Parse commands, load graph/workspace, configure the durable executor, print JSON, convert expected failures to exit code 1. | Workspace creation, scheduling rules, semantic work. |
 | Graph package | `PolicyGraph` | Load required package files, validate graph and optional overlay, compute graph hash, expose immutable-style copies and merged bindings. | Execution progress or mutable memory. |
-| Workspace | `ExecutionWorkspace`, `HistorySession` | Create/load the execution directory, preserve source snapshots, copy inputs, initialize memory, validate skills, and atomically persist finalized history. | Model reasoning or route selection. |
+| Workspace | `ExecutionWorkspace`, `HistorySession` | Create/load the execution directory, snapshot graph resources, materialize request metadata and retained documents, initialize memory, validate skills, and atomically persist finalized history. | Model reasoning or route selection. |
 | Contracts | `NodeExecutionSpec`, `NodeResult`, validation functions | Resolve one node's effective inputs and enforce schema, topology, category, graph identity, and history invariants. | Agent invocation. |
 | Coordination | `ExecutionCoordinator` | Run/resume loop, attempt numbering, error classification, control-policy application, deterministic routing, and terminal status. | Direct file access by the model. |
 | Agent boundary | `NodeExecutor` | Create one fresh Deep Agent for each attempt with structured output, bounded filesystem permissions, skill mounts, and a caller-configured checkpointer. | Retry, routing, finalized history, or checkpoint storage selection. |
@@ -101,12 +101,12 @@ sequenceDiagram
 
     Caller->>Graph: load(policy_package)
     Graph->>Graph: validate graph and overlay
-    Caller->>Workspace: initialize(execution_id, inputs, graph)
+    Caller->>Workspace: initialize(execution_id, graph, request)
     Workspace->>Disk: create policy/execution directory
     Workspace->>Disk: copy graph, overlay, and memory-template snapshots
     Workspace->>Disk: copy bundled executor prompt
     Workspace->>Disk: instantiate memory with execution ID
-    Workspace->>Disk: copy inputs without symlinks
+    Workspace->>Disk: copy graph resources and materialize the request
     Workspace->>History: initialize empty graph-bound history
     History->>Disk: atomically write node-history.json
     Workspace->>Disk: write .complete last
@@ -130,8 +130,11 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 |   |-- source-memory-template.md
 |   |-- hooks/                 audited hook source snapshots when configured
 |   `-- langgraph-checkpoints.sqlite        created when NodeExecutor opens it
-|-- inputs/
-|   `-- <copied execution inputs>
+|-- resources/
+|   `-- <copied graph resources>
+|-- request/
+|   |-- request.json
+|   `-- files/                 workspace retention only
 |-- memory.md
 `-- node-history.json
 ```
@@ -142,7 +145,9 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 | `.agents/executor.md` | Workspace | Immutable | Snapshot of stable runtime agent instructions. |
 | `audit/source-*` | Workspace | Immutable | Byte-for-byte provenance snapshots checked on load. |
 | `audit/langgraph-checkpoints.sqlite` | LangGraph checkpointer | Mutable | Raw per-attempt checkpoint state used to detect interrupted invocations. |
-| `inputs/` | Workspace | Read-only to agent | Primary evidence copied from the caller's source directory. |
+| `resources/` | Workspace | Read-only to agent | Reusable files copied from the graph package. |
+| `request/request.json` | Workspace | Tool-mediated | Sanitized request text, the required `retain_documents` boolean, and document metadata. |
+| `request/files/` | Workspace | Tool-mediated | Request documents retained only when workspace storage is selected. |
 | `memory.md` | Agent | Read/write | Shared working memory retained across nodes and retries. |
 | `node-history.json` | `HistorySession` | Append-only through atomic replacement | Finalized, validated attempt history and resume source of truth. |
 
@@ -206,7 +211,7 @@ The system prompt is the stable workspace copy of `guidance/executor.md` followe
 
 The harness disables the `execute` tool and general-purpose subagents. No explicit tools or subagents are passed to the agent. The response format is the Pydantic `NodeResult` model.
 
-A hook subclass may run deterministic Python or call its inherited `invoke_agent()` method. The base `Hook` creates its own Deep Agent with `HookResult` as the response format and read-only workspace permissions. Relative attachment paths are validated beneath workspace `inputs/`; requested skill names are resolved from existing workspace sources and mounted under `/skills`; already-created Python tools are passed directly. `HookExecutor` owns lifecycle execution and history; `NodeExecutor` remains limited to graph-node attempts.
+A hook subclass may run deterministic Python or call its inherited `invoke_agent()` method. The base `Hook` creates its own Deep Agent with `HookResult` as the response format and read-only workspace permissions. Exact graph resources are selected with `resources`; `include_request=True` adds bounded request-document tools. Requested skill names are resolved from existing workspace sources and mounted under `/skills`; already-created Python tools are passed directly. `HookExecutor` owns lifecycle execution and history; `NodeExecutor` remains limited to graph-node attempts.
 
 ### Result and routing
 
@@ -276,8 +281,8 @@ The agent receives virtual filesystem access through a backend rooted at the wor
 
 | Operation | Allowed | Explicitly denied |
 | --- | --- | --- |
-| Read | `inputs`, all descendants, `memory.md`, `node-history.json`, and current-node bound skill paths. | `.agents`, `.complete`, and every other path including `audit`. |
-| Write | `memory.md` only. | `.agents`, `.complete`, and every other path including inputs, history, audit, and skills. |
+| Read | `resources`, all descendants, `memory.md`, `node-history.json`, and current-node bound skill paths. Request documents are read through bounded tools. | `.agents`, `.complete`, `request`, and every other path including `audit`. |
+| Write | `memory.md` only. | `.agents`, `.complete`, and every other path including resources, request, history, audit, and skills. |
 
 When skills are bound, a composite backend mounts only their names beneath `/skills`. Unbound skills are not listed or routed. Skill references must use `skill://<name>@<version>`. If `SKILL.md` declares `metadata.version`, it must equal the requested version; a skill without declared version is accepted.
 
@@ -297,7 +302,7 @@ When skills are bound, a composite backend mounts only their names beneath `/ski
 These points describe present behavior rather than intended future behavior:
 
 - The CLI exposes `validate`, `run`, `resume`, and `inspect`, but not workspace initialization.
-- Effective `knowledge_refs` are resolved into `NodeExecutionSpec`, but `NodeExecutor` does not independently mount or fetch them. Knowledge must already be available through permitted workspace inputs or another bound resource to be usable by the current agent implementation.
+- Effective `knowledge_refs` are resolved into `NodeExecutionSpec`, but `NodeExecutor` does not independently fetch them. Knowledge must be present in copied graph resources or another bound resource.
 - History fields `skill_calls`, `tool_calls`, and `approvals` are part of the schema, but the coordinator currently writes empty lists. It does not extract detailed call records from the Deep Agent response.
 - Each finalized attempt stores one compact usage aggregate. Session usage is derived from finalized entries plus the running attempt, and wall-clock latency is derived from attempt timestamps.
 - `agent_record.reasoning_effort` defaults to `"unspecified"`. Graph nodes use `[agents.executor].model_id`; hook agents use optional `[agents.hook].model_id` with executor-model fallback.

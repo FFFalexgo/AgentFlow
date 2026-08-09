@@ -6,6 +6,10 @@ import pytest
 
 import executor.workspace as workspace_module
 from executor.graph import PolicyGraph
+from executor.request import (
+    RequestDocument,
+    RunRequest,
+)
 from executor.workspace import ExecutionWorkspace, WorkspaceError
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,6 +23,20 @@ def create_inputs(tmp_path: Path, name: str = "source-inputs") -> Path:
     return inputs
 
 
+def create_request(inputs: Path) -> RunRequest:
+    return RunRequest(
+        text="Review this case.",
+        documents=(
+            RequestDocument(
+                name="case.md",
+                media_type="text/markdown",
+                value=inputs / "case.md",
+            ),
+        ),
+        retain_documents=True,
+    )
+
+
 def initialize_workspace(
     tmp_path: Path,
     *,
@@ -30,7 +48,7 @@ def initialize_workspace(
     return ExecutionWorkspace.initialize(
         execution_id=execution_id,
         workspace_store_root=tmp_path / "runtime",
-        source_inputs_directory=inputs or create_inputs(tmp_path),
+        request=create_request(inputs or create_inputs(tmp_path)),
         graph=resolved_graph,
     )
 
@@ -42,7 +60,7 @@ def test_initialize_returns_complete_execution_aggregate(tmp_path: Path) -> None
     workspace = ExecutionWorkspace.initialize(
         execution_id="execution_001",
         workspace_store_root=str(tmp_path / "runtime"),
-        source_inputs_directory=inputs,
+        request=create_request(inputs),
         graph=graph,
     )
     after = datetime.now(timezone.utc)
@@ -65,7 +83,7 @@ def test_initialize_returns_complete_execution_aggregate(tmp_path: Path) -> None
     assert workspace.complete_marker_path.read_text(encoding="utf-8") == (
         ExecutionWorkspace.COMPLETE_MARKER_CONTENT
     )
-    assert (workspace.inputs_directory / "case.md").read_text(
+    assert (workspace.request_files_directory / "case.md").read_text(
         encoding="utf-8"
     ) == "# Case\n"
     assert workspace.history.entries == ()
@@ -110,7 +128,7 @@ def test_initialize_defaults_to_project_runtime_store(
     graph = PolicyGraph.load(POLICY_PACKAGE)
     workspace = ExecutionWorkspace.initialize(
         execution_id="execution_001",
-        source_inputs_directory=create_inputs(tmp_path),
+        request=create_request(create_inputs(tmp_path)),
         graph=graph,
     )
 
@@ -152,7 +170,7 @@ def test_workspace_initialization_does_not_modify_sources(tmp_path: Path) -> Non
     ExecutionWorkspace.initialize(
         execution_id="execution_001",
         workspace_store_root=tmp_path / "runtime",
-        source_inputs_directory=inputs,
+        request=create_request(inputs),
         graph=graph,
     )
     assert {path: path.read_bytes() for path in source_before} == source_before
@@ -170,7 +188,7 @@ def test_existing_workspace_is_not_overwritten(
         ExecutionWorkspace.initialize(
             execution_id="execution_001",
             workspace_store_root=tmp_path / "runtime",
-            source_inputs_directory=inputs,
+            request=create_request(inputs),
             graph=graph,
         )
     else:
@@ -184,7 +202,7 @@ def test_existing_workspace_is_not_overwritten(
         ExecutionWorkspace.initialize(
             execution_id="execution_001",
             workspace_store_root=tmp_path / "runtime",
-            source_inputs_directory=inputs,
+            request=create_request(inputs),
             graph=graph,
         )
     if not complete:
@@ -202,7 +220,7 @@ def test_execution_id_must_be_a_safe_path_segment(
         ExecutionWorkspace.initialize(
             execution_id=execution_id,
             workspace_store_root=tmp_path / "runtime",
-            source_inputs_directory=inputs,
+            request=create_request(inputs),
             graph=graph,
         )
 
@@ -226,7 +244,7 @@ def test_failed_initialization_retains_exact_incomplete_workspace(
         ExecutionWorkspace.initialize(
             execution_id="execution_001",
             workspace_store_root=tmp_path / "runtime",
-            source_inputs_directory=inputs,
+            request=create_request(inputs),
             graph=graph,
         )
     assert str(expected_root) in str(raised.value)
@@ -255,7 +273,7 @@ def test_history_failure_leaves_workspace_without_complete_marker(
         ExecutionWorkspace.initialize(
             execution_id="execution_001",
             workspace_store_root=tmp_path / "runtime",
-            source_inputs_directory=inputs,
+            request=create_request(inputs),
             graph=graph,
         )
     assert expected_root.is_dir()
@@ -346,6 +364,23 @@ def test_load_rejects_missing_file_even_with_complete_marker(
         )
 
 
+def test_load_rejects_legacy_inputs_layout_clearly(tmp_path: Path) -> None:
+    graph = PolicyGraph.load(POLICY_PACKAGE)
+    root = tmp_path / "runtime" / graph.policy_id / "execution_001"
+    (root / "inputs").mkdir(parents=True)
+    (root / ".complete").write_text(
+        ExecutionWorkspace.COMPLETE_MARKER_CONTENT,
+        encoding="utf-8",
+    )
+
+    with pytest.raises(WorkspaceError, match="Unsupported legacy workspace"):
+        ExecutionWorkspace.load(
+            root,
+            execution_id="execution_001",
+            graph=graph,
+        )
+
+
 def test_load_restores_custom_skill_source_configuration(
     tmp_path: Path,
 ) -> None:
@@ -360,7 +395,7 @@ def test_load_restores_custom_skill_source_configuration(
     workspace = ExecutionWorkspace.initialize(
         execution_id="execution_001",
         workspace_store_root=tmp_path / "runtime",
-        source_inputs_directory=create_inputs(tmp_path),
+        request=create_request(create_inputs(tmp_path)),
         graph=graph,
         skill_directories={"skill://required@1": source},
     )
@@ -376,3 +411,67 @@ def test_load_restores_custom_skill_source_configuration(
         "skill://required@1": source.resolve()
     }
     assert not (loaded.root / "skills").exists()
+
+
+def test_resources_are_copied_once_and_loaded_from_workspace(
+    tmp_path: Path,
+) -> None:
+    package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    resource = package_root / "resources" / "nested" / "limits.csv"
+    resource.parent.mkdir(parents=True)
+    resource.write_text("original\n", encoding="utf-8")
+    graph = PolicyGraph.load(package_root)
+    workspace = initialize_workspace(tmp_path, graph=graph)
+
+    resource.write_text("changed\n", encoding="utf-8")
+    loaded = ExecutionWorkspace.load(
+        workspace.root,
+        execution_id=workspace.execution_id,
+        graph=PolicyGraph.load(package_root),
+    )
+
+    assert loaded.read_resource("nested/limits.csv").decode().splitlines() == [
+        "original"
+    ]
+
+
+def test_ephemeral_upload_is_not_written_and_must_be_resupplied(
+    tmp_path: Path,
+) -> None:
+    graph = PolicyGraph.load(POLICY_PACKAGE)
+    request = RunRequest(
+        "Review.",
+        (
+            RequestDocument(
+                name="secret.txt",
+                media_type="text/plain",
+                value=b"unique-secret-bytes",
+            ),
+        ),
+        False,
+    )
+    workspace = ExecutionWorkspace.initialize(
+        execution_id="execution_001",
+        graph=graph,
+        request=request,
+        workspace_store_root=tmp_path / "runtime",
+    )
+
+    assert not workspace.request_files_directory.exists()
+    assert b"unique-secret-bytes" not in workspace.request_path.read_bytes()
+    loaded = ExecutionWorkspace.load(
+        workspace.root,
+        execution_id=workspace.execution_id,
+        graph=graph,
+    )
+    with pytest.raises(WorkspaceError, match="supplied again"):
+        loaded.require_request_documents()
+    restored = ExecutionWorkspace.load(
+        workspace.root,
+        execution_id=workspace.execution_id,
+        graph=graph,
+        request=request,
+    )
+    assert restored.read_request_document("files/secret.txt") == (
+        b"unique-secret-bytes"
+    )

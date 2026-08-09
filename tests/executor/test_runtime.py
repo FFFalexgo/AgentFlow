@@ -44,18 +44,18 @@ def test_coordinator_routes_categories_and_entries_in_declared_order(
     runner = ScriptedRunner(
         {
             "observe_a": [
-                {"summary": "Observed A.", "evidence_refs": ["input://a"]}
+                {"summary": "Observed A.", "evidence_refs": ["/resources/a"]}
             ],
             "process_a": [{"summary": "Processed A."}],
             "decide_a": [
                 {
                     "summary": "Business check failed.",
                     "outcome": "failed",
-                    "evidence_refs": ["input://a"],
+                    "evidence_refs": ["/resources/a"],
                 }
             ],
             "observe_b": [
-                {"summary": "Observed B.", "evidence_refs": ["input://b"]}
+                {"summary": "Observed B.", "evidence_refs": ["/resources/b"]}
             ],
         }
     )
@@ -122,7 +122,7 @@ def test_invalid_output_retries_and_preserves_attempt_numbering(
         {
             "observe": [
                 {"summary": "Missing evidence."},
-                {"summary": "Valid.", "evidence_refs": ["input://case"]},
+                {"summary": "Valid.", "evidence_refs": ["/resources/case"]},
             ]
         }
     )

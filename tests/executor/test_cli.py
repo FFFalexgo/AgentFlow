@@ -78,7 +78,7 @@ def test_run_resume_and_inspect_commands_are_deterministic(
         return {
             "structured_response": {
                 "summary": "Completed from deterministic CLI evidence.",
-                "evidence_refs": ["inputs/case.txt"],
+                "evidence_refs": ["/resources/case.txt"],
             }
         }
 
@@ -140,9 +140,8 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    inputs = tmp_path / "inputs"
-    inputs.mkdir()
-    (inputs / "case.md").write_text("Evidence.\n", encoding="utf-8")
+    request_file = tmp_path / "case.md"
+    request_file.write_text("Evidence.\n", encoding="utf-8")
     runtime_root = tmp_path / "runtime"
     monkeypatch.setattr(
         cli_module,
@@ -178,8 +177,11 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
             "execution_001",
             "--policy-package",
             str(POLICY_PACKAGE),
-            "--inputs",
-            str(inputs),
+            "--request-text",
+            "Review this case.",
+            "--request-file",
+            str(request_file),
+            "--retain-documents",
             "--workspace-store-root",
             str(runtime_root),
         ]
@@ -203,3 +205,31 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
         "totalTokens": 5,
     }
     assert "ResponseMetadata" not in live
+
+
+def test_init_requires_retention_for_request_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    request_file = tmp_path / "case.md"
+    request_file.write_text("Evidence.\n", encoding="utf-8")
+    monkeypatch.setattr(
+        cli_module,
+        "load_bedrock_model_ids",
+        lambda: {"executor": "test-model"},
+    )
+
+    exit_code = main(
+        [
+            "init",
+            "execution_001",
+            "--policy-package",
+            str(POLICY_PACKAGE),
+            "--request-file",
+            str(request_file),
+        ]
+    )
+
+    assert exit_code == 1
+    assert "requires --retain-documents" in capsys.readouterr().err

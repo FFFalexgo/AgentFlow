@@ -35,7 +35,10 @@ runtime/
         │   └── executor.md
         ├── memory.md
         ├── node-history.json
-        ├── inputs/
+        ├── resources/
+        ├── request/
+        │   ├── request.json
+        │   └── files/  # only for workspace-retained documents
         └── audit/
             ├── source-graph.json
             ├── source-memory-template.md
@@ -44,7 +47,7 @@ runtime/
 
 The policy directory uses the stable `policy_id`, not the policy name or version. The graph version is already recorded in `audit/source-graph.json` and `node-history.json`, so including it in the directory name would duplicate metadata and split executions of the same policy across version-specific folders.
 
-Files under `audit/` are immutable byte-preserved snapshots of the graph package sources. They support inspection but are not loaded as runtime inputs. Runtime graph and overlay access uses the separately loaded `PolicyGraph` object. Root `memory.md` is initialized from the audited template and is the only writable working copy.
+Files under `audit/` are immutable byte-preserved snapshots of graph control sources. Workspace `resources/` is the authoritative copied graph-resource tree for the execution. `request/request.json` contains sanitized one-time request metadata; `request/files/` exists only for workspace-retained document contents. Root `memory.md` is initialized from the audited template and is the only writable working copy.
 
 `.complete` is written last after all workspace content is created and validated. A missing or invalid marker identifies an incomplete workspace that cannot be loaded.
 
@@ -158,7 +161,7 @@ The executor follows this order for one execution:
 1. Load and validate the policy graph package as one `PolicyGraph`.
 2. Create the final `runtime/<policy_id>/<execution_id>/` directory directly.
 3. Copy graph, optional overlay, and memory template to audit-only names.
-4. Initialize root `memory.md`, copied inputs, runtime guidance, and the empty node-history document.
+4. Initialize root `memory.md`, copied graph resources, typed request material, runtime guidance, and the empty node-history document.
 5. Write `.complete` after all workspace files are created and validated.
 6. Schedule the graph entry nodes.
 7. Resolve the active node instructions, result requirement, policy references, overlay context, skills, tools, and shared memory.

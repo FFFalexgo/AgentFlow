@@ -272,15 +272,17 @@ def test_live_execution_uses_session_model_selection(
 ) -> None:
     coordinator_arguments: dict[str, object] = {}
     executor_arguments: list[dict[str, object]] = []
-    workspace_inputs = tmp_path / "inputs"
-    workspace_inputs.mkdir()
+    request_directory = tmp_path / "request"
+    request_directory.mkdir()
 
     class FakeHistory:
         entries: list[object] = []
         hook_entries: list[object] = []
 
     class FakeWorkspace:
-        inputs_directory = workspace_inputs
+        request_path = request_directory / "request.json"
+        request_record: dict[str, object] = {}
+        request_documents: tuple[object, ...] = ()
         root = tmp_path
         history = FakeHistory()
 
@@ -299,11 +301,14 @@ def test_live_execution_uses_session_model_selection(
             self.workspace = arguments["workspace"]
             self.model_id = arguments["model_id"]
 
-    monkeypatch.setattr(
-        server_module.ExecutionWorkspace,
-        "initialize",
-        lambda **_: FakeWorkspace(),
-    )
+    def initialize(**arguments: object) -> FakeWorkspace:
+        request = arguments["request"]
+        workspace = FakeWorkspace()
+        workspace.request_record = request.metadata()  # type: ignore[union-attr]
+        workspace.request_documents = request.documents  # type: ignore[union-attr]
+        return workspace
+
+    monkeypatch.setattr(server_module.ExecutionWorkspace, "initialize", initialize)
     monkeypatch.setattr(server_module, "ExecutionCoordinator", FakeCoordinator)
     monkeypatch.setattr(server_module, "NodeExecutor", FakeExecutor)
     monkeypatch.setattr(
@@ -354,14 +359,14 @@ def test_live_execution_uses_session_model_selection(
         "global.anthropic.claude-sonnet-5"
     )
     assert state.execution_snapshot()["status"] == "completed"
-    source = configured["user_input_sources"][0]  # type: ignore[index]
-    assert source.value == b"image-bytes"
-    assert not (workspace_inputs / "attachments").exists()
-    saved = (workspace_inputs / "user_input.json").read_text(
+    assert "user_input_sources" not in configured
+    assert state.current.request_documents[0].value == b"image-bytes"
+    assert not (request_directory / "files").exists()
+    saved = (request_directory / "request.json").read_text(
         encoding="utf-8"
     )
     assert "image-bytes" not in saved
-    assert json.loads(saved)["sources"][0]["name"] == "paystub.png"
+    assert json.loads(saved)["documents"][0]["name"] == "paystub.png"
 
     state.start_execution(
         package_text=PACKAGE_PATH,
@@ -415,11 +420,17 @@ def test_operator_attachment_is_retained_only_in_session_memory(
         hook_entries: list[object] = []
 
     class FakeWorkspace:
-        inputs_directory = tmp_path / "inputs"
+        request_path = tmp_path / "request" / "request.json"
+        request_record = {
+            "text": "Initial user request.",
+            "retain_documents": False,
+            "documents": [],
+        }
+        request_documents: tuple[object, ...] = ()
         root = tmp_path
         history = FakeHistory()
 
-    FakeWorkspace.inputs_directory.mkdir()
+    FakeWorkspace.request_path.parent.mkdir()
     state.current.workspace = FakeWorkspace()  # type: ignore[assignment]
     snapshot = state.add_message(
         "",
@@ -432,27 +443,25 @@ def test_operator_attachment_is_retained_only_in_session_memory(
         ],
     )
 
-    assert state.current.input_sources[-1].value == b'{"approved": true}'
-    assert not (FakeWorkspace.inputs_directory / "attachments").exists()
+    assert state.current.request_documents[-1].value == b'{"approved": true}'
+    assert not (FakeWorkspace.request_path.parent / "files").exists()
     assert snapshot["messages"][-1]["attachments"] == [
         {
-            "reference": "session://user-input/0",
             "name": "review.json",
             "media_type": "application/json",
-            "kind": "memory",
             "size": 18,
         }
     ]
     saved = json.loads(
-        (FakeWorkspace.inputs_directory / "user_input.json").read_text(
+        FakeWorkspace.request_path.read_text(
             encoding="utf-8"
         )
     )
     assert saved["messages"][-1]["text"] == ""
-    assert saved["sources"][-1]["reference"] == "session://user-input/0"
+    assert saved["documents"][-1]["name"] == "review.json"
 
 
-def test_user_input_manifest_references_external_paths_and_urls(
+def test_user_input_manifest_references_external_paths(
     tmp_path: Path,
 ) -> None:
     external = tmp_path / "outside.md"
@@ -464,7 +473,6 @@ def test_user_input_manifest_references_external_paths_and_urls(
             {
                 "sources": [
                     {"path": str(external)},
-                    {"url": "https://example.com/evidence.json"},
                 ]
             }
         ),
@@ -473,9 +481,19 @@ def test_user_input_manifest_references_external_paths_and_urls(
 
     sources = server_module._manifest_sources(package)
 
-    assert [source.kind for source in sources] == ["path", "url"]
     assert sources[0].value == external
-    assert sources[1].value == "https://example.com/evidence.json"
+
+
+def test_user_input_manifest_rejects_remote_urls(tmp_path: Path) -> None:
+    package = tmp_path / "case_001"
+    package.mkdir()
+    (package / "user_input.json").write_text(
+        json.dumps({"sources": [{"url": "https://example.com/evidence.json"}]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(APIError, match="no longer supported"):
+        server_module._manifest_sources(package)
 
 
 def test_request_attachment_rejects_unsafe_filename() -> None:

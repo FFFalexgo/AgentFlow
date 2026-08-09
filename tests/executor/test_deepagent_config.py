@@ -25,6 +25,10 @@ from executor.node import (
     NodeExecutionSpecError,
     NodeResult,
 )
+from executor.request import (
+    RequestDocument,
+    RunRequest,
+)
 from executor.workspace import ExecutionWorkspace
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,8 +54,18 @@ def initialized_workspace(
     return ExecutionWorkspace.initialize(
         execution_id="execution_001",
         workspace_store_root=tmp_path / "runtime",
-        source_inputs_directory=inputs,
         graph=graph,
+        request=RunRequest(
+            text="Use the supplied case.",
+            documents=(
+                RequestDocument(
+                    name="case.md",
+                    media_type="text/markdown",
+                    value=inputs / "case.md",
+                ),
+            ),
+            retain_documents=True,
+        ),
         skill_directories=skill_directories,
     )
 
@@ -145,7 +159,10 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert profile_key == "test-provider:test-model"
     assert profile.excluded_tools == frozenset({"execute"})
     assert profile.general_purpose_subagent.enabled is False
-    assert captured["tools"] == []
+    assert [tool.name for tool in captured["tools"]] == [
+        "list_request_documents",
+        "read_request_document",
+    ]
     assert captured["subagents"] == []
     assert captured["memory"] == ["/memory.md"]
     assert captured["skills"] is None
@@ -273,6 +290,10 @@ def test_native_filesystem_permissions_allow_only_declared_access(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace = initialized_workspace(tmp_path)
+    (workspace.resources_directory / "limits.csv").write_text(
+        "limit\n",
+        encoding="utf-8",
+    )
     _, _, _, captured, _ = capture_attempt(
         monkeypatch,
         workspace,
@@ -284,7 +305,7 @@ def test_native_filesystem_permissions_allow_only_declared_access(
     tools = {tool.name: tool for tool in middleware.tools}
     tool_runtime = runtime()
 
-    for path in ["/inputs/case.md", "/memory.md", "/node-history.json"]:
+    for path in ["/resources/limits.csv", "/memory.md", "/node-history.json"]:
         message = tools["read_file"].func(
             file_path=path,
             runtime=tool_runtime,
@@ -297,6 +318,7 @@ def test_native_filesystem_permissions_allow_only_declared_access(
         "/audit/langgraph-checkpoints.sqlite",
         "/.agents/executor.md",
         "/.complete",
+        "/request/files/case.md",
     ]:
         message = tools["read_file"].func(
             file_path=path,
@@ -317,7 +339,8 @@ def test_native_filesystem_permissions_allow_only_declared_access(
     )
 
     denied_writes = [
-        "/inputs/case.md",
+        "/resources/limits.csv",
+        "/request/files/case.md",
         "/node-history.json",
         "/audit/source-graph.json",
         "/audit/langgraph-checkpoints.sqlite",

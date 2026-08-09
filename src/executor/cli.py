@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import mimetypes
 import sqlite3
 import sys
 from collections.abc import Mapping, Sequence
@@ -21,6 +22,10 @@ from aws import (
 from executor.agent.deepagent import NodeExecutor
 from executor.graph import PolicyGraph
 from executor.hooks import HookExecutor
+from executor.request import (
+    RequestDocument,
+    RunRequest,
+)
 from executor.runtime import ExecutionCoordinator
 from executor.workspace import ExecutionWorkspace
 
@@ -44,7 +49,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     init_parser.add_argument("execution_id")
     init_parser.add_argument("--policy-package", required=True, type=Path)
-    init_parser.add_argument("--inputs", required=True, type=Path)
+    init_parser.add_argument("--request-text", default="")
+    init_parser.add_argument(
+        "--request-file",
+        action="append",
+        default=[],
+        type=Path,
+    )
+    init_parser.add_argument(
+        "--retain-documents",
+        action="store_true",
+        help="Copy request files into the execution workspace.",
+    )
     init_parser.add_argument("--workspace-store-root", type=Path)
     init_parser.add_argument(
         "--skill-source",
@@ -137,10 +153,29 @@ def _inspect(arguments: argparse.Namespace) -> None:
 
 def _init(arguments: argparse.Namespace) -> None:
     _executor_model_id()
+    if arguments.request_file and not arguments.retain_documents:
+        raise ValueError(
+            "CLI initialization requires --retain-documents for request files."
+        )
+    documents = tuple(
+        RequestDocument(
+            name=path.name,
+            media_type=(
+                mimetypes.guess_type(path.name)[0]
+                or "application/octet-stream"
+            ),
+            value=path,
+        )
+        for path in arguments.request_file
+    )
     workspace = ExecutionWorkspace.initialize(
         execution_id=arguments.execution_id,
-        source_inputs_directory=arguments.inputs,
         graph=PolicyGraph.load(arguments.policy_package),
+        request=RunRequest(
+            text=arguments.request_text,
+            documents=documents,
+            retain_documents=arguments.retain_documents,
+        ),
         workspace_store_root=arguments.workspace_store_root,
         skill_directories=_parse_skill_sources(arguments.skill_source),
     )

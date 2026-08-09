@@ -31,7 +31,9 @@ from executor.agent.permissions import (
     filesystem_permissions,
 )
 from executor.node import SummaryText
+from executor.request import request_document_tools
 from executor.usage import Usage, UsageCallback
+from executor.validation import validate_relative_path
 from executor.workspace import ExecutionWorkspace, SAFE_PATH_SEGMENT
 
 MAX_HOOK_ATTACHMENTS = 10
@@ -101,7 +103,8 @@ class Hook(ABC):
         self,
         instruction: str,
         *,
-        attachments: Sequence[str] = (),
+        resources: Sequence[str] = (),
+        include_request: bool = False,
         tools: Sequence[
             BaseTool | Callable[..., Any] | dict[str, Any]
         ] = (),
@@ -124,6 +127,10 @@ class Hook(ABC):
             raise HookError("tools must be a sequence of tool objects")
         if isinstance(skills, str):
             raise HookError("skills must be a sequence of skill names")
+        if not isinstance(include_request, bool):
+            raise HookError("include_request must be a boolean")
+        if include_request:
+            self.workspace.require_request_documents()
 
         skill_directories: dict[str, Path] = {}
         for name in skills:
@@ -165,7 +172,7 @@ class Hook(ABC):
                 "type": "text",
                 "text": "Execute the configured lifecycle hook.",
             },
-            *self._attachment_blocks(attachments),
+            *self._resource_blocks(resources),
         ]
         system_prompt = (
             "# Lifecycle Hook Execution\n\n"
@@ -204,7 +211,17 @@ class Hook(ABC):
             agent_skills = [DEFAULT_SKILLS_PATH]
         agent = create_deep_agent(
             model=self.model,
-            tools=list(tools),
+            tools=[
+                *tools,
+                *(
+                    request_document_tools(
+                        self.workspace.request_documents,
+                        self.workspace.list_request_documents(),
+                    )
+                    if include_request
+                    else []
+                ),
+            ],
             subagents=[],
             system_prompt=system_prompt,
             memory=[
@@ -218,6 +235,7 @@ class Hook(ABC):
                 self.workspace,
                 skill_names=tuple(skill_directories),
                 allow_memory_write=False,
+                allow_resources=False,
             ),
             skills=agent_skills,
             response_format=HookResult,
@@ -249,45 +267,54 @@ class Hook(ABC):
         except (KeyError, TypeError, ValueError) as error:
             raise HookError(f"Invalid hook agent response: {error}") from error
 
-    def _attachment_blocks(
+    def _resource_blocks(
         self,
-        attachments: Sequence[str],
+        resources: Sequence[str],
     ) -> list[dict[str, Any]]:
         if (
-            isinstance(attachments, str)
-            or len(attachments) > MAX_HOOK_ATTACHMENTS
+            isinstance(resources, str)
+            or len(resources) > MAX_HOOK_ATTACHMENTS
         ):
             raise HookError(
-                f"attachments must contain at most {MAX_HOOK_ATTACHMENTS} paths"
+                f"resources must contain at most {MAX_HOOK_ATTACHMENTS} paths"
             )
 
         blocks: list[dict[str, Any]] = []
         total_bytes = 0
-        inputs_root = self.workspace.inputs_directory.resolve()
-        for reference in attachments:
+        seen: set[str] = set()
+        resource_sizes = {
+            item["path"]: item["size"]
+            for item in self.workspace.list_resources()
+        }
+        for reference in resources:
             if not isinstance(reference, str):
-                raise HookError("attachment paths must be strings")
-            relative = PurePosixPath(reference)
-            if (
-                relative.is_absolute()
-                or ".." in relative.parts
-                or relative.as_posix() != reference
-            ):
-                raise HookError(f"Unsafe attachment path: {reference!r}")
-            path = inputs_root.joinpath(*relative.parts).resolve()
-            if not path.is_relative_to(inputs_root) or not path.is_file():
+                raise HookError("resource paths must be strings")
+            try:
+                relative = validate_relative_path(reference)
+            except ValueError as error:
                 raise HookError(
-                    f"Attachment does not exist in workspace inputs: {reference}"
-                )
-            mime_type = mimetypes.guess_type(path.name)[0]
-            if mime_type is None:
-                raise HookError(f"Cannot determine attachment type: {reference}")
-            data = path.read_bytes()
-            total_bytes += len(data)
+                    f"Unsafe resource path: {reference!r}"
+                ) from error
+            if reference in seen:
+                raise HookError(f"Duplicate hook resource: {reference!r}")
+            seen.add(reference)
+            if reference not in resource_sizes:
+                raise HookError(f"Workspace resource does not exist: {reference}")
+            total_bytes += resource_sizes[reference]
             if total_bytes > MAX_HOOK_ATTACHMENT_BYTES:
                 raise HookError(
-                    "Hook attachments exceed the 20 MiB total limit."
+                    "Hook resources exceed the 20 MiB total limit."
                 )
+            try:
+                data = self.workspace.read_resource(
+                    reference,
+                    limit=max(1, resource_sizes[reference]),
+                )
+            except ValueError as error:
+                raise HookError(str(error)) from error
+            mime_type = mimetypes.guess_type(reference)[0]
+            if mime_type is None:
+                raise HookError(f"Cannot determine resource type: {reference}")
             media_type = mime_type.partition("/")[0]
             block_type = (
                 media_type if media_type in {"image", "video"} else "file"
@@ -298,7 +325,7 @@ class Hook(ABC):
                 "mime_type": mime_type,
             }
             if block_type == "file":
-                block["filename"] = path.name
+                block["filename"] = relative.name
             blocks.append(block)
         return blocks
 

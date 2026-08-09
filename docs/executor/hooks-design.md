@@ -36,8 +36,8 @@ The supported hook-authoring surface is intentionally small:
 | API | Purpose |
 | --- | --- |
 | `attempt()` | Required method containing the hook behavior. It must return `HookResult`. |
-| `invoke_agent(instruction, attachments=(), tools=(), skills=())` | Optional helper that invokes one bounded Deep Agent and returns `HookResult`. It may be called once per attempt. |
-| `self.workspace` | Live `ExecutionWorkspace` used to read inputs, memory, graph data, and finalized history. |
+| `invoke_agent(instruction, resources=(), include_request=False, tools=(), skills=())` | Optional helper that invokes one bounded Deep Agent and returns `HookResult`. It may be called once per attempt. |
+| `self.workspace` | Live `ExecutionWorkspace` used by deterministic hook code. Use `list_resources()` and `read_resource()` for graph resources, or `list_request_documents()` and `read_request_document()` for request documents. |
 | `self.node_id` | Lifecycle node ID: `pre_run` or `post_run`. |
 | `self.attempt_number` | One-based attempt number for the current lifecycle phase. |
 | `HookResult.summary` | Required summary of what the hook did. |
@@ -49,10 +49,10 @@ Model objects, model IDs, harness profile keys, checkpointers, usage callbacks, 
 
 A hook may:
 
-- Read current workspace files and validated state through `self.workspace`.
+- Read bounded graph resources and request documents through the supported `self.workspace` methods when deterministic Python needs their content.
 - Perform deterministic Python work.
 - Call any number of ordinary helper functions defined in the same file or imported from installed packages.
-- Call `invoke_agent()` once with optional attachments, resolved Python tools, and workspace skill names when model work is required.
+- Call `invoke_agent()` once with exact graph resources, optional request access, resolved Python tools, and workspace skill names when model work is required.
 - Return a memory replacement through `HookResult`.
 - Raise an exception to fail the current hook attempt.
 
@@ -140,12 +140,13 @@ class PreRunHook(Hook):
     def attempt(self) -> HookResult:
         return self.invoke_agent(
             "Extract the paystub values and add them to execution memory.",
-            attachments=["paystub.png"],
+            resources=["cpp-limits-2026.csv"],
+            include_request=True,
             skills=["paystub-ocr"],
         )
 ```
 
-Attachment paths are relative to the workspace `inputs/` directory. The executor rejects paths outside that directory, more than ten attachments, and more than 20 MiB of total attachment data. It infers each file's MIME type and encodes it as an image, video, or document content block for the configured model.
+Resource paths are exact paths relative to workspace `resources/`. The executor rejects traversal, duplicates, missing resources, more than ten resources, and more than 20 MiB of total data. With `include_request=True`, the hook agent receives `list_request_documents` and `read_request_document`; the default exposes neither request tool.
 
 `skills` contains human-facing skill directory names such as `paystub-ocr`, not `skill://` references or filesystem paths. The hook resolves each name against custom skill sources already configured on `ExecutionWorkspace`, then falls back to the policy package's `skills/` directory. Only selected skills are mounted under the virtual `/skills` directory and granted read permission. Missing, unsafe, or duplicate names fail the hook attempt.
 

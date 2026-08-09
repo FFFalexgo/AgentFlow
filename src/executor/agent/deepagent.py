@@ -23,8 +23,8 @@ from executor.agent.permissions import (
 )
 from executor.node import NodeExecutionSpec, NodeResult
 from executor.prompt import assemble_node_instruction
+from executor.request import request_document_tools
 from executor.usage import Usage, UsageCallback
-from executor.user_input import UserInputSource, user_input_tools
 from executor.workspace import ExecutionWorkspace
 
 class DeepAgentConfigurationError(ValueError):
@@ -63,7 +63,6 @@ class NodeExecutor:
         profile_key: str,
         checkpointer: BaseCheckpointSaver[Any],
         model_id: str | None = None,
-        user_input_sources: list[UserInputSource] | None = None,
     ) -> None:
         if not isinstance(model, BaseChatModel):
             raise DeepAgentConfigurationError(
@@ -88,9 +87,6 @@ class NodeExecutor:
         self.model = model
         self.model_id = model_id.strip() if model_id else type(model).__name__
         self.checkpointer = checkpointer
-        self.user_input_sources = (
-            user_input_sources if user_input_sources is not None else []
-        )
         self.executor_prompt = workspace.executor_prompt_path.read_text(
             encoding="utf-8"
         )
@@ -130,6 +126,7 @@ class NodeExecutor:
 
         if attempt < 1:
             raise DeepAgentConfigurationError("attempt must be at least 1")
+        self.workspace.require_request_documents()
         node_instruction = assemble_node_instruction(
             node_id=node.node_id,
             attempt=attempt,
@@ -145,7 +142,10 @@ class NodeExecutor:
         self._usage_callback = UsageCallback()
         agent = create_deep_agent(
             model=self.model,
-            tools=user_input_tools(self.user_input_sources),
+            tools=request_document_tools(
+                self.workspace.request_documents,
+                self.workspace.list_request_documents(),
+            ),
             subagents=[],
             system_prompt=system_prompt,
             memory=self.memory_sources,

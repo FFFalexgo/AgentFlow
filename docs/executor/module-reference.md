@@ -86,9 +86,11 @@ This module is the aggregate root for durable execution state and skill-source r
 
 | Operation | Input | Output or side effect | Why and where needed |
 | --- | --- | --- | --- |
-| Path properties | None | Paths for agents, prompt, audit, checkpoints, memory, history, inputs, skills, and marker | Avoids duplicated path construction across runtime layers. |
-| `initialize()` | Execution ID, source input directory, graph, optional store root and skill mappings | Creates workspace, history, audit snapshots, copied inputs, memory, prompt, marker; returns aggregate | One-time preparation of a new isolated execution. |
-| `load()` | Workspace root, execution ID, original graph, optional skill mappings | Validated aggregate over existing files | Required before run/resume/inspect. |
+| Path properties | None | Paths for agents, prompt, audit, checkpoints, memory, history, resources, request metadata/files, skills, and marker | Avoids duplicated path construction across runtime layers. |
+| `initialize()` | Execution ID, graph, `RunRequest`, optional store root and skill mappings | Creates workspace, history, audit/resource snapshots, request material, memory, prompt, marker; returns aggregate | One-time preparation of a new isolated execution. |
+| `load()` | Workspace root, execution ID, original graph, optional resupplied ephemeral request and skill mappings | Validated aggregate over existing files | Required before run/resume/inspect. |
+| `list_resources()` / `read_resource()` | Normalized relative resource paths | Bounded workspace resource metadata or bytes | Reviewed deterministic-hook boundary. |
+| `list_request_documents()` / `read_request_document()` | Normalized logical document paths | Sanitized metadata or bounded bytes | Storage-independent deterministic-hook boundary. |
 | `validate_skill_bindings(bindings)` | Effective binding sequence | No return; raises `WorkspaceError` for missing skill or declared-version mismatch | Fail closed before invoking a node agent. |
 | `skill_directory(ref)` | Exact skill ref | Real `<source>/<name>` path | Agent backend construction. |
 | `_has_complete_marker(root)` | Workspace root | Boolean | Distinguishes complete from retained incomplete workspaces. |
@@ -99,13 +101,17 @@ This module is the aggregate root for durable execution state and skill-source r
 | --- | --- | --- | --- |
 | `_validate_audit_snapshots()` | Workspace root and original graph | No return; rejects missing/different snapshots or unexpected overlay | Prevents loading against altered package inputs. |
 | `_validate_execution_id()` | String | No return or `WorkspaceError` | Prevents traversal and ambiguous workspace paths. |
-| `_copy_inputs()` | Source and destination directories | Recursive copy; rejects symlinks and non-file/non-directory entries | Creates a bounded, stable input snapshot. |
+| `_copy_resources()` | Optional graph resource directory and workspace destination | Recursive copy preserving relative paths | Creates a stable graph-resource snapshot. |
+| `_materialize_request()` | Typed request and request directory | Sanitized metadata plus in-process documents or retained copies | Enforces the required `retain_documents` choice. |
 | `_resolve_skill_directories()` | Ref-to-root mapping | Resolved path mapping | Validates custom source roots and prevents duplicate mounted names. |
 | `_skill_identity()` | Skill ref | `(name, version)` | Enforces `skill://<name>@<version>`. |
-| `_skill_name()` | Skill ref | Name | Convenience for collision checks. |
 | `_skill_version()` | `SKILL.md` path | Declared version or `None` | Reads optional YAML frontmatter safely. |
 
 Important outputs of `initialize()` include an empty graph-bound history and `.complete` written last. On failure, the exact incomplete directory is retained for inspection.
+
+## `src/executor/request.py`
+
+This module defines `RequestDocument` and `RunRequest`. A request document contains a logical name, media type, and either uploaded bytes or a caller path. A run request contains text, documents, and the required `retain_documents` boolean. The module validates safe unique names, existing non-symlink paths, explicit retention, and non-empty requests. `request_document_tools()` exposes only `list_request_documents` and `read_request_document` with deterministic byte and media bounds.
 
 ## `src/executor/history.py`
 
@@ -240,6 +246,8 @@ This module combines JSON Schema validation with domain-aware checks.
 | Function | Input | Output or error | Why and where needed |
 | --- | --- | --- | --- |
 | `load_json_object()` | Path | Dictionary or `ValidationError` | Consistent UTF-8 JSON object loading for graph, overlay, and history. |
+| `validate_relative_path()` | Path text | Normalized `PurePosixPath` or `ValueError` | Shared traversal and normalization check for bounded resource and request-document readers. |
+| `validate_resources_directory()` | Optional package-layout path | Resolved directory, `None`, or `ValueError` | Rejects non-directory, symbolic-link, and unsupported graph-resource entries before package loading. |
 | `validate_graph()` | Graph dictionary and optional schema path | `None` or `GraphValidationError` | Enforces structural, reference, routing, segment, reachability, and acyclicity contracts. |
 | `validate_overlay()` | Overlay dictionary, graph dictionary, optional schema path | `None` or `OverlayValidationError` | Binds additive data to exact graph ID/hash and known nodes. |
 | `validate_history()` | History, execution ID, optional graph identity and schema | `None` or `HistoryValidationError` | Enforces document structure and execution/graph identity. |
