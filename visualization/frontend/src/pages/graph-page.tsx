@@ -9,7 +9,6 @@ import {
 import {
   ChevronDownIcon,
   CloudIcon,
-  FolderUpIcon,
   LoaderCircleIcon,
   NetworkIcon,
   PaperclipIcon,
@@ -82,9 +81,8 @@ const emptyCredentials: BedrockCredentials = {
   session_token: "",
 }
 
-const RUNTIME_REQUEST_ONLY = "__runtime_request_only__"
-const MAX_REQUEST_ATTACHMENTS = 10
-const MAX_REQUEST_ATTACHMENT_BYTES = 12_000_000
+const MAX_REQUEST_DOCUMENTS = 10
+const MAX_REQUEST_DOCUMENT_BYTES = 12_000_000
 const hookPhases: HookPhase[] = ["pre_run", "post_run"]
 type InspectorSelection =
   { kind: "node"; id: string } | { kind: "hook"; id: HookPhase } | null
@@ -181,8 +179,6 @@ export function GraphPage({
   const [graph, setGraph] = useState<GraphDocument | null>(null)
   const [execution, setExecution] = useState<ExecutionSnapshot>(idleExecution)
   const [selection, setSelection] = useState<InspectorSelection>(null)
-  const [inputPackagePath, setInputPackagePath] = useState("")
-  const [inputPackages, setInputPackages] = useState(bootstrap.input_packages)
   const [request, setRequest] = useState("")
   const [requestFiles, setRequestFiles] = useState<File[]>([])
   const [credentialBlock, setCredentialBlock] = useState("")
@@ -194,7 +190,6 @@ export function GraphPage({
   const [awsStatus, setAwsStatus] = useState(bootstrap.aws.status)
   const [busy, setBusy] = useState<string | null>(null)
   const [controlsOpen, setControlsOpen] = useState(true)
-  const folderInputRef = useRef<HTMLInputElement>(null)
   const requestFileInputRef = useRef<HTMLInputElement>(null)
 
   const loadGraph = useCallback(async () => {
@@ -283,20 +278,8 @@ export function GraphPage({
     : "pending"
   const selectedHookUsage = selectedHookEntry?.usage ?? null
   const running = ["starting", "running"].includes(execution.status)
-  const selectedPackage = bootstrap.packages.find(
-    (item) => item.path === packagePath
-  )
-  const availableInputPackages = inputPackages.filter(
-    (item) => item.policy_id === selectedPackage?.policy_id
-  )
-  const selectedInputName = inputPackagePath
-    ? (availableInputPackages.find((item) => item.path === inputPackagePath)
-        ?.name ?? inputPackagePath)
-    : "None"
   const graphName = packagePath.split("/").filter(Boolean).at(-1) ?? ""
-  const hasRequestPayload = Boolean(
-    request.trim() || requestFiles.length || inputPackagePath
-  )
+  const hasRequestPayload = Boolean(request.trim() || requestFiles.length)
 
   async function checkAws() {
     setBusy("aws")
@@ -328,28 +311,28 @@ export function GraphPage({
     const input = event.currentTarget
     const files = Array.from(input.files ?? [])
     input.value = ""
-    if (files.length > MAX_REQUEST_ATTACHMENTS) {
+    if (files.length > MAX_REQUEST_DOCUMENTS) {
       toast.error(
-        `Select at most ${MAX_REQUEST_ATTACHMENTS} files for one request.`
+        `Select at most ${MAX_REQUEST_DOCUMENTS} files for one request.`
       )
       return
     }
     if (
       files.reduce((total, file) => total + file.size, 0) >
-      MAX_REQUEST_ATTACHMENT_BYTES
+      MAX_REQUEST_DOCUMENT_BYTES
     ) {
-      toast.error("Request attachments may total at most 12 MB.")
+      toast.error("Request documents may total at most 12 MB.")
       return
     }
     const uniqueNames = new Set(files.map((file) => file.name.toLowerCase()))
     if (uniqueNames.size !== files.length) {
-      toast.error("Attachment filenames must be unique.")
+      toast.error("Request document filenames must be unique.")
       return
     }
     setRequestFiles(files)
   }
 
-  async function requestAttachments() {
+  async function requestDocuments() {
     return Promise.all(
       requestFiles.map(async (file) => ({
         name: file.name,
@@ -357,61 +340,6 @@ export function GraphPage({
         content_base64: await fileAsBase64(file),
       }))
     )
-  }
-
-  async function importInputFolder(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget
-    const selectedFiles = Array.from(input.files ?? [])
-    if (!selectedPackage || !selectedFiles.length) {
-      input.value = ""
-      return
-    }
-    const fileEntries = selectedFiles.map((file) => {
-      const parts = (file.webkitRelativePath || file.name)
-        .split("/")
-        .filter(Boolean)
-      const [folderName, ...relativeParts] = parts
-      return {
-        file,
-        folderName,
-        path: (relativeParts.length ? relativeParts : [folderName]).join("/"),
-      }
-    })
-    const folderNames = new Set(fileEntries.map((entry) => entry.folderName))
-    if (folderNames.size !== 1) {
-      toast.error("Select one input folder at a time.")
-      input.value = ""
-      return
-    }
-
-    setBusy("input")
-    try {
-      const imported = await api.importInputPackage(
-        packagePath,
-        fileEntries[0].folderName,
-        await Promise.all(
-          fileEntries.map(async ({ file, path }) => ({
-            path,
-            content_base64: await fileAsBase64(file),
-          }))
-        )
-      )
-      setInputPackages((current) =>
-        [
-          ...current.filter((item) => item.path !== imported.path),
-          imported,
-        ].sort((left, right) => left.name.localeCompare(right.name))
-      )
-      setInputPackagePath(imported.path)
-      toast.success(
-        `${imported.name} imported with ${selectedFiles.length} files.`
-      )
-    } catch (error) {
-      toast.error((error as Error).message)
-    } finally {
-      input.value = ""
-      setBusy(null)
-    }
   }
 
   async function run(mode: "simulate" | "live") {
@@ -423,12 +351,14 @@ export function GraphPage({
           : emptyCredentials
       const snapshot = await api.startExecution(
         packagePath,
-        inputPackagePath,
-        request,
+        {
+          text: request,
+          retain_documents: false,
+          documents: await requestDocuments(),
+        },
         mode,
         credentials,
-        agents,
-        await requestAttachments()
+        agents
       )
       setExecution(snapshot)
       toast.success(
@@ -444,7 +374,7 @@ export function GraphPage({
   async function sendInput() {
     setBusy("message")
     try {
-      setExecution(await api.sendMessage(request, await requestAttachments()))
+      setExecution(await api.sendMessage(request, await requestDocuments()))
       setRequest("")
       setRequestFiles([])
       toast.success("Operator input added to the execution.")
@@ -505,7 +435,7 @@ export function GraphPage({
           <CardHeader>
             <CardTitle>Graph package</CardTitle>
             <CardDescription>
-              Load a validated DAG and optional reusable inputs.
+              Validated workflow with bundled read-only context.
             </CardDescription>
             {graph && (
               <CardAction>
@@ -526,7 +456,6 @@ export function GraphPage({
                     value={packagePath}
                     onValueChange={(value) => {
                       if (!value) return
-                      setInputPackagePath("")
                       onPackageChange(value)
                     }}
                   >
@@ -566,65 +495,35 @@ export function GraphPage({
                   </Button>
                 </div>
               </Field>
-              <Field>
-                <FieldLabel htmlFor="input-source">Input source</FieldLabel>
-                <div className="flex items-center gap-2">
-                  <Select
-                    value={inputPackagePath || RUNTIME_REQUEST_ONLY}
-                    onValueChange={(value) => {
-                      if (!value) return
-                      setInputPackagePath(
-                        value === RUNTIME_REQUEST_ONLY ? "" : value
-                      )
-                    }}
-                    disabled={!selectedPackage}
-                  >
-                    <SelectTrigger id="input-source" className="min-w-0 flex-1">
-                      <SelectValue>{selectedInputName}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectLabel>
-                          {selectedPackage?.policy_id ?? "Policy inputs"}
-                        </SelectLabel>
-                        <SelectItem value={RUNTIME_REQUEST_ONLY}>
-                          None
-                        </SelectItem>
-                        {availableInputPackages.map((item) => (
-                          <SelectItem key={item.path} value={item.path}>
-                            {item.name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    size="sm"
-                    className="w-20"
-                    onClick={() => folderInputRef.current?.click()}
-                    disabled={!selectedPackage || busy === "input"}
-                  >
-                    {busy === "input" ? (
-                      <LoaderCircleIcon
-                        data-icon="inline-start"
-                        className="animate-spin"
-                      />
-                    ) : (
-                      <FolderUpIcon data-icon="inline-start" />
-                    )}
-                    Import
-                  </Button>
-                  <input
-                    ref={folderInputRef}
-                    type="file"
-                    className="sr-only"
-                    multiple
-                    onChange={importInputFolder}
-                    aria-label="Import input folder"
-                    {...{ webkitdirectory: "" }}
-                  />
+              <div className="context-lane" aria-label="Graph resources">
+                <div>
+                  <span>Graph context</span>
+                  <strong>
+                    {graph?.package.resources.length ?? 0} resource
+                    {(graph?.package.resources.length ?? 0) === 1 ? "" : "s"}
+                  </strong>
                 </div>
-              </Field>
+                <p>
+                  Copied with each execution and consulted only when a node
+                  needs them.
+                </p>
+                {graph && graph.package.resources.length > 0 && (
+                  <div className="context-resource-list">
+                    {graph.package.resources.slice(0, 3).map((resource) => (
+                      <Badge key={resource.path} variant="secondary">
+                        <span className="max-w-52 truncate">
+                          {resource.path}
+                        </span>
+                      </Badge>
+                    ))}
+                    {graph.package.resources.length > 3 && (
+                      <Badge variant="outline">
+                        +{graph.package.resources.length - 3}
+                      </Badge>
+                    )}
+                  </div>
+                )}
+              </div>
             </FieldGroup>
           </CardContent>
         </Card>
@@ -672,7 +571,9 @@ export function GraphPage({
                 </Field>
               ))}
               <Field>
-                <FieldLabel htmlFor="aws-credentials">AWS credentials</FieldLabel>
+                <FieldLabel htmlFor="aws-credentials">
+                  AWS credentials
+                </FieldLabel>
                 {credentialsOpen && (
                   <FieldGroup className="gap-2">
                     <Textarea
@@ -714,23 +615,35 @@ export function GraphPage({
           </CardContent>
         </Card>
 
-        <Card size="sm" className="glass-card">
+        <Card size="sm" className="glass-card run-request-card">
+          <CardHeader>
+            <CardTitle>Run request</CardTitle>
+            <CardDescription>
+              Instructions and documents for this execution only.
+            </CardDescription>
+            <CardAction>
+              <Badge variant="outline">Session only</Badge>
+            </CardAction>
+          </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <Field>
               <FieldLabel htmlFor="user-request">
-                User request or human input
+                {execution.execution_id &&
+                ["needs_review", "blocked"].includes(execution.status)
+                  ? "Human response"
+                  : "Request text"}
               </FieldLabel>
               <Textarea
                 id="user-request"
                 rows={3}
                 value={request}
                 onChange={(event) => setRequest(event.target.value)}
-                placeholder="Paste a complete request, or respond when a node needs review."
+                placeholder="Describe what this execution should evaluate."
               />
             </Field>
             <Field>
               <FieldLabel htmlFor="request-files" className="sr-only">
-                Request attachments
+                Request documents
               </FieldLabel>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -739,7 +652,7 @@ export function GraphPage({
                   onClick={() => requestFileInputRef.current?.click()}
                 >
                   <PaperclipIcon data-icon="inline-start" />
-                  Attach files
+                  Add documents
                 </Button>
                 <Input
                   ref={requestFileInputRef}
@@ -750,7 +663,7 @@ export function GraphPage({
                   onChange={selectRequestFiles}
                 />
                 <span className="text-xs text-muted-foreground">
-                  Up to 10 files / 12 MB
+                  Up to 10 files / 12 MB · not retained after the session
                 </span>
               </div>
               {requestFiles.length > 0 && (
@@ -782,7 +695,7 @@ export function GraphPage({
                     disabled={!hasRequestPayload || busy === "message"}
                   >
                     <SendIcon data-icon="inline-start" />
-                    Send input
+                    Send response
                   </Button>
                 )}
               <Button
@@ -960,10 +873,7 @@ export function GraphPage({
                         }
                       />
                     )}
-                    <Disclosure
-                      title="Control"
-                      value={selectedNode.control}
-                    />
+                    <Disclosure title="Control" value={selectedNode.control} />
                     <Disclosure
                       title="References"
                       value={{
@@ -972,9 +882,7 @@ export function GraphPage({
                       }}
                     />
                     <LatestResponse
-                      value={
-                        selectedHistory?.result ?? selectedHistory?.errors
-                      }
+                      value={selectedHistory?.result ?? selectedHistory?.errors}
                     />
                   </div>
                 </ScrollArea>
@@ -1082,14 +990,12 @@ export function GraphPage({
       <div className="graph-status-panel">
         <p className="graph-package-name">{graphName}</p>
         <div className="graph-legend" aria-hidden="true">
-          {["pending", "running", "completed", "needs review"].map(
-            (status) => (
-              <span key={status}>
-                <i className={`legend-dot is-${status.replace(" ", "_")}`} />
-                {status}
-              </span>
-            )
-          )}
+          {["pending", "running", "completed", "needs review"].map((status) => (
+            <span key={status}>
+              <i className={`legend-dot is-${status.replace(" ", "_")}`} />
+              {status}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -1113,13 +1019,7 @@ export function GraphPage({
   )
 }
 
-function Detail({
-  title,
-  value,
-}: {
-  title: string
-  value: string
-}) {
+function Detail({ title, value }: { title: string; value: string }) {
   return (
     <section>
       <p className="mb-1.5 text-xs font-medium tracking-wider text-muted-foreground uppercase">
@@ -1150,7 +1050,11 @@ function SkillTags({
                   ? skill.ref
                   : JSON.stringify(skill)
             return (
-              <Badge key={`${label}-${index}`} variant="secondary" title={label}>
+              <Badge
+                key={`${label}-${index}`}
+                variant="secondary"
+                title={label}
+              >
                 {label}
               </Badge>
             )

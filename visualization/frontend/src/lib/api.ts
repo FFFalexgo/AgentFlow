@@ -4,9 +4,9 @@ import type {
   Bootstrap,
   ExecutionSnapshot,
   GraphDocument,
-  InputPackageSummary,
   PolicyDocument,
-  RequestAttachment,
+  RequestDocumentUpload,
+  RunRequestPayload,
 } from "@/types"
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -33,15 +33,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ package: packagePath }),
     }),
-  importInputPackage: (
-    packagePath: string,
-    name: string,
-    files: Array<{ path: string; content_base64: string }>
-  ) =>
-    request<InputPackageSummary>("/api/input-packages", {
-      method: "POST",
-      body: JSON.stringify({ package: packagePath, name, files }),
-    }),
   checkAws: (credentials: BedrockCredentials) =>
     request<AwsCheck>("/api/aws/check", {
       method: "POST",
@@ -49,29 +40,25 @@ export const api = {
     }),
   startExecution: (
     packagePath: string,
-    inputPackagePath: string,
-    userRequest: string,
+    runRequest: RunRequestPayload,
     mode: "simulate" | "live",
     credentials: BedrockCredentials,
-    agents: Record<string, string | null>,
-    attachments: RequestAttachment[]
+    agents: Record<string, string | null>
   ) =>
     request<ExecutionSnapshot>("/api/executions", {
       method: "POST",
       body: JSON.stringify({
         package: packagePath,
-        input_package: inputPackagePath,
-        user_request: userRequest,
+        request: runRequest,
         mode,
         credentials,
         agents,
-        attachments,
       }),
     }),
   execution: () => request<ExecutionSnapshot>("/api/executions/current"),
-  sendMessage: (content: string, attachments: RequestAttachment[]) =>
+  sendMessage: (content: string, documents: RequestDocumentUpload[]) =>
     request<ExecutionSnapshot>("/api/messages", {
       method: "POST",
-      body: JSON.stringify({ content, attachments }),
+      body: JSON.stringify({ content, documents }),
     }),
 }

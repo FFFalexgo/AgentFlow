@@ -5,12 +5,6 @@ export type PackageSummary = {
   version: string
 }
 
-export type InputPackageSummary = {
-  path: string
-  name: string
-  policy_id: string
-}
-
 export type AwsDiagnostics = {
   region: string | null
   endpoint_host: string | null
@@ -20,7 +14,6 @@ export type AwsDiagnostics = {
 
 export type Bootstrap = {
   packages: PackageSummary[]
-  input_packages: InputPackageSummary[]
   aws: AwsDiagnostics
   agents: Record<string, string | null>
 }
@@ -71,7 +64,17 @@ export type GraphDocument = {
     hooks?: Partial<Record<HookPhase, string>>
     nodes: Record<string, OverlayNode>
   } | null
-  package: { path: string; graph_hash: string; has_overlay: boolean }
+  package: {
+    path: string
+    graph_hash: string
+    has_overlay: boolean
+    resources: ResourceSummary[]
+  }
+}
+
+export type ResourceSummary = {
+  path: string
+  size: number
 }
 
 export type HistoryEntry = {
@@ -121,17 +124,14 @@ export type ExecutionSnapshot = {
     role: string
     content: string
     received_at: string
-    attachments?: Array<{
-      reference: string
-      name: string
-      media_type: string
-      kind: string
-      size: number | null
-    }>
+    documents?: RequestDocumentSummary[]
   }>
+  request?: {
+    retain_documents: boolean
+    documents: RequestDocumentSummary[]
+  } | null
   error?: string | null
   mode?: string
-  input_package?: string | null
   started_at?: string
   completed_at?: string | null
 }
@@ -149,10 +149,23 @@ export type BedrockCredentials = {
   session_token: string
 }
 
-export type RequestAttachment = {
+export type RequestDocumentUpload = {
   name: string
   media_type: string
   content_base64: string
+}
+
+export type RequestDocumentSummary = {
+  name: string
+  media_type: string
+  size: number
+  path?: string
+}
+
+export type RunRequestPayload = {
+  text: string
+  retain_documents: boolean
+  documents: RequestDocumentUpload[]
 }
 
 export type AwsCheck = {
