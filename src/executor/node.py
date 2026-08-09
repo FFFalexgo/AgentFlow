@@ -5,7 +5,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from executor.workspace import ExecutionWorkspace, WorkspaceError
+from executor.workspace import ExecutionWorkspace
 
 SummaryText = Annotated[
     str,
@@ -54,7 +54,7 @@ class NodeExecutionSpec:
     graph_guidance: str = field(init=False)
     node_guidance: str = field(init=False)
     knowledge_refs: tuple[dict[str, Any], ...] = field(init=False)
-    skill_bindings: tuple[dict[str, Any], ...] = field(init=False)
+    skill_names: tuple[str, ...] = field(init=False)
 
     def __post_init__(
         self,
@@ -66,28 +66,15 @@ class NodeExecutionSpec:
             raise NodeExecutionSpecError(
                 f"Graph node does not exist: {self.node_id}"
             ) from error
-        skill_bindings = workspace.graph.skill_bindings(self.node_id)
-        try:
-            workspace.validate_skill_bindings(skill_bindings)
-        except WorkspaceError as error:
-            raise NodeExecutionSpecError(str(error)) from error
+        skill_names = workspace.graph.skill_names(self.node_id)
+        missing = [name for name in skill_names if name not in workspace.skills]
+        if missing:
+            raise NodeExecutionSpecError("Workspace skills are unavailable: " + ", ".join(missing))
         object.__setattr__(self, "node", node)
-        object.__setattr__(
-            self,
-            "graph_guidance",
-            workspace.graph.graph_guidance,
-        )
-        object.__setattr__(
-            self,
-            "node_guidance",
-            workspace.graph.node_guidance(self.node_id),
-        )
-        object.__setattr__(
-            self,
-            "knowledge_refs",
-            tuple(workspace.graph.knowledge_refs(self.node_id)),
-        )
-        object.__setattr__(self, "skill_bindings", tuple(skill_bindings))
+        object.__setattr__(self, "graph_guidance", workspace.graph.graph_guidance)
+        object.__setattr__(self, "node_guidance", workspace.graph.node_guidance(self.node_id))
+        object.__setattr__(self, "knowledge_refs", tuple(workspace.graph.knowledge_refs(self.node_id)))
+        object.__setattr__(self, "skill_names", tuple(skill_names))
 
 
 class NodeExecutionSpecError(ValueError):

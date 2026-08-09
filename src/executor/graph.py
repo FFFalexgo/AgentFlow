@@ -185,14 +185,15 @@ class PolicyGraph:
             overlay_node.get("knowledge_refs", []),
         )
 
-    def skill_bindings(self, node_id: str) -> list[dict[str, Any]]:
-        """Return graph and overlay skill bindings merged by ref."""
+    def skill_names(self, node_id: str) -> list[str]:
+        """Return graph and overlay skill names in first-seen order."""
 
         node = self._graph["nodes"][node_id]
         overlay_node = self._overlay_node(node_id)
-        return _merge_references(
-            node["skills"],
-            overlay_node.get("skills", []),
+        return list(
+            dict.fromkeys(
+                [*node["skills"], *overlay_node.get("skills", [])]
+            )
         )
 
     def _overlay_node(self, node_id: str) -> dict[str, Any]:

@@ -1,5 +1,6 @@
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -58,10 +59,9 @@ def create_workspace(
     *,
     nodes: dict[str, dict[str, Any]],
     entries: list[str],
-    execution_id: str = "execution_001",
     hook_classes: dict[str, str] | None = None,
     hook_module: str | None = None,
-    skill_directories: dict[str, Path] | None = None,
+    skill_names: Sequence[str] = (),
 ) -> tuple[ExecutionWorkspace, Path]:
     package = tmp_path / "package"
     package.mkdir()
@@ -119,9 +119,15 @@ def create_workspace(
     resources = package / "resources"
     resources.mkdir()
     (resources / "case.txt").write_text("Evidence.\n", encoding="utf-8")
+    for name in skill_names:
+        skill_directory = package / "skills" / name
+        skill_directory.mkdir(parents=True)
+        (skill_directory / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: {name} test skill.\n---\n",
+            encoding="utf-8",
+        )
     graph = PolicyGraph.load(package)
     workspace = ExecutionWorkspace.initialize(
-        execution_id=execution_id,
         graph=graph,
         request=RunRequest(
             text="Run the test graph.",
@@ -129,7 +135,6 @@ def create_workspace(
             retain_documents=False,
         ),
         workspace_store_root=tmp_path / "runtime",
-        skill_directories=skill_directories,
     )
     return workspace, package
 

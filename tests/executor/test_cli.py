@@ -110,31 +110,6 @@ def test_run_resume_and_inspect_commands_are_deterministic(
     assert history["entries"][0]["status"] == "completed"
 
 
-def test_workspace_command_rejects_invalid_skill_source(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    workspace, package = create_workspace(
-        tmp_path,
-        entries=["process"],
-        nodes={"process": node("process")},
-    )
-
-    exit_code = main(
-        [
-            "inspect",
-            str(workspace.root),
-            "--policy-package",
-            str(package),
-            "--skill-source",
-            "invalid",
-        ]
-    )
-
-    assert exit_code == 1
-    assert "REF=PATH" in capsys.readouterr().err
-
-
 def test_init_and_aws_check_commands_emit_deterministic_json(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -174,7 +149,6 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
     assert main(
         [
             "init",
-            "execution_001",
             "--policy-package",
             str(POLICY_PACKAGE),
             "--request-text",
@@ -188,6 +162,7 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
     ) == 0
     initialized = json.loads(capsys.readouterr().out)
     assert initialized["status"] == "initialized"
+    assert initialized["execution_id"].startswith("exec_")
     assert Path(initialized["workspace"]).is_dir()
 
     assert main(["aws-check"]) == 0
@@ -223,7 +198,6 @@ def test_init_requires_retention_for_request_files(
     exit_code = main(
         [
             "init",
-            "execution_001",
             "--policy-package",
             str(POLICY_PACKAGE),
             "--request-file",

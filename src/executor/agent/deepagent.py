@@ -1,7 +1,6 @@
 """Reusable Deep Agents runtime for isolated node attempts."""
 
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import Any
 
 from deepagents import (
@@ -31,7 +30,7 @@ class DeepAgentConfigurationError(ValueError):
     """Raised when a bounded node agent cannot be configured safely."""
 
 
-class BoundSkillsIndex(BackendProtocol):
+class SkillsIndex(BackendProtocol):
     """Expose only selected skill directory names."""
 
     def __init__(self, names: Sequence[str]) -> None:
@@ -39,7 +38,7 @@ class BoundSkillsIndex(BackendProtocol):
 
     def ls(self, path: str) -> LsResult:
         if path not in {"", "/"}:
-            return LsResult(error=f"Unbound skill path: {path}")
+            return LsResult(error=f"Unselected skill path: {path}")
         entries = [
             FileInfo(
                 path=f"/{name}/",
@@ -142,10 +141,7 @@ class NodeExecutor:
         self._usage_callback = UsageCallback()
         agent = create_deep_agent(
             model=self.model,
-            tools=request_document_tools(
-                self.workspace.request_documents,
-                self.workspace.list_request_documents(),
-            ),
+            tools=request_document_tools(self.workspace.request_documents),
             subagents=[],
             system_prompt=system_prompt,
             memory=self.memory_sources,
@@ -187,13 +183,9 @@ class NodeExecutor:
         if node.node_id in self._node_resources:
             return self._node_resources[node.node_id]
 
-        skill_directories: dict[str, Path] = {}
-        for binding in node.skill_bindings:
-            ref = binding["ref"]
-            name = ref.removeprefix("skill://").partition("@")[0]
-            skill_directories[name] = self.workspace.skill_directory(ref)
+        selected_skills = {name: self.workspace.skills[name] for name in node.skill_names}
 
-        if not skill_directories:
+        if not selected_skills:
             resources = (
                 self.workspace_backend,
                 filesystem_permissions(self.workspace),
@@ -203,11 +195,11 @@ class NodeExecutor:
             return resources
 
         routes: dict[str, BackendProtocol] = {
-            f"{DEFAULT_SKILLS_PATH}/": BoundSkillsIndex(
-                tuple(skill_directories)
+            f"{DEFAULT_SKILLS_PATH}/": SkillsIndex(
+                tuple(selected_skills)
             )
         }
-        for name, directory in skill_directories.items():
+        for name, directory in selected_skills.items():
             routes[f"{DEFAULT_SKILLS_PATH}/{name}/"] = FilesystemBackend(
                 root_dir=directory,
                 virtual_mode=True,
@@ -216,7 +208,7 @@ class NodeExecutor:
             CompositeBackend(default=self.workspace_backend, routes=routes),
             filesystem_permissions(
                 self.workspace,
-                skill_names=tuple(skill_directories),
+                skill_names=tuple(selected_skills),
             ),
             [DEFAULT_SKILLS_PATH],
         )

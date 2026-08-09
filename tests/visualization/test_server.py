@@ -2,6 +2,8 @@ import base64
 import json
 from http import HTTPStatus
 from pathlib import Path
+from threading import Thread
+from urllib.request import urlopen
 
 import pytest
 import visualization.server as server_module
@@ -11,10 +13,21 @@ from visualization.server import (
     APIError,
     BedrockCredentials,
     VisualizationState,
+    create_server,
 )
 
 PACKAGE_PATH = "graph/DLMLFRAUD-124-PAYSTUB"
-POLICY_ID = "dlmlfraud_124_paystub"
+
+
+def run_request(
+    text: str,
+    documents: list[dict[str, str]] | None = None,
+) -> dict[str, object]:
+    return {
+        "text": text,
+        "retain_documents": False,
+        "documents": documents or [],
+    }
 
 
 def test_static_frontend_bundle_is_packaged() -> None:
@@ -25,6 +38,22 @@ def test_static_frontend_bundle_is_packaged() -> None:
     assert next((static_root / "assets").glob("*.css"), None) is not None
 
 
+def test_server_serves_packaged_frontend() -> None:
+    server = create_server("127.0.0.1", 0)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        host, port = server.server_address
+        with urlopen(f"http://{host}:{port}/", timeout=5) as response:
+            content = response.read().decode("utf-8")
+        assert response.status == HTTPStatus.OK
+        assert '<div id="root"></div>' in content
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_load_graph_returns_validated_graph_and_overlay_layers() -> None:
     state = VisualizationState(simulation_delay=0)
 
@@ -33,6 +62,7 @@ def test_load_graph_returns_validated_graph_and_overlay_layers() -> None:
     assert document["graph_metadata"]["graph_id"] == "paystub_checks"
     assert document["package"]["path"] == PACKAGE_PATH
     assert document["package"]["has_overlay"] is True
+    assert document["package"]["resources"] == []
     node_id = "check_1_1_side_by_side_template"
     assert "guidance" not in document["nodes"][node_id]
     assert document["overlay"]["nodes"][node_id]["guidance"]
@@ -50,110 +80,10 @@ def test_load_policy_returns_original_markdown() -> None:
     )
 
 
-def test_lists_execution_inputs_for_one_policy(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    input_root = tmp_path / "input"
-    policy_root = input_root / "policy_a"
-    (policy_root / "execution_b").mkdir(parents=True)
-    (policy_root / "execution_a").mkdir()
-    (policy_root / "notes.txt").write_text("ignored", encoding="utf-8")
-    monkeypatch.setattr(server_module, "INPUT_SEARCH_ROOT", input_root)
+def test_bootstrap_omits_legacy_input_catalog() -> None:
+    bootstrap = VisualizationState().bootstrap()
 
-    packages = VisualizationState().list_input_packages("policy_a")
-
-    assert packages == [
-        {
-            "path": "input/policy_a/execution_a",
-            "name": "execution_a",
-            "policy_id": "policy_a",
-        },
-        {
-            "path": "input/policy_a/execution_b",
-            "name": "execution_b",
-            "policy_id": "policy_a",
-        },
-    ]
-
-
-def test_resolves_input_only_below_matching_policy(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    input_root = tmp_path / "input"
-    selected = input_root / "policy_a" / "execution_001"
-    selected.mkdir(parents=True)
-    (input_root / "policy_b" / "execution_001").mkdir(parents=True)
-    monkeypatch.setattr(server_module, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(server_module, "INPUT_SEARCH_ROOT", input_root)
-    state = VisualizationState()
-
-    assert state._resolve_input_package(
-        "input/policy_a/execution_001",
-        "policy_a",
-    ) == selected
-    with pytest.raises(APIError) as error:
-        state._resolve_input_package(
-            "input/policy_b/execution_001",
-            "policy_a",
-        )
-
-    assert error.value.status == HTTPStatus.BAD_REQUEST
-
-
-def test_imports_browser_folder_below_configured_input_root(
-    tmp_path: Path,
-) -> None:
-    input_root = tmp_path / "reusable-inputs"
-    state = VisualizationState(input_root=input_root)
-
-    imported = state.import_input_package(
-        PACKAGE_PATH,
-        "paystub-example",
-        [
-            {
-                "path": "documents/paystub.txt",
-                "content_base64": base64.b64encode(b"sample paystub").decode(),
-            }
-        ],
-    )
-
-    assert imported == {
-        "path": f"input/{POLICY_ID}/paystub-example",
-        "name": "paystub-example",
-        "policy_id": POLICY_ID,
-    }
-    assert (
-        input_root
-        / POLICY_ID
-        / "paystub-example"
-        / "documents"
-        / "paystub.txt"
-    ).read_bytes() == b"sample paystub"
-    assert state._resolve_input_package(
-        imported["path"],
-        POLICY_ID,
-    ) == input_root / POLICY_ID / "paystub-example"
-
-
-def test_import_rejects_files_outside_selected_folder(tmp_path: Path) -> None:
-    state = VisualizationState(input_root=tmp_path / "inputs")
-
-    with pytest.raises(APIError) as error:
-        state.import_input_package(
-            PACKAGE_PATH,
-            "unsafe-example",
-            [
-                {
-                    "path": "../outside.txt",
-                    "content_base64": base64.b64encode(b"unsafe").decode(),
-                }
-            ],
-        )
-
-    assert error.value.status == HTTPStatus.BAD_REQUEST
-    assert not (tmp_path / "outside.txt").exists()
+    assert "input_packages" not in bootstrap
 
 
 def test_temporary_credentials_require_access_key_pair() -> None:
@@ -209,7 +139,7 @@ def test_simulation_exposes_node_transitions_and_finalized_history() -> None:
 
     state.start_execution(
         package_text=PACKAGE_PATH,
-        user_request="Evaluate this paystub request.",
+        request_payload=run_request("Evaluate this paystub request."),
         mode="simulate",
     )
     assert state.current is not None
@@ -280,6 +210,7 @@ def test_live_execution_uses_session_model_selection(
         hook_entries: list[object] = []
 
     class FakeWorkspace:
+        execution_id = "exec_20260809_120000"
         request_path = request_directory / "request.json"
         request_record: dict[str, object] = {}
         request_documents: tuple[object, ...] = ()
@@ -330,16 +261,20 @@ def test_live_execution_uses_session_model_selection(
 
     state.start_execution(
         package_text=PACKAGE_PATH,
-        user_request="Evaluate this paystub request.",
+        request_payload=run_request(
+            "Evaluate this paystub request.",
+            [
+                {
+                    "name": "paystub.png",
+                    "media_type": "image/png",
+                    "content_base64": base64.b64encode(
+                        b"image-bytes"
+                    ).decode(),
+                }
+            ],
+        ),
         mode="live",
         agents={"executor": "session-executor-model"},
-        attachments=[
-            {
-                "name": "paystub.png",
-                "media_type": "image/png",
-                "content_base64": base64.b64encode(b"image-bytes").decode(),
-            }
-        ],
     )
     assert state.current is not None
     assert state.current.thread is not None
@@ -359,7 +294,6 @@ def test_live_execution_uses_session_model_selection(
         "global.anthropic.claude-sonnet-5"
     )
     assert state.execution_snapshot()["status"] == "completed"
-    assert "user_input_sources" not in configured
     assert state.current.request_documents[0].value == b"image-bytes"
     assert not (request_directory / "files").exists()
     saved = (request_directory / "request.json").read_text(
@@ -370,7 +304,7 @@ def test_live_execution_uses_session_model_selection(
 
     state.start_execution(
         package_text=PACKAGE_PATH,
-        user_request="Run a second isolated execution.",
+        request_payload=run_request("Run a second isolated execution."),
         mode="live",
         agents={"executor": "session-executor-model"},
     )
@@ -387,7 +321,7 @@ def test_operator_message_is_retained_for_the_active_console_run() -> None:
     state = VisualizationState(simulation_delay=0)
     state.start_execution(
         package_text=PACKAGE_PATH,
-        user_request="Initial user request.",
+        request_payload=run_request("Initial user request."),
         mode="simulate",
     )
     assert state.current is not None
@@ -402,13 +336,13 @@ def test_operator_message_is_retained_for_the_active_console_run() -> None:
     ]
 
 
-def test_operator_attachment_is_retained_only_in_session_memory(
+def test_operator_document_is_retained_only_in_session_memory(
     tmp_path: Path,
 ) -> None:
     state = VisualizationState(simulation_delay=0)
     state.start_execution(
         package_text=PACKAGE_PATH,
-        user_request="Initial user request.",
+        request_payload=run_request("Initial user request."),
         mode="simulate",
     )
     assert state.current is not None
@@ -445,7 +379,7 @@ def test_operator_attachment_is_retained_only_in_session_memory(
 
     assert state.current.request_documents[-1].value == b'{"approved": true}'
     assert not (FakeWorkspace.request_path.parent / "files").exists()
-    assert snapshot["messages"][-1]["attachments"] == [
+    assert snapshot["messages"][-1]["documents"] == [
         {
             "name": "review.json",
             "media_type": "application/json",
@@ -461,58 +395,38 @@ def test_operator_attachment_is_retained_only_in_session_memory(
     assert saved["documents"][-1]["name"] == "review.json"
 
 
-def test_user_input_manifest_references_external_paths(
-    tmp_path: Path,
-) -> None:
-    external = tmp_path / "outside.md"
-    external.write_text("external evidence", encoding="utf-8")
-    package = tmp_path / "case_001"
-    package.mkdir()
-    (package / "user_input.json").write_text(
-        json.dumps(
-            {
-                "sources": [
-                    {"path": str(external)},
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    sources = server_module._manifest_sources(package)
-
-    assert sources[0].value == external
-
-
-def test_user_input_manifest_rejects_remote_urls(tmp_path: Path) -> None:
-    package = tmp_path / "case_001"
-    package.mkdir()
-    (package / "user_input.json").write_text(
-        json.dumps({"sources": [{"url": "https://example.com/evidence.json"}]}),
-        encoding="utf-8",
-    )
-
-    with pytest.raises(APIError, match="no longer supported"):
-        server_module._manifest_sources(package)
-
-
-def test_request_attachment_rejects_unsafe_filename() -> None:
+def test_request_document_rejects_unsafe_filename() -> None:
     state = VisualizationState(simulation_delay=0)
 
     with pytest.raises(APIError) as error:
         state.start_execution(
             package_text=PACKAGE_PATH,
-            user_request="Inspect the attachment.",
+            request_payload=run_request(
+                "Inspect the document.",
+                [
+                    {
+                        "name": "../secret.txt",
+                        "content_base64": base64.b64encode(b"unsafe").decode(),
+                    }
+                ],
+            ),
             mode="simulate",
-            attachments=[
-                {
-                    "name": "../secret.txt",
-                    "content_base64": base64.b64encode(b"unsafe").decode(),
-                }
-            ],
         )
 
     assert error.value.status == HTTPStatus.BAD_REQUEST
+
+
+def test_visualization_rejects_workspace_document_retention() -> None:
+    state = VisualizationState(simulation_delay=0)
+    request = run_request("Inspect the document.")
+    request["retain_documents"] = True
+
+    with pytest.raises(APIError, match="ephemeral request documents only"):
+        state.start_execution(
+            package_text=PACKAGE_PATH,
+            request_payload=request,
+            mode="simulate",
+        )
 
 
 def test_package_resolution_rejects_paths_outside_project() -> None:

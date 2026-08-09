@@ -7,17 +7,15 @@ import json
 import mimetypes
 import re
 import sys
-import tempfile
 import threading
 import time
-import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import boto3
 from dotenv import load_dotenv
@@ -39,22 +37,15 @@ from executor.agent.deepagent import NodeExecutor
 from executor.graph import PolicyGraph
 from executor.hooks import HookExecutor
 from executor.runtime import ExecutionCoordinator
-from executor.request import (
-    RequestDocument,
-    RunRequest,
-)
+from executor.request import RequestDocument, RunRequest
 from executor.workspace import ExecutionWorkspace
 
 STATIC_ROOT = Path(__file__).resolve().parent / "frontend" / "dist"
 GRAPH_SEARCH_ROOT = PROJECT_ROOT / "graph"
-INPUT_SEARCH_ROOT = PROJECT_ROOT / "input"
 MAX_REQUEST_BYTES = 2_000_000
-MAX_ATTACHMENT_REQUEST_BYTES = 18_000_000
-MAX_ATTACHMENT_BYTES = 12_000_000
-MAX_ATTACHMENTS = 10
-MAX_IMPORT_REQUEST_BYTES = 36_000_000
-MAX_IMPORTED_BYTES = 24_000_000
-MAX_IMPORTED_FILES = 500
+MAX_DOCUMENT_REQUEST_BYTES = 18_000_000
+MAX_DOCUMENT_BYTES = 12_000_000
+MAX_DOCUMENTS = 10
 SAFE_AGENT_ROLE = re.compile(r"^[a-z][a-z0-9_-]*$")
 
 
@@ -123,77 +114,60 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def _decode_attachments(
+def _decode_request_documents(
     payload: Any,
 ) -> list[RequestDocument]:
     if payload is None:
         return []
     if not isinstance(payload, list):
         raise APIError(
-            "The attachments field must be a list.",
+            "Run request documents must be a list.",
             HTTPStatus.BAD_REQUEST,
         )
-    if len(payload) > MAX_ATTACHMENTS:
+    if len(payload) > MAX_DOCUMENTS:
         raise APIError(
-            f"A request may include at most {MAX_ATTACHMENTS} attachments.",
+            f"A request may include at most {MAX_DOCUMENTS} documents.",
             HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
         )
 
-    attachments: list[RequestDocument] = []
-    seen_names: set[str] = set()
+    documents: list[RequestDocument] = []
     total_bytes = 0
     for entry in payload:
         if not isinstance(entry, dict):
             raise APIError(
-                "Each attachment must be an object.",
+                "Each request document must be an object.",
                 HTTPStatus.BAD_REQUEST,
             )
         name = entry.get("name")
         media_type = entry.get("media_type")
         content_text = entry.get("content_base64")
-        if (
-            not isinstance(name, str)
-            or not name
-            or len(name) > 255
-            or name in {".", ".."}
-            or Path(name).name != name
-            or Path(name).is_absolute()
-            or "/" in name
-            or "\\" in name
-        ):
+        if not isinstance(name, str):
             raise APIError(
-                "An attachment filename is invalid.",
+                "A request document filename is invalid.",
                 HTTPStatus.BAD_REQUEST,
             )
-        name_key = name.casefold()
-        if name_key in seen_names:
-            raise APIError(
-                "Attachment filenames must be unique.",
-                HTTPStatus.BAD_REQUEST,
-            )
-        seen_names.add(name_key)
         if not isinstance(content_text, str):
             raise APIError(
-                "Attachment content must be base64 text.",
+                "Request document content must be base64 text.",
                 HTTPStatus.BAD_REQUEST,
             )
         try:
             content = base64.b64decode(content_text, validate=True)
         except (binascii.Error, ValueError) as error:
             raise APIError(
-                "Attachment content is not valid base64.",
+                "Request document content is not valid base64.",
                 HTTPStatus.BAD_REQUEST,
             ) from error
         total_bytes += len(content)
-        if total_bytes > MAX_ATTACHMENT_BYTES:
+        if total_bytes > MAX_DOCUMENT_BYTES:
             raise APIError(
-                "Request attachments are too large.",
+                "Request documents are too large.",
                 HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
             )
         if not isinstance(media_type, str) or not media_type:
             media_type = mimetypes.guess_type(name)[0]
         try:
-            attachments.append(
+            documents.append(
                 RequestDocument(
                     name=name,
                     media_type=media_type or "application/octet-stream",
@@ -202,68 +176,45 @@ def _decode_attachments(
             )
         except ValueError as error:
             raise APIError(str(error), HTTPStatus.BAD_REQUEST) from error
-    return attachments
+    return documents
 
 
-def _attachment_summaries(
-    attachments: list[RequestDocument],
+def _document_summaries(
+    documents: list[RequestDocument],
 ) -> list[dict[str, Any]]:
-    return [attachment.metadata() for attachment in attachments]
+    return [document.metadata() for document in documents]
 
 
-def _manifest_sources(input_package: Path | None) -> list[RequestDocument]:
-    if input_package is None:
-        return []
-    manifest_path = input_package / "user_input.json"
-    if not manifest_path.is_file():
-        entries = [
-            {"path": str(path)}
-            for path in sorted(input_package.rglob("*"))
-            if path.is_file() and not path.is_symlink()
-        ]
-    else:
-        try:
-            entries = json.loads(
-                manifest_path.read_text(encoding="utf-8")
-            ).get("sources", [])
-        except (json.JSONDecodeError, OSError, AttributeError) as error:
-            raise APIError(
-                "The selected user_input.json could not be read.",
-                HTTPStatus.BAD_REQUEST,
-            ) from error
-
-    sources: list[RequestDocument] = []
-    for entry in entries:
-        path_text = entry.get("path")
-        url = entry.get("url")
-        if path_text:
-            path = Path(path_text)
-            path = path if path.is_absolute() else PROJECT_ROOT / path
-            path = path.resolve()
-            if not path.is_file():
-                raise APIError(
-                    f"User input path was not found: {path_text}",
-                    HTTPStatus.BAD_REQUEST,
-                )
-            try:
-                sources.append(
-                    RequestDocument(
-                        name=path.name,
-                        media_type=(
-                            mimetypes.guess_type(path.name)[0]
-                            or "application/octet-stream"
-                        ),
-                        value=path,
-                    )
-                )
-            except ValueError as error:
-                raise APIError(str(error), HTTPStatus.BAD_REQUEST) from error
-        elif url:
-            raise APIError(
-                "Remote user input URLs are no longer supported.",
-                HTTPStatus.BAD_REQUEST,
-            )
-    return sources
+def _decode_run_request(payload: Any) -> RunRequest:
+    if not isinstance(payload, dict):
+        raise APIError(
+            "The request field must be an object.",
+            HTTPStatus.BAD_REQUEST,
+        )
+    text = payload.get("text", "")
+    retained = payload.get("retain_documents")
+    if not isinstance(text, str):
+        raise APIError("Request text must be a string.", HTTPStatus.BAD_REQUEST)
+    if not isinstance(retained, bool):
+        raise APIError(
+            "retain_documents must be a boolean.",
+            HTTPStatus.BAD_REQUEST,
+        )
+    if retained:
+        raise APIError(
+            "The visualization currently supports ephemeral request "
+            "documents only.",
+            HTTPStatus.BAD_REQUEST,
+        )
+    documents = _decode_request_documents(payload.get("documents"))
+    try:
+        return RunRequest(
+            text=text,
+            documents=tuple(documents),
+            retain_documents=retained,
+        )
+    except ValueError as error:
+        raise APIError(str(error), HTTPStatus.BAD_REQUEST) from error
 
 
 @dataclass(slots=True)
@@ -272,7 +223,6 @@ class ExecutionRecord:
 
     execution_id: str
     package_path: Path
-    input_package_path: Path | None
     graph_document: dict[str, Any]
     mode: str
     executor_model_id: str | None
@@ -284,6 +234,7 @@ class ExecutionRecord:
     history: list[dict[str, Any]] = field(default_factory=list)
     messages: list[dict[str, Any]] = field(default_factory=list)
     request_documents: list[RequestDocument] = field(default_factory=list)
+    retain_documents: bool = False
     error: str | None = None
     workspace: ExecutionWorkspace | None = None
     coordinator: ExecutionCoordinator | None = None
@@ -321,14 +272,15 @@ def _write_request_record(record: ExecutionRecord) -> None:
         return
     document = dict(record.workspace.request_record)
     document["messages"] = [
-            {
-                "text": message["content"],
-                "attachments": message.get("attachments", []),
-            }
-            for message in record.messages
-        ]
+        {
+            "text": message["content"],
+            "documents": message.get("documents", []),
+        }
+        for message in record.messages
+    ]
     document["documents"] = [
-        source.metadata() for source in record.request_documents
+        source.metadata(retained=record.retain_documents)
+        for source in record.request_documents
     ]
     record.workspace.request_record = document
     record.workspace.request_path.write_text(
@@ -344,10 +296,8 @@ class VisualizationState:
         self,
         *,
         simulation_delay: float = 0.55,
-        input_root: Path | str | None = None,
     ) -> None:
         self.simulation_delay = simulation_delay
-        self.input_root = Path(input_root or INPUT_SEARCH_ROOT).resolve()
         self.lock = threading.RLock()
         self.current: ExecutionRecord | None = None
 
@@ -356,14 +306,8 @@ class VisualizationState:
 
         settings = load_aws_settings()
         packages = self.list_packages()
-        policy_ids = sorted({package["policy_id"] for package in packages})
         return {
             "packages": packages,
-            "input_packages": [
-                input_package
-                for policy_id in policy_ids
-                for input_package in self.list_input_packages(policy_id)
-            ],
             "aws": {
                 **settings.sanitized_diagnostics(),
                 "status": "not_tested",
@@ -395,152 +339,6 @@ class VisualizationState:
             )
         return packages
 
-    def list_input_packages(self, policy_id: str) -> list[dict[str, str]]:
-        """List reusable execution-input directories for one policy."""
-
-        policy_root = self.input_root / policy_id
-        if not policy_root.is_dir():
-            return []
-        return [
-            {
-                "path": (
-                    Path("input") / policy_id / input_package.name
-                ).as_posix(),
-                "name": input_package.name,
-                "policy_id": policy_id,
-            }
-            for input_package in sorted(policy_root.iterdir())
-            if input_package.is_dir() and not input_package.is_symlink()
-        ]
-
-    def import_input_package(
-        self,
-        package_text: str,
-        name: str,
-        files: Any,
-    ) -> dict[str, str]:
-        """Import a bounded browser-selected folder below the input root."""
-
-        package_path = self._resolve_package(package_text)
-        policy_id = PolicyGraph.load(package_path).policy_id
-        if not isinstance(name, str) or not name.strip():
-            raise APIError(
-                "The imported folder must have a name.",
-                HTTPStatus.BAD_REQUEST,
-            )
-        name = name.strip()
-        if (
-            name in {".", ".."}
-            or Path(name).name != name
-            or Path(name).is_absolute()
-            or "/" in name
-            or "\\" in name
-        ):
-            raise APIError(
-                "The imported folder name is invalid.",
-                HTTPStatus.BAD_REQUEST,
-            )
-        if not isinstance(files, list) or not files:
-            raise APIError(
-                "Select a folder containing at least one file.",
-                HTTPStatus.BAD_REQUEST,
-            )
-        if len(files) > MAX_IMPORTED_FILES:
-            raise APIError(
-                f"An input folder may contain at most {MAX_IMPORTED_FILES} files.",
-                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
-            )
-
-        decoded_files: list[tuple[PurePosixPath, bytes]] = []
-        seen_paths: set[str] = set()
-        total_bytes = 0
-        for file_entry in files:
-            if not isinstance(file_entry, dict):
-                raise APIError(
-                    "Each imported file must be an object.",
-                    HTTPStatus.BAD_REQUEST,
-                )
-            path_text = file_entry.get("path")
-            content_text = file_entry.get("content_base64")
-            if (
-                not isinstance(path_text, str)
-                or not path_text
-                or "\\" in path_text
-            ):
-                raise APIError(
-                    "An imported file path is invalid.",
-                    HTTPStatus.BAD_REQUEST,
-                )
-            relative_path = PurePosixPath(path_text)
-            if relative_path.is_absolute() or any(
-                part in {"", ".", ".."} for part in relative_path.parts
-            ):
-                raise APIError(
-                    "Imported files must stay inside the selected folder.",
-                    HTTPStatus.BAD_REQUEST,
-                )
-            path_key = relative_path.as_posix().casefold()
-            if path_key in seen_paths:
-                raise APIError(
-                    "The imported folder contains duplicate file paths.",
-                    HTTPStatus.BAD_REQUEST,
-                )
-            seen_paths.add(path_key)
-            if not isinstance(content_text, str):
-                raise APIError(
-                    "Imported file content must be base64 text.",
-                    HTTPStatus.BAD_REQUEST,
-                )
-            try:
-                content = base64.b64decode(content_text, validate=True)
-            except (binascii.Error, ValueError) as error:
-                raise APIError(
-                    "Imported file content is not valid base64.",
-                    HTTPStatus.BAD_REQUEST,
-                ) from error
-            total_bytes += len(content)
-            if total_bytes > MAX_IMPORTED_BYTES:
-                raise APIError(
-                    "The selected input folder is too large.",
-                    HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
-                )
-            decoded_files.append((relative_path, content))
-
-        policy_root = (self.input_root / policy_id).resolve()
-        destination = (policy_root / name).resolve()
-        if destination.parent != policy_root:
-            raise APIError(
-                "The imported folder must stay inside the policy input root.",
-                HTTPStatus.BAD_REQUEST,
-            )
-        policy_root.mkdir(parents=True, exist_ok=True)
-        if destination.exists():
-            raise APIError(
-                f"Input folder '{name}' already exists.",
-                HTTPStatus.CONFLICT,
-            )
-        try:
-            with tempfile.TemporaryDirectory(
-                prefix=".agentflow-import-",
-                dir=policy_root,
-            ) as temporary_directory:
-                temporary_root = Path(temporary_directory)
-                for relative_path, content in decoded_files:
-                    target = temporary_root.joinpath(*relative_path.parts)
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(content)
-                temporary_root.replace(destination)
-        except OSError as error:
-            raise APIError(
-                "The input folder could not be imported.",
-                HTTPStatus.BAD_REQUEST,
-            ) from error
-        return {
-            "path": (Path("input") / policy_id / name).as_posix(),
-            "name": name,
-            "policy_id": policy_id,
-        }
-
     def load_graph(self, package_text: str) -> dict[str, Any]:
         """Load one validated graph and its optional overlay."""
 
@@ -556,6 +354,20 @@ class VisualizationState:
             "path": package_path.relative_to(PROJECT_ROOT).as_posix(),
             "graph_hash": graph.graph_hash,
             "has_overlay": graph.has_overlay,
+            "resources": [
+                {
+                    "path": path.relative_to(
+                        graph.resources_directory
+                    ).as_posix(),
+                    "size": path.stat().st_size,
+                }
+                for path in (
+                    sorted(graph.resources_directory.rglob("*"))
+                    if graph.resources_directory is not None
+                    else []
+                )
+                if path.is_file()
+            ],
         }
         return document
 
@@ -601,12 +413,10 @@ class VisualizationState:
         self,
         *,
         package_text: str,
-        user_request: str,
+        request_payload: Any,
         mode: str,
-        input_package_text: str = "",
         credentials: BedrockCredentials | None = None,
         agents: dict[str, Any] | None = None,
-        attachments: Any = None,
     ) -> dict[str, Any]:
         """Start a simulated preview or the real ExecutionCoordinator."""
 
@@ -615,12 +425,7 @@ class VisualizationState:
                 "Execution mode must be 'simulate' or 'live'.",
                 HTTPStatus.BAD_REQUEST,
             )
-        if not isinstance(user_request, str):
-            raise APIError(
-                "The user request must be text.",
-                HTTPStatus.BAD_REQUEST,
-            )
-        user_request = user_request.strip()
+        request = _decode_run_request(request_payload)
         with self.lock:
             if self.current is not None and self.current.status in {
                 "starting",
@@ -633,66 +438,47 @@ class VisualizationState:
 
         package_path = self._resolve_package(package_text)
         graph = PolicyGraph.load(package_path)
-        input_package_path = self._resolve_input_package(
-            input_package_text,
-            graph.policy_id,
-        )
-        manifest_sources = _manifest_sources(input_package_path)
-        decoded_attachments = _decode_attachments(attachments)
-        if (
-            not user_request
-            and not decoded_attachments
-            and not input_package_path
-        ):
-            raise APIError(
-                "Add a user request, attachment, or execution input.",
-                HTTPStatus.BAD_REQUEST,
-            )
         graph_document = self.load_graph(package_text)
         session_agents = self._validate_agent_models(agents)
-        execution_id = (
-            f"console-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-"
-            f"{uuid.uuid4().hex[:6]}"
-        )
-        record = ExecutionRecord(
-            execution_id=execution_id,
-            package_path=package_path,
-            input_package_path=input_package_path,
-            graph_document=graph_document,
-            mode=mode,
-            executor_model_id=session_agents.get("executor"),
-            hook_model_id=session_agents.get("hook"),
-            request_documents=[*manifest_sources, *decoded_attachments],
-        )
-        record.messages.append(
-            {
-                "role": "user",
-                "content": user_request,
-                "received_at": _utc_now(),
-                "attachments": _attachment_summaries(decoded_attachments),
-            }
-        )
-
+        workspace = None
         if mode == "live":
-            executor_model = record.executor_model_id
+            executor_model = session_agents.get("executor")
             if not executor_model or not executor_model.strip():
                 raise APIError(
                     "Configure an executor model before a live run.",
                     HTTPStatus.BAD_REQUEST,
                 )
-            try:
-                request = RunRequest(
-                    text=user_request,
-                    documents=tuple(record.request_documents),
-                    retain_documents=False,
-                )
-            except ValueError as error:
-                raise APIError(str(error), HTTPStatus.BAD_REQUEST) from error
-            record.workspace = ExecutionWorkspace.initialize(
-                execution_id=execution_id,
+            workspace = ExecutionWorkspace.initialize(
                 graph=graph,
                 request=request,
             )
+        execution_id = (
+            workspace.execution_id
+            if workspace is not None
+            else datetime.now(timezone.utc).strftime("exec_%Y%m%d_%H%M%S")
+        )
+        record = ExecutionRecord(
+            execution_id=execution_id,
+            package_path=package_path,
+            graph_document=graph_document,
+            mode=mode,
+            executor_model_id=session_agents.get("executor"),
+            hook_model_id=session_agents.get("hook"),
+            request_documents=list(request.documents),
+            retain_documents=request.retain_documents,
+            workspace=workspace,
+        )
+        record.messages.append(
+            {
+                "role": "user",
+                "content": request.text,
+                "received_at": _utc_now(),
+                "documents": _document_summaries(list(request.documents)),
+            }
+        )
+
+        if mode == "live":
+            executor_model = record.executor_model_id
             _write_request_record(record)
             client = create_bedrock_client(
                 load_aws_settings(),
@@ -760,7 +546,7 @@ class VisualizationState:
                     "status": "idle",
                     "current_node_id": None,
                     "current_hook_id": None,
-                    "input_package": None,
+                    "request": None,
                     "history": [],
                     "hook_history": [],
                     "messages": [],
@@ -788,15 +574,12 @@ class VisualizationState:
                 "package": record.package_path.relative_to(
                     PROJECT_ROOT
                 ).as_posix(),
-                "input_package": (
-                    (
-                        Path("input")
-                        / record.graph_document["graph_metadata"]["policy_id"]
-                        / record.input_package_path.name
-                    ).as_posix()
-                    if record.input_package_path is not None
-                    else None
-                ),
+                "request": {
+                    "retain_documents": record.retain_documents,
+                    "documents": _document_summaries(
+                        record.request_documents
+                    ),
+                },
                 "mode": record.mode,
                 "status": record.status,
                 "started_at": record.started_at,
@@ -822,7 +605,7 @@ class VisualizationState:
     def add_message(
         self,
         content: str,
-        attachments: Any = None,
+        documents: Any = None,
     ) -> dict[str, Any]:
         """Persist operator input for later node attempts and display it."""
 
@@ -835,8 +618,8 @@ class VisualizationState:
                     "Start an execution before sending operator input.",
                     HTTPStatus.CONFLICT,
                 )
-            decoded_attachments = _decode_attachments(attachments)
-            if not content and not decoded_attachments:
+            decoded_documents = _decode_request_documents(documents)
+            if not content and not decoded_documents:
                 raise APIError(
                     "Message cannot be empty.",
                     HTTPStatus.BAD_REQUEST,
@@ -845,10 +628,10 @@ class VisualizationState:
                 "role": "user",
                 "content": content,
                 "received_at": _utc_now(),
-                "attachments": _attachment_summaries(decoded_attachments),
+                "documents": _document_summaries(decoded_documents),
             }
             self.current.messages.append(message)
-            self.current.request_documents.extend(decoded_attachments)
+            self.current.request_documents.extend(decoded_documents)
             if self.current.workspace is not None:
                 self.current.workspace.request_documents = tuple(
                     self.current.request_documents
@@ -961,49 +744,6 @@ class VisualizationState:
         if not candidate.is_dir():
             raise APIError(
                 "The selected graph package does not exist.",
-                HTTPStatus.NOT_FOUND,
-            )
-        return candidate
-
-    def _resolve_input_package(
-        self,
-        input_package_text: str,
-        policy_id: str,
-    ) -> Path | None:
-        if not isinstance(input_package_text, str):
-            raise APIError(
-                "The input package path must be a string.",
-                HTTPStatus.BAD_REQUEST,
-            )
-        if not input_package_text.strip():
-            return None
-        reference = PurePosixPath(input_package_text)
-        if (
-            len(reference.parts) != 3
-            or reference.parts[:2] != ("input", policy_id)
-        ):
-            raise APIError(
-                "Execution inputs must be an immediate child of "
-                f"input/{policy_id}.",
-                HTTPStatus.BAD_REQUEST,
-            )
-        policy_root = (self.input_root / policy_id).resolve()
-        unresolved_candidate = policy_root / reference.name
-        if unresolved_candidate.is_symlink():
-            raise APIError(
-                "The selected execution input does not exist.",
-                HTTPStatus.NOT_FOUND,
-            )
-        candidate = unresolved_candidate.resolve()
-        if candidate.parent != policy_root:
-            raise APIError(
-                "Execution inputs must be an immediate child of "
-                f"input/{policy_id}.",
-                HTTPStatus.BAD_REQUEST,
-            )
-        if not candidate.is_dir() or candidate.is_symlink():
-            raise APIError(
-                "The selected execution input does not exist.",
                 HTTPStatus.NOT_FOUND,
             )
         return candidate
@@ -1128,46 +868,31 @@ class VisualizationHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         try:
             request_limit = (
-                MAX_IMPORT_REQUEST_BYTES
-                if path == "/api/input-packages"
-                else (
-                    MAX_ATTACHMENT_REQUEST_BYTES
-                    if path in {"/api/executions", "/api/messages"}
-                    else MAX_REQUEST_BYTES
-                )
+                MAX_DOCUMENT_REQUEST_BYTES
+                if path in {"/api/executions", "/api/messages"}
+                else MAX_REQUEST_BYTES
             )
             payload = self._read_json(request_limit)
             if path == "/api/graph":
                 self._send_json(self.state.load_graph(payload.get("package", "")))
             elif path == "/api/policy":
                 self._send_json(self.state.load_policy(payload.get("package", "")))
-            elif path == "/api/input-packages":
-                self._send_json(
-                    self.state.import_input_package(
-                        payload.get("package", ""),
-                        payload.get("name", ""),
-                        payload.get("files"),
-                    ),
-                    HTTPStatus.CREATED,
-                )
             elif path == "/api/executions":
                 result = self.state.start_execution(
                     package_text=payload.get("package", ""),
-                    input_package_text=payload.get("input_package", ""),
-                    user_request=payload.get("user_request", ""),
+                    request_payload=payload.get("request"),
                     mode=payload.get("mode", "simulate"),
                     credentials=BedrockCredentials.from_payload(
                         payload.get("credentials")
                     ),
                     agents=payload.get("agents"),
-                    attachments=payload.get("attachments"),
                 )
                 self._send_json(result, HTTPStatus.ACCEPTED)
             elif path == "/api/messages":
                 self._send_json(
                     self.state.add_message(
                         payload.get("content", ""),
-                        payload.get("attachments"),
+                        payload.get("documents"),
                     ),
                     HTTPStatus.CREATED,
                 )
@@ -1297,17 +1022,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8766)
-    parser.add_argument(
-        "--input-root",
-        type=Path,
-        default=INPUT_SEARCH_ROOT,
-        help="Reusable execution-input root (default: project input directory).",
-    )
     arguments = parser.parse_args()
     server = create_server(
         arguments.host,
         arguments.port,
-        state=VisualizationState(input_root=arguments.input_root),
+        state=VisualizationState(),
     )
     print(f"Executor visualization: http://{arguments.host}:{arguments.port}")
     print("Press Ctrl+C to stop.")

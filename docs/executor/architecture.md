@@ -57,8 +57,8 @@ flowchart LR
 | Layer | Main types | Responsibility | Does not own |
 | --- | --- | --- | --- |
 | Interface | `cli.py`, `__main__.py` | Parse commands, load graph/workspace, configure the durable executor, print JSON, convert expected failures to exit code 1. | Workspace creation, scheduling rules, semantic work. |
-| Graph package | `PolicyGraph` | Load required package files, validate graph and optional overlay, compute graph hash, expose immutable-style copies and merged bindings. | Execution progress or mutable memory. |
-| Workspace | `ExecutionWorkspace`, `HistorySession` | Create/load the execution directory, snapshot graph resources, materialize request metadata and retained documents, initialize memory, validate skills, and atomically persist finalized history. | Model reasoning or route selection. |
+| Graph package | `PolicyGraph` | Load required package files, validate graph and optional overlay, compute graph hash, expose immutable-style copies and merged skill names. | Execution progress or mutable memory. |
+| Workspace | `ExecutionWorkspace`, `HistorySession` | Validate and index package skills once, create/load the execution directory, snapshot graph resources, materialize request metadata and retained documents, initialize memory, and atomically persist finalized history. | Model reasoning or route selection. |
 | Contracts | `NodeExecutionSpec`, `NodeResult`, validation functions | Resolve one node's effective inputs and enforce schema, topology, category, graph identity, and history invariants. | Agent invocation. |
 | Coordination | `ExecutionCoordinator` | Run/resume loop, attempt numbering, error classification, control-policy application, deterministic routing, and terminal status. | Direct file access by the model. |
 | Agent boundary | `NodeExecutor` | Create one fresh Deep Agent for each attempt with structured output, bounded filesystem permissions, skill mounts, and a caller-configured checkpointer. | Retry, routing, finalized history, or checkpoint storage selection. |
@@ -83,7 +83,7 @@ A policy package is a directory with the following shape:
 
 `PolicyGraph.load()` resolves the package path and validates all present structural elements. `graph.json` is validated against JSON Schema and additional graph-aware rules. The canonical SHA-256 hash is calculated from sorted, compact JSON. An optional overlay must target both the graph ID and that exact hash.
 
-The loaded `PolicyGraph` stores the source paths and in-memory documents. Node data returned to callers is deep-copied. Graph and overlay knowledge references and skill bindings are merged in graph-first order and deduplicated by `ref`.
+The loaded `PolicyGraph` stores the source paths and in-memory documents. Node data returned to callers is deep-copied. Graph and overlay knowledge references are merged by `ref`; skill names are merged in graph-first order without duplicates.
 
 ## Workspace lifecycle
 
@@ -101,7 +101,9 @@ sequenceDiagram
 
     Caller->>Graph: load(policy_package)
     Graph->>Graph: validate graph and overlay
-    Caller->>Workspace: initialize(execution_id, graph, request)
+    Caller->>Workspace: initialize(graph, request)
+    Workspace->>Workspace: validate and index package skills
+    Workspace->>Workspace: generate UTC execution ID
     Workspace->>Disk: create policy/execution directory
     Workspace->>Disk: copy graph, overlay, and memory-template snapshots
     Workspace->>Disk: copy bundled executor prompt
@@ -113,7 +115,7 @@ sequenceDiagram
     Workspace-->>Caller: ExecutionWorkspace
 ```
 
-The default location is `runtime/<policy_id>/<execution_id>`. A custom store root can be supplied. The execution ID must be one safe path segment.
+The default location is `runtime/<policy_id>/<execution_id>`. A custom store root can be supplied. `ExecutionWorkspace` generates IDs as `exec_YYYYMMDD_HHMMSS` in UTC.
 
 Initialization deliberately retains an incomplete workspace if a step fails. The `.complete` marker is written only after all required content and empty history are successfully created. A pre-existing complete or incomplete workspace is never overwritten.
 
@@ -155,15 +157,13 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 
 `ExecutionWorkspace.load()` requires the original policy package to be loaded again. It verifies:
 
-- The execution ID is safe and matches the workspace directory name.
-- The parent directory matches the graph's policy ID.
 - The exact `.complete` content is present.
 - Required workspace paths exist.
-- Audit snapshots match the supplied graph package byte for byte.
-- Overlay presence is consistent with the original package.
 - History schema, execution ID, graph ID, graph version, graph hash, attempts, categories, and successful routes remain consistent.
 
-Custom skill-source mappings are configuration supplied again at load time; they are not persisted in the workspace.
+Audit snapshots are retained for inspection but are not compared with the supplied package during load. Hook execution continues to load the audited hook source captured for the workspace.
+
+Loading rebuilds the in-memory skill registry once from the policy package's canonical `skills/` directory.
 
 ## New execution flow
 
@@ -180,8 +180,8 @@ sequenceDiagram
 
     Coordinator->>Coordinator: require empty history and select first entry node
     loop Until terminal status or all entry paths finish
-        Coordinator->>Spec: resolve current node and effective bindings
-        Spec->>Spec: validate bound skill directories and versions
+        Coordinator->>Spec: resolve current node and effective skill names
+        Spec->>Spec: check names against the initialized skill registry
         Coordinator->>Executor: run_attempt(node, attempt, user message)
         Executor->>Agent: create fresh agent and invoke with unique thread ID
         Agent-->>Coordinator: structured_response
@@ -199,7 +199,7 @@ sequenceDiagram
 
 ### Node preparation
 
-`NodeExecutionSpec` resolves the graph node, graph-level guidance, node-level guidance, merged knowledge references, and merged skill bindings. Skill bindings are checked before model invocation. An unknown node or unresolved/mismatched skill becomes `missing_input` without invoking the agent.
+`NodeExecutionSpec` resolves the graph node, graph-level guidance, node-level guidance, merged knowledge references, and merged skill names. Skill availability is checked against the workspace's initialized registry without rescanning the filesystem. An unknown node or unavailable skill becomes `missing_input` without invoking the agent.
 
 ### Prompt construction
 
@@ -211,7 +211,7 @@ The system prompt is the stable workspace copy of `guidance/executor.md` followe
 
 The harness disables the `execute` tool and general-purpose subagents. No explicit tools or subagents are passed to the agent. The response format is the Pydantic `NodeResult` model.
 
-A hook subclass may run deterministic Python or call its inherited `invoke_agent()` method. The base `Hook` creates its own Deep Agent with `HookResult` as the response format and read-only workspace permissions. Exact graph resources are selected with `resources`; `include_request=True` adds bounded request-document tools. Requested skill names are resolved from existing workspace sources and mounted under `/skills`; already-created Python tools are passed directly. `HookExecutor` owns lifecycle execution and history; `NodeExecutor` remains limited to graph-node attempts.
+A hook subclass may run deterministic Python or call its inherited `invoke_agent()` method. The base `Hook` creates its own Deep Agent with `HookResult` as the response format and read-only workspace permissions. Exact graph resources are selected with `resources`; selections are hook-authored and are not deduplicated. `include_request=True` adds bounded request-document tools. Requested skill names are looked up in the initialized workspace registry and mounted under `/skills`; already-created Python tools are passed directly. `HookExecutor` owns lifecycle execution and history; `NodeExecutor` remains limited to graph-node attempts.
 
 ### Result and routing
 
@@ -231,7 +231,7 @@ For a successful result:
 
 | Failure source | Error code | Node control field | Agent invoked |
 | --- | --- | --- | --- |
-| Node specification or skill binding cannot be prepared | `missing_input` | `on_missing_input` | No |
+| Node specification or selected skill cannot be prepared | `missing_input` | `on_missing_input` | No |
 | Agent reports `reason_codes` containing `missing_input` | `missing_input` | `on_missing_input` | Yes |
 | Deep Agent invocation raises an ordinary exception | `invocation_error` | `on_error` | Yes |
 | Structured response is absent, malformed, or invalid for the node category | `invalid_output` | `on_invalid_output` | Yes |
@@ -281,10 +281,10 @@ The agent receives virtual filesystem access through a backend rooted at the wor
 
 | Operation | Allowed | Explicitly denied |
 | --- | --- | --- |
-| Read | `resources`, all descendants, `memory.md`, `node-history.json`, and current-node bound skill paths. Request documents are read through bounded tools. | `.agents`, `.complete`, `request`, and every other path including `audit`. |
+| Read | `resources`, all descendants, `memory.md`, `node-history.json`, and current-node selected skill paths. Request documents are read through bounded tools. | `.agents`, `.complete`, `request`, and every other path including `audit`. |
 | Write | `memory.md` only. | `.agents`, `.complete`, and every other path including resources, request, history, audit, and skills. |
 
-When skills are bound, a composite backend mounts only their names beneath `/skills`. Unbound skills are not listed or routed. Skill references must use `skill://<name>@<version>`. If `SKILL.md` declares `metadata.version`, it must equal the requested version; a skill without declared version is accepted.
+During workspace initialization, every direct child of the policy package's `skills/` directory is validated as a safe skill directory containing a real `SKILL.md` file and saved in `ExecutionWorkspace.skills`. A composite backend mounts only the names selected by the current node beneath `/skills`; other available skills are not listed or routed.
 
 ## Deterministic and model-mediated responsibilities
 
@@ -292,7 +292,7 @@ When skills are bound, a composite backend mounts only their names beneath `/ski
 | --- | --- |
 | Graph, overlay, history, and output validation | Interpret node prompt and evidence. |
 | Package and workspace identity | Read relevant input and prior finalized results. |
-| Node/attempt selection | Use bound skill instructions. |
+| Node/attempt selection | Use selected skill instructions. |
 | Retry and terminal control | Update working memory. |
 | Route selection from a validated outcome | Produce summary, evidence references, reason codes, and decide outcome. |
 | Atomic finalized-history persistence | Express uncertainty or missing input. |
@@ -307,4 +307,4 @@ These points describe present behavior rather than intended future behavior:
 - Each finalized attempt stores one compact usage aggregate. Session usage is derived from finalized entries plus the running attempt, and wall-clock latency is derived from attempt timestamps.
 - `agent_record.reasoning_effort` defaults to `"unspecified"`. Graph nodes use `[agents.executor].model_id`; hook agents use optional `[agents.hook].model_id` with executor-model fallback.
 - Raw LangGraph checkpoints are audit/interruption state, not the scheduling source of truth. Finalized `node-history.json` controls reconstruction.
-- The graph hash covers `graph.json` only. Overlay and memory-template identity are protected during workspace reload by byte-for-byte audit snapshots, not by the graph hash.
+- The graph hash covers `graph.json` only. Audit snapshots preserve the original overlay, memory template, and hook sources for inspection without blocking workspace reload when package files change.

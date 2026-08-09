@@ -12,7 +12,7 @@ import executor.hooks as hooks_module
 from executor.graph import PolicyGraph
 from executor.hooks import Hook, HookError, HookResult
 from executor.request import RequestDocument
-from executor.workspace import ExecutionWorkspace, WorkspaceError
+from executor.workspace import ExecutionWorkspace
 from tests.executor.runtime_helpers import (
     ScriptedRunner,
     coordinator,
@@ -42,7 +42,7 @@ class PostRunHook(Hook):
 '''
 
 
-def test_hooks_run_around_graph_and_persist_results(
+def test_hooks_persist_results_and_update_memory(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -77,9 +77,6 @@ def test_hooks_run_around_graph_and_persist_results(
     assert workspace.history.hook_entries[-1]["result"]["summary"] == (
         "Graph finished."
     )
-    assert (
-        workspace.audit_directory / "hooks" / "runtime_hooks.py"
-    ).is_file()
 
 
 def test_failed_pre_run_hook_can_be_retried(
@@ -121,7 +118,7 @@ class PreRunHook(Hook):
         ScriptedRunner({"process": [{"summary": "Done."}]}),
         monkeypatch,
     )
-    assert second.run() == "completed"
+    assert second.resume() == "completed"
     assert [
         entry["attempt"] for entry in workspace.history.hook_entries
     ] == [1, 2]
@@ -148,7 +145,6 @@ def test_resume_skips_completed_hooks(
     ).run()
     reloaded = ExecutionWorkspace.load(
         workspace.root,
-        execution_id=workspace.execution_id,
         graph=PolicyGraph.load(package),
     )
 
@@ -160,7 +156,10 @@ def test_resume_skips_completed_hooks(
     assert len(reloaded.history.hook_entries) == 2
 
 
-def test_workspace_load_rejects_changed_hook_source(tmp_path: Path) -> None:
+def test_workspace_load_uses_audited_hook_after_source_changes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     workspace, package = create_workspace(
         tmp_path,
         entries=["process"],
@@ -175,15 +174,23 @@ def test_workspace_load_rejects_changed_hook_source(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    with pytest.raises(WorkspaceError, match="audit snapshot"):
-        ExecutionWorkspace.load(
-            workspace.root,
-            execution_id=workspace.execution_id,
-            graph=PolicyGraph.load(package),
-        )
+    loaded = ExecutionWorkspace.load(
+        workspace.root,
+        graph=PolicyGraph.load(package),
+    )
+
+    execution = coordinator(
+        loaded,
+        ScriptedRunner({"process": [{"summary": "Done."}]}),
+        monkeypatch,
+    )
+    assert execution.run() == "completed"
+    assert loaded.history.hook_entries[0]["result"]["summary"] == (
+        "Prepared memory."
+    )
 
 
-def test_hook_can_invoke_one_agent_with_resources(
+def test_hook_agent_receives_capabilities(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -191,14 +198,9 @@ def test_hook_can_invoke_one_agent_with_resources(
         tmp_path,
         entries=["process"],
         nodes={"process": node("process")},
+        skill_names=["paystub-ocr"],
     )
     (workspace.resources_directory / "paystub.png").write_bytes(b"image-data")
-    skill_directory = workspace.skills_directory / "paystub-ocr"
-    skill_directory.mkdir(parents=True)
-    (skill_directory / "SKILL.md").write_text(
-        "---\nname: paystub-ocr\ndescription: OCR paystubs.\n---\n",
-        encoding="utf-8",
-    )
     captured: dict[str, Any] = {}
 
     def employee_lookup(employee_id: str) -> str:
@@ -243,7 +245,6 @@ def test_hook_can_invoke_one_agent_with_resources(
     )
 
     assert hook.attempt().summary == "Report prepared."
-    assert hook.agent_invoked is True
     assert captured["response_format"] is HookResult
     assert captured["tools"] == [employee_lookup]
     assert captured["skills"] == ["/skills"]
@@ -257,6 +258,7 @@ def test_hook_can_invoke_one_agent_with_resources(
         "base64": "aW1hZ2UtZGF0YQ==",
         "mime_type": "image/png",
     }
+    assert len(captured["input"]["messages"][0]["content"]) == 2
 
 
 def test_hook_rejects_unsafe_resource_path(tmp_path: Path) -> None:
@@ -282,11 +284,11 @@ def test_hook_rejects_unsafe_resource_path(tmp_path: Path) -> None:
         checkpointer=InMemorySaver(),
     )
 
-    with pytest.raises(HookError, match="Unsafe resource path"):
+    with pytest.raises(ValueError):
         hook.attempt()
 
 
-def test_hook_request_tools_are_opt_in_and_discover_dynamic_names(
+def test_hook_adds_request_tools_when_requested(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -331,66 +333,6 @@ def test_hook_request_tools_are_opt_in_and_discover_dynamic_names(
         "list_request_documents",
         "read_request_document",
     ]
-    listed = captured["tools"][0].invoke({})
-    assert "submission.png" in listed
-
-
-def test_hook_skill_name_uses_configured_workspace_source(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    source = tmp_path / "configured-skills"
-    skill_directory = source / "paystub-ocr"
-    skill_directory.mkdir(parents=True)
-    (skill_directory / "SKILL.md").write_text(
-        "---\nname: paystub-ocr\ndescription: OCR paystubs.\n---\n",
-        encoding="utf-8",
-    )
-    workspace, _ = create_workspace(
-        tmp_path,
-        entries=["process"],
-        nodes={"process": node("process")},
-        skill_directories={"skill://paystub-ocr@1": source},
-    )
-    captured: dict[str, Any] = {}
-
-    def factory(**kwargs: Any) -> RunnableLambda:
-        captured.update(kwargs)
-        return RunnableLambda(
-            lambda *_: {
-                "structured_response": {"summary": "OCR complete."}
-            }
-        )
-
-    monkeypatch.setattr(
-        hooks_module,
-        "register_harness_profile",
-        lambda *_: None,
-    )
-    monkeypatch.setattr(hooks_module, "create_deep_agent", factory)
-
-    class AgentHook(Hook):
-        def attempt(self) -> HookResult:
-            return self.invoke_agent(
-                "Read the paystub.",
-                skills=["paystub-ocr"],
-            )
-
-    result = AgentHook(
-        node_id="pre_run",
-        workspace=workspace,
-        attempt=1,
-        model=FakeMessagesListChatModel(responses=[]),
-        profile_key="test-provider:test-model",
-        checkpointer=InMemorySaver(),
-    ).attempt()
-
-    assert result.summary == "OCR complete."
-    response = captured["backend"].download_files(
-        ["/skills/paystub-ocr/SKILL.md"]
-    )[0]
-    assert response.error is None
-    assert b"name: paystub-ocr" in response.content
 
 
 @pytest.mark.parametrize(

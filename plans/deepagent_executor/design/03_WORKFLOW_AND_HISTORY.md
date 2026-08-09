@@ -36,7 +36,7 @@ Entry paths execute sequentially in the order listed by `entry_nodes`. When one 
 
 ## Deterministic routing
 
-For a completed Observe or Process node, the coordinator selects `node.next`. For a completed Decide node, it selects `node.branches[result.outcome].next`. The Deep Agent never returns a next-node ID. Overlay guidance and bindings never participate in route selection.
+For a completed Observe or Process node, the coordinator selects `node.next`. For a completed Decide node, it selects `node.branches[result.outcome].next`. The Deep Agent never returns a next-node ID. Overlay guidance, knowledge references, and skill names never participate in route selection.
 
 A declared business outcome such as `failed` is a successful Decide result. It follows the corresponding graph branch and is not an operational executor failure.
 
@@ -44,7 +44,7 @@ A declared business outcome such as `failed` is a successful Decide result. It f
 
 When required information is unavailable, the Deep Agent returns a `NodeResult` whose `reason_codes` contains `missing_input`. It explains the missing prerequisite in `summary`, leaves `evidence_refs` empty, and omits `outcome`. The coordinator recognizes this signal before category validation and applies `on_missing_input`.
 
-A `NodeExecutionSpecError` caused by an unavailable bound resource also applies `on_missing_input` without invoking the agent.
+A `NodeExecutionSpecError` caused by an unavailable selected skill also applies `on_missing_input` without invoking the agent.
 
 ## Graph controls
 

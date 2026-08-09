@@ -180,13 +180,7 @@ Knowledge references provide immutable information. They do not modify the graph
 
 ## `skills`
 
-Each skill binding contains:
-
-| Key | Meaning |
-| --- | --- |
-| `ref` | Versioned skill reference |
-
-Overlay skills are merged with graph skills by `ref`. A new reference is added and a duplicate reference is included only once.
+`skills` is an array of unique, safe directory names. Overlay skill names are appended to graph skill names in first-seen order, and duplicate names are included only once.
 
 An overlay-added skill is available to the node agent, which decides whether to use it. Actual skill execution is recorded in node history.
 
@@ -199,7 +193,7 @@ graph guidance
 lifecycle hooks
 node guidance
 knowledge references
-skill bindings
+skill names
 ```
 
 An overlay may not change:
@@ -247,7 +241,7 @@ For a touched node, the executor conceptually resolves:
     "<merged references>"
   ],
   "skills": [
-    "<merged bindings>"
+    "<merged skill names>"
   ],
   "control": "<unchanged graph control>",
   "routing": "<unchanged graph next or branches>"

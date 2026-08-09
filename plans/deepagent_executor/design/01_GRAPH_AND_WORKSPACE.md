@@ -16,7 +16,7 @@ This subplan defines the policy graph package, graph and overlay contracts, supp
 
 The canonical offline-generated paystub fixture is `fixtures/paystub/`. It contains the policy graph package used by executor tests without runtime references or user inputs.
 
-The original policy is not a runtime input. The graph remains authoritative for node prompts, result requirements, categories, branches, controls, and routing. The overlay may add graph guidance, node guidance, knowledge references, and skill bindings but cannot replace or modify graph-owned fields.
+The original policy is not a runtime input. The graph remains authoritative for node prompts, result requirements, categories, branches, controls, and routing. The overlay may add graph guidance, node guidance, knowledge references, and skill names but cannot replace or modify graph-owned fields.
 
 ## Policy graph package
 
@@ -31,7 +31,7 @@ Graph construction or adaptation produces one package:
     `-- <skill-name>/SKILL.md
 ```
 
-The executor resolves `skills/` as the default source for graph and overlay skill bindings. A binding such as `skill://extract_fields@1.0.0` defaults to `skills/extract_fields/SKILL.md`. Callers may override individual bindings with custom skill directories. When `SKILL.md` declares `metadata.version`, it must equal the binding version; when it omits that metadata, the executor does not enforce a version. Other package content is outside the package contract. In particular, an `artifacts/` subdirectory is ignored and is not copied into an execution workspace.
+The executor uses the policy package's single `skills/` directory as the canonical skill source. Each direct child is a named skill and must contain `SKILL.md`. Workspace initialization validates and indexes all skills once; graph and overlay nodes select them by plain name. Other package content is outside the package contract. In particular, an `artifacts/` subdirectory is ignored and is not copied into an execution workspace.
 
 Package `memory.md` is a reviewed template created with the graph. It contains the graph ID, one `<execution_id>` placeholder, and the predefined variable names, definitions, scopes, and empty value areas required by that graph. The executor does not derive memory variables from the graph, policy, node prompts, or runtime inputs.
 
@@ -60,7 +60,7 @@ The Phase 3 coordinator owns control flow but receives the live `ExecutionWorksp
 7. resolves the package's default `skills/` directory; and
 8. retains the package root, source paths, validated documents, and graph identity for the object lifetime.
 
-The object exposes graph identity, node access, graph guidance, node guidance, merged knowledge references, and merged skill bindings through methods or read-only properties. It does not expose mutable internal documents.
+The object exposes graph identity, node access, graph guidance, node guidance, merged knowledge references, and merged skill names through methods or read-only properties. It does not expose mutable internal documents.
 
 The object does not perform traversal, retries, history writes, workspace creation, or agent invocation.
 
@@ -97,7 +97,7 @@ When the package contains `overlay.json`, `PolicyGraph.load()` validates it agai
 - every overlay node ID exists in the graph; and
 - the overlay cannot express changes to graph-owned fields.
 
-Graph and overlay knowledge references and skill bindings are merged by `ref`. Graph order is preserved, overlay-only additions follow, and duplicate references are collapsed by first occurrence. Graph prompts, result requirements, controls, routing, categories, and topology remain unchanged.
+Graph and overlay knowledge references are merged by `ref`. Skill names are merged by name. Graph order is preserved, overlay-only additions follow, and duplicates are collapsed by first occurrence. Graph prompts, result requirements, controls, routing, categories, and topology remain unchanged.
 
 ## Supported topology
 
@@ -160,13 +160,13 @@ class ExecutionWorkspace:
 - `source_inputs_directory`; and
 - a separately loaded and validated `PolicyGraph`.
 
-The optional `workspace_store_root` defaults to the project's `runtime/` directory. Supplying it explicitly overrides that default, primarily for isolated tests or an external runtime store. Optional `skill_directories` maps individual `skill://<name>@<version>` bindings to custom native skill-source roots. Each source root contains `<name>/SKILL.md`. These sources may be outside the input tree and override package defaults without being copied.
+The optional `workspace_store_root` defaults to the project's `runtime/` directory. Supplying it explicitly overrides that default, primarily for isolated tests or an external runtime store. Skills come only from the policy package's canonical `skills/` directory and are stored in the workspace's in-memory name-to-path registry.
 
 Initialization:
 
 1. validates the execution ID;
 2. creates the final `runtime/<policy_id>/<execution_id>/` directory directly;
-3. validates the package default skill source and optional custom binding sources without copying them;
+3. validates and indexes the package skill directory without copying it;
 4. creates `.agents/`, `audit/`, and `inputs/` directly under that root;
 5. copies graph, memory-template, and optional overlay sources to their audit-only names without reserialization;
 6. copies the packaged executor system prompt to `.agents/executor.md`;
@@ -202,7 +202,7 @@ This file is an immutable audit snapshot and is not loaded for execution. The co
 
 ### `audit/source-overlay.json`
 
-When present, this file is an immutable audit snapshot and is not loaded for execution. The coordinator requests guidance and merged bindings from `ExecutionWorkspace.graph`.
+When present, this file is an immutable audit snapshot and is not loaded for execution. The coordinator requests guidance, merged knowledge references, and merged skill names from `ExecutionWorkspace.graph`.
 
 ### `audit/source-memory-template.md`
 
@@ -234,7 +234,7 @@ Individual history updates retain their separate temporary-file and atomic-repla
 
 ### Virtual `/skills/`
 
-No physical `skills/` directory is created in the execution runtime. `ExecutionWorkspace` retains the package default source and optional per-binding custom source paths. `NodeExecutor` mounts those sources read-only below virtual `/skills/`. Resume callers supply the same custom source configuration to `ExecutionWorkspace.load()`; package defaults come from the separately loaded `PolicyGraph`.
+No physical `skills/` directory is created in the execution runtime. `ExecutionWorkspace` stores the validated name-to-path registry created from the separately loaded policy package. `NodeExecutor` mounts selected registry entries read-only below virtual `/skills/`. Loading a workspace rebuilds the registry once from the same canonical package directory.
 
 ### `.complete`
 
@@ -247,7 +247,7 @@ No physical `skills/` directory is created in the execution runtime. `ExecutionW
 - Multiple independent entry paths are accepted.
 - A matching overlay validates and an overlay targeting another graph is rejected.
 - `PolicyGraph` resolves one package root and retains named sources and canonical identity.
-- Graph and overlay knowledge and skill bindings merge deterministically by `ref`.
+- Graph and overlay knowledge references merge by `ref`, and skill names merge deterministically by name.
 - Overlay guidance remains additive and graph-owned fields remain unchanged.
 - A package without named `graph.json` or `memory.md` is rejected.
 - A memory template without exactly one execution-ID placeholder is rejected during workspace initialization.

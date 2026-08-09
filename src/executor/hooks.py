@@ -9,7 +9,7 @@ import tempfile
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from deepagents import (
@@ -25,7 +25,7 @@ from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import BaseModel, ConfigDict
 
-from executor.agent.deepagent import BoundSkillsIndex
+from executor.agent.deepagent import SkillsIndex
 from executor.agent.permissions import (
     DEFAULT_SKILLS_PATH,
     filesystem_permissions,
@@ -114,7 +114,6 @@ class Hook(ABC):
 
         if self._agent_invoked:
             raise HookError("A hook attempt may invoke its agent only once.")
-        self._agent_invoked = True
         if (
             self.model is None
             or self.profile_key is None
@@ -132,31 +131,16 @@ class Hook(ABC):
         if include_request:
             self.workspace.require_request_documents()
 
-        skill_directories: dict[str, Path] = {}
+        selected_skills: dict[str, Path] = {}
         for name in skills:
-            if not isinstance(name, str) or not SAFE_PATH_SEGMENT.fullmatch(
-                name
-            ):
+            if not isinstance(name, str) or not SAFE_PATH_SEGMENT.fullmatch(name):
                 raise HookError(f"Invalid hook skill name: {name!r}")
-            if name in skill_directories:
-                raise HookError(f"Duplicate hook skill name: {name!r}")
-            matching_ref = next(
-                (
-                    ref
-                    for ref in self.workspace.skill_directories
-                    if ref.removeprefix("skill://").partition("@")[0]
-                    == name
-                ),
-                None,
-            )
-            directory = (
-                self.workspace.skill_directory(matching_ref)
-                if matching_ref is not None
-                else self.workspace.skills_directory / name
-            )
-            if not (directory / "SKILL.md").is_file():
+            if name in selected_skills:
+                continue
+            directory = self.workspace.skills.get(name)
+            if directory is None:
                 raise HookError(f"Hook skill does not exist: {name!r}")
-            skill_directories[name] = directory
+            selected_skills[name] = directory
 
         register_harness_profile(
             self.profile_key,
@@ -191,17 +175,15 @@ class Hook(ABC):
         )
         backend = workspace_backend
         agent_skills: list[str] | None = None
-        if skill_directories:
+        if selected_skills:
             routes = {
-                f"{DEFAULT_SKILLS_PATH}/": BoundSkillsIndex(
-                    tuple(skill_directories)
-                ),
+                f"{DEFAULT_SKILLS_PATH}/": SkillsIndex(tuple(selected_skills)),
                 **{
                     f"{DEFAULT_SKILLS_PATH}/{name}/": FilesystemBackend(
                         root_dir=directory,
                         virtual_mode=True,
                     )
-                    for name, directory in skill_directories.items()
+                    for name, directory in selected_skills.items()
                 },
             }
             backend = CompositeBackend(
@@ -214,10 +196,7 @@ class Hook(ABC):
             tools=[
                 *tools,
                 *(
-                    request_document_tools(
-                        self.workspace.request_documents,
-                        self.workspace.list_request_documents(),
-                    )
+                    request_document_tools(self.workspace.request_documents)
                     if include_request
                     else []
                 ),
@@ -233,7 +212,7 @@ class Hook(ABC):
             backend=backend,
             permissions=filesystem_permissions(
                 self.workspace,
-                skill_names=tuple(skill_directories),
+                skill_names=tuple(selected_skills),
                 allow_memory_write=False,
                 allow_resources=False,
             ),
@@ -241,6 +220,7 @@ class Hook(ABC):
             response_format=HookResult,
             checkpointer=self.checkpointer,
         )
+        self._agent_invoked = True
         raw = agent.invoke(
             {
                 "messages": [
@@ -271,33 +251,17 @@ class Hook(ABC):
         self,
         resources: Sequence[str],
     ) -> list[dict[str, Any]]:
-        if (
-            isinstance(resources, str)
-            or len(resources) > MAX_HOOK_ATTACHMENTS
-        ):
-            raise HookError(
-                f"resources must contain at most {MAX_HOOK_ATTACHMENTS} paths"
-            )
+        if len(resources) > MAX_HOOK_ATTACHMENTS:
+            raise HookError(f"resources must contain at most {MAX_HOOK_ATTACHMENTS} paths")
 
         blocks: list[dict[str, Any]] = []
         total_bytes = 0
-        seen: set[str] = set()
         resource_sizes = {
             item["path"]: item["size"]
             for item in self.workspace.list_resources()
         }
         for reference in resources:
-            if not isinstance(reference, str):
-                raise HookError("resource paths must be strings")
-            try:
-                relative = validate_relative_path(reference)
-            except ValueError as error:
-                raise HookError(
-                    f"Unsafe resource path: {reference!r}"
-                ) from error
-            if reference in seen:
-                raise HookError(f"Duplicate hook resource: {reference!r}")
-            seen.add(reference)
+            relative = validate_relative_path(reference)
             if reference not in resource_sizes:
                 raise HookError(f"Workspace resource does not exist: {reference}")
             total_bytes += resource_sizes[reference]
@@ -305,13 +269,10 @@ class Hook(ABC):
                 raise HookError(
                     "Hook resources exceed the 20 MiB total limit."
                 )
-            try:
-                data = self.workspace.read_resource(
-                    reference,
-                    limit=max(1, resource_sizes[reference]),
-                )
-            except ValueError as error:
-                raise HookError(str(error)) from error
+            data = self.workspace.read_resource(
+                reference,
+                limit=max(1, resource_sizes[reference]),
+            )
             mime_type = mimetypes.guess_type(reference)[0]
             if mime_type is None:
                 raise HookError(f"Cannot determine resource type: {reference}")
@@ -370,21 +331,26 @@ class HookExecutor:
         if class_reference is None:
             return
         entries = [
-            entry
-            for entry in self.workspace.history.hook_entries
-            if entry["node_id"] == node_id
+            entry for entry in self.workspace.history.hook_entries if entry["node_id"] == node_id
         ]
         if any(entry["status"] == "completed" for entry in entries):
             return
         if node_id == "pre_run" and self.workspace.history.entries:
-            raise HookError(
-                "Cannot run a missing pre_run hook after graph nodes exist."
-            )
+            raise HookError("Cannot run a missing pre_run hook after graph nodes exist.")
 
         self._current_hook_id = node_id
         attempt = len(entries) + 1
-        started_at = datetime.now(timezone.utc)
         hook: Hook | None = None
+        entry = {
+            "node_id": node_id,
+            "hook_class": class_reference,
+            "attempt": attempt,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "errors": [],
+            "result" : None,
+            "usage" : None,
+            "agent_record": None,
+        }
         try:
             hook_class = load_hook_class(
                 self.workspace.audit_directory,
@@ -402,63 +368,29 @@ class HookExecutor:
             result = HookResult.model_validate(hook.attempt())
             apply_hook_result(self.workspace, result)
         except Exception as error:
-            completed_at = datetime.now(timezone.utc)
-            agent_invoked = (
-                hook is not None
-                and hook.agent_invoked
-                and hook.model_id is not None
-            )
             self._current_hook_id = None
-            self.workspace.history.append_hook(
-                {
-                    "node_id": node_id,
-                    "hook_class": class_reference,
-                    "attempt": attempt,
-                    "status": "failed",
-                    "started_at": started_at.isoformat(),
-                    "completed_at": completed_at.isoformat(),
-                    "result": None,
-                    "agent_record": (
-                        self._agent_record(hook.model_id)
-                        if agent_invoked
-                        else None
-                    ),
-                    "usage": hook.current_usage if agent_invoked else None,
-                    "errors": [
-                        {
-                            "code": "hook_error",
-                            "message": str(error) or type(error).__name__,
-                            "at": completed_at.isoformat(),
-                            "retryable": True,
-                        }
-                    ],
-                }
-            )
-            raise HookError(
-                f"Lifecycle hook {node_id!r} failed: {error}"
-            ) from error
+            entry["status"] = "failed"
+            entry["completed_at"] = datetime.now(timezone.utc).isoformat()
+            if hook is not None and hook.agent_invoked:
+                entry["agent_record"] = self._agent_record(hook.model_id)
+                entry["usage"] = hook.current_usage
+            entry["errors"] = [{
+                "code": "hook_error",
+                "message": str(error) or type(error).__name__,
+                "at": entry["completed_at"],
+                "retryable": True,
+            }]
+            self.workspace.history.append_hook(entry = entry)
+            raise HookError(f"Lifecycle hook {node_id!r} failed: {error}") from error
 
-        completed_at = datetime.now(timezone.utc)
-        agent_invoked = hook.agent_invoked and hook.model_id is not None
         self._current_hook_id = None
-        self.workspace.history.append_hook(
-            {
-                "node_id": node_id,
-                "hook_class": class_reference,
-                "attempt": attempt,
-                "status": "completed",
-                "started_at": started_at.isoformat(),
-                "completed_at": completed_at.isoformat(),
-                "result": result.model_dump(),
-                "agent_record": (
-                    self._agent_record(hook.model_id)
-                    if agent_invoked
-                    else None
-                ),
-                "usage": hook.current_usage if agent_invoked else None,
-                "errors": [],
-            }
-        )
+        entry["status"] = "completed"
+        entry["completed_at"] = datetime.now(timezone.utc).isoformat()
+        entry["result"] = result.model_dump()
+        if hook is not None and hook.agent_invoked:
+            entry["agent_record"] = self._agent_record(hook.model_id)
+            entry["usage"] = hook.current_usage
+        self.workspace.history.append_hook(entry=entry)
 
     @staticmethod
     def _agent_record(model_id: str) -> dict[str, str]:
@@ -474,20 +406,9 @@ def load_hook_class(
 ) -> type[Hook]:
     """Load one concrete Hook subclass from an audited source file."""
 
-    path_text, separator, symbol = class_reference.rpartition(":")
-    if not separator:
-        raise HookError(f"Invalid hook class reference: {class_reference}")
-    relative_path = PurePosixPath(path_text)
-    if (
-        relative_path.is_absolute()
-        or ".." in relative_path.parts
-        or relative_path.as_posix() != path_text
-    ):
-        raise HookError(f"Unsafe hook class reference: {class_reference}")
-
-    resolved_root = snapshot_root.resolve()
-    path = (resolved_root / Path(*relative_path.parts)).resolve()
-    if not path.is_relative_to(resolved_root) or not path.is_file():
+    path_text, _, symbol = class_reference.rpartition(":")
+    path = snapshot_root / Path(*path_text.split("/"))
+    if not path.is_file():
         raise HookError(
             "Hook source does not exist in the audit snapshot: "
             f"{path_text}"
@@ -524,7 +445,6 @@ def apply_hook_result(
     path = workspace.memory_path
     temporary_path: Path | None = None
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",

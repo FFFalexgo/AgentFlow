@@ -180,7 +180,7 @@ Every node agent receives:
 - the same per-run memory file;
 - its graph prompt and result requirement;
 - approved policy and knowledge references;
-- bound skills; and
+- selected skills; and
 - authorized tools.
 
 The node agent reads definitions and scopes before assigning values, edits the canonical value area, creates a complete structured variable in working memory only when no existing variable matches, uses free-form working memory only when needed, and returns its semantic result separately for node history.

@@ -163,7 +163,7 @@ An empty `next_nodes` array means that the completed path terminates. Arrays pre
 
 ### `skill_calls`
 
-Each skill-call record contains the skill reference, completion status, start and completion times, and a concise summary. Actual skill use is recorded rather than inferred from the graph binding.
+Each skill-call record contains the skill name, completion status, start and completion times, and a concise summary. Actual skill use is recorded rather than inferred from the graph selection.
 
 ### `tool_calls`
 

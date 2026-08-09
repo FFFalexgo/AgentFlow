@@ -18,7 +18,7 @@ Each kind of information has one home:
 | Workspace file availability and enforcement | `FilesystemBackend` and `permissions=` |
 | Result shape | `response_format=NodeResult` |
 | Workflow persistence | `checkpointer=` |
-| Node-bound skills merged from graph and overlay | Native `skills=` argument |
+| Node-selected skill names merged from graph and overlay | Native `skills=` argument |
 
 The executor supplies a custom `system_prompt` containing the runtime executor prompt followed by the assembled node instruction. Deep Agents places this custom content before its default deep-agent prompt, so the SDK's built-in tool guidance remains available.
 
@@ -168,11 +168,11 @@ No custom subagents are supplied. This removes `task` rather than merely instruc
 
 ## Skills
 
-For the current node, the executor reads skill bindings from both the graph node and its overlay node entry. It merges them by `ref`, preserves graph order followed by overlay additions, and collapses duplicates.
+For the current node, the executor reads skill names from both the graph node and its overlay node entry. It preserves graph order followed by overlay additions and collapses duplicate names.
 
-`ExecutionWorkspace.initialize()` configures a direct mapping from binding references to custom source roots. Package defaults come from `<policy-graph-package>/skills/`; optional per-binding custom source roots may be anywhere and are not copied. `NodeExecutionSpec` asks the workspace to validate each merged binding. If `SKILL.md` contains `metadata.version`, that value must equal the version in the binding reference; an omitted version is accepted without comparison.
+`ExecutionWorkspace.initialize()` validates every direct child of `<policy-graph-package>/skills/`, requires a real `SKILL.md`, and stores the resulting name-to-path registry. `ExecutionWorkspace.load()` rebuilds the same registry once. `NodeExecutionSpec` checks selected names against that registry without rescanning skill directories.
 
-`NodeExecutor` constructs and caches one filtered backend view per node. Virtual `/skills` lists only that node's bound skill names, and each visible directory routes to the complete real skill directory, including scripts and supporting assets. Unbound skill directories are neither discoverable nor readable. Deep Agents receives only `skills=["/skills"]`. No plugin framework or remote registry is introduced.
+`NodeExecutor` constructs and caches one filtered backend view per node. Virtual `/skills` lists only that node's selected skill names, and each visible directory routes to the complete real skill directory from the workspace registry, including scripts and supporting assets. Unselected skill directories are neither discoverable nor readable. Deep Agents receives only `skills=["/skills"]`. No plugin framework or remote registry is introduced.
 
 Skill resolution tests use local fixture directories. No remote skill registry is introduced.
 
@@ -268,7 +268,7 @@ Overlay guidance is additive. It cannot replace the graph prompt, result require
 
 ## Deep Agent construction
 
-`NodeExecutionSpec` resolves the graph node, overlay guidance, knowledge references, and skill bindings when it is constructed. The caller reuses that specification across attempts. `NodeExecutor` reads the executor prompt, configures the model harness, and creates the workspace backend plus read-only skill-source mounts once. `run_attempt()` creates and invokes a fresh Deep Agent with current memory and a unique checkpoint thread.
+`NodeExecutionSpec` resolves the graph node, overlay guidance, knowledge references, and skill names when it is constructed. The caller reuses that specification across attempts. `NodeExecutor` reads the executor prompt, configures the model harness, and creates the workspace backend plus read-only skill mounts from the initialized registry. `run_attempt()` creates and invokes a fresh Deep Agent with current memory and a unique checkpoint thread.
 
 By default, `run_attempt()` opens the workspace's `audit/langgraph-checkpoints.sqlite` through `SqliteSaver`, invokes the agent, and closes the database connection. Supplying an explicit `checkpointer` to `NodeExecutor` overrides this default, primarily for tests or an externally managed persistence backend.
 
@@ -310,7 +310,7 @@ The checkpoint database retains raw LangGraph state for inspection and recovery.
 - Only `/memory.md` is loaded through `memory=`.
 - The default Deep Agents prompt remains appended by the SDK.
 - Graph and node overlay guidance appear in deterministic labeled sections.
-- Node skills are merged from graph and overlay bindings and only those bound skills are discoverable.
+- Node skill names are merged from graph and overlay, and only selected skills are discoverable.
 - Native filesystem tools can read allowed workspace files, including workspace-configured skills at `/skills`.
 - Only `memory.md` is writable by the agent.
 - `execute` and `task` are absent.

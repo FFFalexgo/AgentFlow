@@ -61,7 +61,7 @@ Memory and history are not shared across executions. Any cross-execution or long
 | --- | --- | --- |
 | Graph structure and routing | Approved graph | Immutable during execution |
 | Graph node prompts and result requirements | Approved graph | Immutable during execution |
-| Overlay guidance and resource bindings | Approved overlay | Immutable during execution |
+| Overlay guidance, knowledge references, and skill names | Approved overlay | Immutable during execution |
 | Memory metadata | Executor | Initialized once and read only to agents |
 | Predefined variable names, definitions, and scopes | Policy-to-graph generator and human reviewer | Read only to agents |
 | Predefined variable values | Node agents | May be assigned and revised during execution |
@@ -97,7 +97,7 @@ An overlay may add:
 - pre-run and post-run lifecycle hooks;
 - node-level guidance;
 - immutable knowledge references; and
-- skill bindings.
+- skill names.
 
 An overlay may not change node categories, prompts, result requirements, controls, branches, routes, entry nodes, policy sources, or the source memory template. A lifecycle hook may request changes to the execution's working memory through its validated result.
 
@@ -106,7 +106,7 @@ Overlay composition is deterministic:
 1. Load and validate the approved graph.
 2. Verify that the overlay target matches the exact graph.
 3. Validate every overlaid node ID and referenced resource.
-4. Append the approved guidance and resource bindings to the resolved input for each node agent without replacing graph content.
+4. Append the approved guidance, knowledge references, and skill names to the resolved input for each node agent without replacing graph content.
 5. Preserve the graph as the sole source of routing and control behavior.
 
 An overlay revision requires a new overlay version. The executor must retain the overlay identity and version in execution provenance when an overlay is used.

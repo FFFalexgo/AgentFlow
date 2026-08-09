@@ -31,15 +31,14 @@ No classes are defined. `argparse.ArgumentParser` and `argparse.Namespace` are u
 | `build_parser()` | None | Configured parser with `validate`, `run`, `resume`, and `inspect` subcommands | Central command definition used by `main()`. |
 | `main(argv=None)` | Optional argument sequence; defaults to process arguments | Integer exit code; prints expected `OSError`, `RuntimeError`, or `ValueError` failures to stderr | Stable CLI boundary and testable entry point. |
 | `_validate(arguments)` | `policy_package` path | Loads package and prints graph/package identity plus `status: valid` | Offline package validation. |
-| `_run(arguments)` | Workspace, policy-package, and optional skill-source arguments | Runs coordinator and prints final execution status as JSON | Starts a workspace that has empty finalized history. |
+| `_run(arguments)` | Workspace and policy-package arguments | Runs coordinator and prints final execution status as JSON | Starts a workspace that has empty finalized history. |
 | `_resume(arguments)` | Same inputs as `_run` | Resumes coordinator and prints reconstructed/final status | Continues an existing workspace. |
 | `_inspect(arguments)` | Same workspace-loading inputs | Prints the validated finalized history document | Readable execution inspection without exposing raw checkpoints. |
-| `_load_workspace(arguments)` | Parsed workspace, package, and skill bindings | `ExecutionWorkspace` | Shared load path for run/resume/inspect. The execution ID is inferred from the workspace directory name. |
-| `_parse_skill_sources(values)` | Repeated `REF=PATH` strings | Dictionary mapping exact refs to `Path` values | Converts CLI custom skill roots; rejects malformed and duplicate refs. |
+| `_load_workspace(arguments)` | Parsed workspace and package | `ExecutionWorkspace` | Shared load path for run/resume/inspect. The execution ID is inferred from the workspace directory name. |
 | `_print_status(command, workspace, status)` | Command name, workspace, execution status | JSON to stdout | Stable machine-readable run/resume response. |
 | `_print_json(document)` | Mapping | Sorted, indented UTF-8 JSON to stdout | Common deterministic presentation. |
 
-The CLI does not initialize workspaces. A caller must use `ExecutionWorkspace.initialize()` or another repository workflow before `run`.
+The CLI `init` command and Python callers create workspaces through `ExecutionWorkspace.initialize()` before `run`.
 
 ## `src/executor/graph.py`
 
@@ -57,13 +56,13 @@ This module owns the immutable-style policy package lifecycle.
 | --- | --- | --- | --- |
 | `load()` | Package directory and optional schema paths | Validated `PolicyGraph`; raises `ValueError` or validation errors | CLI and Python callers. |
 | Identity properties | None | `policy_id`, `graph_id`, `graph_version`, canonical `graph_hash` | Workspace layout, history identity, status output. |
-| Source-path properties | None | Package, graph, memory-template, default skills, and optional overlay paths | Workspace initialization and audit snapshot checks. |
+| Source-path properties | None | Package, graph, memory-template, default skills, and optional overlay paths | Workspace initialization and audit capture. |
 | `entry_nodes` | None | Immutable tuple in declared order | Coordinator scheduling. |
 | `hook_classes`, `hook_source_path(node_id)` | Optional overlay hooks | Copied class-reference mapping and validated package path | Workspace snapshots and lifecycle loading. |
 | `graph_guidance`, `node_guidance(node_id)` | Optional node ID | Overlay guidance or empty string | Prompt assembly through `NodeExecutionSpec`. |
 | `node(node_id)` | Node ID | Deep copy of node dictionary | Coordinator, node specification, graph-aware history validation. |
 | `knowledge_refs(node_id)` | Node ID | Merged copied list, graph first | `NodeExecutionSpec`. |
-| `skill_bindings(node_id)` | Node ID | Merged copied list, graph first | Skill validation and agent resource mounting. |
+| `skill_names(node_id)` | Node ID | Merged name list, graph first | Workspace-registry lookup and agent resource mounting. |
 
 ### Helper
 
@@ -73,45 +72,38 @@ This module owns the immutable-style policy package lifecycle.
 
 ## `src/executor/workspace.py`
 
-This module is the aggregate root for durable execution state and skill-source resolution.
+This module is the aggregate root for durable execution state and the initialized skill registry.
 
 ### Classes
 
 | Class | Responsibility | Input | Output/state | Why and where needed |
 | --- | --- | --- | --- | --- |
 | `WorkspaceError` | Domain error for unsafe, incomplete, inconsistent, or unresolvable workspace state. | Error message | `ValueError` subtype | Lets CLI and callers distinguish expected workspace failures. |
-| `ExecutionWorkspace` | Create/load one complete workspace and expose canonical paths plus graph/history/skill configuration. | Execution ID, root, `PolicyGraph`, `HistorySession`, optional skill mappings | Slotted mutable dataclass aggregate | Single object passed to coordinator, node specification, and agent boundary. |
+| `ExecutionWorkspace` | Create/load one complete workspace and expose canonical paths plus graph, history, and the validated skill registry. | Execution ID, root, `PolicyGraph`, `HistorySession`, and initialized skills | Slotted mutable dataclass aggregate | Single object passed to coordinator, node specification, and agent boundary. |
 
 ### `ExecutionWorkspace` operations
 
 | Operation | Input | Output or side effect | Why and where needed |
 | --- | --- | --- | --- |
-| Path properties | None | Paths for agents, prompt, audit, checkpoints, memory, history, resources, request metadata/files, skills, and marker | Avoids duplicated path construction across runtime layers. |
-| `initialize()` | Execution ID, graph, `RunRequest`, optional store root and skill mappings | Creates workspace, history, audit/resource snapshots, request material, memory, prompt, marker; returns aggregate | One-time preparation of a new isolated execution. |
-| `load()` | Workspace root, execution ID, original graph, optional resupplied ephemeral request and skill mappings | Validated aggregate over existing files | Required before run/resume/inspect. |
+| Path properties | None | Paths for agents, prompt, audit, checkpoints, memory, history, resources, request metadata/files, and marker | Avoids duplicated path construction across runtime layers. |
+| `initialize()` | Graph, `RunRequest`, and optional store root | Validates package skills once, generates an execution ID, creates workspace, history, audit/resource snapshots, request material, memory, prompt, marker; returns aggregate | One-time preparation of a new isolated execution. |
+| `load()` | Workspace root, original graph, and optional resupplied ephemeral request | Rebuilds the validated skill registry once and returns an aggregate over existing files | Required before run/resume/inspect. |
 | `list_resources()` / `read_resource()` | Normalized relative resource paths | Bounded workspace resource metadata or bytes | Reviewed deterministic-hook boundary. |
-| `list_request_documents()` / `read_request_document()` | Normalized logical document paths | Sanitized metadata or bounded bytes | Storage-independent deterministic-hook boundary. |
-| `validate_skill_bindings(bindings)` | Effective binding sequence | No return; raises `WorkspaceError` for missing skill or declared-version mismatch | Fail closed before invoking a node agent. |
-| `skill_directory(ref)` | Exact skill ref | Real `<source>/<name>` path | Agent backend construction. |
+| `list_request_documents()` / `read_request_document()` | Current request documents and a logical reference | Sanitized metadata or complete bytes | Convenient deterministic-hook access that rejects unavailable ephemeral documents. |
 | `_has_complete_marker(root)` | Workspace root | Boolean | Distinguishes complete from retained incomplete workspaces. |
 
 ### Helpers
 
 | Helper | Input | Output or behavior | Purpose |
 | --- | --- | --- | --- |
-| `_validate_audit_snapshots()` | Workspace root and original graph | No return; rejects missing/different snapshots or unexpected overlay | Prevents loading against altered package inputs. |
-| `_validate_execution_id()` | String | No return or `WorkspaceError` | Prevents traversal and ambiguous workspace paths. |
-| `_copy_resources()` | Optional graph resource directory and workspace destination | Recursive copy preserving relative paths | Creates a stable graph-resource snapshot. |
 | `_materialize_request()` | Typed request and request directory | Sanitized metadata plus in-process documents or retained copies | Enforces the required `retain_documents` choice. |
-| `_resolve_skill_directories()` | Ref-to-root mapping | Resolved path mapping | Validates custom source roots and prevents duplicate mounted names. |
-| `_skill_identity()` | Skill ref | `(name, version)` | Enforces `skill://<name>@<version>`. |
-| `_skill_version()` | `SKILL.md` path | Declared version or `None` | Reads optional YAML frontmatter safely. |
+| `_initialize_skills()` | Canonical package `skills/` directory | Name-to-directory mapping | Validates each skill once and constructs the workspace registry. |
 
 Important outputs of `initialize()` include an empty graph-bound history and `.complete` written last. On failure, the exact incomplete directory is retained for inspection.
 
 ## `src/executor/request.py`
 
-This module defines `RequestDocument` and `RunRequest`. A request document contains a logical name, media type, and either uploaded bytes or a caller path. A run request contains text, documents, and the required `retain_documents` boolean. The module validates safe unique names, existing non-symlink paths, explicit retention, and non-empty requests. `request_document_tools()` exposes only `list_request_documents` and `read_request_document` with deterministic byte and media bounds.
+This module defines `RequestDocument` and `RunRequest`. A request document contains a logical name, media type, and either uploaded bytes or a caller path. A run request contains text, documents, and the required `retain_documents` boolean. The module validates safe unique names, existing non-symlink paths, explicit retention, and non-empty requests. Plain `list_request_documents()` and `read_request_document()` functions support ordinary Python callers; the reader returns complete bytes. `request_document_tools()` provides equivalent agent tools with bounded text chunking and media formatting.
 
 ## `src/executor/history.py`
 
@@ -152,6 +144,10 @@ This module owns validated in-memory history and crash-resistant finalized write
 | `load_hook_class()` | Load one audited concrete hook subclass from a `<path>:<class>` reference. |
 | `apply_hook_result()` | Atomically apply an optional hook-requested memory replacement. |
 
+`Hook.invoke_agent()` accepts an instruction plus selected resource paths, optional request-document tools, ordinary tools, and skill names. Resource selections are trusted hook configuration and are not deduplicated; the helper enforces path safety, existence, count, and total-byte limits. Skill names are looked up in the workspace registry, and repeated skill names are mounted once.
+
+`HookExecutor.pre_run()` and `post_run()` call the shared `_run()` implementation with the corresponding lifecycle ID. `_run()` skips an absent or previously completed hook, assigns the next attempt number, loads the audited class, applies the validated result, and appends one schema-validated hook-history entry. Failures are persisted before being raised as `HookError`. `current_hook_id` exposes the active lifecycle phase for live visualization and is cleared on both success and failure.
+
 ## `src/executor/node.py`
 
 This module defines the resolved execution input and bounded semantic output for a node attempt.
@@ -160,8 +156,8 @@ This module defines the resolved execution input and bounded semantic output for
 
 | Type | Responsibility | Input | Output/state | Why and where needed |
 | --- | --- | --- | --- | --- |
-| `NodeExecutionSpec` | Resolve one graph node plus additive guidance/references/bindings and validate skills. | Workspace `InitVar` and node ID | Frozen slotted dataclass with copied node and tuple-backed refs/bindings | Clean handoff from deterministic coordinator to agent layer. |
-| `NodeExecutionSpecError` | Report unknown nodes or invalid/unavailable skill bindings. | Message | `ValueError` subtype | Coordinator maps preparation failure to `missing_input`. |
+| `NodeExecutionSpec` | Resolve one graph node plus additive guidance, references, and skill names. | Workspace `InitVar` and node ID | Frozen slotted dataclass with copied node and tuple-backed references and skill names | Clean handoff from deterministic coordinator to agent layer. |
+| `NodeExecutionSpecError` | Report unknown nodes or unavailable selected skills. | Message | `ValueError` subtype | Coordinator maps preparation failure to `missing_input`. |
 | `NodeResult` | Parse and bound the agent's semantic response. | Summary, optional outcome, evidence refs, reason codes | Pydantic model with forbidden extras and unique lists | Deep Agent response format, runtime validation, history result. |
 | `SummaryText` | Annotated string contract | String | Stripped 1–10,000 character value | Bounds result summaries. |
 | `OutcomeText` | Annotated identifier contract | String | Stripped lowercase identifier up to 128 characters | Safe decide outcomes. |
@@ -282,7 +278,7 @@ This module builds the isolated model runtime for each node attempt.
 | Class | Responsibility | Input | Output/state | Why and where needed |
 | --- | --- | --- | --- | --- |
 | `DeepAgentConfigurationError` | Report invalid model or attempt configuration. | Message | `ValueError` subtype | Fails before unsafe or ambiguous agent construction. |
-| `BoundSkillsIndex` | Minimal backend that lists only selected skill directory names. | Sequence of names | `BackendProtocol` implementation with root-only `ls()` | Prevents node and hook agents from enumerating unselected skills. |
+| `SkillsIndex` | Minimal backend that lists only selected skill directory names. | Sequence of names | `BackendProtocol` implementation with root-only `ls()` | Prevents node and hook agents from enumerating unselected skills. |
 | `NodeExecutor` | Reuse stable workspace/checkpoint resources while creating a fresh bounded Deep Agent per graph-node attempt. | Workspace, node model, and harness profile key | Model, SQLite saver, prompt, workspace backend, memory source, per-node resource cache | Graph-node execution boundary called by coordinator. |
 
 ### `NodeExecutor` operations
@@ -306,7 +302,7 @@ This module builds the isolated model runtime for each node attempt.
 | Subagents | Empty list; general-purpose subagent disabled in harness profile |
 | Excluded harness tool | `execute` |
 | Memory source | Workspace `/memory.md` |
-| Backend | Workspace filesystem, optionally composed with only bound skills |
+| Backend | Workspace filesystem, optionally composed with only selected skills |
 | Response format | `NodeResult` |
 | Checkpointer | SQLite at `audit/langgraph-checkpoints.sqlite` |
 | Invocation thread | `<execution_id>:<node_id>:<attempt>` |
@@ -315,7 +311,7 @@ This module builds the isolated model runtime for each node attempt.
 
 | Function | Input | Output | Why and where needed |
 | --- | --- | --- | --- |
-| `filesystem_permissions()` | Workspace, optional bound skill names, and memory-write flag | Ordered list of `FilesystemPermission` rules | Shared fail-closed filesystem boundary for node and hook agents. |
+| `filesystem_permissions()` | Workspace, optional selected skill names, and memory-write flag | Ordered list of `FilesystemPermission` rules | Shared fail-closed filesystem boundary for node and hook agents. |
 
 ## `src/executor/guidance/executor.md`
 

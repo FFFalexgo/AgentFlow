@@ -37,7 +37,7 @@ The supported hook-authoring surface is intentionally small:
 | --- | --- |
 | `attempt()` | Required method containing the hook behavior. It must return `HookResult`. |
 | `invoke_agent(instruction, resources=(), include_request=False, tools=(), skills=())` | Optional helper that invokes one bounded Deep Agent and returns `HookResult`. It may be called once per attempt. |
-| `self.workspace` | Live `ExecutionWorkspace` used by deterministic hook code. Use `list_resources()` and `read_resource()` for graph resources, or `list_request_documents()` and `read_request_document()` for request documents. |
+| `self.workspace` | Live `ExecutionWorkspace` used by hook code. Use `list_resources()` and `read_resource()` for graph resources, or `list_request_documents()` and `read_request_document()` for request documents. |
 | `self.node_id` | Lifecycle node ID: `pre_run` or `post_run`. |
 | `self.attempt_number` | One-based attempt number for the current lifecycle phase. |
 | `HookResult.summary` | Required summary of what the hook did. |
@@ -49,7 +49,7 @@ Model objects, model IDs, harness profile keys, checkpointers, usage callbacks, 
 
 A hook may:
 
-- Read bounded graph resources and request documents through the supported `self.workspace` methods when deterministic Python needs their content.
+- Read graph resources and request documents through the supported `self.workspace` methods when deterministic Python needs their content.
 - Perform deterministic Python work.
 - Call any number of ordinary helper functions defined in the same file or imported from installed packages.
 - Call `invoke_agent()` once with exact graph resources, optional request access, resolved Python tools, and workspace skill names when model work is required.
@@ -146,9 +146,9 @@ class PreRunHook(Hook):
         )
 ```
 
-Resource paths are exact paths relative to workspace `resources/`. The executor rejects traversal, duplicates, missing resources, more than ten resources, and more than 20 MiB of total data. With `include_request=True`, the hook agent receives `list_request_documents` and `read_request_document`; the default exposes neither request tool.
+Resource paths are exact paths relative to workspace `resources/`. Each path should appear once in the sequence; the executor does not deduplicate hook-authored selections. The executor rejects traversal, missing resources, more than ten selected paths, and more than 20 MiB of total data. With `include_request=True`, the hook agent receives `list_request_documents` and `read_request_document`; the default exposes neither request tool.
 
-`skills` contains human-facing skill directory names such as `paystub-ocr`, not `skill://` references or filesystem paths. The hook resolves each name against custom skill sources already configured on `ExecutionWorkspace`, then falls back to the policy package's `skills/` directory. Only selected skills are mounted under the virtual `/skills` directory and granted read permission. Missing, unsafe, or duplicate names fail the hook attempt.
+`skills` contains human-facing skill directory names such as `paystub-ocr`, not filesystem paths. The hook looks up each name in the skill registry created when the workspace was initialized or loaded. Only selected skills are mounted under the virtual `/skills` directory and granted read permission. Missing or unsafe names fail the hook attempt; repeated names are mounted once.
 
 `tools` contains already-created LangChain tools, callables, or supported tool dictionaries. The hook passes them directly to Deep Agent. Tools are trusted hook code and are not resolved or sandboxed by `ExecutionWorkspace`.
 
@@ -167,6 +167,8 @@ Hook files are loaded as standalone modules. Keep helper functions in the same f
 `pre_run` completes before the first graph node. `post_run` runs after the graph reaches any terminal status. A failed pre-run prevents graph execution. A failed post-run preserves the graph status but makes the command report the hook failure. Resume skips a hook that already completed and retries a failed hook with the next attempt number.
 
 One `HookExecutor` instance owns both phases for a workspace. It contains hook model configuration, dynamic class loading, attempt numbering, invocation, result application, and hook-history persistence. `ExecutionCoordinator` only calls `hook.pre_run()` and `hook.post_run()`.
+
+Each attempted hook produces one finalized history entry. Common identity and start-time fields are established before loading the hook class. A successful attempt applies the optional memory replacement before recording `status="completed"`. A failed attempt records `status="failed"`, a null result, and one retryable `hook_error`, then raises `HookError` to the coordinator. `agent_record` and `usage` remain null when the hook did not invoke its agent.
 
 Hooks are node-like execution records but are not graph nodes. Their attempts are stored under `hook_entries` in the existing `node-history.json`:
 

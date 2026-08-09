@@ -45,14 +45,12 @@ ATTEMPT_MESSAGES = [
 def initialized_workspace(
     tmp_path: Path,
     policy_package: Path = POLICY_PACKAGE,
-    skill_directories: dict[str, Path] | None = None,
 ) -> ExecutionWorkspace:
     graph = PolicyGraph.load(policy_package)
     inputs = tmp_path / "source-inputs"
     inputs.mkdir()
     (inputs / "case.md").write_text("Case evidence.\n", encoding="utf-8")
     return ExecutionWorkspace.initialize(
-        execution_id="execution_001",
         workspace_store_root=tmp_path / "runtime",
         graph=graph,
         request=RunRequest(
@@ -66,21 +64,17 @@ def initialized_workspace(
             ),
             retain_documents=True,
         ),
-        skill_directories=skill_directories,
     )
 
 
 def create_skill(
     directory: Path,
     name: str,
-    *,
-    version: str | None = None,
 ) -> Path:
     directory.mkdir(parents=True)
-    metadata = "" if version is None else f'metadata:\n  version: "{version}"\n'
     (directory / "SKILL.md").write_text(
         f"---\nname: {name}\ndescription: {name} test skill.\n"
-        f"{metadata}---\n",
+        "---\n",
         encoding="utf-8",
     )
     return directory
@@ -178,7 +172,7 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert captured["backend"].cwd == workspace.root.resolve()
     assert captured["backend"].virtual_mode is True
     assert captured["config"]["configurable"] == {
-        "thread_id": f"execution_001:{NODE_ID}:1"
+        "thread_id": f"{workspace.execution_id}:{NODE_ID}:1"
     }
     assert len(captured["config"]["callbacks"].handlers) == 1
     assert runtime.current_usage is None
@@ -372,37 +366,26 @@ def test_backend_rejects_paths_outside_workspace(
     assert response.error == "invalid_path"
 
 
-def test_skill_bindings_merge_in_order_before_agent_creation(
+def test_skill_names_mount_in_order_before_agent_creation(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    graph_source = tmp_path / "graph-source"
-    overlay_source = tmp_path / "overlay-source"
-    create_skill(graph_source / "graph", "graph")
-    create_skill(overlay_source / "overlay", "overlay")
-    workspace = initialized_workspace(
-        tmp_path,
-        skill_directories={
-            "skill://graph@1": graph_source,
-            "skill://overlay@1": overlay_source,
-        },
-    )
+    package = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    create_skill(package / "skills" / "graph", "graph")
+    create_skill(package / "skills" / "overlay", "overlay")
+    workspace = initialized_workspace(tmp_path, package)
     monkeypatch.setattr(
         PolicyGraph,
-        "skill_bindings",
-        lambda *_: [
-            {"ref": "skill://graph@1"},
-            {"ref": "skill://overlay@1"},
-        ],
+        "skill_names",
+        lambda *_: ["graph", "overlay"],
     )
     _, _, _, captured, _ = capture_attempt(monkeypatch, workspace)
     assert captured["skills"] == ["/skills"]
     assert not (workspace.root / "skills").exists()
-    assert (graph_source / "graph" / "SKILL.md").is_file()
-    assert (overlay_source / "overlay" / "SKILL.md").is_file()
+    assert tuple(workspace.skills) == ("graph", "overlay")
 
 
-def test_skill_binding_uses_policy_package_skills_by_default(
+def test_skill_name_uses_workspace_skill_registry(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -411,8 +394,8 @@ def test_skill_binding_uses_policy_package_skills_by_default(
     workspace = initialized_workspace(tmp_path, package)
     monkeypatch.setattr(
         PolicyGraph,
-        "skill_bindings",
-        lambda *_: [{"ref": "skill://required@1"}],
+        "skill_names",
+        lambda *_: ["required"],
     )
     _, _, _, captured, _ = capture_attempt(monkeypatch, workspace)
     assert captured["skills"] == ["/skills"]
@@ -423,7 +406,7 @@ def test_skill_binding_uses_policy_package_skills_by_default(
     assert b"name: required" in response.content
 
 
-def test_node_backend_exposes_only_bound_package_skills(
+def test_node_backend_exposes_only_selected_package_skills(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -436,8 +419,8 @@ def test_node_backend_exposes_only_bound_package_skills(
     workspace = initialized_workspace(tmp_path, package)
     monkeypatch.setattr(
         PolicyGraph,
-        "skill_bindings",
-        lambda *_: [{"ref": "skill://required@1"}],
+        "skill_names",
+        lambda *_: ["required"],
     )
     _, _, _, captured, _ = capture_attempt(monkeypatch, workspace)
 
@@ -460,33 +443,6 @@ def test_node_backend_exposes_only_bound_package_skills(
     )
     assert message.status == "success"
     assert "VALUE = 1" in message.content
-
-
-def test_skill_version_is_checked_only_when_declared(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    package = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
-    create_skill(
-        package / "skills" / "versioned",
-        "versioned",
-        version="1.2.0",
-    )
-    workspace = initialized_workspace(tmp_path, package)
-    monkeypatch.setattr(
-        PolicyGraph,
-        "skill_bindings",
-        lambda *_: [{"ref": "skill://versioned@1.2.0"}],
-    )
-    NodeExecutionSpec(workspace=workspace, node_id=NODE_ID)
-
-    monkeypatch.setattr(
-        PolicyGraph,
-        "skill_bindings",
-        lambda *_: [{"ref": "skill://versioned@2.0.0"}],
-    )
-    with pytest.raises(NodeExecutionSpecError, match="version mismatch"):
-        NodeExecutionSpec(workspace=workspace, node_id=NODE_ID)
 
 
 def test_configured_sqlite_checkpointer_persists_raw_attempt_state(
@@ -544,8 +500,8 @@ def test_unresolved_workspace_skill_fails_before_agent_creation(
     workspace = initialized_workspace(tmp_path)
     monkeypatch.setattr(
         PolicyGraph,
-        "skill_bindings",
-        lambda *_: [{"ref": "skill://required@1"}],
+        "skill_names",
+        lambda *_: ["required"],
     )
     calls = 0
 
@@ -561,7 +517,7 @@ def test_unresolved_workspace_skill_fails_before_agent_creation(
     )
     monkeypatch.setattr(deepagent_module, "create_deep_agent", factory)
 
-    with pytest.raises(NodeExecutionSpecError, match="Configured skill"):
+    with pytest.raises(NodeExecutionSpecError, match="unavailable: required"):
         NodeExecutionSpec(
             workspace=workspace,
             node_id=NODE_ID,

@@ -28,7 +28,7 @@ Implementation follows the phases in the testing and delivery roadmap. It does n
 
 These boundaries resolve requirements that appear in more than one design document.
 
-- Phase 1 implements overlay validation and reference merging. Phase 2 maps validated skill bindings to native Deep Agents skills.
+- Phase 1 implements overlay validation and reference merging. Phase 2 maps validated skill names to native Deep Agents skills.
 - Phase 1 implements schema-valid atomic history writes. Phase 3 adds graph-aware attempt, result, and routing cross-validation.
 - Phase 1 establishes `PolicyGraph`, `ExecutionWorkspace`, and `HistorySession`. Phase 3 coordinates them directly without an outer workflow.
 - Phase 1 uses small deterministic graph, overlay, memory, and history fixtures. Phase 4 integrates the complete paystub bundle.
@@ -63,7 +63,7 @@ Completed:
 - Native `/memory.md` loading for current working memory.
 - Workspace-rooted virtual filesystem access with fail-closed permissions.
 - Harness-profile removal of `execute` and the general-purpose `task` subagent.
-- Fail-closed graph-and-overlay skill resolution from workspace `skills/`, configured from package defaults and optional per-binding source overrides.
+- Fail-closed graph-and-overlay skill selection from the workspace's initialization-time package-skill registry.
 - Unique checkpoint thread IDs and fresh agent construction for every attempt.
 - Direct coordinator state reconstructed from the graph and finalized history.
 - Sequential independent entry-path scheduling and deterministic category routing.
@@ -72,7 +72,7 @@ Completed:
 - Native SQLite checkpointing only inside Deep Agent attempts.
 - Package-backed workspace reconstruction and audit-snapshot verification on resume.
 - Exactly-once reconciliation for interrupted and already-finalized attempts.
-- `validate`, `run`, `resume`, and `inspect` CLI commands with original-package reload and optional custom skill-source bindings.
+- `validate`, `run`, `resume`, and `inspect` CLI commands with original-package reload and canonical package skills.
 
 ## Phase 1: Graph and history contracts
 
@@ -109,7 +109,7 @@ Primary files:
 - Resolve graph and overlay references through `PolicyGraph` methods.
 - Preserve graph order followed by overlay-only additions.
 - Collapse duplicates by their first-seen reference.
-- Use the same function for knowledge references and skill bindings.
+- Merge knowledge references by `ref` and skill-name strings by name.
 - Return new collections without modifying the source graph or overlay.
 
 Primary files:
@@ -147,7 +147,7 @@ Primary files:
 - Implement `ExecutionWorkspace.initialize()` for new workspaces and `ExecutionWorkspace.load()` for existing workspaces and resume.
 - Copy graph, optional overlay, and memory-template sources without reserialization under audit-only names.
 - Create root working `memory.md` from the package template while substituting its execution-ID placeholder.
-- Retain default package skills and optional per-binding custom source paths without copying skill content.
+- Validate and retain the canonical package skill registry without copying skill content.
 - Create the final execution directory directly without a temporary or staging workspace.
 - Write `.complete` only after all workspace artifacts and history are created and validated.
 - Retain incomplete workspaces on failure and report their exact locations.
@@ -167,7 +167,7 @@ Phase 1 is complete when:
 - Unsupported topology and invalid controls return stable errors.
 - Matching and mismatched overlay targets behave correctly.
 - Knowledge and skill merges are deterministic and non-mutating.
-- `PolicyGraph` loads once with or without an overlay and owns graph identity and merged bindings.
+- `PolicyGraph` loads once with or without an overlay and owns graph identity, merged knowledge references, and merged skill names.
 - `ExecutionWorkspace` initializes and loads with its graph and history session attached.
 - Incomplete workspaces are retained for inspection and rejected by `load()`.
 - No directory-level staging, rename, or cleanup occurs during initialization.
@@ -195,7 +195,7 @@ Required checks:
 7. Root the native filesystem backend at the execution workspace.
 8. Enforce read and write permissions with tests.
 9. Remove `execute` and disable the general-purpose `task` subagent.
-10. Resolve merged node skills to existing native skill directories and reject unresolved bindings before agent creation.
+10. Resolve merged node skill names through the workspace registry and reject unavailable names before agent creation.
 11. Assign a unique thread ID to every attempt.
 
 Primary files:

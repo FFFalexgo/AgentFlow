@@ -41,7 +41,7 @@ def overlay(graph: dict) -> dict:
             NODE_ID: {
                 "guidance": "Use only applicable evidence.",
                 "knowledge_refs": [{"ref": "reference://additional@1"}],
-                "skills": [{"ref": "skill://additional@1"}],
+                "skills": ["additional"],
             }
         },
     }
@@ -200,22 +200,13 @@ def test_policy_graph_rejects_hook_path_traversal(
         PolicyGraph.load(package_root)
 
 
-@pytest.mark.parametrize(
-    ("field", "method_name", "new_ref"),
-    [
-        ("knowledge_refs", "knowledge_refs", "reference://new@1"),
-        ("skills", "skill_bindings", "skill://new@1"),
-    ],
-)
 def test_reference_resolution_is_deterministic_and_non_mutating(
     tmp_path: Path,
     graph: dict,
     overlay: dict,
-    field: str,
-    method_name: str,
-    new_ref: str,
 ) -> None:
-    overlay["nodes"][NODE_ID][field] = [{"ref": new_ref}]
+    new_ref = "reference://new@1"
+    overlay["nodes"][NODE_ID]["knowledge_refs"] = [{"ref": new_ref}]
     overlay_before = copy.deepcopy(overlay)
     package_root = shutil.copytree(
         POLICY_PACKAGE,
@@ -223,8 +214,37 @@ def test_reference_resolution_is_deterministic_and_non_mutating(
     )
     write_overlay(package_root, overlay)
     policy_graph = PolicyGraph.load(package_root)
-    merged = getattr(policy_graph, method_name)(NODE_ID)
+    merged = policy_graph.knowledge_refs(NODE_ID)
     assert [item["ref"] for item in merged] == [new_ref]
     assert overlay == overlay_before
     merged[0]["ref"] = "changed"
-    assert getattr(policy_graph, method_name)(NODE_ID)[0]["ref"] == new_ref
+    assert policy_graph.knowledge_refs(NODE_ID)[0]["ref"] == new_ref
+
+
+def test_skill_names_merge_in_order_without_duplicates(
+    tmp_path: Path,
+    graph: dict,
+    overlay: dict,
+) -> None:
+    graph["nodes"][NODE_ID]["skills"] = ["graph-skill", "shared"]
+    overlay["nodes"][NODE_ID]["skills"] = ["shared", "overlay-skill"]
+    overlay["overlay_metadata"]["target_graph"]["graph_hash"] = (
+        canonical_graph_hash(graph)
+    )
+    package_root = shutil.copytree(
+        POLICY_PACKAGE,
+        tmp_path / "policy-package",
+    )
+    (package_root / "graph.json").write_text(
+        json.dumps(graph),
+        encoding="utf-8",
+    )
+    write_overlay(package_root, overlay)
+
+    policy_graph = PolicyGraph.load(package_root)
+
+    assert policy_graph.skill_names(NODE_ID) == [
+        "graph-skill",
+        "shared",
+        "overlay-skill",
+    ]

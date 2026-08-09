@@ -35,7 +35,6 @@ def test_one_bounded_node_runs_live_through_bedrock(
         tmp_path,
         entries=["process"],
         nodes={"process": node("process")},
-        execution_id="live_bedrock_001",
     )
     registered: list[Any] = []
     original_register = deepagent_module.register_harness_profile

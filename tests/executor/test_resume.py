@@ -36,7 +36,6 @@ def test_resume_records_interrupted_attempt_once_then_retries(
     graph = PolicyGraph.load(package)
     reloaded = ExecutionWorkspace.load(
         workspace.root,
-        execution_id=workspace.execution_id,
         graph=graph,
     )
     retry = ScriptedRunner({"process": [{"summary": "Recovered."}]})
@@ -56,7 +55,6 @@ def test_resume_records_interrupted_attempt_once_then_retries(
 
     again = ExecutionWorkspace.load(
         workspace.root,
-        execution_id=workspace.execution_id,
         graph=PolicyGraph.load(package),
     )
     final_state = coordinator(
@@ -87,7 +85,6 @@ def test_resume_reruns_same_attempt_when_no_checkpoint_exists(
 
     reloaded = ExecutionWorkspace.load(
         workspace.root,
-        execution_id=workspace.execution_id,
         graph=PolicyGraph.load(package),
     )
     retry = ScriptedRunner({"process": [{"summary": "Recovered."}]})
@@ -130,7 +127,6 @@ def test_resume_does_not_duplicate_history_finalized_before_checkpoint(
 
     reloaded = ExecutionWorkspace.load(
         workspace.root,
-        execution_id=workspace.execution_id,
         graph=PolicyGraph.load(package),
     )
     state = coordinator(

@@ -3,29 +3,24 @@
 import json
 import re
 import shutil
-from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from importlib.resources import files
 from pathlib import Path
 from typing import Any, ClassVar
-
-import yaml
 
 from executor.graph import PolicyGraph
 from executor.history import HistorySession
 from executor.request import (
     MAX_DOCUMENT_BYTES,
-    MAX_TEXT_CHUNK_BYTES,
     RequestDocument,
     RunRequest,
+    list_request_documents,
+    read_request_document,
 )
 from executor.validation import validate_relative_path
 
 SAFE_PATH_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-SKILL_REF = re.compile(
-    r"^skill://([A-Za-z0-9][A-Za-z0-9._-]*)@([^/]+)$"
-)
-SKILL_FRONTMATTER = re.compile(r"^---\s*\n(.*?)\n---(?:\s*\n|$)", re.DOTALL)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_WORKSPACE_STORE_ROOT = PROJECT_ROOT / "runtime"
 MAX_RESOURCE_READ_BYTES = 20 * 1024 * 1024
@@ -58,7 +53,7 @@ class ExecutionWorkspace:
     root: Path
     graph: PolicyGraph
     history: HistorySession
-    skill_directories: dict[str, Path] = field(default_factory=dict)
+    skills: dict[str, Path] = field(default_factory=dict)
     request_documents: tuple[RequestDocument, ...] = ()
     request_record: dict[str, Any] = field(default_factory=dict)
 
@@ -142,49 +137,22 @@ class ExecutionWorkspace:
     ) -> bytes:
         """Read one bounded graph-resource range for deterministic hooks."""
 
+        if offset < 0:
+            raise WorkspaceError("offset must not be negative")
+        if limit < 1 or limit > MAX_RESOURCE_READ_BYTES:
+            raise WorkspaceError(
+                f"limit must be between 1 and {MAX_RESOURCE_READ_BYTES} bytes"
+            )
         path = _bounded_workspace_path(
             self.resources_directory,
             relative_path,
         )
-        return _read_bounded(
-            path,
-            offset,
-            limit,
-            max_limit=MAX_RESOURCE_READ_BYTES,
-        )
-
-    def list_request_documents(self) -> list[dict[str, Any]]:
-        """List sanitized request documents for deterministic hook code."""
-
-        return [dict(item) for item in self.request_record["documents"]]
-
-    def read_request_document(
-        self,
-        relative_path: str,
-        offset: int = 0,
-        limit: int = 16_000,
-    ) -> bytes:
-        """Read one bounded request-document range for deterministic hooks."""
-
-        validate_relative_path(relative_path)
-        document = next(
-            (
-                item
-                for item in self.request_documents
-                if item.reference == relative_path
-            ),
-            None,
-        )
-        if document is None:
-            raise WorkspaceError(
-                f"Request document is unavailable: {relative_path}"
-            )
-        _validate_read_bounds(offset, limit)
-        data = document.read(offset, limit)
-        return data[:limit]
+        with path.open("rb") as stream:
+            stream.seek(offset)
+            return stream.read(limit)
 
     def require_request_documents(self) -> None:
-        """Fail before model use when ephemeral documents are unavailable."""
+        """Fail when ephemeral request documents are unavailable."""
 
         expected = {
             item["name"] for item in self.request_record["documents"]
@@ -197,43 +165,17 @@ class ExecutionWorkspace:
                 + ", ".join(missing)
             )
 
-    @property
-    def skills_directory(self) -> Path:
-        """Return the policy package's default native skills directory."""
+    def list_request_documents(self) -> list[dict[str, Any]]:
+        """List the request documents available to this workspace."""
 
-        return self.graph.skills_directory
+        self.require_request_documents()
+        return list_request_documents(self.request_documents)
 
-    def validate_skill_bindings(
-        self,
-        bindings: Sequence[Mapping[str, Any]],
-    ) -> None:
-        """Validate node bindings against configured skill sources."""
+    def read_request_document(self, reference: str) -> bytes:
+        """Read one complete request document from this workspace."""
 
-        for binding in bindings:
-            ref = binding["ref"]
-            _, expected_version = _skill_identity(ref)
-            skill_file = self.skill_directory(ref) / "SKILL.md"
-            if not skill_file.is_file():
-                raise WorkspaceError(
-                    f"Configured skill does not exist for binding {ref!r}: "
-                    f"{skill_file}"
-                )
-            actual_version = _skill_version(skill_file)
-            if (
-                actual_version is not None
-                and actual_version != expected_version
-            ):
-                raise WorkspaceError(
-                    f"Skill version mismatch for binding {ref!r}: "
-                    f"SKILL.md declares {actual_version!r}."
-                )
-
-    def skill_directory(self, ref: str) -> Path:
-        """Return the real directory for one configured skill binding."""
-
-        name, _ = _skill_identity(ref)
-        source = self.skill_directories.get(ref, self.skills_directory)
-        return source / name
+        self.require_request_documents()
+        return read_request_document(self.request_documents, reference)
 
     @property
     def complete_marker_path(self) -> Path:
@@ -257,22 +199,18 @@ class ExecutionWorkspace:
     def initialize(
         cls,
         *,
-        execution_id: str,
         graph: PolicyGraph,
         request: RunRequest,
         workspace_store_root: str | Path | None = None,
-        skill_directories: Mapping[str, Path] | None = None,
     ) -> "ExecutionWorkspace":
         """Create and return one new execution workspace."""
 
-        _validate_execution_id(execution_id)
+        skills = _initialize_skills(graph.skills_directory)
+        execution_id = datetime.now(timezone.utc).strftime("exec_%Y%m%d_%H%M%S")
         store_root = (
             DEFAULT_WORKSPACE_STORE_ROOT
             if workspace_store_root is None
             else Path(workspace_store_root)
-        )
-        resolved_skill_directories = _resolve_skill_directories(
-            skill_directories or {}
         )
         policy_root = store_root.resolve() / graph.policy_id
         workspace_root = policy_root / execution_id
@@ -289,7 +227,7 @@ class ExecutionWorkspace:
         policy_root.mkdir(parents=True, exist_ok=True)
         try:
             workspace_root.mkdir()
-        except Exception as error:
+        except OSError as error:
             raise WorkspaceError(
                 f"Cannot create execution workspace at {workspace_root}: "
                 f"{error}"
@@ -340,14 +278,19 @@ class ExecutionWorkspace:
             memory = graph.memory_template_path.read_bytes()
             placeholder = b"<execution_id>"
             if memory.count(placeholder) != 1:
-                raise WorkspaceError(
+                raise ValueError(
                     "The policy graph package memory.md must contain exactly "
                     "one <execution_id> placeholder."
                 )
             memory_path.write_bytes(
                 memory.replace(placeholder, execution_id.encode("utf-8"))
             )
-            _copy_resources(graph.resources_directory, resources_directory)
+            if graph.resources_directory is not None:
+                shutil.copytree(
+                    graph.resources_directory,
+                    resources_directory,
+                    dirs_exist_ok=True,
+                )
             request_documents = _materialize_request(
                 request,
                 request_directory,
@@ -361,7 +304,7 @@ class ExecutionWorkspace:
                 cls.COMPLETE_MARKER_CONTENT,
                 encoding="utf-8",
             )
-        except Exception as error:
+        except (OSError, ValueError) as error:
             raise WorkspaceError(
                 "Workspace initialization failed; the incomplete workspace "
                 f"was retained at {workspace_root}. Cause: {error}"
@@ -372,7 +315,7 @@ class ExecutionWorkspace:
             root=workspace_root,
             graph=graph,
             history=history,
-            skill_directories=resolved_skill_directories,
+            skills=skills,
             request_documents=request_documents,
             request_record=request.metadata(),
         )
@@ -382,41 +325,18 @@ class ExecutionWorkspace:
         cls,
         root: Path,
         *,
-        execution_id: str,
         graph: PolicyGraph,
         request: RunRequest | None = None,
-        skill_directories: Mapping[str, Path] | None = None,
     ) -> "ExecutionWorkspace":
         """Load one complete workspace using its original graph package."""
 
-        _validate_execution_id(execution_id)
-        resolved_skill_directories = _resolve_skill_directories(
-            skill_directories or {}
-        )
+        skills = _initialize_skills(graph.skills_directory)
         workspace_root = root.resolve()
-        if workspace_root.name != execution_id:
-            raise WorkspaceError(
-                f"Workspace directory {workspace_root.name!r} does not match "
-                f"execution ID {execution_id!r}."
-            )
-        if workspace_root.parent.name != graph.policy_id:
-            raise WorkspaceError(
-                f"Workspace policy directory {workspace_root.parent.name!r} "
-                f"does not match graph policy ID {graph.policy_id!r}."
-            )
+        execution_id = workspace_root.name
         if not cls._has_complete_marker(workspace_root):
             raise WorkspaceError(
                 f"Execution workspace is incomplete: {workspace_root}"
             )
-        if (
-            (workspace_root / "inputs").exists()
-            and not (workspace_root / cls.REQUEST_DIRECTORY_NAME).exists()
-        ):
-            raise WorkspaceError(
-                "Unsupported legacy workspace layout with inputs/; "
-                "initialize a new execution workspace."
-            )
-
         required_paths = [
             workspace_root
             / cls.AGENTS_DIRECTORY_NAME
@@ -435,7 +355,6 @@ class ExecutionWorkspace:
             raise WorkspaceError(
                 f"Complete workspace paths are missing: {', '.join(missing)}"
             )
-        _validate_audit_snapshots(workspace_root, graph)
         request_record = _load_request_record(
             workspace_root / cls.REQUEST_DIRECTORY_NAME / cls.REQUEST_FILENAME
         )
@@ -454,68 +373,10 @@ class ExecutionWorkspace:
             root=workspace_root,
             graph=graph,
             history=history,
-            skill_directories=resolved_skill_directories,
+            skills=skills,
             request_documents=request_documents,
             request_record=request_record,
         )
-
-
-def _validate_audit_snapshots(
-    workspace_root: Path,
-    graph: PolicyGraph,
-) -> None:
-    audit_directory = workspace_root / ExecutionWorkspace.AUDIT_DIRECTORY_NAME
-    expected = {
-        Path("source-graph.json"): graph.graph_path,
-        Path("source-memory-template.md"): graph.memory_template_path,
-    }
-    if graph.overlay_path is not None:
-        expected[Path("source-overlay.json")] = graph.overlay_path
-    for node_id in graph.hook_classes:
-        source = graph.hook_source_path(node_id)
-        expected[source.relative_to(graph.package_root)] = source
-    for relative_path, source in expected.items():
-        snapshot = audit_directory / relative_path
-        try:
-            matches = snapshot.read_bytes() == source.read_bytes()
-        except OSError as error:
-            raise WorkspaceError(
-                f"Cannot verify workspace audit snapshot {snapshot}: {error}"
-            ) from error
-        if not matches:
-            raise WorkspaceError(
-                f"Workspace audit snapshot does not match the original "
-                f"policy graph package: {snapshot}"
-            )
-    unexpected_overlay = audit_directory / "source-overlay.json"
-    if graph.overlay_path is None and unexpected_overlay.exists():
-        raise WorkspaceError(
-            "Workspace contains an overlay snapshot but the original policy "
-            "graph package does not."
-        )
-
-def _validate_execution_id(execution_id: str) -> None:
-    if (
-        not SAFE_PATH_SEGMENT.fullmatch(execution_id)
-        or execution_id in {".", ".."}
-    ):
-        raise WorkspaceError(
-            "execution_id must be one safe path segment containing letters, "
-            "numbers, dots, underscores, or hyphens."
-        )
-
-
-def _copy_resources(source: Path | None, target: Path) -> None:
-    if source is None:
-        return
-    for path in source.rglob("*"):
-        relative = path.relative_to(source)
-        destination = target / relative
-        if path.is_dir():
-            destination.mkdir(parents=True, exist_ok=True)
-        elif path.is_file():
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, destination)
 
 
 def _materialize_request(
@@ -660,85 +521,30 @@ def _bounded_workspace_path(root: Path, relative_path: str) -> Path:
     ):
         raise WorkspaceError(f"Workspace file does not exist: {relative_path}")
     return path
-def _validate_read_bounds(offset: int, limit: int) -> None:
-    if offset < 0:
-        raise WorkspaceError("offset must not be negative")
-    if limit < 1 or limit > MAX_TEXT_CHUNK_BYTES:
+
+
+def _initialize_skills(skills_directory: Path) -> dict[str, Path]:
+    """Validate and index the policy package's skills once."""
+
+    if not skills_directory.exists():
+        return {}
+    if skills_directory.is_symlink() or not skills_directory.is_dir():
         raise WorkspaceError(
-            f"limit must be between 1 and {MAX_TEXT_CHUNK_BYTES} bytes"
+            f"Skills path must be a real directory: {skills_directory}"
         )
 
-
-def _read_bounded(
-    path: Path,
-    offset: int,
-    limit: int,
-    *,
-    max_limit: int = MAX_TEXT_CHUNK_BYTES,
-) -> bytes:
-    if offset < 0 or limit < 1 or limit > max_limit:
-        raise WorkspaceError(
-            f"offset must be non-negative and limit at most {max_limit} bytes"
-        )
-    with path.open("rb") as stream:
-        stream.seek(offset)
-        return stream.read(limit)
-
-
-def _resolve_skill_directories(
-    directories: Mapping[str, Path],
-) -> dict[str, Path]:
-    resolved_directories: dict[str, Path] = {}
-    configured_names: set[str] = set()
-    for ref, source in directories.items():
-        name, _ = _skill_identity(ref)
-        if name in configured_names:
+    skills: dict[str, Path] = {}
+    for directory in sorted(skills_directory.iterdir(), key=lambda path: path.name):
+        if (
+            not SAFE_PATH_SEGMENT.fullmatch(directory.name)
+            or directory.is_symlink()
+            or not directory.is_dir()
+        ):
+            raise WorkspaceError(f"Invalid skill directory: {directory}")
+        skill_file = directory / "SKILL.md"
+        if skill_file.is_symlink() or not skill_file.is_file():
             raise WorkspaceError(
-                f"Multiple custom skill bindings use skill name {name!r}."
+                f"Skill is missing a valid SKILL.md: {directory.name!r}"
             )
-        resolved_source = source.resolve()
-        if not resolved_source.is_dir():
-            raise WorkspaceError(
-                f"Custom skill directory does not exist for binding "
-                f"{ref!r}: {resolved_source}"
-            )
-        if not (resolved_source / name / "SKILL.md").is_file():
-            raise WorkspaceError(
-                f"Custom skill source for binding {ref!r} does not contain "
-                f"{name}/SKILL.md: {resolved_source}"
-            )
-        resolved_directories[ref] = resolved_source
-        configured_names.add(name)
-    return resolved_directories
-
-
-def _skill_identity(ref: str) -> tuple[str, str]:
-    match = SKILL_REF.fullmatch(ref)
-    if match is None:
-        raise WorkspaceError(
-            f"Skill binding must use skill://<name>@<version>: {ref!r}"
-        )
-    return match.group(1), match.group(2)
-
-
-def _skill_version(skill_file: Path) -> str | None:
-    try:
-        content = skill_file.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as error:
-        raise WorkspaceError(f"Cannot read skill metadata: {skill_file}") from error
-    match = SKILL_FRONTMATTER.match(content)
-    if match is None:
-        return None
-    try:
-        frontmatter = yaml.safe_load(match.group(1))
-    except yaml.YAMLError as error:
-        raise WorkspaceError(
-            f"Invalid YAML frontmatter in skill: {skill_file}"
-        ) from error
-    if not isinstance(frontmatter, dict):
-        return None
-    metadata = frontmatter.get("metadata")
-    if not isinstance(metadata, dict) or "version" not in metadata:
-        return None
-    version = str(metadata["version"]).strip()
-    return version or None
+        skills[directory.name] = directory.resolve()
+    return skills

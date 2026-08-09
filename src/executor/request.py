@@ -9,7 +9,7 @@ from typing import Any
 
 from langchain_core.tools import BaseTool, tool
 
-from executor.validation import validate_filename, validate_relative_path
+from executor.validation import validate_filename
 
 MAX_DOCUMENT_BYTES = 12_000_000
 MAX_TEXT_CHUNK_BYTES = 64_000
@@ -36,12 +36,7 @@ class RequestDocument:
     value: bytes | Path
 
     def __post_init__(self) -> None:
-        try:
-            validate_filename(self.name)
-        except ValueError as error:
-            raise ValueError(
-                f"Unsafe request document name: {self.name!r}"
-            ) from error
+        validate_filename(self.name)
         media_type = self.media_type.strip()
         if len(media_type) > 255 or not _MEDIA_TYPE.fullmatch(media_type):
             raise ValueError("media_type must be a valid non-empty media type")
@@ -66,9 +61,7 @@ class RequestDocument:
 
     @property
     def size(self) -> int:
-        if isinstance(self.value, bytes):
-            return len(self.value)
-        return self.value.stat().st_size
+        return len(self.value) if isinstance(self.value, bytes) else self.value.stat().st_size
 
     def metadata(self, *, retained: bool = False) -> dict[str, Any]:
         """Return sanitized persistence and tool metadata."""
@@ -86,10 +79,10 @@ class RequestDocument:
         """Read a bounded byte range without changing storage."""
 
         if isinstance(self.value, bytes):
-            return self.value[offset : offset + limit + 1]
+            return self.value[offset : offset + limit]
         with self.value.open("rb") as stream:
             stream.seek(offset)
-            return stream.read(limit + 1)
+            return stream.read(limit)
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,8 +98,6 @@ class RunRequest:
         documents = tuple(self.documents)
         object.__setattr__(self, "text", text)
         object.__setattr__(self, "documents", documents)
-        if not isinstance(self.retain_documents, bool):
-            raise ValueError("retain_documents must be a boolean")
         if not text and not documents:
             raise ValueError("A run request requires text or documents")
         names = [document.name.casefold() for document in documents]
@@ -126,57 +117,79 @@ class RunRequest:
         }
 
 
+def list_request_documents(
+    documents: tuple[RequestDocument, ...],
+) -> list[dict[str, Any]]:
+    """List request documents using their logical references."""
+
+    return [
+        {**document.metadata(), "path": document.reference}
+        for document in documents
+    ]
+
+
+def read_request_document(
+    documents: tuple[RequestDocument, ...],
+    reference: str,
+) -> bytes:
+    """Read one complete request document by logical reference."""
+
+    document = next(
+        (item for item in documents if item.reference == reference),
+        None,
+    )
+    if document is None:
+        raise ValueError(f"Unknown request document: {reference}")
+    return document.read(0, MAX_DOCUMENT_BYTES)
+
+
 def request_document_tools(
-    documents: tuple[RequestDocument, ...] | list[RequestDocument],
-    metadata: list[dict[str, Any]] | None = None,
+    documents: tuple[RequestDocument, ...],
 ) -> list[BaseTool]:
-    """Expose request documents without revealing their storage locations."""
+    """Wrap request-document access for agent use."""
 
     if not documents:
         return []
-    sources = {document.reference: document for document in documents}
+    documents_by_reference = {
+        document.reference: document for document in documents
+    }
 
-    @tool
-    def list_request_documents() -> str:
+    @tool("list_request_documents")
+    def list_request_documents_tool() -> str:
         """List the request documents available to this execution."""
 
         return json.dumps(
-            metadata or [document.metadata() for document in documents],
+            list_request_documents(documents),
             ensure_ascii=False,
         )
 
-    @tool
-    def read_request_document(
+    @tool("read_request_document")
+    def read_request_document_tool(
         relative_path: str,
         offset: int = 0,
         limit: int = 16_000,
     ) -> str | list[dict[str, Any]]:
         """Read bounded text or open one image/document by logical path."""
 
-        validate_relative_path(relative_path)
         if offset < 0 or offset > MAX_DOCUMENT_BYTES:
             raise ValueError("offset is outside the supported range")
         if limit < 1 or limit > MAX_TEXT_CHUNK_BYTES:
             raise ValueError(
                 f"limit must be between 1 and {MAX_TEXT_CHUNK_BYTES} bytes"
             )
-        document = sources.get(relative_path)
+        document = documents_by_reference.get(relative_path)
         if document is None:
             raise ValueError(f"Unknown request document: {relative_path}")
 
-        full_content = (
-            document.media_type.startswith("image/")
-            or document.media_type in _DOCUMENT_TYPES
-        )
-        read_limit = MAX_DOCUMENT_BYTES if full_content else limit
-        data = document.read(0 if full_content else offset, read_limit)
-        if len(data) > read_limit:
-            if full_content:
-                raise ValueError("Request document exceeds the supported size")
-            data = data[:read_limit]
+        is_image = document.media_type.startswith("image/")
+        is_document = document.media_type in _DOCUMENT_TYPES
+        if is_image or is_document:
+            data = document.read(0, MAX_DOCUMENT_BYTES)
+            encoded = base64.b64encode(data).decode("ascii")
+        else:
+            data = document.read(offset, limit)
 
-        encoded = base64.b64encode(data).decode("ascii")
-        if document.media_type.startswith("image/"):
+        if is_image:
             return [
                 {
                     "type": "image",
@@ -187,7 +200,7 @@ def request_document_tools(
                     },
                 }
             ]
-        if document.media_type in _DOCUMENT_TYPES:
+        if is_document:
             return [
                 {
                     "type": "file",
@@ -208,4 +221,4 @@ def request_document_tools(
                 f"Unsupported request document type: {document.media_type}"
             ) from error
 
-    return [list_request_documents, read_request_document]
+    return [list_request_documents_tool, read_request_document_tool]

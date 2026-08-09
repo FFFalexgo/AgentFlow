@@ -46,7 +46,7 @@ python -m executor resume <execution-workspace> --policy-package <policy-graph-p
 python -m executor inspect <execution-workspace> --policy-package <policy-graph-package>
 ```
 
-For a new run, the caller first initializes the execution workspace through `ExecutionWorkspace.initialize()` with the policy graph package, execution inputs, and any custom skill-source overrides. The `run`, `resume`, and `inspect` commands reload that workspace using the separately supplied original policy graph package; audit snapshots are never runtime inputs. Repeat `--skill-source REF=PATH` for any custom skill-source overrides required by graph bindings.
+For a new run, the caller first initializes the execution workspace through `ExecutionWorkspace.initialize()` with the policy graph package and execution inputs. Initialization validates and indexes the package's canonical `skills/` directory once. The `run`, `resume`, and `inspect` commands reload that workspace using the separately supplied original policy graph package; audit snapshots are never runtime inputs.
 
 ## Graph and workspace tests
 
@@ -177,7 +177,7 @@ Exit condition: the example graph validates, unsupported topology returns clear 
 
 ### Phase 2: runtime agent contract
 
-Deliver runtime `/.agents/executor.md`, combined system-prompt construction, native working-memory loading, filesystem permissions, shell and subagent removal, graph-and-overlay skill binding, `NodeResult`, additive overlay guidance assembly, and fake-agent boundaries.
+Deliver runtime `/.agents/executor.md`, combined system-prompt construction, native working-memory loading, filesystem permissions, shell and subagent removal, graph-and-overlay skill selection, `NodeResult`, additive overlay guidance assembly, and fake-agent boundaries.
 
 Exit condition: complete Observe, Process, and Decide messages pass review, and configuration tests prove the intended Deep Agents capability boundary.
 

@@ -47,7 +47,6 @@ def build_parser() -> argparse.ArgumentParser:
         "init",
         help="Initialize one execution workspace.",
     )
-    init_parser.add_argument("execution_id")
     init_parser.add_argument("--policy-package", required=True, type=Path)
     init_parser.add_argument("--request-text", default="")
     init_parser.add_argument(
@@ -62,13 +61,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Copy request files into the execution workspace.",
     )
     init_parser.add_argument("--workspace-store-root", type=Path)
-    init_parser.add_argument(
-        "--skill-source",
-        action="append",
-        default=[],
-        metavar="REF=PATH",
-        help="Custom source root for one skill binding; repeat as needed.",
-    )
     init_parser.set_defaults(handler=_init)
 
     aws_parser = subparsers.add_parser(
@@ -94,13 +86,6 @@ def build_parser() -> argparse.ArgumentParser:
             required=True,
             type=Path,
             help="Original policy graph package used for the workspace.",
-        )
-        command_parser.add_argument(
-            "--skill-source",
-            action="append",
-            default=[],
-            metavar="REF=PATH",
-            help="Custom source root for one skill binding; repeat as needed.",
         )
         command_parser.set_defaults(handler=handler)
     return parser
@@ -169,7 +154,6 @@ def _init(arguments: argparse.Namespace) -> None:
         for path in arguments.request_file
     )
     workspace = ExecutionWorkspace.initialize(
-        execution_id=arguments.execution_id,
         graph=PolicyGraph.load(arguments.policy_package),
         request=RunRequest(
             text=arguments.request_text,
@@ -177,7 +161,6 @@ def _init(arguments: argparse.Namespace) -> None:
             retain_documents=arguments.retain_documents,
         ),
         workspace_store_root=arguments.workspace_store_root,
-        skill_directories=_parse_skill_sources(arguments.skill_source),
     )
     _print_json(
         {
@@ -224,13 +207,10 @@ def _aws_check(arguments: argparse.Namespace) -> None:
 
 
 def _load_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
-    skill_directories = _parse_skill_sources(arguments.skill_source)
     workspace_root = arguments.workspace.resolve()
     return ExecutionWorkspace.load(
         workspace_root,
-        execution_id=workspace_root.name,
         graph=PolicyGraph.load(arguments.policy_package),
-        skill_directories=skill_directories,
     )
 
 
@@ -327,20 +307,6 @@ def _sanitized_usage(response: Any) -> dict[str, int]:
         and isinstance(value, int)
         and not isinstance(value, bool)
     }
-
-
-def _parse_skill_sources(values: Sequence[str]) -> dict[str, Path]:
-    sources: dict[str, Path] = {}
-    for value in values:
-        ref, separator, path_text = value.partition("=")
-        if not separator or not ref or not path_text:
-            raise ValueError(
-                "--skill-source must use REF=PATH with non-empty values."
-            )
-        if ref in sources:
-            raise ValueError(f"Duplicate --skill-source binding: {ref}")
-        sources[ref] = Path(path_text)
-    return sources
 
 
 def _print_status(

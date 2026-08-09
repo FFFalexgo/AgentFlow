@@ -184,13 +184,7 @@ Policy and knowledge serve different purposes:
 
 ### `skills`
 
-Each skill binding contains:
-
-| Key | Meaning and use |
-| --- | --- |
-| `ref` | Versioned skill reference |
-
-Skills describe optional procedures available inside the node. The agent decides whether to use them. Actual skill and tool operations are recorded in node history.
+`skills` is an array of unique, safe directory names. Each name selects one validated `<policy-package>/skills/<name>/SKILL.md` directory for the node. Skills describe optional procedures available inside the node, and the agent decides whether to use them. Actual skill and tool operations are recorded in node history.
 
 ## Semantic node result
 
@@ -278,7 +272,7 @@ The executor supplies:
 - the execution’s memory through Deep Agents memory;
 - resolved policy fragments;
 - resolved knowledge references;
-- resolved skill bindings; and
+- selected skill names; and
 - the tools authorized for the node execution.
 
 The graph does not declare a per-node subset of memory. Every node receives the same per-run memory. Human-defined fixed variables, when present, are defined inside that memory rather than in the graph.

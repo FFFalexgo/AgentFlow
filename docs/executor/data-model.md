@@ -97,7 +97,7 @@ The executor treats policy references as provenance. They are not added to the m
 | `result_requirement` | non-empty string | Yes | Output/evidence requirement appended to the prompt. |
 | `policy_refs` | unique array | Yes, at least one | Source provenance. |
 | `knowledge_refs` | unique array of `{ref}` | Yes, may be empty | External knowledge identifiers. |
-| `skills` | unique array of `{ref}` | Yes, may be empty | Skill bindings; runtime expects `skill://<name>@<version>`. |
+| `skills` | unique array of safe names | Yes, may be empty | Skill directories selected from the policy package's `skills/` folder. |
 | `control` | `ControlPolicy` | Yes | Missing-input, invalid-output, generic-error, and attempt behavior. |
 | `next` | unique node ID array | For `observe` and `process` | Linear successor, empty for end of current path. |
 | `branches` | outcome-keyed map | For `decide` | Outcome descriptions and their successor lists. |
@@ -164,7 +164,7 @@ An overlay is optional, human-owned, and additive. It cannot replace graph promp
 | `nodes` | node-ID map | Per-node additive content; every named node must exist. |
 | `nodes.<id>.guidance` | string, optional | Added only to that node's instruction when non-blank. |
 | `nodes.<id>.knowledge_refs` | unique array, optional | Appended to graph references, deduplicated by `ref`. |
-| `nodes.<id>.skills` | unique array, optional | Appended to graph bindings, deduplicated by `ref`. |
+| `nodes.<id>.skills` | unique array, optional | Appended to graph skill names without duplicates. |
 
 ### Merge order
 
@@ -172,13 +172,13 @@ An overlay is optional, human-owned, and additive. It cannot replace graph promp
 flowchart LR
     GK["Graph knowledge_refs"] --> MK["Merged knowledge refs"]
     OK["Overlay knowledge_refs"] --> MK
-    GS["Graph skills"] --> MS["Merged skill bindings"]
+    GS["Graph skills"] --> MS["Merged skill names"]
     OS["Overlay skills"] --> MS
     MK --> ES["NodeExecutionSpec"]
     MS --> ES
 ```
 
-Graph items appear first. Overlay items are appended only when their `ref` has not already appeared. Returned reference objects are copies, so callers cannot mutate the stored graph or overlay through them.
+Graph items appear first. Overlay knowledge references are appended only when their `ref` has not already appeared. Overlay skill names are appended only when the name has not already appeared. Returned knowledge-reference objects are copies, and skill names are immutable strings.
 
 ## Effective node execution specification
 
@@ -191,7 +191,7 @@ Graph items appear first. Overlay items are appended only when their `ref` has n
 | `graph_guidance` | Overlay | string | Prompt assembly. |
 | `node_guidance` | Overlay node | string | Prompt assembly. |
 | `knowledge_refs` | Graph plus overlay | tuple of dictionaries | Resolved contract data; not independently mounted or fetched by current `NodeExecutor`. |
-| `skill_bindings` | Graph plus overlay | tuple of dictionaries | Workspace validation and `/skills` backend construction. |
+| `skill_names` | Graph plus overlay | tuple of strings | Workspace-registry lookup and `/skills` backend construction. |
 
 The constructor accepts an `ExecutionWorkspace` as an `InitVar`; the workspace itself is not retained as a dataclass field.
 
@@ -253,11 +253,13 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 
 Lifecycle-hook entries reuse node ID, attempt, timing, status, agent, usage, and error concepts. Their `result` is a `HookResult` containing a summary and an optional complete memory replacement. They use `hook_class` for the audited `<path>:<class>` reference and omit graph category and routing fields.
 
+Every hook-history entry contains `node_id`, `hook_class`, `attempt`, `status`, `started_at`, `completed_at`, `result`, `agent_record`, `usage`, and `errors`. Deterministic hooks store null `agent_record` and `usage` values. Agent-backed hooks record the configured hook model and any collected usage. Completed hooks require a result and no errors; failed hooks require a null result and at least one error.
+
 | Record | Required content | Current producer behavior |
 | --- | --- | --- |
 | `AgentRecord` | `model`, `reasoning_effort` | Populated whenever an invoked agent attempt is recorded. |
 | `Usage` | Four token counts and model latency in milliseconds | Aggregated from response metadata across all model calls in one node attempt. Session totals are derived rather than persisted. |
-| `SkillCall` | Skill ref, status, timestamps, summary | Defined by schema but not populated by coordinator. |
+| `SkillCall` | Skill name, status, timestamps, summary | Defined by schema but not populated by coordinator. |
 | `ToolCall` | Tool, operation, status, timestamps, input/output/error summaries | Defined by schema but not populated by coordinator. |
 | `ErrorRecord` | Identifier code, message, timestamp, retryable flag | One record written for all runtime failure paths. |
 | `ApprovalRecord` | Decision, actor, timestamp, note | Defined by schema but not populated by coordinator. |
@@ -309,20 +311,18 @@ flowchart TD
 
 The `.complete` marker indicates successful workspace construction, not successful graph execution. Execution completion is reconstructed from graph position and finalized history.
 
-## Skill binding data
+## Skill registry data
 
 | Concept | Format or rule |
 | --- | --- |
-| Binding reference | `skill://<safe-name>@<non-slash-version>` |
-| Default source root | `<policy-package>/skills` |
-| Custom source mapping | Exact binding ref to a source root containing `<name>/SKILL.md` |
-| Duplicate custom names | Rejected even when versions/refs differ |
-| Declared skill version | Optional YAML frontmatter `metadata.version` in `SKILL.md` |
-| Version check | Enforced only when the skill declares a version |
+| Skill name | Safe direct-child directory name |
+| Canonical source | `<policy-package>/skills/<name>/SKILL.md` |
+| Initialization | Workspace validates and indexes every skill once |
+| Runtime lookup | `ExecutionWorkspace.skills[name]` |
 | Agent virtual path | `/skills/<name>` |
-| Visibility | Only names bound to the current node are listed and routed |
+| Visibility | Only names selected by the current node are listed and routed |
 
-Custom source mappings are runtime configuration and are not written into `node-history.json` or another workspace manifest.
+The registry is in-memory workspace state. The canonical policy package remains the source of skill files when a workspace is loaded.
 
 ## Canonical graph identity
 
