@@ -152,7 +152,7 @@ Resource paths are exact paths relative to workspace `resources/`. Each path sho
 
 `tools` contains already-created LangChain tools, callables, or supported tool dictionaries. The hook passes them directly to Deep Agent. Tools are trusted hook code and are not resolved or sandboxed by `ExecutionWorkspace`.
 
-The base `Hook` constructs this agent itself. It uses `HookResult` as the structured response and gives the model read-only access to permitted workspace and selected skill paths. Any memory replacement is returned to `HookExecutor` rather than written by the agent. Its model is selected by `[agents.hook].model_id` in `config/agents.toml`; when that field is absent or blank, it uses the executor model.
+The base `Hook` constructs this agent itself. It uses `HookResult` as the structured response and gives the model read-only access to permitted workspace and selected skill paths. Any memory replacement is returned to `HookExecutor` rather than written by the agent. The top-level provider in `config/agents.toml` selects the provider for both agents, `[agents.hook.models].<provider>` selects the hook model, and `[agents.hook.reasoning].<provider>` selects reasoning when supported. When the hook table is absent, the executor agent settings are reused.
 
 ## Dynamic loading and imports
 

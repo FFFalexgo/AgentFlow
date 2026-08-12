@@ -10,6 +10,7 @@ This documentation describes the implementation in `src/executor` at repository 
 | [Data model and graph relationships](data-model.md) | Graph, overlay, node result, history, workspace data, validation rules, and relationship diagrams. |
 | [Module and script reference](module-reference.md) | Per-script classes and functions, their responsibilities, inputs, outputs, and where they are used. |
 | [Lifecycle hooks](hooks-design.md) | How to author pre-run and post-run hooks, supported APIs, configuration, execution, history, and trust boundaries. |
+| [AI providers](../ai-provider/README.md) | How to configure Codex app-server and OpenRouter. |
 
 ## Scope
 
@@ -28,6 +29,9 @@ Graph authoring and policy-to-graph translation are outside this package. Worksp
 | Node contracts and prompt | `src/executor/node.py`, `src/executor/prompt.py` |
 | Scheduling | `src/executor/runtime.py` |
 | Agent boundary | `src/executor/agent/deepagent.py` |
+| Codex provider | `src/codex/model.py` |
+| OpenRouter provider | `src/openrouter/model.py` |
+| Agent provider settings | `src/executor/settings.py`, `config/agents.toml` |
 | Validation | `src/executor/validation.py` |
 | Runtime agent instructions | `src/executor/guidance/executor.md` |
 | Data contracts | `schema/graph.schema.json`, `schema/overlay.schema.json`, `schema/node-history.schema.json` |

@@ -28,17 +28,31 @@ No classes are defined. `argparse.ArgumentParser` and `argparse.Namespace` are u
 
 | Function | Input | Output or side effect | Why and where needed |
 | --- | --- | --- | --- |
-| `build_parser()` | None | Configured parser with `validate`, `run`, `resume`, and `inspect` subcommands | Central command definition used by `main()`. |
+| `build_parser()` | None | Configured parser with validation, execution, AWS, and Codex subcommands | Central command definition used by `main()`. |
 | `main(argv=None)` | Optional argument sequence; defaults to process arguments | Integer exit code; prints expected `OSError`, `RuntimeError`, or `ValueError` failures to stderr | Stable CLI boundary and testable entry point. |
 | `_validate(arguments)` | `policy_package` path | Loads package and prints graph/package identity plus `status: valid` | Offline package validation. |
 | `_run(arguments)` | Workspace and policy-package arguments | Runs coordinator and prints final execution status as JSON | Starts a workspace that has empty finalized history. |
 | `_resume(arguments)` | Same inputs as `_run` | Resumes coordinator and prints reconstructed/final status | Continues an existing workspace. |
 | `_inspect(arguments)` | Same workspace-loading inputs | Prints the validated finalized history document | Readable execution inspection without exposing raw checkpoints. |
+| `_codex_check(arguments)` | No command-specific values | Prints app-server authentication state without a model turn | Offline account diagnostics. |
+| `_codex_login(arguments)` | No command-specific values | Starts ChatGPT device login and waits for completion | Establishes subscription-backed app-server authentication. |
 | `_load_workspace(arguments)` | Parsed workspace and package | `ExecutionWorkspace` | Shared load path for run/resume/inspect. The execution ID is inferred from the workspace directory name. |
 | `_print_status(command, workspace, status)` | Command name, workspace, execution status | JSON to stdout | Stable machine-readable run/resume response. |
 | `_print_json(document)` | Mapping | Sorted, indented UTF-8 JSON to stdout | Common deterministic presentation. |
 
 The CLI `init` command and Python callers create workspaces through `ExecutionWorkspace.initialize()` before `run`.
+
+## `src/codex/model.py`
+
+`CodexAppServerChatModel` adapts the official Codex Python SDK to LangChain's `BaseChatModel` boundary. It lazily starts one app-server process, creates an isolated ephemeral thread for each model call, requests JSON-Schema-constrained output, and converts returned tool-call descriptions into `AIMessage` tool calls for the existing Deep Agents loop. `close()` stops the reusable app-server process. `CodexProviderError` reports authentication and response-contract failures.
+
+## `src/executor/settings.py`
+
+`load_agent_model_settings()` validates `config/agents.toml` into one global provider selection and per-agent `AgentModelSettings` values. Each agent can define `aws`, `codex`, and `openrouter` model entries. Codex agents require an explicit reasoning level; OpenRouter reasoning is optional because support varies by model.
+
+## `src/executor/openrouter.py`
+
+`create_openrouter_model()` loads the ignored repository `.env` file without overriding the process environment, requires `OPENROUTER_API_KEY`, and constructs the dedicated LangChain `ChatOpenRouter` integration with the configured model and optional reasoning effort.
 
 ## `src/executor/graph.py`
 
@@ -218,7 +232,7 @@ This module contains the single per-attempt callback used to aggregate LangChain
 
 | API | Input | Output | Why and where needed |
 | --- | --- | --- | --- |
-| `UsageCallback` | Nested model responses | Thread-safe current usage snapshot | Sums tokens, cache activity, and provider latency across all model calls in one node attempt. |
+| `UsageCallback` | Nested model and tool callback events | Thread-safe aggregate usage plus per-call model and tool traces | Sums tokens and cache activity, records provider or measured latency, captures provider/model/reasoning metadata, and redacts binary or secret-like tool payloads. |
 
 ## `src/executor/validation.py`
 
