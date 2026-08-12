@@ -8,7 +8,7 @@ The executor uses three versioned JSON documents plus two runtime models:
 | --- | --- | --- | --- |
 | Policy graph | `2.0.0` | `schema/graph.schema.json` | `PolicyGraph` wrapping a `dict` |
 | Human overlay | `2.1.0` schema ID | `schema/overlay.schema.json` | Optional document inside `PolicyGraph` |
-| Node history | `1.1.0` | `schema/node-history.schema.json` | `HistorySession` wrapping a `dict` |
+| Node history | `1.3.0` | `schema/node-history.schema.json` | `HistorySession` wrapping a `dict` |
 | Effective node execution input | Internal Python contract | `NodeExecutionSpec` dataclass | Immutable resolved node data |
 | Semantic node result | Internal Pydantic contract aligned with history schema | `NodeResult` | Validated structured agent response |
 
@@ -224,7 +224,7 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 
 | Field | Constraint | Runtime source |
 | --- | --- | --- |
-| `schema_version` | `1.1.0` for new histories; `1.0.0` remains loadable | Constant in `HistorySession.initialize()`. |
+| `schema_version` | Current schema constant | Read from `node-history.schema.json` by `HistorySession.initialize()`. |
 | `execution_id` | Non-empty string | Workspace execution ID. |
 | `graph_id` | Graph identifier | Loaded graph. |
 | `graph_version` | Non-empty string | Loaded graph. |
@@ -242,27 +242,21 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 | `started_at`, `completed_at` | date-time strings | Captured around the attempt; interrupted synthetic entries use the same current timestamp for both. |
 | `result` | `NodeResult` or null | Present for completed attempts; runtime writes null on failures. |
 | `next_nodes` | unique node ID array | Graph-derived on success; empty on non-completed entries. |
-| `agent_record` | object or null | Model and reasoning effort; null if failure occurred before agent invocation. |
-| `usage` | object or null | Aggregate input, output, cache-read, and cache-write tokens plus Bedrock model latency for model calls completed during the attempt. Null when no usage was returned. |
-| `skill_calls` | array | Schema supports records; runtime currently writes `[]`. |
-| `tool_calls` | array | Schema supports records; runtime currently writes `[]`. |
+| `agent_record` | object or null | Configured provider, model, and reasoning effort; null if failure occurred before agent invocation. |
+| `usage` | object or null | Model-call count, per-tool call counts, aggregate token counts, and provider-reported model latency. Null when no model usage was returned. |
 | `errors` | array | Empty on success; runtime writes one record for each failed/terminal attempt. |
-| `approvals` | array | Schema supports records; runtime currently writes `[]`. |
 
 ### Nested audit records
 
 Lifecycle-hook entries reuse node ID, attempt, timing, status, agent, usage, and error concepts. Their `result` is a `HookResult` containing a summary and an optional complete memory replacement. They use `hook_class` for the audited `<path>:<class>` reference and omit graph category and routing fields.
 
-Every hook-history entry contains `node_id`, `hook_class`, `attempt`, `status`, `started_at`, `completed_at`, `result`, `agent_record`, `usage`, and `errors`. Deterministic hooks store null `agent_record` and `usage` values. Agent-backed hooks record the configured hook model and any collected usage. Completed hooks require a result and no errors; failed hooks require a null result and at least one error.
+Every hook-history entry contains `node_id`, `hook_class`, `attempt`, `status`, `started_at`, `completed_at`, `result`, `agent_record`, `usage`, and `errors`. Deterministic hooks store null `agent_record` and `usage` values. Agent-backed hooks record identity and aggregate usage. Completed hooks require a result and no errors; failed hooks require a null result and at least one error.
 
 | Record | Required content | Current producer behavior |
 | --- | --- | --- |
-| `AgentRecord` | `model`, `reasoning_effort` | Populated whenever an invoked agent attempt is recorded. |
-| `Usage` | Four token counts and model latency in milliseconds | Aggregated from response metadata across all model calls in one node attempt. Session totals are derived rather than persisted. |
-| `SkillCall` | Skill name, status, timestamps, summary | Defined by schema but not populated by coordinator. |
-| `ToolCall` | Tool, operation, status, timestamps, input/output/error summaries | Defined by schema but not populated by coordinator. |
+| `AgentRecord` | `provider`, `model`, `reasoning_effort` | Populated from executor configuration whenever an invoked agent attempt is recorded. |
+| `Usage` | Model-call count, per-tool call counts, four token counts, and model latency | Tool names come directly from generic tool-start callbacks; arguments and outputs are not retained. |
 | `ErrorRecord` | Identifier code, message, timestamp, retryable flag | One record written for all runtime failure paths. |
-| `ApprovalRecord` | Decision, actor, timestamp, note | Defined by schema but not populated by coordinator. |
 
 ### History consistency layers
 
@@ -286,7 +280,7 @@ flowchart TD
 
 `HistorySession.append()` deep-copies the proposed entry into memory, validates the complete document, writes a temporary JSON file in the history directory, flushes and `fsync`s it, and replaces the destination with `os.replace()`. If validation or writing fails, the in-memory append is rolled back. The caller's entry object is never retained.
 
-Node wall-clock latency remains derivable from `started_at` and `completed_at`. `usage.model_latency_ms` records only provider-reported inference latency. Persisted token categories can be combined with an external rate card during post-processing.
+Node wall-clock latency remains derivable from `started_at` and `completed_at`. `usage.model_latency_ms` sums provider-reported inference latency where available. Optional `model-calls.jsonl` records the same minimal token categories and latency per successful call without duplicating identity or status fields.
 
 ## Workspace data relationships
 

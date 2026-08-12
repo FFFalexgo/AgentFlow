@@ -1,0 +1,506 @@
+{
+  "plan_metadata": {
+    "policy_id": "dlmlfraud_124_paystub",
+    "graph_id": "dlmlfraud_124_paystub",
+    "graph_version": "1.0.0",
+    "generated_at": "2026-08-12T17:58:12Z",
+    "model": "gpt-5",
+    "reasoning_effort": "high"
+  },
+  "policy_sources": {
+    "paystub_policy": {
+      "title": "Paystub Checks (Implemented)",
+      "version": "0.1.0",
+      "uri": "policy.md"
+    }
+  },
+  "segments": [
+    {
+      "segment_id": "segment_summary",
+      "title": "Policy metadata and summary",
+      "locator": {
+        "start": "line 1 (front matter)",
+        "end": "line 26 (separator after Summary)"
+      },
+      "text": "---\n# ============================================================\n# POLICY HEADER\n# ============================================================\npolicy_id: DLMLFRAUD-124-PAYSTUB\npolicy_type: \"Paystub Check\"\nversion: 0.1.0\nstatus: draft                         # draft | review | approved\nowner: \"\"\nlast_updated: 2026-07-09\n---\n\n# Paystub Checks (Implemented)\n\n---\n\n## Summary\n\nThis policy defines the fraud-check requirements for paystub validation that are currently implemented by the skill. It covers the checks the tool actually performs:\n\n1. **Field Extraction & Identification** — The tool confirms presence of expected fields (employer name, regular pay, YTD values, payment date, CPP/QPP, EI) and verifies that numerical fields contain valid content.\n2. **Government Deduction Cap Checks** — The tool validates the annual EI cap.\n\nThe rules below are ordered to match the skill's rule inventory.\n\n---"
+    },
+    {
+      "segment_id": "segment_pay_calculations",
+      "title": "Pay Calculations and Validation",
+      "locator": {
+        "start": "line 28 (## 1. Pay Calculations & Validation)",
+        "end": "line 56 (separator before section 2)"
+      },
+      "text": "## 1. Pay Calculations & Validation\n\n### 1.1 Current base pay check\n\n**Information:** The current base pay should equal rate × hours.\n\n- **Description:** Recalculate current base pay from rate and hours.\n\n- **Requirements:**\n  - Calculate the current base pay as rate × hours.\n  - If the hours or rate values are missing, empty, non-numerical, or zero, leave the formula blank.\n  - If the rate already equals the current base pay, ignore hours and use the rate as the base pay.\n\n- **If this fails:** Invalid\n\n### 1.2 Current gross pay check\n\n**Information:** The current gross pay should equal the sum of all current earnings items.\n\n- **Description:** Recalculate current gross pay from all current earnings items.\n\n- **Requirements:**\n  - Calculate the current gross pay as the sum of all Current items that represent earnings.\n  - Excluding items that are not earnings (such as advanced repayment, pension plan contributions, union dues, and taxable benefits (TBI)).\n  - Exclude any item that uses non-numerical values from the calculation.\n\n- **If this fails:** Invalid\n\n---"
+    },
+    {
+      "segment_id": "segment_field_extraction",
+      "title": "Field Extraction and Identification",
+      "locator": {
+        "start": "line 58 (## 2. Field Extraction & Identification)",
+        "end": "line 93 (separator before section 3)"
+      },
+      "text": "## 2. Field Extraction & Identification\n\n### 2.1 Expected field presence check\n\n**Information:** The expected fields must be present in the document.\n\n- **Description:** Confirm that the expected paystub fields are present and capture their values.\n\n- **Requirements:**\n  - The tool should check whether each expected paystub field is present; if a field is present, capture its content/value, and if it is absent, record an empty value.\n  - Fields may appear in English or French.\n  - The expected fields are:\n    - Employer (Company) Name — can be found in the logo.\n    - Current Regular Pay/Salary Amount — the \"current\" amount for standard, regular pay or salary; may appear as \"Regular Time\", not the \"rate\" amount.\n    - YTD Regular Pay/Salary Amount — the \"YTD\" amount for standard, regular pay or salary; may appear as \"Regular Time\".\n    - Payment Date — may appear as \"Advice Date\".\n    - YTD CPP/QPP — may appear as Government Pension.\n    - Current CPP/QPP — may appear as Government Pension.\n    - YTD EI.\n    - Current EI.\n\n- **If this fails:** Invalid\n\n### 2.2 Numerical field content check\n\n**Information:** All numerical fields have numerical values, not text.\n\n- **Description:** Verify that each cell contains the characters it is supposed to contain.\n\n- **Requirements:**\n  - Check that every cell contains the type of characters it is supposed to.\n  - Cells that are empty, or that contain only numbers, symbols, or punctuation, are valid.\n\n- **If this fails:** Invalid\n\n---"
+    },
+    {
+      "segment_id": "segment_ei_cap",
+      "title": "Government Deduction Cap Checks",
+      "locator": {
+        "start": "line 95 (## 3. Government Deduction Cap Checks)",
+        "end": "line 112 (end of policy)"
+      },
+      "text": "## 3. Government Deduction Cap Checks\n\n### 3.1 EI annual limit check\n\n**Information:** YTD EI deductions should be within the annual limit if current EI deductions are 0.\n\n- **Description:** Validate the YTD EI deductions against the CRA EI annual cap when current EI is 0.\n\n- **Requirements:**\n  - Compare the EI values against the CRA EI annual limit data, and include the pay date in the result.\n  - When Current EI is non-zero, skip the check and treat it as valid.\n  - When both Current and YTD EI are 0 or blank, skip this check and treat it as invalid.\n  - When Current EI is 0 or blank and YTD EI is not 0 or blank, treat this as valid if YTD EI ≤ the EI cap; otherwise treat it as invalid.\n\n- **If this fails:** Invalid"
+    }
+  ],
+  "source_items": [
+    {
+      "source_item_id": "item_summary_scope",
+      "segment_id": "segment_summary",
+      "text": "This policy defines the fraud-check requirements for paystub validation that are currently implemented by the skill. It covers the checks the tool actually performs:",
+      "disposition": "descriptive"
+    },
+    {
+      "source_item_id": "item_summary_fields",
+      "segment_id": "segment_summary",
+      "text": "1. **Field Extraction & Identification** — The tool confirms presence of expected fields (employer name, regular pay, YTD values, payment date, CPP/QPP, EI) and verifies that numerical fields contain valid content.",
+      "disposition": "descriptive"
+    },
+    {
+      "source_item_id": "item_summary_ei",
+      "segment_id": "segment_summary",
+      "text": "2. **Government Deduction Cap Checks** — The tool validates the annual EI cap.",
+      "disposition": "descriptive"
+    },
+    {
+      "source_item_id": "item_summary_order",
+      "segment_id": "segment_summary",
+      "text": "The rules below are ordered to match the skill's rule inventory.",
+      "disposition": "descriptive"
+    },
+    {
+      "source_item_id": "item_base_rule",
+      "segment_id": "segment_pay_calculations",
+      "text": "**Information:** The current base pay should equal rate × hours.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_base_recalculate",
+      "segment_id": "segment_pay_calculations",
+      "text": "- **Description:** Recalculate current base pay from rate and hours.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_base_formula",
+      "segment_id": "segment_pay_calculations",
+      "text": "- Calculate the current base pay as rate × hours.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_base_missing_values",
+      "segment_id": "segment_pay_calculations",
+      "text": "- If the hours or rate values are missing, empty, non-numerical, or zero, leave the formula blank.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_base_rate_override",
+      "segment_id": "segment_pay_calculations",
+      "text": "- If the rate already equals the current base pay, ignore hours and use the rate as the base pay.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_base_failure",
+      "segment_id": "segment_pay_calculations",
+      "text": "- **If this fails:** Invalid",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_gross_rule",
+      "segment_id": "segment_pay_calculations",
+      "text": "**Information:** The current gross pay should equal the sum of all current earnings items.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_gross_recalculate",
+      "segment_id": "segment_pay_calculations",
+      "text": "- **Description:** Recalculate current gross pay from all current earnings items.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_gross_sum",
+      "segment_id": "segment_pay_calculations",
+      "text": "- Calculate the current gross pay as the sum of all Current items that represent earnings.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_gross_exclusions",
+      "segment_id": "segment_pay_calculations",
+      "text": "- Excluding items that are not earnings (such as advanced repayment, pension plan contributions, union dues, and taxable benefits (TBI)).",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_gross_nonnumerical",
+      "segment_id": "segment_pay_calculations",
+      "text": "- Exclude any item that uses non-numerical values from the calculation.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_gross_failure",
+      "segment_id": "segment_pay_calculations",
+      "text": "- **If this fails:** Invalid",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_fields_rule",
+      "segment_id": "segment_field_extraction",
+      "text": "**Information:** The expected fields must be present in the document.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_fields_capture",
+      "segment_id": "segment_field_extraction",
+      "text": "- The tool should check whether each expected paystub field is present; if a field is present, capture its content/value, and if it is absent, record an empty value.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_fields_language",
+      "segment_id": "segment_field_extraction",
+      "text": "- Fields may appear in English or French.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_field_employer",
+      "segment_id": "segment_field_extraction",
+      "text": "- Employer (Company) Name — can be found in the logo.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_field_current_regular",
+      "segment_id": "segment_field_extraction",
+      "text": "- Current Regular Pay/Salary Amount — the \"current\" amount for standard, regular pay or salary; may appear as \"Regular Time\", not the \"rate\" amount.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_field_ytd_regular",
+      "segment_id": "segment_field_extraction",
+      "text": "- YTD Regular Pay/Salary Amount — the \"YTD\" amount for standard, regular pay or salary; may appear as \"Regular Time\".",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_field_payment_date",
+      "segment_id": "segment_field_extraction",
+      "text": "- Payment Date — may appear as \"Advice Date\".",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_field_ytd_cpp_qpp",
+      "segment_id": "segment_field_extraction",
+      "text": "- YTD CPP/QPP — may appear as Government Pension.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_field_current_cpp_qpp",
+      "segment_id": "segment_field_extraction",
+      "text": "- Current CPP/QPP — may appear as Government Pension.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_field_ytd_ei",
+      "segment_id": "segment_field_extraction",
+      "text": "- YTD EI.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_field_current_ei",
+      "segment_id": "segment_field_extraction",
+      "text": "- Current EI.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_fields_failure",
+      "segment_id": "segment_field_extraction",
+      "text": "- **If this fails:** Invalid",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_numeric_rule",
+      "segment_id": "segment_field_extraction",
+      "text": "**Information:** All numerical fields have numerical values, not text.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_numeric_characters",
+      "segment_id": "segment_field_extraction",
+      "text": "- Check that every cell contains the type of characters it is supposed to.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_numeric_valid_content",
+      "segment_id": "segment_field_extraction",
+      "text": "- Cells that are empty, or that contain only numbers, symbols, or punctuation, are valid.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_numeric_failure",
+      "segment_id": "segment_field_extraction",
+      "text": "- **If this fails:** Invalid",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_ei_rule",
+      "segment_id": "segment_ei_cap",
+      "text": "**Information:** YTD EI deductions should be within the annual limit if current EI deductions are 0.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_ei_compare",
+      "segment_id": "segment_ei_cap",
+      "text": "- Compare the EI values against the CRA EI annual limit data, and include the pay date in the result.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_ei_current_nonzero",
+      "segment_id": "segment_ei_cap",
+      "text": "- When Current EI is non-zero, skip the check and treat it as valid.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_ei_both_zero",
+      "segment_id": "segment_ei_cap",
+      "text": "- When both Current and YTD EI are 0 or blank, skip this check and treat it as invalid.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_ei_cap_rule",
+      "segment_id": "segment_ei_cap",
+      "text": "- When Current EI is 0 or blank and YTD EI is not 0 or blank, treat this as valid if YTD EI ≤ the EI cap; otherwise treat it as invalid.",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_ei_failure",
+      "segment_id": "segment_ei_cap",
+      "text": "- **If this fails:** Invalid",
+      "disposition": "node"
+    }
+  ],
+  "target_nodes": [
+    {
+      "node_id": "check_current_base_pay",
+      "segment_id": "segment_pay_calculations",
+      "source_item_ids": [
+        "item_base_rule",
+        "item_base_recalculate",
+        "item_base_formula",
+        "item_base_missing_values",
+        "item_base_rate_override",
+        "item_base_failure"
+      ],
+      "title": "Check Current Base Pay",
+      "category": "process",
+      "prompt": "Review the paystub evidence and recalculate current base pay. Normally calculate base pay as rate × hours. If hours or rate is missing, empty, non-numerical, or zero, leave the formula blank. If the rate already equals the reported current base pay, ignore hours and use the rate as base pay. Compare the recalculated value or required blank treatment with the reported current base pay and record the check as valid when it complies or invalid when it fails.",
+      "result_requirement": "Return a summary that states the rate, hours, reported current base pay, applied calculation or blank treatment, recalculated base pay when applicable, and the valid or invalid finding. Cite the paystub evidence used when available. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "paystub_policy",
+          "segment_id": "segment_pay_calculations"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_current_gross_pay"
+      ]
+    },
+    {
+      "node_id": "check_current_gross_pay",
+      "segment_id": "segment_pay_calculations",
+      "source_item_ids": [
+        "item_gross_rule",
+        "item_gross_recalculate",
+        "item_gross_sum",
+        "item_gross_exclusions",
+        "item_gross_nonnumerical",
+        "item_gross_failure"
+      ],
+      "title": "Check Current Gross Pay",
+      "category": "process",
+      "prompt": "Review all current paystub earnings items and recalculate current gross pay as their sum. Exclude items that are not earnings, including advanced repayment, pension plan contributions, union dues, and taxable benefits (TBI). Exclude any item with a non-numerical value. Compare the recalculated sum with the reported current gross pay and record the check as valid when they agree or invalid when they do not.",
+      "result_requirement": "Return a summary that identifies included current earnings items, excluded items and why they were excluded, the recalculated current gross pay, the reported current gross pay, and the valid or invalid finding. Cite the paystub evidence used when available. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "paystub_policy",
+          "segment_id": "segment_pay_calculations"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "capture_expected_fields"
+      ]
+    },
+    {
+      "node_id": "capture_expected_fields",
+      "segment_id": "segment_field_extraction",
+      "source_item_ids": [
+        "item_fields_rule",
+        "item_fields_capture",
+        "item_fields_language",
+        "item_field_employer",
+        "item_field_current_regular",
+        "item_field_ytd_regular",
+        "item_field_payment_date",
+        "item_field_ytd_cpp_qpp",
+        "item_field_current_cpp_qpp",
+        "item_field_ytd_ei",
+        "item_field_current_ei",
+        "item_fields_failure"
+      ],
+      "title": "Capture Expected Paystub Fields",
+      "category": "observe",
+      "prompt": "Inspect the paystub for every expected field, accepting English or French labels. For each field, capture its content when present or an empty value when absent: Employer (Company) Name, including a name found in the logo; Current Regular Pay/Salary Amount, meaning the current standard regular pay or salary and possibly labeled Regular Time, not the rate; YTD Regular Pay/Salary Amount, possibly labeled Regular Time; Payment Date, possibly labeled Advice Date; YTD CPP/QPP and Current CPP/QPP, possibly labeled Government Pension; YTD EI; and Current EI. Write the captured Payment Date, YTD EI, and Current EI values to the predefined memory variables `payment_date`, `year_to_date_ei`, and `current_ei` for the applicable document. Record the presence check as invalid if any expected field is absent and valid only when all are present.",
+      "result_requirement": "Return a summary listing every expected field, its captured or empty value, and the overall valid or invalid finding. Confirm that `payment_date`, `year_to_date_ei`, and `current_ei` were populated in predefined memory for the applicable document. Include at least one evidence reference to the inspected paystub and enough evidence locators to support the captured fields. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "paystub_policy",
+          "segment_id": "segment_field_extraction"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_numerical_field_content"
+      ]
+    },
+    {
+      "node_id": "check_numerical_field_content",
+      "segment_id": "segment_field_extraction",
+      "source_item_ids": [
+        "item_numeric_rule",
+        "item_numeric_characters",
+        "item_numeric_valid_content",
+        "item_numeric_failure"
+      ],
+      "title": "Check Numerical Field Content",
+      "category": "process",
+      "prompt": "Check that each paystub cell contains the type of characters it is supposed to contain and that numerical fields do not contain text. Treat a cell as valid when it is empty or contains only numbers, symbols, or punctuation. Record the check as invalid if any cell contains a disallowed character type and valid otherwise.",
+      "result_requirement": "Return a summary that identifies any cells with disallowed character types and states the overall valid or invalid finding. If no such cells are found, state that explicitly. Cite supporting paystub evidence when available. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "paystub_policy",
+          "segment_id": "segment_field_extraction"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "check_ei_annual_limit"
+      ]
+    },
+    {
+      "node_id": "check_ei_annual_limit",
+      "segment_id": "segment_ei_cap",
+      "source_item_ids": [
+        "item_ei_rule",
+        "item_ei_compare",
+        "item_ei_current_nonzero",
+        "item_ei_both_zero",
+        "item_ei_cap_rule",
+        "item_ei_failure"
+      ],
+      "title": "Check EI Annual Limit",
+      "category": "process",
+      "prompt": "Read Current EI, YTD EI, and the pay date from the predefined memory variables `current_ei`, `year_to_date_ei`, and `payment_date` for the applicable document. Validate YTD EI deductions using those values and the applicable CRA EI annual limit data. If Current EI is non-zero, skip the comparison and record the check as valid. If both Current EI and YTD EI are zero or blank, skip the comparison and record the check as invalid. If Current EI is zero or blank and YTD EI is non-zero and non-blank, record the check as valid when YTD EI is less than or equal to the EI cap and invalid when it exceeds the cap. Include the pay date in the result.",
+      "result_requirement": "Return a summary containing the pay date, Current EI, YTD EI, the applicable CRA EI annual cap when a cap comparison is required, whether the comparison was skipped or performed, and the valid or invalid finding. Cite the paystub and CRA annual-limit evidence used when available. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "paystub_policy",
+          "segment_id": "segment_ei_cap"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    }
+  ],
+  "entry_nodes": [
+    "check_current_base_pay"
+  ],
+  "memory_variables": [
+    {
+      "name": "payment_date",
+      "definition": "Payment date, which may be labeled Advice Date, captured from the paystub and used to select the applicable CRA EI annual limit.",
+      "scope": "Document ID",
+      "kind": "runtime",
+      "consuming_node_ids": [
+        "check_ei_annual_limit"
+      ]
+    },
+    {
+      "name": "year_to_date_ei",
+      "definition": "Year-to-date employee EI deduction captured from the paystub.",
+      "scope": "Document ID",
+      "kind": "runtime",
+      "consuming_node_ids": [
+        "check_ei_annual_limit"
+      ]
+    },
+    {
+      "name": "current_ei",
+      "definition": "Current-pay-period employee EI deduction captured from the paystub.",
+      "scope": "Document ID",
+      "kind": "runtime",
+      "consuming_node_ids": [
+        "check_ei_annual_limit"
+      ]
+    }
+  ],
+  "topology_transformations": [
+    {
+      "kind": "serialize",
+      "description": "Serialized the five independently stated checks into the policy's rule-inventory order so the executor has a supported single-successor path without fan-out or fan-in.",
+      "affected_node_ids": [
+        "check_current_base_pay",
+        "check_current_gross_pay",
+        "capture_expected_fields",
+        "check_numerical_field_content",
+        "check_ei_annual_limit"
+      ]
+    }
+  ],
+  "warnings": [
+    {
+      "code": "cra_ei_cap_data_required",
+      "message": "The policy requires CRA EI annual limit data but does not supply a cap value or an approved resolvable knowledge reference. Execution needs the applicable annual-limit evidence at runtime; missing data follows on_missing_input: needs_review."
+    }
+  ],
+  "review_status": "generated"
+}

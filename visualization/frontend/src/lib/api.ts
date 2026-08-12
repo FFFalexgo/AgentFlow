@@ -43,7 +43,8 @@ export const api = {
     runRequest: RunRequestPayload,
     mode: "simulate" | "live",
     credentials: BedrockCredentials,
-    agents: Record<string, string | null>
+    agents: Record<string, string | null>,
+    recordModelCalls: boolean
   ) =>
     request<ExecutionSnapshot>("/api/executions", {
       method: "POST",
@@ -53,6 +54,7 @@ export const api = {
         mode,
         credentials,
         agents,
+        record_model_calls: recordModelCalls,
       }),
     }),
   execution: () => request<ExecutionSnapshot>("/api/executions/current"),

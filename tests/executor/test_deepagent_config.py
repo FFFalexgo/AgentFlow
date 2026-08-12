@@ -32,8 +32,8 @@ from executor.request import (
 from executor.workspace import ExecutionWorkspace
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub"
-NODE_ID = "check_1_1_side_by_side_template"
+POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
+NODE_ID = "check_current_base_pay"
 ATTEMPT_MESSAGES = [
     {
         "role": "user",

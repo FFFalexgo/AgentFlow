@@ -8,6 +8,7 @@ from executor.graph import PolicyGraph
 from executor.hooks import HookExecutor
 from executor.request import RunRequest
 from executor.runtime import ExecutionCoordinator
+from executor.usage import ModelCall
 from executor.validation import canonical_graph_hash
 from executor.workspace import ExecutionWorkspace
 
@@ -166,8 +167,12 @@ class ScriptedNodeExecutor:
         self.workspace = workspace
         self.runner = runner
         self.model_id = "test-model-id"
+        self.provider = "test-provider"
+        self.reasoning_effort = "none"
+        self.record_model_calls = False
         self.has_checkpoint = has_checkpoint
         self.current_usage: dict[str, int] | None = None
+        self.current_model_calls: list[ModelCall] = []
 
     def run_attempt(self, **arguments: Any) -> Any:
         return self.runner.run_attempt(**arguments)

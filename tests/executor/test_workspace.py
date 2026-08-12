@@ -13,7 +13,7 @@ from executor.request import (
 from executor.workspace import ExecutionWorkspace, WorkspaceError
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub"
+POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
 EXECUTION_ID = "exec_20260809_120000"
 
 
@@ -125,6 +125,7 @@ def test_initialize_returns_complete_execution_aggregate(tmp_path: Path) -> None
         "source-graph.json",
         "source-memory-template.md",
         "source-overlay.json",
+        "hooks",
     }
 
 

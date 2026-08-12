@@ -38,7 +38,8 @@ npm run build
 - Compact graph context, AWS control, and run-request cards.
 - A shared inspector for graph-node details and configured lifecycle-hook attempts.
 - A clickable lifecycle strip in the live response card when pre-run or post-run hooks are configured.
-- Live session and node usage for input, output, cache activity, model latency, and wall latency; finalized hook-agent usage is included in session totals.
+- Live session and node usage for model-call count, per-tool call counts, input, output, cache activity, model latency, and wall latency; finalized hook-agent usage is included in session totals.
+- An unchecked live-execution option that appends minimal detailed usage to `model-calls.jsonl`; preview runs ignore the option.
 - A preview mode that exercises the monitoring interface without invoking a model.
 - A live mode that instantiates `PolicyGraph`, `ExecutionWorkspace`, and `ExecutionCoordinator` directly.
 - A non-inference Bedrock connection check and available text model discovery.
@@ -48,6 +49,8 @@ npm run build
 ## Live execution
 
 Live execution uses the executor model selected in the current browser session. It is networked, may incur AWS charges, and creates a durable workspace under `runtime/<policy-id>/<execution-id>`.
+
+`Record detailed model calls` is disabled by default. When selected for a live run, the server validates the boolean option and passes it to both node and hook executors. `node-history.json` remains the authoritative result, identity, status, and aggregate-usage record. `model-calls.jsonl` is optional diagnostics containing only per-call token and latency breakdowns.
 
 Every execution receives an explicit `RunRequest`. The visualization sends request text, documents, and `retain_documents: false`; browser uploads remain in the active Python process and are not written to the runtime workspace or checkpoint database. `request/request.json` stores only request text, the retention flag, sanitized document metadata, and message associations.
 

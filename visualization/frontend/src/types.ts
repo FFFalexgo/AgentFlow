@@ -84,7 +84,11 @@ export type HistoryEntry = {
   started_at: string
   completed_at: string
   result: Record<string, unknown> | null
-  agent_record: { model?: string; reasoning_effort?: string } | null
+  agent_record: {
+    provider?: string
+    model?: string
+    reasoning_effort?: string
+  } | null
   usage?: Usage | null
   errors: Array<{ code: string; message: string }>
   next_nodes: string[]
@@ -98,12 +102,18 @@ export type HookHistoryEntry = {
   started_at: string
   completed_at: string
   result: { summary?: string; memory?: string | null } | null
-  agent_record: { model?: string; reasoning_effort?: string } | null
+  agent_record: {
+    provider?: string
+    model?: string
+    reasoning_effort?: string
+  } | null
   usage?: Usage | null
   errors: Array<{ code: string; message: string }>
 }
 
 export type Usage = {
+  model_call_count?: number
+  tool_call_counts?: Record<string, number>
   input_tokens: number
   output_tokens: number
   cache_read_tokens: number
@@ -120,6 +130,7 @@ export type ExecutionSnapshot = {
   hook_history: HookHistoryEntry[]
   usage: Usage | null
   current_usage: Usage | null
+  record_model_calls?: boolean
   messages: Array<{
     role: string
     content: string

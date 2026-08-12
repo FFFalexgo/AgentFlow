@@ -20,7 +20,7 @@ Place information by its owner:
 
 - Case files and live inputs → the executor input directory at runtime, not the plan.
 - Reusable policy-defined values → `memory.md` `static` predefined variables.
-- Discrete case values an observe node captures that two or more later nodes consume → `memory.md` `runtime` predefined variables (blank value, populated at execution).
+- Discrete case values an observe node captures that at least one different downstream node consumes → `memory.md` `runtime` predefined variables (blank value, populated at execution).
 - Temporary or one-run notes → agent working memory, not predefined variables.
 - A node's own transient outcome (summary, disposition, reason codes, retries, routing) → executor node history, not memory.
 - Static rules needed to execute one node → that node's `prompt` and `result_requirement`.
@@ -29,9 +29,9 @@ Place information by its owner:
 
 A value becomes a predefined variable only when all four hold:
 
-1. **Cross-node reuse** — consumed by a node other than the one defining it, or by two or more nodes (recorded in `consuming_node_ids`). A value used by exactly one node is inlined into that node's prompt.
+1. **Cross-node reuse** — a runtime value is consumed by at least one node other than the node that defines it, or a policy-defined static value is consumed by two or more nodes (record every consumer in `consuming_node_ids`). A runtime value produced and consumed only within one node, or a static value used by exactly one node, is inlined into that node's prompt.
 2. **Discrete named value** — a scalar or short enumerable list, not narrative prose.
-3. **Not owned by another channel** — not a case input, retry, path, or document handle, and not a node's transient outcome (summary, disposition, reason codes, routing), which node history owns. A discrete case value that an observe node captures for two or more later nodes is **not** excluded here: it is shared runtime state and belongs in `memory.md` as a `runtime` variable, not merely in node history.
+3. **Not owned by another channel** — not a case input, retry, path, or document handle, and not a node's transient outcome (summary, disposition, reason codes, routing), which node history owns. A discrete case value that an observe node captures for at least one different downstream node is **not** excluded here: it is shared runtime state and belongs in `memory.md` as a `runtime` variable, not merely in node history.
 4. **Gates execution** — a consuming node would behave incorrectly without it and cannot re-derive it from its own prompt.
 
 Two kinds:

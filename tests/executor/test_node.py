@@ -1,19 +1,8 @@
-from pathlib import Path
-
 import pytest
 from pydantic import ValidationError
 
-from executor.graph import PolicyGraph
 from executor.node import NodeResult
 from executor.validation import NodeResultCategoryError, validate_node_result
-
-ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub"
-
-
-@pytest.fixture
-def graph() -> PolicyGraph:
-    return PolicyGraph.load(POLICY_PACKAGE)
 
 
 def test_node_result_accepts_bounded_unique_fields() -> None:
@@ -63,10 +52,8 @@ def test_node_result_rejects_duplicate_list_values(field: str) -> None:
         )
 
 
-def test_observe_result_requires_evidence_and_prohibits_outcome(
-    graph: PolicyGraph,
-) -> None:
-    node = graph.node("check_3_1_expected_field_presence")
+def test_observe_result_requires_evidence_and_prohibits_outcome() -> None:
+    node = {"category": "observe"}
     valid = NodeResult(
         summary="Observed.",
         evidence_refs=["/request/files/case.md"],
@@ -85,10 +72,8 @@ def test_observe_result_requires_evidence_and_prohibits_outcome(
         )
 
 
-def test_process_result_allows_optional_evidence_and_prohibits_outcome(
-    graph: PolicyGraph,
-) -> None:
-    node = graph.node("check_1_1_side_by_side_template")
+def test_process_result_allows_optional_evidence_and_prohibits_outcome() -> None:
+    node = {"category": "process"}
     valid = NodeResult(summary="Prepared note.")
     assert validate_node_result(valid, node) is valid
     with pytest.raises(NodeResultCategoryError, match="must not"):
@@ -96,10 +81,8 @@ def test_process_result_allows_optional_evidence_and_prohibits_outcome(
             NodeResult(summary="Prepared note.", outcome="complete"),
             node,
         )
-def test_decide_result_requires_evidence_and_declared_outcome(
-    graph: PolicyGraph,
-) -> None:
-    node = graph.node("check_4_11_ei_annual_limit")
+def test_decide_result_requires_evidence_and_declared_outcome() -> None:
+    node = {"category": "decide", "branches": {"valid": {}}}
     valid = NodeResult(
         summary="The EI rule is valid.",
         outcome="valid",

@@ -227,6 +227,7 @@ class ExecutionRecord:
     mode: str
     executor_model_id: str | None
     hook_model_id: str | None
+    record_model_calls: bool = False
     status: str = "starting"
     started_at: str = field(default_factory=_utc_now)
     completed_at: str | None = None
@@ -255,16 +256,24 @@ def _aggregate_usage(
     if not usages:
         return None
 
-    return {
-        field: sum(int(usage[field]) for usage in usages)
+    totals = {
+        field: sum(int(usage.get(field, 0)) for usage in usages)
         for field in (
+            "model_call_count",
             "input_tokens",
             "output_tokens",
             "cache_read_tokens",
             "cache_write_tokens",
             "model_latency_ms",
         )
+        if any(field in usage for usage in usages)
     }
+    tool_call_counts: dict[str, int] = {}
+    for usage in usages:
+        for name, count in usage.get("tool_call_counts", {}).items():
+            tool_call_counts[name] = tool_call_counts.get(name, 0) + int(count)
+    totals["tool_call_counts"] = tool_call_counts
+    return totals
 
 
 def _write_request_record(record: ExecutionRecord) -> None:
@@ -417,12 +426,18 @@ class VisualizationState:
         mode: str,
         credentials: BedrockCredentials | None = None,
         agents: dict[str, Any] | None = None,
+        record_model_calls: Any = False,
     ) -> dict[str, Any]:
         """Start a simulated preview or the real ExecutionCoordinator."""
 
         if mode not in {"simulate", "live"}:
             raise APIError(
                 "Execution mode must be 'simulate' or 'live'.",
+                HTTPStatus.BAD_REQUEST,
+            )
+        if not isinstance(record_model_calls, bool):
+            raise APIError(
+                "record_model_calls must be a boolean.",
                 HTTPStatus.BAD_REQUEST,
             )
         request = _decode_run_request(request_payload)
@@ -464,6 +479,9 @@ class VisualizationState:
             mode=mode,
             executor_model_id=session_agents.get("executor"),
             hook_model_id=session_agents.get("hook"),
+            record_model_calls=(
+                record_model_calls if mode == "live" else False
+            ),
             request_documents=list(request.documents),
             retain_documents=request.retain_documents,
             workspace=workspace,
@@ -506,6 +524,7 @@ class VisualizationState:
                 model_id=executor_model,
                 profile_key="amazon_bedrock",
                 checkpointer=checkpointer,
+                record_model_calls=record.record_model_calls,
             )
             hook = HookExecutor(
                 workspace=record.workspace,
@@ -513,6 +532,7 @@ class VisualizationState:
                 model_id=hook_model_id,
                 profile_key="amazon_bedrock",
                 checkpointer=checkpointer,
+                record_model_calls=record.record_model_calls,
             )
             record.coordinator = ExecutionCoordinator(
                 workspace=record.workspace,
@@ -552,6 +572,7 @@ class VisualizationState:
                     "messages": [],
                     "usage": None,
                     "current_usage": None,
+                    "record_model_calls": False,
                 }
             history = record.history
             hook_history: list[dict[str, Any]] = []
@@ -581,6 +602,7 @@ class VisualizationState:
                     ),
                 },
                 "mode": record.mode,
+                "record_model_calls": record.record_model_calls,
                 "status": record.status,
                 "started_at": record.started_at,
                 "completed_at": record.completed_at,
@@ -814,10 +836,7 @@ class VisualizationState:
                                     "reasoning_effort": "simulation",
                                 },
                                 "usage": None,
-                                "skill_calls": [],
-                                "tool_calls": [],
                                 "errors": [],
-                                "approvals": [],
                             }
                         )
                     node_id = next_nodes[0] if next_nodes else None
@@ -886,6 +905,9 @@ class VisualizationHandler(BaseHTTPRequestHandler):
                         payload.get("credentials")
                     ),
                     agents=payload.get("agents"),
+                    record_model_calls=payload.get(
+                        "record_model_calls", False
+                    ),
                 )
                 self._send_json(result, HTTPStatus.ACCEPTED)
             elif path == "/api/messages":

@@ -3,7 +3,7 @@
 import json
 import re
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from importlib.resources import files
 from pathlib import Path
@@ -18,6 +18,8 @@ from executor.request import (
     list_request_documents,
     read_request_document,
 )
+from executor.usage import ModelCall
+from executor.utils import atomic_append_jsonl
 from executor.validation import validate_relative_path
 
 SAFE_PATH_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -42,6 +44,7 @@ class ExecutionWorkspace:
     )
     MEMORY_FILENAME: ClassVar[str] = "memory.md"
     HISTORY_FILENAME: ClassVar[str] = "node-history.json"
+    MODEL_CALLS_FILENAME: ClassVar[str] = "model-calls.jsonl"
     RESOURCES_DIRECTORY_NAME: ClassVar[str] = "resources"
     REQUEST_DIRECTORY_NAME: ClassVar[str] = "request"
     REQUEST_FILES_DIRECTORY_NAME: ClassVar[str] = "files"
@@ -92,6 +95,32 @@ class ExecutionWorkspace:
         """Return the executor-owned node history path."""
 
         return self.root / self.HISTORY_FILENAME
+
+    @property
+    def model_calls_path(self) -> Path:
+        """Return the optional detailed model-call trace path."""
+
+        return self.root / self.MODEL_CALLS_FILENAME
+
+    def append_model_calls(
+        self,
+        node_id: str,
+        attempt: int,
+        calls: list[ModelCall],
+    ) -> None:
+        """Append detailed model-call diagnostics."""
+
+        if not calls:
+            return
+        records = [
+            {
+                "node_id": node_id,
+                "attempt": attempt,
+                **asdict(call),
+            }
+            for call in calls
+        ]
+        atomic_append_jsonl(self.model_calls_path, records)
 
     @property
     def resources_directory(self) -> Path:

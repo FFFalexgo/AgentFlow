@@ -28,6 +28,8 @@
 
 - Read variable definitions and scopes before assigning values.
 - Match variables by meaning and scope.
+- Treat populated document-scope predefined variables as the captured request evidence for the current execution. Use them before consulting request documents.
+- Do not reopen a request document for a value or source locator already captured in memory. Consult the request document only when a required observation is missing or explicitly marked ambiguous.
 - Update an existing matching variable instead of creating a duplicate.
 - Create a structured working-memory variable only when no existing variable matches.
 - Do not copy node history into `memory.md`.

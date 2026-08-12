@@ -16,7 +16,16 @@ from visualization.server import (
     create_server,
 )
 
-PACKAGE_PATH = "graph/DLMLFRAUD-124-PAYSTUB"
+PACKAGE_PATH = "fixtures/paystub/package"
+
+
+@pytest.fixture(autouse=True)
+def fixture_package_root(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "GRAPH_SEARCH_ROOT",
+        server_module.PROJECT_ROOT / "fixtures",
+    )
 
 
 def run_request(
@@ -59,13 +68,17 @@ def test_load_graph_returns_validated_graph_and_overlay_layers() -> None:
 
     document = state.load_graph(PACKAGE_PATH)
 
-    assert document["graph_metadata"]["graph_id"] == "paystub_checks"
+    assert document["graph_metadata"]["graph_id"] == (
+        "dlmlfraud_124_paystub"
+    )
     assert document["package"]["path"] == PACKAGE_PATH
     assert document["package"]["has_overlay"] is True
-    assert document["package"]["resources"] == []
-    node_id = "check_1_1_side_by_side_template"
-    assert "guidance" not in document["nodes"][node_id]
-    assert document["overlay"]["nodes"][node_id]["guidance"]
+    assert [item["path"] for item in document["package"]["resources"]] == [
+        "EI.csv"
+    ]
+    assert document["overlay"]["hooks"] == {
+        "pre_run": "hooks/paystub_ingest.py:PreRunHook"
+    }
 
 
 def test_load_policy_returns_original_markdown() -> None:
@@ -74,7 +87,7 @@ def test_load_policy_returns_original_markdown() -> None:
     policy = state.load_policy(PACKAGE_PATH)
 
     assert policy["source"] == f"{PACKAGE_PATH}/policy.md"
-    assert policy["title"] == "Paystub Checks"
+    assert policy["title"] == "Paystub Checks (Implemented)"
     assert policy["content"] == Path(PACKAGE_PATH, "policy.md").read_text(
         encoding="utf-8"
     )
@@ -141,6 +154,7 @@ def test_simulation_exposes_node_transitions_and_finalized_history() -> None:
         package_text=PACKAGE_PATH,
         request_payload=run_request("Evaluate this paystub request."),
         mode="simulate",
+        record_model_calls=True,
     )
     assert state.current is not None
     assert state.current.thread is not None
@@ -158,11 +172,24 @@ def test_simulation_exposes_node_transitions_and_finalized_history() -> None:
     )
     assert snapshot["usage"] is None
     assert snapshot["current_usage"] is None
+    assert snapshot["record_model_calls"] is False
+
+
+def test_execution_rejects_non_boolean_model_call_option() -> None:
+    with pytest.raises(APIError, match="must be a boolean"):
+        VisualizationState().start_execution(
+            package_text=PACKAGE_PATH,
+            request_payload=run_request("Preview this request."),
+            mode="simulate",
+            record_model_calls="true",
+        )
 
 
 def test_execution_usage_sums_nodes_hooks_and_current_attempt() -> None:
     finalized = {
         "usage": {
+            "model_call_count": 2,
+            "tool_call_counts": {"read_file": 2, "grep": 1},
             "input_tokens": 100,
             "output_tokens": 20,
             "cache_read_tokens": 40,
@@ -171,6 +198,8 @@ def test_execution_usage_sums_nodes_hooks_and_current_attempt() -> None:
         }
     }
     current = {
+        "model_call_count": 1,
+        "tool_call_counts": {"read_file": 1, "write_file": 1},
         "input_tokens": 50,
         "output_tokens": 5,
         "cache_read_tokens": 0,
@@ -179,6 +208,8 @@ def test_execution_usage_sums_nodes_hooks_and_current_attempt() -> None:
     }
     hook = {
         "usage": {
+            "model_call_count": 1,
+            "tool_call_counts": {"grep": 1},
             "input_tokens": 25,
             "output_tokens": 10,
             "cache_read_tokens": 5,
@@ -188,6 +219,12 @@ def test_execution_usage_sums_nodes_hooks_and_current_attempt() -> None:
     }
 
     assert server_module._aggregate_usage([finalized, hook], current) == {
+        "model_call_count": 4,
+        "tool_call_counts": {
+            "read_file": 3,
+            "grep": 2,
+            "write_file": 1,
+        },
         "input_tokens": 175,
         "output_tokens": 35,
         "cache_read_tokens": 45,
@@ -275,6 +312,7 @@ def test_live_execution_uses_session_model_selection(
         ),
         mode="live",
         agents={"executor": "session-executor-model"},
+        record_model_calls=True,
     )
     assert state.current is not None
     assert state.current.thread is not None
@@ -282,6 +320,7 @@ def test_live_execution_uses_session_model_selection(
 
     configured = executor_arguments[0]
     assert configured["model_id"] == "session-executor-model"
+    assert configured["record_model_calls"] is True
     assert isinstance(configured["checkpointer"], InMemorySaver)
     assert set(coordinator_arguments) == {
         "workspace",
@@ -293,6 +332,7 @@ def test_live_execution_uses_session_model_selection(
     assert coordinator_arguments["hook"].model_id == (
         "global.anthropic.claude-sonnet-5"
     )
+    assert coordinator_arguments["hook"].record_model_calls is True
     assert state.execution_snapshot()["status"] == "completed"
     assert state.current.request_documents[0].value == b"image-bytes"
     assert not (request_directory / "files").exists()
@@ -312,6 +352,7 @@ def test_live_execution_uses_session_model_selection(
     assert state.current.thread is not None
     state.current.thread.join(timeout=2)
     assert len(executor_arguments) == 2
+    assert executor_arguments[1]["record_model_calls"] is False
     assert executor_arguments[0]["checkpointer"] is not (
         executor_arguments[1]["checkpointer"]
     )

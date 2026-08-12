@@ -1,12 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:node-history-schema:1.1.0",
+  "$id": "urn:node-history-schema:1.3.0",
   "title": "Policy Workflow Execution History",
   "description": "Executor-owned append-only history of finalized lifecycle hook and graph node attempts.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "history_metadata",
+    "hook_entries",
     "entries"
   ],
   "properties": {
@@ -52,10 +53,7 @@
       ],
       "properties": {
         "schema_version": {
-          "enum": [
-            "1.0.0",
-            "1.1.0"
-          ]
+          "const": "1.3.0"
         },
         "execution_id": {
           "$ref": "#/$defs/NonEmptyString"
@@ -88,10 +86,7 @@
         "result",
         "next_nodes",
         "agent_record",
-        "skill_calls",
-        "tool_calls",
-        "errors",
-        "approvals"
+        "errors"
       ],
       "properties": {
         "node_id": {
@@ -163,28 +158,10 @@
             }
           ]
         },
-        "skill_calls": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/SkillCall"
-          }
-        },
-        "tool_calls": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ToolCall"
-          }
-        },
         "errors": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/ErrorRecord"
-          }
-        },
-        "approvals": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ApprovalRecord"
           }
         }
       },
@@ -519,10 +496,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "provider",
         "model",
         "reasoning_effort"
       ],
       "properties": {
+        "provider": {
+          "$ref": "#/$defs/NonEmptyString"
+        },
         "model": {
           "$ref": "#/$defs/NonEmptyString"
         },
@@ -535,6 +516,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "model_call_count",
+        "tool_call_counts",
         "input_tokens",
         "output_tokens",
         "cache_read_tokens",
@@ -542,6 +525,17 @@
         "model_latency_ms"
       ],
       "properties": {
+        "model_call_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tool_call_counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
         "input_tokens": {
           "type": "integer",
           "minimum": 0
@@ -561,100 +555,6 @@
         "model_latency_ms": {
           "type": "integer",
           "minimum": 0
-        }
-      }
-    },
-    "SkillCall": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "status",
-        "started_at",
-        "completed_at",
-        "summary"
-      ],
-      "properties": {
-        "name": {
-          "$ref": "#/$defs/Identifier"
-        },
-        "status": {
-          "type": "string",
-          "enum": [
-            "completed",
-            "failed"
-          ]
-        },
-        "started_at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "completed_at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "summary": {
-          "$ref": "#/$defs/NonEmptyString"
-        }
-      }
-    },
-    "ToolCall": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "tool",
-        "operation",
-        "status",
-        "started_at",
-        "completed_at",
-        "input_summary",
-        "output_summary",
-        "error"
-      ],
-      "properties": {
-        "tool": {
-          "$ref": "#/$defs/NonEmptyString"
-        },
-        "operation": {
-          "$ref": "#/$defs/NonEmptyString"
-        },
-        "status": {
-          "type": "string",
-          "enum": [
-            "completed",
-            "failed"
-          ]
-        },
-        "started_at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "completed_at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "input_summary": {
-          "$ref": "#/$defs/NonEmptyString"
-        },
-        "output_summary": {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/NonEmptyString"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "error": {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/NonEmptyString"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       }
     },
@@ -680,35 +580,6 @@
         },
         "retryable": {
           "type": "boolean"
-        }
-      }
-    },
-    "ApprovalRecord": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "decision",
-        "actor",
-        "at",
-        "note"
-      ],
-      "properties": {
-        "decision": {
-          "type": "string",
-          "enum": [
-            "approved",
-            "rejected"
-          ]
-        },
-        "actor": {
-          "$ref": "#/$defs/NonEmptyString"
-        },
-        "at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "note": {
-          "$ref": "#/$defs/NonEmptyString"
         }
       }
     }

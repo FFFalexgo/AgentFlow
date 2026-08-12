@@ -32,7 +32,11 @@ from executor.agent.permissions import (
 )
 from executor.node import SummaryText
 from executor.request import request_document_tools
-from executor.usage import Usage, UsageCallback
+from executor.usage import (
+    ModelCall,
+    Usage,
+    UsageCallback,
+)
 from executor.validation import validate_relative_path
 from executor.workspace import ExecutionWorkspace, SAFE_PATH_SEGMENT
 
@@ -66,6 +70,7 @@ class Hook(ABC):
         model_id: str | None = None,
         profile_key: str | None = None,
         checkpointer: BaseCheckpointSaver[Any] | None = None,
+        record_model_calls: bool = False,
     ) -> None:
         self.node_id = node_id
         self.workspace = workspace
@@ -78,6 +83,7 @@ class Hook(ABC):
         )
         self.profile_key = profile_key.strip() if profile_key else None
         self.checkpointer = checkpointer
+        self.record_model_calls = record_model_calls
         self._agent_invoked = False
         self._usage_callback: UsageCallback | None = None
 
@@ -94,6 +100,14 @@ class Hook(ABC):
         if self._usage_callback is None:
             return None
         return self._usage_callback.snapshot()
+
+    @property
+    def current_model_calls(self) -> list[ModelCall]:
+        """Return model calls collected by this hook invocation."""
+
+        if self._usage_callback is None:
+            return []
+        return self._usage_callback.model_calls()
 
     @abstractmethod
     def attempt(self) -> HookResult:
@@ -168,7 +182,9 @@ class Hook(ABC):
             "HookResult.\n\n"
             f"## Hook instruction\n\n{instruction.strip()}\n"
         )
-        self._usage_callback = UsageCallback()
+        self._usage_callback = UsageCallback(
+            record_model_calls=self.record_model_calls
+        )
         workspace_backend = FilesystemBackend(
             root_dir=self.workspace.root,
             virtual_mode=True,
@@ -302,12 +318,17 @@ class HookExecutor:
         model_id: str | None = None,
         profile_key: str | None = None,
         checkpointer: BaseCheckpointSaver[Any] | None = None,
+        reasoning_effort: str | None = None,
+        record_model_calls: bool = False,
     ) -> None:
         self.workspace = workspace
         self.model = model
         self.model_id = model_id
         self.profile_key = profile_key
         self.checkpointer = checkpointer
+        self.provider = profile_key or "unknown"
+        self.reasoning_effort = reasoning_effort or "unspecified"
+        self.record_model_calls = record_model_calls
         self._current_hook_id: str | None = None
 
     @property
@@ -331,7 +352,9 @@ class HookExecutor:
         if class_reference is None:
             return
         entries = [
-            entry for entry in self.workspace.history.hook_entries if entry["node_id"] == node_id
+            entry
+            for entry in self.workspace.history.hook_entries
+            if entry["node_id"] == node_id
         ]
         if any(entry["status"] == "completed" for entry in entries):
             return
@@ -347,8 +370,8 @@ class HookExecutor:
             "attempt": attempt,
             "started_at": datetime.now(timezone.utc).isoformat(),
             "errors": [],
-            "result" : None,
-            "usage" : None,
+            "result": None,
+            "usage": None,
             "agent_record": None,
         }
         try:
@@ -364,6 +387,7 @@ class HookExecutor:
                 model_id=self.model_id,
                 profile_key=self.profile_key,
                 checkpointer=self.checkpointer,
+                record_model_calls=self.record_model_calls,
             )
             result = HookResult.model_validate(hook.attempt())
             apply_hook_result(self.workspace, result)
@@ -372,7 +396,7 @@ class HookExecutor:
             entry["status"] = "failed"
             entry["completed_at"] = datetime.now(timezone.utc).isoformat()
             if hook is not None and hook.agent_invoked:
-                entry["agent_record"] = self._agent_record(hook.model_id)
+                entry["agent_record"] = self._agent_record()
                 entry["usage"] = hook.current_usage
             entry["errors"] = [{
                 "code": "hook_error",
@@ -380,7 +404,17 @@ class HookExecutor:
                 "at": entry["completed_at"],
                 "retryable": True,
             }]
-            self.workspace.history.append_hook(entry = entry)
+            self.workspace.history.append_hook(entry=entry)
+            if (
+                self.record_model_calls
+                and hook is not None
+                and hook.agent_invoked
+            ):
+                self.workspace.append_model_calls(
+                    node_id,
+                    attempt,
+                    hook.current_model_calls,
+                )
             raise HookError(f"Lifecycle hook {node_id!r} failed: {error}") from error
 
         self._current_hook_id = None
@@ -388,15 +422,25 @@ class HookExecutor:
         entry["completed_at"] = datetime.now(timezone.utc).isoformat()
         entry["result"] = result.model_dump()
         if hook is not None and hook.agent_invoked:
-            entry["agent_record"] = self._agent_record(hook.model_id)
+            entry["agent_record"] = self._agent_record()
             entry["usage"] = hook.current_usage
         self.workspace.history.append_hook(entry=entry)
+        if (
+            self.record_model_calls
+            and hook is not None
+            and hook.agent_invoked
+        ):
+            self.workspace.append_model_calls(
+                node_id,
+                attempt,
+                hook.current_model_calls,
+            )
 
-    @staticmethod
-    def _agent_record(model_id: str) -> dict[str, str]:
+    def _agent_record(self) -> dict[str, str]:
         return {
-            "model": model_id,
-            "reasoning_effort": "unspecified",
+            "provider": self.provider,
+            "model": str(self.model_id),
+            "reasoning_effort": self.reasoning_effort,
         }
 
 

@@ -6,16 +6,18 @@ from pathlib import Path
 import pytest
 
 import executor.history as history_module
+import executor.utils as utils_module
 from executor.graph import PolicyGraph
 from executor.history import HistorySession
 from executor.validation import (
+    DEFAULT_HISTORY_SCHEMA,
     HistoryGraphValidationError,
     HistoryValidationError,
     ValidationError,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub"
+POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
 
 
 @pytest.fixture
@@ -53,20 +55,20 @@ def completed_entry(graph: PolicyGraph) -> dict:
         },
         "next_nodes": list(node["next"]),
         "agent_record": {
+            "provider": "example-provider",
             "model": "example-agent-model",
             "reasoning_effort": "high",
         },
         "usage": {
+            "model_call_count": 1,
+            "tool_call_counts": {},
             "input_tokens": 1_000,
             "output_tokens": 100,
             "cache_read_tokens": 600,
             "cache_write_tokens": 200,
             "model_latency_ms": 750,
         },
-        "skill_calls": [],
-        "tool_calls": [],
         "errors": [],
-        "approvals": [],
     }
 
 
@@ -75,10 +77,13 @@ def test_initialize_creates_graph_bound_empty_history(
     graph: PolicyGraph,
 ) -> None:
     document = json.loads(history_path.read_text(encoding="utf-8"))
+    schema = json.loads(DEFAULT_HISTORY_SCHEMA.read_text(encoding="utf-8"))
     assert document["hook_entries"] == []
     assert document["entries"] == []
     assert document["history_metadata"] == {
-        "schema_version": "1.1.0",
+        "schema_version": schema["$defs"]["HistoryMetadata"]["properties"][
+            "schema_version"
+        ]["const"],
         "execution_id": "execution_001",
         "graph_id": graph.graph_id,
         "graph_version": graph.graph_version,
@@ -101,25 +106,6 @@ def test_history_session_keeps_populated_history_schema_valid(
     persisted = json.loads(history_path.read_text(encoding="utf-8"))
     assert session.document == persisted
     assert session.entries == (completed_entry,)
-
-
-def test_load_accepts_version_1_history_without_hook_entries(
-    history_path: Path,
-    graph: PolicyGraph,
-) -> None:
-    document = json.loads(history_path.read_text(encoding="utf-8"))
-    document["history_metadata"]["schema_version"] = "1.0.0"
-    del document["hook_entries"]
-    history_path.write_text(json.dumps(document), encoding="utf-8")
-
-    session = HistorySession.load(
-        history_path,
-        execution_id="execution_001",
-        graph=graph,
-    )
-
-    assert session.hook_entries == ()
-    assert session.document["history_metadata"]["schema_version"] == "1.1.0"
 
 
 def test_missing_history_is_reported_without_creating_a_file(
@@ -297,7 +283,7 @@ def test_replace_failure_rolls_back_memory_and_preserves_file(
     def fail_replace(source: Path, target: Path) -> None:
         raise OSError("simulated replacement failure")
 
-    monkeypatch.setattr(history_module.os, "replace", fail_replace)
+    monkeypatch.setattr(utils_module.os, "replace", fail_replace)
     with pytest.raises(OSError, match="simulated replacement failure"):
         session.append(completed_entry)
     assert history_path.read_bytes() == before

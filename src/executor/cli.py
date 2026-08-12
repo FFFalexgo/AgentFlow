@@ -7,18 +7,19 @@ import sqlite3
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from botocore.exceptions import BotoCoreError
 from langchain_aws import ChatBedrockConverse
 from langgraph.checkpoint.sqlite import SqliteSaver
+from openai_codex import Codex, CodexError
 
 from aws import (
     AWSConfigurationError,
     create_bedrock_client,
     load_aws_settings,
-    load_bedrock_model_ids,
 )
+from codex import CodexAppServerChatModel
 from executor.agent.deepagent import NodeExecutor
 from executor.graph import PolicyGraph
 from executor.hooks import HookExecutor
@@ -27,7 +28,17 @@ from executor.request import (
     RunRequest,
 )
 from executor.runtime import ExecutionCoordinator
+from executor.settings import (
+    AgentConfigurationError,
+    AgentModelSettings,
+    ModelProvider,
+    SUPPORTED_MODEL_PROVIDERS,
+    load_agent_model_settings,
+)
 from executor.workspace import ExecutionWorkspace
+from openrouter import create_openrouter_model
+
+MODEL_PROVIDERS = tuple(sorted(SUPPORTED_MODEL_PROVIDERS))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -61,6 +72,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Copy request files into the execution workspace.",
     )
     init_parser.add_argument("--workspace-store-root", type=Path)
+    init_parser.add_argument(
+        "--provider",
+        choices=MODEL_PROVIDERS,
+        default=None,
+        help="Override the provider selected in config/agents.toml.",
+    )
     init_parser.set_defaults(handler=_init)
 
     aws_parser = subparsers.add_parser(
@@ -73,6 +90,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Make a networked, potentially billable Converse request.",
     )
     aws_parser.set_defaults(handler=_aws_check)
+
+    codex_check_parser = subparsers.add_parser(
+        "codex-check",
+        help="Check app-server authentication without running a model turn.",
+    )
+    codex_check_parser.set_defaults(handler=_codex_check)
+
+    codex_login_parser = subparsers.add_parser(
+        "codex-login",
+        help="Authenticate app-server through ChatGPT device login.",
+    )
+    codex_login_parser.set_defaults(handler=_codex_login)
 
     for command, help_text, handler in (
         ("run", "Run one initialized execution workspace.", _run),
@@ -87,6 +116,20 @@ def build_parser() -> argparse.ArgumentParser:
             type=Path,
             help="Original policy graph package used for the workspace.",
         )
+        if command in {"run", "resume"}:
+            command_parser.add_argument(
+                "--provider",
+                choices=MODEL_PROVIDERS,
+                default=None,
+                help="Override the provider selected in config/agents.toml.",
+            )
+            command_parser.add_argument(
+                "--record-model-calls",
+                action="store_true",
+                help=(
+                    "Append minimal per-call usage to model-calls.jsonl."
+                ),
+            )
         command_parser.set_defaults(handler=handler)
     return parser
 
@@ -98,7 +141,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     try:
         arguments.handler(arguments)
-    except (BotoCoreError, OSError, RuntimeError, ValueError) as error:
+    except (
+        BotoCoreError,
+        AgentConfigurationError,
+        CodexError,
+        OSError,
+        RuntimeError,
+        ValueError,
+    ) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0
@@ -121,13 +171,29 @@ def _validate(arguments: argparse.Namespace) -> None:
 
 def _run(arguments: argparse.Namespace) -> None:
     workspace = _load_workspace(arguments)
-    status = _coordinator(workspace).run()
+    coordinator = _coordinator(
+        workspace,
+        arguments.provider,
+        record_model_calls=arguments.record_model_calls,
+    )
+    try:
+        status = coordinator.run()
+    finally:
+        _close_provider_models(coordinator)
     _print_status("run", workspace, status)
 
 
 def _resume(arguments: argparse.Namespace) -> None:
     workspace = _load_workspace(arguments)
-    status = _coordinator(workspace).resume()
+    coordinator = _coordinator(
+        workspace,
+        arguments.provider,
+        record_model_calls=arguments.record_model_calls,
+    )
+    try:
+        status = coordinator.resume()
+    finally:
+        _close_provider_models(coordinator)
     _print_status("resume", workspace, status)
 
 
@@ -137,7 +203,10 @@ def _inspect(arguments: argparse.Namespace) -> None:
 
 
 def _init(arguments: argparse.Namespace) -> None:
-    _executor_model_id()
+    configuration = load_agent_model_settings()
+    provider = arguments.provider or configuration.provider
+    if provider == "aws":
+        _executor_model_id()
     if arguments.request_file and not arguments.retain_documents:
         raise ValueError(
             "CLI initialization requires --retain-documents for request files."
@@ -206,6 +275,36 @@ def _aws_check(arguments: argparse.Namespace) -> None:
     _print_json(result)
 
 
+def _codex_check(_: argparse.Namespace) -> None:
+    with Codex() as client:
+        account = client.account()
+    _print_json(
+        {
+            "authenticated": account.account is not None,
+            "provider": "codex-app-server",
+            "requires_openai_auth": account.requires_openai_auth,
+        }
+    )
+
+
+def _codex_login(_: argparse.Namespace) -> None:
+    with Codex() as client:
+        login = client.login_chatgpt_device_code()
+        print(f"Open: {login.verification_url}")
+        print(f"Code: {login.user_code}")
+        print("Waiting for ChatGPT sign-in...", flush=True)
+        login.wait()
+        account = client.account(refresh_token=True)
+    if account.account is None:
+        raise RuntimeError("ChatGPT sign-in completed without an account.")
+    _print_json(
+        {
+            "authenticated": True,
+            "provider": "codex-app-server",
+        }
+    )
+
+
 def _load_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
     workspace_root = arguments.workspace.resolve()
     return ExecutionWorkspace.load(
@@ -214,24 +313,81 @@ def _load_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
     )
 
 
-def _coordinator(workspace: ExecutionWorkspace) -> ExecutionCoordinator:
-    model_id = _executor_model_id()
-    hook_model_id = _hook_model_id(model_id)
-    client = create_bedrock_client(load_aws_settings())
-    model = ChatBedrockConverse(
-        model=model_id,
-        client=client,
-        bedrock_client=client,
+def _coordinator(
+    workspace: ExecutionWorkspace,
+    provider: str | None = None,
+    *,
+    record_model_calls: bool = False,
+) -> ExecutionCoordinator:
+    if provider is not None and provider not in SUPPORTED_MODEL_PROVIDERS:
+        raise ValueError(f"Unsupported model provider: {provider!r}.")
+    configuration = load_agent_model_settings()
+    try:
+        executor_settings = configuration.agents["executor"]
+    except KeyError as error:
+        raise AgentConfigurationError(
+            "Agent model configuration requires [agents.executor]."
+        ) from error
+    hook_settings = configuration.agents.get("hook", executor_settings)
+    selected_provider = cast(
+        ModelProvider,
+        provider or configuration.provider,
     )
-    hook_model = (
-        model
-        if hook_model_id == model_id
-        else ChatBedrockConverse(
-            model=hook_model_id,
-            client=client,
-            bedrock_client=client,
-        )
-    )
+
+    bedrock_client: Any | None = None
+    models: dict[tuple[str, str, str | None], Any] = {}
+
+    def build_model(
+        agent_settings: AgentModelSettings,
+    ) -> tuple[Any, str, str]:
+        nonlocal bedrock_client
+        model_name = agent_settings.model_for(selected_provider)
+        if model_name is None:
+            raise AgentConfigurationError(
+                f"Selected provider {selected_provider!r} requires a model "
+                "for every configured agent."
+            )
+        reasoning_effort = agent_settings.reasoning_for(selected_provider)
+        if selected_provider == "codex" and reasoning_effort is None:
+            raise AgentConfigurationError(
+                "Selected Codex provider requires a reasoning level for "
+                "every configured agent."
+            )
+        key = (selected_provider, model_name, reasoning_effort)
+        if key in models:
+            model = models[key]
+        elif selected_provider == "codex":
+            model = CodexAppServerChatModel(
+                model=model_name,
+                reasoning_effort=reasoning_effort,
+            )
+            models[key] = model
+        elif selected_provider == "openrouter":
+            model = create_openrouter_model(
+                model_name,
+                reasoning_effort,
+            )
+            models[key] = model
+        else:
+            if bedrock_client is None:
+                bedrock_client = create_bedrock_client(load_aws_settings())
+            model = ChatBedrockConverse(
+                model=model_name,
+                client=bedrock_client,
+                bedrock_client=bedrock_client,
+            )
+            models[key] = model
+        model_id = model_name
+        if selected_provider == "codex":
+            profile_key = "codex-app-server"
+        elif selected_provider == "openrouter":
+            profile_key = "openrouter"
+        else:
+            profile_key = "amazon_bedrock"
+        return model, model_id, profile_key
+
+    model, model_id, profile_key = build_model(executor_settings)
+    hook_model, hook_model_id, hook_profile_key = build_model(hook_settings)
     checkpointer = SqliteSaver(
         sqlite3.connect(
             workspace.raw_checkpoints_path,
@@ -242,21 +398,36 @@ def _coordinator(workspace: ExecutionWorkspace) -> ExecutionCoordinator:
         workspace=workspace,
         model=model,
         model_id=model_id,
-        profile_key="amazon_bedrock",
+        profile_key=profile_key,
         checkpointer=checkpointer,
+        reasoning_effort=executor_settings.reasoning_for(selected_provider),
+        record_model_calls=record_model_calls,
     )
     hook = HookExecutor(
         workspace=workspace,
         model=hook_model,
         model_id=hook_model_id,
-        profile_key="amazon_bedrock",
+        profile_key=hook_profile_key,
         checkpointer=checkpointer,
+        reasoning_effort=hook_settings.reasoning_for(selected_provider),
+        record_model_calls=record_model_calls,
     )
     return ExecutionCoordinator(
         workspace=workspace,
         executor=executor,
         hook=hook,
     )
+
+
+def _close_provider_models(coordinator: ExecutionCoordinator) -> None:
+    models = {
+        id(coordinator.executor.model): coordinator.executor.model,
+        id(coordinator.hook.model): coordinator.hook.model,
+    }
+    for model in models.values():
+        close = getattr(model, "close", None)
+        if callable(close):
+            close()
 
 
 def _executor_model_id() -> str:
@@ -268,29 +439,14 @@ def _executor_model_id() -> str:
 
 def _configured_executor_model_id() -> str | None:
     try:
-        model_id = load_bedrock_model_ids()["executor"]
+        model_id = load_agent_model_settings().agents[
+            "executor"
+        ].model_for("aws")
     except KeyError as error:
-        raise AWSConfigurationError(
-            "Bedrock model configuration requires [agents.executor]."
+        raise AgentConfigurationError(
+            "Agent model configuration requires [agents.executor]."
         ) from error
-    if model_id is None:
-        return None
-    if not isinstance(model_id, str):
-        raise AWSConfigurationError(
-            "Agent 'executor' model_id must be a string."
-        )
-    return model_id.strip() or None
-
-
-def _hook_model_id(executor_model_id: str) -> str:
-    model_id = load_bedrock_model_ids().get("hook")
-    if model_id is None:
-        return executor_model_id
-    if not isinstance(model_id, str):
-        raise AWSConfigurationError(
-            "Agent 'hook' model_id must be a string."
-        )
-    return model_id.strip() or executor_model_id
+    return model_id
 
 
 def _sanitized_usage(response: Any) -> dict[str, int]:

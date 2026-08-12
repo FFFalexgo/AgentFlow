@@ -203,24 +203,26 @@ class ExecutionCoordinator:
 
         next_nodes = _deterministic_route(node, result)
         completed_at = datetime.now(timezone.utc)
-        self.workspace.history.append(
-            {
-                "node_id": node_id,
-                "attempt": attempt,
-                "category": node["category"],
-                "status": "completed",
-                "started_at": started_at.isoformat(),
-                "completed_at": completed_at.isoformat(),
-                "result": result.model_dump(exclude_none=True),
-                "next_nodes": next_nodes,
-                "agent_record": self._agent_record(),
-                "usage": self.executor.current_usage,
-                "skill_calls": [],
-                "tool_calls": [],
-                "errors": [],
-                "approvals": [],
-            }
-        )
+        entry = {
+            "node_id": node_id,
+            "attempt": attempt,
+            "category": node["category"],
+            "status": "completed",
+            "started_at": started_at.isoformat(),
+            "completed_at": completed_at.isoformat(),
+            "result": result.model_dump(exclude_none=True),
+            "next_nodes": next_nodes,
+            "agent_record": self._agent_record(),
+            "usage": self.executor.current_usage,
+            "errors": [],
+        }
+        self.workspace.history.append(entry)
+        if self.executor.record_model_calls:
+            self.workspace.append_model_calls(
+                node_id,
+                attempt,
+                self.executor.current_model_calls,
+            )
         self._advance(next_nodes)
 
     def _record_failure(
@@ -251,35 +253,33 @@ class ExecutionCoordinator:
             history_status = "failed"
             self.status = "failed"
 
-        self.workspace.history.append(
-            {
-                "node_id": node_id,
-                "attempt": attempt,
-                "category": node["category"],
-                "status": history_status,
-                "started_at": started_at.isoformat(),
-                "completed_at": completed_at.isoformat(),
-                "result": None,
-                "next_nodes": [],
-                "agent_record": (
-                    self._agent_record() if agent_invoked else None
-                ),
-                "usage": (
-                    self.executor.current_usage if agent_invoked else None
-                ),
-                "skill_calls": [],
-                "tool_calls": [],
-                "errors": [
-                    {
-                        "code": error_code,
-                        "message": error_message or error_code,
-                        "at": completed_at.isoformat(),
-                        "retryable": retry,
-                    }
-                ],
-                "approvals": [],
-            }
-        )
+        entry = {
+            "node_id": node_id,
+            "attempt": attempt,
+            "category": node["category"],
+            "status": history_status,
+            "started_at": started_at.isoformat(),
+            "completed_at": completed_at.isoformat(),
+            "result": None,
+            "next_nodes": [],
+            "agent_record": self._agent_record() if agent_invoked else None,
+            "usage": self.executor.current_usage if agent_invoked else None,
+            "errors": [
+                {
+                    "code": error_code,
+                    "message": error_message or error_code,
+                    "at": completed_at.isoformat(),
+                    "retryable": retry,
+                }
+            ],
+        }
+        self.workspace.history.append(entry)
+        if agent_invoked and self.executor.record_model_calls:
+            self.workspace.append_model_calls(
+                node_id,
+                attempt,
+                self.executor.current_model_calls,
+            )
 
     def _rebuild_from_history(self) -> None:
         entries = self.workspace.history.entries
@@ -344,8 +344,9 @@ class ExecutionCoordinator:
 
     def _agent_record(self) -> dict[str, str]:
         return {
+            "provider": self.executor.provider,
             "model": self.executor.model_id,
-            "reasoning_effort": "unspecified",
+            "reasoning_effort": self.executor.reasoning_effort,
         }
 
 

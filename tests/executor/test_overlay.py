@@ -14,8 +14,8 @@ from executor.validation import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub"
-NODE_ID = "check_4_11_ei_annual_limit"
+POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
+NODE_ID = "check_ei_annual_limit"
 
 
 @pytest.fixture
@@ -55,7 +55,9 @@ def write_overlay(tmp_path: Path, overlay: dict) -> Path:
 
 def test_example_overlay_is_valid_for_example_graph() -> None:
     graph = PolicyGraph.load(POLICY_PACKAGE)
-    assert graph.node_guidance(NODE_ID)
+    assert graph.hook_classes == {
+        "pre_run": "hooks/paystub_ingest.py:PreRunHook"
+    }
 
 
 def test_overlay_loader_rejects_non_object_json(tmp_path: Path) -> None:

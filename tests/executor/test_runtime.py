@@ -1,3 +1,5 @@
+import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import get_args
 
@@ -6,6 +8,7 @@ import pytest
 from executor.runtime import (
     ExecutionStatus,
 )
+from executor.usage import ModelCall
 from tests.executor.runtime_helpers import (
     ScriptedRunner,
     control,
@@ -74,6 +77,7 @@ def test_coordinator_routes_categories_and_entries_in_declared_order(
     assert history[2]["result"]["outcome"] == "failed"
     assert history[2]["next_nodes"] == []
     assert not (workspace.root / "checkpoint.json").exists()
+    assert not workspace.model_calls_path.exists()
 
 
 def test_coordinator_persists_node_attempt_usage(
@@ -91,17 +95,49 @@ def test_coordinator_persists_node_attempt_usage(
         monkeypatch,
     )
     execution.executor.current_usage = {
+        "model_call_count": 1,
+        "tool_call_counts": {},
         "input_tokens": 100,
         "output_tokens": 20,
         "cache_read_tokens": 40,
         "cache_write_tokens": 0,
         "model_latency_ms": 125,
     }
+    execution.executor.current_model_calls = [
+        ModelCall(
+            call_index=1,
+            input_tokens=100,
+            output_tokens=20,
+            cache_read_tokens=40,
+            cache_write_tokens=0,
+            model_latency_ms=125,
+        )
+    ]
+    execution.executor.record_model_calls = True
 
     assert execution.run() == "completed"
     assert workspace.history.entries[0]["usage"] == (
         execution.executor.current_usage
     )
+    assert "model_calls" not in workspace.history.entries[0]
+    assert workspace.history.entries[0]["agent_record"] == {
+        "provider": "test-provider",
+        "model": "test-model-id",
+        "reasoning_effort": "none",
+    }
+    records = [
+        json.loads(line)
+        for line in workspace.model_calls_path.read_text(
+            encoding="utf-8"
+        ).splitlines()
+    ]
+    assert records == [
+        {
+            "node_id": "process",
+            "attempt": 1,
+            **asdict(execution.executor.current_model_calls[0]),
+        }
+    ]
 
 
 def test_invalid_output_retries_and_preserves_attempt_numbering(

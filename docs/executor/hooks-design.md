@@ -197,6 +197,8 @@ Hooks are node-like execution records but are not graph nodes. Their attempts ar
 
 There is no separate `phase` field because `node_id` already identifies the lifecycle position. `hook_class` is the audited class reference used for that attempt. Agent and usage records are null for deterministic hooks.
 
+Agent-backed hooks store provider, model, and reasoning in `agent_record` and successful-call aggregates in `usage`. When detailed model-call recording is enabled for the execution, minimal hook call records are appended to `model-calls.jsonl` using the hook `node_id` and attempt; new hook-history entries do not embed `model_calls`.
+
 ## Trust boundary
 
 Dynamic imports execute trusted Python in the application process. A hook can access process credentials, write directly to the workspace, modify imported modules, block, or terminate the process. The `Hook` type contract does not provide isolation.

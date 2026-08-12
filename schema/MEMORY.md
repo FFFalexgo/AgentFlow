@@ -6,7 +6,7 @@
 
 The memory is ordinary Markdown. It has no YAML front matter, JSON representation, or machine parser.
 
-Node history remains a separate executor-owned artifact. Semantic results, attempts, routing, tool calls, errors, and approvals belong in node history rather than `memory.md`.
+Node history remains a separate executor-owned artifact. Semantic results, attempts, routing, aggregate usage, and errors belong in node history rather than `memory.md`.
 
 ## Runtime location
 

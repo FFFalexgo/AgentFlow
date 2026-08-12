@@ -138,7 +138,8 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 |   |-- request.json
 |   `-- files/                 workspace retention only
 |-- memory.md
-`-- node-history.json
+|-- node-history.json
+`-- model-calls.jsonl          created only when detailed tracing is enabled
 ```
 
 | Path | Owner | Mutability during execution | Purpose |
@@ -152,6 +153,7 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 | `request/files/` | Workspace | Tool-mediated | Request documents retained only when workspace storage is selected. |
 | `memory.md` | Agent | Read/write | Shared working memory retained across nodes and retries. |
 | `node-history.json` | `HistorySession` | Append-only through atomic replacement | Finalized, validated attempt history and resume source of truth. |
+| `model-calls.jsonl` | Executor diagnostics | Optional append-only file | Minimal per-call token and latency records keyed by `node_id`, `attempt`, and `call_index`. |
 
 ### Loading
 
@@ -303,8 +305,9 @@ These points describe present behavior rather than intended future behavior:
 
 - The CLI exposes `validate`, `run`, `resume`, and `inspect`, but not workspace initialization.
 - Effective `knowledge_refs` are resolved into `NodeExecutionSpec`, but `NodeExecutor` does not independently fetch them. Knowledge must be present in copied graph resources or another bound resource.
-- History fields `skill_calls`, `tool_calls`, and `approvals` are part of the schema, but the coordinator currently writes empty lists. It does not extract detailed call records from the Deep Agent response.
-- Each finalized attempt stores one compact usage aggregate. Session usage is derived from finalized entries plus the running attempt, and wall-clock latency is derived from attempt timestamps.
-- `agent_record.reasoning_effort` defaults to `"unspecified"`. Graph nodes use `[agents.executor].model_id`; hook agents use optional `[agents.hook].model_id` with executor-model fallback.
+- Tool callbacks contribute only per-name counts to `usage.tool_call_counts`; payloads are not retained.
+- Each finalized attempt stores one compact usage aggregate, including model- and tool-call counts. Session usage is derived from finalized entries plus the running attempt, and wall-clock latency is derived from attempt timestamps.
+- Detailed model-call recording is disabled by default. `run` and `resume` accept `--record-model-calls`, which appends minimal successful-call usage records to `model-calls.jsonl`; resume appends only calls made during that invocation.
+- `agent_record` stores the configured provider, model, and reasoning effort independently from detailed tracing.
 - Raw LangGraph checkpoints are audit/interruption state, not the scheduling source of truth. Finalized `node-history.json` controls reconstruction.
 - The graph hash covers `graph.json` only. Audit snapshots preserve the original overlay, memory template, and hook sources for inspection without blocking workspace reload when package files change.

@@ -10,7 +10,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 import executor.hooks as hooks_module
 from executor.graph import PolicyGraph
-from executor.hooks import Hook, HookError, HookResult
+from executor.hooks import Hook, HookError, HookExecutor, HookResult
 from executor.request import RequestDocument
 from executor.workspace import ExecutionWorkspace
 from tests.executor.runtime_helpers import (

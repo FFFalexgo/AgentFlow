@@ -8,19 +8,19 @@ from executor.graph import PolicyGraph
 from executor.validation import ValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub"
+POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
 
 
 def test_policy_graph_exposes_identity_and_isolated_nodes() -> None:
     graph = PolicyGraph.load(POLICY_PACKAGE)
     assert graph.policy_id == "dlmlfraud_124_paystub"
-    assert graph.graph_id == "paystub_checks"
-    assert graph.graph_version == "0.1.0"
+    assert graph.graph_id == "dlmlfraud_124_paystub"
+    assert graph.graph_version == "1.0.0"
     assert graph.graph_hash.startswith("sha256:")
-    assert graph.entry_nodes == ("check_1_1_side_by_side_template",)
-    node = graph.node("check_1_1_side_by_side_template")
+    assert graph.entry_nodes == ("check_current_base_pay",)
+    node = graph.node("check_current_base_pay")
     node["prompt"] = "Changed"
-    assert graph.node("check_1_1_side_by_side_template")["prompt"] != "Changed"
+    assert graph.node("check_current_base_pay")["prompt"] != "Changed"
 
 
 def test_policy_graph_retains_source_path() -> None:
@@ -83,6 +83,7 @@ def test_policy_graph_accepts_missing_empty_and_nested_resources(
     tmp_path: Path,
 ) -> None:
     package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    shutil.rmtree(package_root / "resources")
     assert PolicyGraph.load(package_root).resources_directory is None
     resources = package_root / "resources"
     resources.mkdir()
@@ -95,6 +96,7 @@ def test_policy_graph_accepts_missing_empty_and_nested_resources(
 
 def test_policy_graph_rejects_non_directory_resources(tmp_path: Path) -> None:
     package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    shutil.rmtree(package_root / "resources")
     (package_root / "resources").write_text("invalid\n", encoding="utf-8")
     with pytest.raises(ValueError, match="resources must be a real directory"):
         PolicyGraph.load(package_root)

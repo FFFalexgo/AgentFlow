@@ -28,7 +28,7 @@ Every substantive source item gets exactly one disposition:
 
 Coverage is the core control: **every substantive item must carry a disposition.** Nothing procedural may be silently dropped.
 
-An `observe` node that captures discrete case values two or more later nodes consume keeps its `node` disposition and additionally emits those values as `runtime` predefined variables in `memory.md` (see selection rules in `04`); no separate `memory`-disposition item is required.
+An `observe` node that captures discrete case values at least one different downstream node consumes keeps its `node` disposition and additionally emits those values as `runtime` predefined variables in `memory.md` (see selection rules in `04`); no separate `memory`-disposition item is required.
 
 ## Step 3 — Author nodes for `node`-disposition items
 

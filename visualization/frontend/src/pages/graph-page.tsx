@@ -181,6 +181,7 @@ export function GraphPage({
   const [selection, setSelection] = useState<InspectorSelection>(null)
   const [request, setRequest] = useState("")
   const [requestFiles, setRequestFiles] = useState<File[]>([])
+  const [recordModelCalls, setRecordModelCalls] = useState(false)
   const [credentialBlock, setCredentialBlock] = useState("")
   const [credentialsOpen, setCredentialsOpen] = useState(
     bootstrap.aws.status !== "ready"
@@ -358,7 +359,8 @@ export function GraphPage({
         },
         mode,
         credentials,
-        agents
+        agents,
+        recordModelCalls
       )
       setExecution(snapshot)
       toast.success(
@@ -685,6 +687,20 @@ export function GraphPage({
                   </Button>
                 </div>
               )}
+            </Field>
+            <Field orientation="horizontal">
+              <input
+                id="record-model-calls"
+                type="checkbox"
+                checked={recordModelCalls}
+                onChange={(event) =>
+                  setRecordModelCalls(event.currentTarget.checked)
+                }
+                className="size-4 accent-primary"
+              />
+              <FieldLabel htmlFor="record-model-calls">
+                Record detailed model calls
+              </FieldLabel>
             </Field>
             <div className="flex flex-wrap gap-2">
               {execution.execution_id &&
@@ -1147,6 +1163,20 @@ function usageMetrics(
   wallLatencyMs: number | null
 ): Array<[string, string]> {
   const metrics: Array<[string, string]> = [
+    ...(usage.model_call_count === undefined
+      ? []
+      : [["Model calls", String(usage.model_call_count)] as [string, string]]),
+    ...(usage.tool_call_counts === undefined
+      ? []
+      : [
+          [
+            "Tool calls",
+            Object.entries(usage.tool_call_counts)
+              .sort(([left], [right]) => left.localeCompare(right))
+              .map(([name, count]) => `${name}: ${count}`)
+              .join(", ") || "None",
+          ] as [string, string],
+        ]),
     ["Input", formatTokenCount(usage.input_tokens)],
     ["Output", formatTokenCount(usage.output_tokens)],
     ["Cache read", formatTokenCount(usage.cache_read_tokens)],

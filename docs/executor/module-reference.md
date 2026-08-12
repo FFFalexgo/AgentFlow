@@ -42,6 +42,8 @@ No classes are defined. `argparse.ArgumentParser` and `argparse.Namespace` are u
 
 The CLI `init` command and Python callers create workspaces through `ExecutionWorkspace.initialize()` before `run`.
 
+`run` and `resume` accept `--record-model-calls`. The flag affects only model calls made by that command and appends minimal successful-call records to the workspace `model-calls.jsonl`. Without the flag, detailed records are neither collected nor written.
+
 ## `src/codex/model.py`
 
 `CodexAppServerChatModel` adapts the official Codex Python SDK to LangChain's `BaseChatModel` boundary. It lazily starts one app-server process, creates an isolated ephemeral thread for each model call, requests JSON-Schema-constrained output, and converts returned tool-call descriptions into `AIMessage` tool calls for the existing Deep Agents loop. `close()` stops the reusable app-server process. `CodexProviderError` reports authentication and response-contract failures.
@@ -50,7 +52,7 @@ The CLI `init` command and Python callers create workspaces through `ExecutionWo
 
 `load_agent_model_settings()` validates `config/agents.toml` into one global provider selection and per-agent `AgentModelSettings` values. Each agent can define `aws`, `codex`, and `openrouter` model entries. Codex agents require an explicit reasoning level; OpenRouter reasoning is optional because support varies by model.
 
-## `src/executor/openrouter.py`
+## `src/openrouter/model.py`
 
 `create_openrouter_model()` loads the ignored repository `.env` file without overriding the process environment, requires `OPENROUTER_API_KEY`, and constructs the dedicated LangChain `ChatOpenRouter` integration with the configured model and optional reasoning effort.
 
@@ -142,11 +144,14 @@ This module owns validated in-memory history and crash-resistant finalized write
 | `append(entry)` | Proposed entry dictionary | Validates and atomically replaces file; rolls back in-memory append on failure | Finalizes every success and failure. |
 | `append_hook(entry)` | Proposed hook entry dictionary | Validates and atomically replaces the same history file | Finalizes lifecycle-hook attempts. |
 
-### Helper
+## `src/executor/utils.py`
+
+This module owns shared atomic file-writing helpers.
 
 | Helper | Input | Output or side effect | Purpose |
 | --- | --- | --- | --- |
-| `_atomic_write_json()` | Destination path and document | Temporary-file write, flush, `fsync`, then `os.replace` | Prevents partially written finalized history and cleans temporary files on failure. |
+| `atomic_write_json()` | Destination path and document | Temporary-file write, flush, `fsync`, then `os.replace` | Prevents partially written finalized history and cleans temporary files on failure. |
+| `atomic_append_jsonl()` | Destination path and records | Reads existing JSONL and atomically replaces it with the appended content | Prevents partially written model-call diagnostics. |
 
 ## `src/executor/hooks.py`
 
@@ -215,7 +220,7 @@ This module is the deterministic scheduler and control-policy engine.
 | `_rebuild_from_history()` | Workspace history | Restored entry index, current node, attempts, and status | Verifies exact scheduling history before resume. |
 | `_advance(next_nodes)` | Validated route list | Selects successor or next entry path | Implements single-successor and sequential-entry semantics. |
 | `_current_node()` | Current state | Node ID or `ExecutionRuntimeError` | Central non-null assertion. |
-| `_agent_record()` | Executor model ID | Model/reasoning dictionary | History provenance. |
+| `_agent_record()` | Latest reported identity with configured fallback | Provider/model/reasoning dictionary | History provenance independent of optional call tracing. |
 
 ### Module functions
 
@@ -232,7 +237,7 @@ This module contains the single per-attempt callback used to aggregate LangChain
 
 | API | Input | Output | Why and where needed |
 | --- | --- | --- | --- |
-| `UsageCallback` | Nested model and tool callback events | Thread-safe aggregate usage plus per-call model and tool traces | Sums tokens and cache activity, records provider or measured latency, captures provider/model/reasoning metadata, and redacts binary or secret-like tool payloads. |
+| `UsageCallback(record_model_calls=False)` | Model responses and tool-start callbacks | Aggregate model usage, per-tool-name counts, and optional minimal model-call records | Tool names come from callbacks with no registry; payloads are not retained. Detailed model-call dictionaries are collected only when requested. |
 
 ## `src/executor/validation.py`
 

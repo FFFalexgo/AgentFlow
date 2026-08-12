@@ -16,7 +16,16 @@ This documentation describes the implementation in `src/executor` at repository 
 
 The executor loads an already-authored policy graph package, creates or reloads an isolated execution workspace, invokes a bounded agent for one node at a time, validates the structured result, routes deterministically, and atomically records finalized attempts.
 
-Graph authoring and policy-to-graph translation are outside this package. Workspace initialization is available through the Python API but is not currently exposed as a CLI subcommand.
+Graph authoring and policy-to-graph translation are outside this package. Workspace initialization is available through the Python API and the `init` CLI subcommand.
+
+Detailed model-call recording is optional and disabled by default. Enable it for work performed by one run or resume command with:
+
+```powershell
+.\.venv\Scripts\python.exe -m executor run <workspace> --policy-package <package> --record-model-calls
+.\.venv\Scripts\python.exe -m executor resume <workspace> --policy-package <package> --record-model-calls
+```
+
+Aggregate usage remains in `node-history.json`. The option creates or appends `model-calls.jsonl` with minimal successful-call token and latency records.
 
 ## Source map
 

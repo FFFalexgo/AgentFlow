@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The node-history document is the executor-owned, append-only audit record for one execution of an approved policy graph. Schema version `1.1.0` records finalized lifecycle hook attempts alongside graph node attempts. Loading a version `1.0.0` document without hook entries upgrades its in-memory representation to `1.1.0`; the next append persists the upgraded document.
+The node-history document is the executor-owned, append-only audit record for one execution of an approved policy graph. Schema version `1.3.0` moves detailed model-call telemetry to an optional JSONL file, adds the successful call count to aggregate usage, and adds provider to agent records.
 
 Node history is separate from the per-run memory:
 
@@ -38,7 +38,7 @@ Every attempt produces its own immutable entry. A later retry never replaces or 
 | Key | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `history_metadata` | object | yes | Pins the history to one execution and one exact graph |
-| `hook_entries` | array | no for version 1.0, initialized for version 1.1 | Stores finalized pre-run and post-run hook attempts |
+| `hook_entries` | array | yes | Stores finalized pre-run and post-run hook attempts |
 | `entries` | array | yes | Stores finalized node attempts in append order |
 
 The root object is closed. Keys outside this contract are rejected.
@@ -79,10 +79,8 @@ Each entry contains:
 | `result` | Valid semantic result, or `null` when no valid result was produced |
 | `next_nodes` | Node IDs selected by deterministic routing |
 | `agent_record` | Model and prompt/response provenance, or `null` when no agent was invoked |
-| `skill_calls` | Skills actually used during the attempt |
-| `tool_calls` | Tools actually called during the attempt |
+| `usage` | Aggregate model calls, tool calls, tokens, and model latency |
 | `errors` | Errors finalized with the attempt |
-| `approvals` | Human approval decisions associated with the attempt |
 
 The pair `(node_id, attempt)` uniquely identifies one attempt within the history file.
 
@@ -156,26 +154,21 @@ An empty `next_nodes` array means that the completed path terminates. Arrays pre
 
 | Key | Meaning |
 | --- | --- |
+| `provider` | Configured provider used for the attempt |
 | `model` | Model used for the attempt |
 | `reasoning_effort` | Reasoning setting used |
 
 `agent_record` may be `null` when an attempt was blocked before an agent was invoked.
 
-### `skill_calls`
+### Detailed model calls
 
-Each skill-call record contains the skill name, completion status, start and completion times, and a concise summary. Actual skill use is recorded rather than inferred from the graph selection.
+Detailed recording is disabled by default. When enabled for `run` or `resume`, each successfully completed model call is appended to `model-calls.jsonl` with `node_id`, `attempt`, `call_index`, four token counts, and `model_latency_ms`. The file contains no execution ID, scope, hook class, identity, status, timestamp, response ID, or error. `call_index` starts at one within each attempt. Failed individual calls are omitted; the finalized node or hook failure remains authoritative in this history file.
 
-### `tool_calls`
-
-Each tool-call record contains the tool name, operation, status, timing, bounded input and output summaries, and any error. Secrets, credentials, and unnecessary personal information must not be copied into these summaries.
+`usage.model_call_count` is the number of successfully completed model calls. `usage.tool_call_counts` maps each tool name supplied by the runtime callback to the number of executions started during the attempt. Arguments, outputs, timestamps, and summaries are not retained.
 
 ### `errors`
 
 Each error contains a stable code, human-readable message, timestamp, and `retryable` flag.
-
-### `approvals`
-
-Each approval contains the decision, actor, timestamp, and note. The array is empty when the attempt required no approval.
 
 ## Executor append procedure
 
@@ -186,7 +179,8 @@ For each attempt, the executor:
 3. Validates the semantic result and execution records.
 4. Selects `next_nodes` only when the attempt completed successfully.
 5. Appends one finalized entry.
-6. Either retries the same node, schedules the selected next nodes, or stops according to graph control.
+6. If detailed tracing is enabled, appends buffered successful calls to `model-calls.jsonl`. A trace-write failure is reported but does not invalidate finalized history.
+7. Either retries the same node, schedules the selected next nodes, or stops according to graph control.
 
 The executor must append the finalized entry before starting a retry or scheduling downstream nodes.
 

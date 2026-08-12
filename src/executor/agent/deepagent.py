@@ -23,7 +23,7 @@ from executor.agent.permissions import (
 from executor.node import NodeExecutionSpec, NodeResult
 from executor.prompt import assemble_node_instruction
 from executor.request import request_document_tools
-from executor.usage import Usage, UsageCallback
+from executor.usage import ModelCall, Usage, UsageCallback
 from executor.workspace import ExecutionWorkspace
 
 class DeepAgentConfigurationError(ValueError):
@@ -62,6 +62,8 @@ class NodeExecutor:
         profile_key: str,
         checkpointer: BaseCheckpointSaver[Any],
         model_id: str | None = None,
+        reasoning_effort: str | None = None,
+        record_model_calls: bool = False,
     ) -> None:
         if not isinstance(model, BaseChatModel):
             raise DeepAgentConfigurationError(
@@ -85,6 +87,9 @@ class NodeExecutor:
         self.workspace = workspace
         self.model = model
         self.model_id = model_id.strip() if model_id else type(model).__name__
+        self.provider = profile_key
+        self.reasoning_effort = reasoning_effort or "unspecified"
+        self.record_model_calls = record_model_calls
         self.checkpointer = checkpointer
         self.executor_prompt = workspace.executor_prompt_path.read_text(
             encoding="utf-8"
@@ -114,6 +119,14 @@ class NodeExecutor:
             return None
         return self._usage_callback.snapshot()
 
+    @property
+    def current_model_calls(self) -> list[ModelCall]:
+        """Return model calls collected for the current or latest attempt."""
+
+        if self._usage_callback is None:
+            return []
+        return self._usage_callback.model_calls()
+
     def run_attempt(
         self,
         *,
@@ -138,7 +151,9 @@ class NodeExecutor:
             f"{node_instruction.lstrip()}"
         )
         backend, permissions, skills = self._resources_for(node)
-        self._usage_callback = UsageCallback()
+        self._usage_callback = UsageCallback(
+            record_model_calls=self.record_model_calls
+        )
         agent = create_deep_agent(
             model=self.model,
             tools=request_document_tools(self.workspace.request_documents),

@@ -13,27 +13,33 @@ from executor.settings import (
 def test_checked_in_configuration_selects_codex_globally() -> None:
     settings = load_agent_model_settings()
 
-    expected_models = {
+    executor_models = {
+        "codex": "gpt-5.6-luna",
+        "aws": "global.anthropic.claude-sonnet-5",
+        "openrouter": "deepseek/deepseek-v4-flash",
+    }
+    hook_models = {
         "codex": "gpt-5.6-sol",
         "aws": "global.anthropic.claude-sonnet-5",
+        "openrouter": "anthropic/claude-sonnet-5",
     }
     assert settings == ModelConfiguration(
         provider="codex",
         agents={
             "executor": AgentModelSettings(
-                models=expected_models,
-                reasoning={"codex": "high"},
+                models=executor_models,
+                reasoning={"codex": "medium", "openrouter": "high"},
             ),
             "hook": AgentModelSettings(
-                models=expected_models,
-                reasoning={"codex": "high"},
+                models=hook_models,
+                reasoning={"codex": "medium", "openrouter": "high"},
             ),
         },
     )
     assert settings.agents["executor"].model_for("codex") == (
-        "gpt-5.6-sol"
+        "gpt-5.6-luna"
     )
-    assert settings.agents["executor"].reasoning_for("codex") == "high"
+    assert settings.agents["executor"].reasoning_for("codex") == "medium"
 
 
 def test_loads_global_provider_and_per_agent_models(tmp_path: Path) -> None:

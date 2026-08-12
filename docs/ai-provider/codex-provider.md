@@ -48,14 +48,14 @@ codex = "high"
 openrouter = "high"
 ```
 
-Change the top-level `provider` to switch both agents. Change one model entry to give the executor and hook different models under the selected provider. Codex reasoning is configured independently for each agent with `none`, `low`, `medium`, `high`, `xhigh`, or `max`. The configured level is sent to app-server as `model_reasoning_effort` and persisted in model-call history.
+Change the top-level `provider` to switch both agents. Change one model entry to give the executor and hook different models under the selected provider. Codex reasoning is configured independently for each agent with `none`, `low`, `medium`, `high`, `xhigh`, or `max`. The configured level is sent to app-server as `model_reasoning_effort` and persisted in the attempt's `agent_record`.
 
 Initialize and run without a provider flag to use the configured defaults:
 
 ```powershell
 $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m executor init --policy-package fixtures\paystub_original
-.\.venv\Scripts\python.exe -m executor run <workspace> --policy-package fixtures\paystub_original
+.\.venv\Scripts\python.exe -m executor init --policy-package fixtures\paystub\package
+.\.venv\Scripts\python.exe -m executor run <workspace> --policy-package fixtures\paystub\package
 ```
 
 Use `--provider aws`, `--provider codex`, or `--provider openrouter` on `init`, `run`, or `resume` to override the TOML for one invocation. Provider selection comes from configuration or the command override and is not persisted in the execution workspace.
