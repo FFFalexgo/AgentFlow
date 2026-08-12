@@ -1,0 +1,325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "policy2graph/authoring-plan.schema.json",
+  "title": "policy2graph authoring plan",
+  "description": "Closed contract for the policy2graph semantic authoring plan. It is an authoring and audit representation, not the executor graph. The compiler creates the executor package directly from a reviewed plan that validates against this schema. Referential integrity across identifiers is enforced by the deterministic compiler, not by this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "plan_metadata",
+    "policy_sources",
+    "segments",
+    "source_items",
+    "target_nodes",
+    "entry_nodes",
+    "memory_variables",
+    "topology_transformations",
+    "warnings",
+    "review_status"
+  ],
+  "properties": {
+    "plan_metadata": { "$ref": "#/$defs/PlanMetadata" },
+    "policy_sources": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/Identifier" },
+      "additionalProperties": { "$ref": "#/$defs/PolicySource" }
+    },
+    "segments": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/Segment" }
+    },
+    "source_items": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/SourceItem" }
+    },
+    "target_nodes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/TargetNode" }
+    },
+    "entry_nodes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/Identifier" }
+    },
+    "memory_variables": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/MemoryVariable" }
+    },
+    "topology_transformations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/TopologyTransformation" }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Warning" }
+    },
+    "review_status": {
+      "type": "string",
+      "enum": ["generated", "needs_review"]
+    }
+  },
+  "$defs": {
+    "Identifier": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "Category": {
+      "type": "string",
+      "enum": ["observe", "process", "decide"]
+    },
+    "PlanMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_id",
+        "graph_id",
+        "graph_version",
+        "generated_at"
+      ],
+      "properties": {
+        "policy_id": { "$ref": "#/$defs/Identifier" },
+        "graph_id": { "$ref": "#/$defs/Identifier" },
+        "graph_version": { "type": "string", "minLength": 1 },
+        "generated_at": { "type": "string", "format": "date-time" },
+        "model": { "type": "string", "minLength": 1 },
+        "reasoning_effort": { "type": "string", "minLength": 1 }
+      }
+    },
+    "PolicySource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "version", "uri"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 },
+        "uri": { "type": "string", "minLength": 1 }
+      }
+    },
+    "Segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segment_id", "title", "locator", "text"],
+      "properties": {
+        "segment_id": { "$ref": "#/$defs/Identifier" },
+        "title": { "type": "string", "minLength": 1 },
+        "locator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start", "end"],
+          "properties": {
+            "start": { "type": "string", "minLength": 1 },
+            "end": { "type": "string", "minLength": 1 }
+          }
+        },
+        "text": { "type": "string" }
+      }
+    },
+    "SourceItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_item_id", "segment_id", "text", "disposition"],
+      "properties": {
+        "source_item_id": { "$ref": "#/$defs/Identifier" },
+        "segment_id": { "$ref": "#/$defs/Identifier" },
+        "text": { "type": "string", "minLength": 1 },
+        "disposition": {
+          "type": "string",
+          "enum": ["node", "memory", "descriptive", "excluded"]
+        },
+        "disposition_reason": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "disposition": { "const": "excluded" } },
+            "required": ["disposition"]
+          },
+          "then": { "required": ["disposition_reason"] }
+        }
+      ]
+    },
+    "TargetNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "segment_id",
+        "source_item_ids",
+        "title",
+        "category",
+        "prompt",
+        "result_requirement",
+        "policy_refs",
+        "knowledge_refs",
+        "skills",
+        "control"
+      ],
+      "properties": {
+        "node_id": { "$ref": "#/$defs/Identifier" },
+        "segment_id": { "$ref": "#/$defs/Identifier" },
+        "source_item_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Identifier" }
+        },
+        "title": { "type": "string", "minLength": 1 },
+        "category": { "$ref": "#/$defs/Category" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "result_requirement": { "type": "string", "minLength": 1 },
+        "policy_refs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/PolicyRef" }
+        },
+        "knowledge_refs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Ref" }
+        },
+        "skills": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Ref" }
+        },
+        "control": { "$ref": "#/$defs/ControlPolicy" },
+        "next": { "$ref": "#/$defs/NextNodeList" },
+        "branches": { "$ref": "#/$defs/BranchMap" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "category": { "const": "decide" } },
+            "required": ["category"]
+          },
+          "then": {
+            "required": ["branches"],
+            "not": { "required": ["next"] }
+          },
+          "else": {
+            "required": ["next"],
+            "not": { "required": ["branches"] }
+          }
+        }
+      ]
+    },
+    "PolicyRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "segment_id"],
+      "properties": {
+        "source_id": { "$ref": "#/$defs/Identifier" },
+        "segment_id": { "$ref": "#/$defs/Identifier" }
+      }
+    },
+    "Ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref"],
+      "properties": {
+        "ref": { "type": "string", "minLength": 1 }
+      }
+    },
+    "ControlPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["on_missing_input", "on_invalid_output", "on_error", "max_attempts"],
+      "properties": {
+        "on_missing_input": {
+          "type": "string",
+          "enum": ["block", "needs_review", "fail"]
+        },
+        "on_invalid_output": {
+          "type": "string",
+          "enum": ["retry", "needs_review", "fail"]
+        },
+        "on_error": {
+          "type": "string",
+          "enum": ["retry", "needs_review", "fail"]
+        },
+        "max_attempts": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "NextNodeList": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 1,
+      "items": { "$ref": "#/$defs/Identifier" }
+    },
+    "BranchMap": {
+      "type": "object",
+      "minProperties": 2,
+      "propertyNames": { "$ref": "#/$defs/Identifier" },
+      "additionalProperties": { "$ref": "#/$defs/BranchDefinition" }
+    },
+    "BranchDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "next"],
+      "properties": {
+        "description": { "type": "string", "minLength": 1 },
+        "next": { "$ref": "#/$defs/NextNodeList" }
+      }
+    },
+    "MemoryVariable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "definition", "scope", "kind", "consuming_node_ids"],
+      "properties": {
+        "name": { "$ref": "#/$defs/Identifier" },
+        "definition": { "type": "string", "minLength": 1 },
+        "scope": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": ["static", "runtime"]
+        },
+        "value": { "type": "string" },
+        "consuming_node_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Identifier" }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "kind": { "const": "static" } },
+            "required": ["kind"]
+          },
+          "then": { "required": ["value"] }
+        }
+      ]
+    },
+    "TopologyTransformation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "description", "affected_node_ids"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["absorb", "serialize", "duplicate", "merge", "split", "remove", "reroute"]
+        },
+        "description": { "type": "string", "minLength": 1 },
+        "affected_node_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Identifier" }
+        }
+      }
+    },
+    "Warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1 },
+        "message": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
