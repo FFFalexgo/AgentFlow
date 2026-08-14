@@ -1,10 +1,11 @@
 import type {
   AwsCheck,
-  BedrockCredentials,
   Bootstrap,
   ExecutionSnapshot,
   GraphDocument,
   PolicyDocument,
+  ModelProvider,
+  ProviderSettings,
   RequestDocumentUpload,
   RunRequestPayload,
 } from "@/types"
@@ -33,17 +34,22 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ package: packagePath }),
     }),
-  checkAws: (credentials: BedrockCredentials) =>
-    request<AwsCheck>("/api/aws/check", {
+  checkProvider: (
+    provider: ModelProvider,
+    credentials: Record<string, string>
+  ) =>
+    request<AwsCheck>("/api/providers/check", {
       method: "POST",
-      body: JSON.stringify({ credentials }),
+      body: JSON.stringify({
+        provider,
+        credentials,
+      }),
     }),
   startExecution: (
     packagePath: string,
     runRequest: RunRequestPayload,
     mode: "simulate" | "live",
-    credentials: BedrockCredentials,
-    agents: Record<string, string | null>,
+    settings: ProviderSettings,
     recordModelCalls: boolean
   ) =>
     request<ExecutionSnapshot>("/api/executions", {
@@ -52,8 +58,23 @@ export const api = {
         package: packagePath,
         request: runRequest,
         mode,
-        credentials,
-        agents,
+        provider: settings.provider,
+        credentials:
+          settings.provider === "aws"
+            ? settings.awsCredentials
+            : settings.provider === "openrouter"
+              ? { api_key: settings.openrouterApiKey }
+              : {},
+        agents: Object.fromEntries(
+          Object.entries(settings.agents[settings.provider]).map(
+            ([role, agent]) => [role, agent.model]
+          )
+        ),
+        reasoning: Object.fromEntries(
+          Object.entries(settings.agents[settings.provider]).map(
+            ([role, agent]) => [role, agent.reasoning]
+          )
+        ),
         record_model_calls: recordModelCalls,
       }),
     }),

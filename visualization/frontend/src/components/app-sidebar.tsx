@@ -3,6 +3,7 @@ import {
   NetworkIcon,
   OrbitIcon,
   PanelLeftIcon,
+  SettingsIcon,
 } from "lucide-react"
 
 import {
@@ -19,7 +20,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 
-export type Page = "policy" | "graph"
+export type Page = "policy" | "graph" | "settings"
 
 type AppSidebarProps = React.ComponentProps<typeof Sidebar> & {
   page: Page
@@ -29,11 +30,14 @@ type AppSidebarProps = React.ComponentProps<typeof Sidebar> & {
 const pages = [
   { id: "policy" as const, label: "Policy", icon: FileTextIcon },
   { id: "graph" as const, label: "Graph", icon: NetworkIcon },
+  { id: "settings" as const, label: "Settings", icon: SettingsIcon },
 ]
 
 export function AppSidebar({ page, onNavigate, ...props }: AppSidebarProps) {
-  const { isMobile, setOpen, setOpenMobile, state, toggleSidebar } = useSidebar()
-  const toggleLabel = state === "collapsed" ? "Expand sidebar" : "Collapse sidebar"
+  const { isMobile, setOpen, setOpenMobile, state, toggleSidebar } =
+    useSidebar()
+  const toggleLabel =
+    state === "collapsed" ? "Expand sidebar" : "Collapse sidebar"
 
   function expandSidebar() {
     if (isMobile) {

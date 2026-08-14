@@ -15,7 +15,30 @@ export type AwsDiagnostics = {
 export type Bootstrap = {
   packages: PackageSummary[]
   aws: AwsDiagnostics
-  agents: Record<string, string | null>
+  provider: ModelProvider
+  agents: Record<string, ProviderAgentSettings>
+  providerAgents: Record<ModelProvider, Record<string, ProviderAgentSettings>>
+}
+
+export type ModelProvider = "aws" | "openrouter" | "codex"
+
+export type ProviderAgentSettings = {
+  model: string
+  reasoning: string | null
+}
+
+export type ProviderSettings = {
+  provider: ModelProvider
+  agents: Record<ModelProvider, Record<string, ProviderAgentSettings>>
+  awsCredentials: BedrockCredentials
+  openrouterApiKey: string
+  connections: Record<ModelProvider, ProviderConnection>
+}
+
+export type ProviderConnection = {
+  status: "not_tested" | "checking" | "ready" | "failed"
+  models: ModelSummary[]
+  error: string | null
 }
 
 export type NodeControl = {
@@ -152,6 +175,7 @@ export type ModelSummary = {
   name: string
   provider: string
   streaming: boolean
+  reasoning_efforts: string[]
 }
 
 export type BedrockCredentials = {
@@ -181,7 +205,8 @@ export type RunRequestPayload = {
 
 export type AwsCheck = {
   status: string
-  aws: AwsDiagnostics
+  provider: ModelProvider
+  aws?: AwsDiagnostics
   models: ModelSummary[]
   error: string | null
 }

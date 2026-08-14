@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { FileTextIcon, LoaderCircleIcon } from "lucide-react"
+import { FileQuestionIcon, FileTextIcon, LoaderCircleIcon } from "lucide-react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { toast } from "sonner"
@@ -14,32 +14,71 @@ function preparePolicyMarkdown(content: string, title: string) {
   const lines = normalized.split(/\r?\n/)
   const titleHeading = `# ${title}`.toLowerCase()
   const titleIndex = lines.findIndex(
-    (line) => line.trim().toLowerCase() === titleHeading,
+    (line) => line.trim().toLowerCase() === titleHeading
   )
 
   if (titleIndex > 0) return lines.slice(titleIndex).join("\n").trim()
 
   if (lines[0]?.trim() === "---") {
     const headerEnd = lines.findIndex(
-      (line, index) => index > 0 && line.trim() === "---",
+      (line, index) => index > 0 && line.trim() === "---"
     )
-    if (headerEnd > 0) return lines.slice(headerEnd + 1).join("\n").trim()
+    if (headerEnd > 0)
+      return lines
+        .slice(headerEnd + 1)
+        .join("\n")
+        .trim()
   }
 
   return normalized.trim()
 }
 
 export function PolicyPage({ packagePath }: { packagePath: string }) {
-  const [policy, setPolicy] = useState<PolicyDocument | null>(null)
+  const [result, setResult] = useState<{
+    packagePath: string
+    policy: PolicyDocument | null
+    error: string | null
+  }>({ packagePath: "", policy: null, error: null })
 
   useEffect(() => {
     if (!packagePath) return
-    api.policy(packagePath)
-      .then(setPolicy)
-      .catch((error: Error) => toast.error(error.message))
+    api
+      .policy(packagePath)
+      .then((policy) => setResult({ packagePath, policy, error: null }))
+      .catch((requestError: Error) => {
+        setResult({
+          packagePath,
+          policy: null,
+          error: requestError.message,
+        })
+        toast.error(requestError.message)
+      })
   }, [packagePath])
 
-  if (!policy) {
+  if (!packagePath) {
+    return (
+      <div className="policy-empty-state">
+        <FileQuestionIcon aria-hidden="true" />
+        <h1>No policy found</h1>
+        <p>
+          Add a valid graph package to the graph folder, then reload the
+          workspace.
+        </p>
+      </div>
+    )
+  }
+
+  if (result.packagePath === packagePath && result.error) {
+    return (
+      <div className="policy-empty-state">
+        <FileQuestionIcon aria-hidden="true" />
+        <h1>Policy unavailable</h1>
+        <p>{result.error}</p>
+      </div>
+    )
+  }
+
+  if (result.packagePath !== packagePath || !result.policy) {
     return (
       <div className="flex flex-1 items-center justify-center text-muted-foreground">
         <LoaderCircleIcon className="animate-spin" />
@@ -47,6 +86,8 @@ export function PolicyPage({ packagePath }: { packagePath: string }) {
       </div>
     )
   }
+
+  const policy = result.policy
 
   return (
     <div className="policy-workspace">
@@ -56,7 +97,9 @@ export function PolicyPage({ packagePath }: { packagePath: string }) {
             <FileTextIcon />
             <div className="min-w-0">
               <h1 className="truncate text-sm font-medium">{policy.title}</h1>
-              <p className="truncate text-xs text-muted-foreground">{policy.source}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {policy.source}
+              </p>
             </div>
           </div>
           <Badge variant="outline">Markdown preview</Badge>

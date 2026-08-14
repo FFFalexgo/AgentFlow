@@ -15,7 +15,6 @@ import {
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   PlayIcon,
-  RadioIcon,
   SendIcon,
   XIcon,
 } from "lucide-react"
@@ -54,12 +53,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type {
-  BedrockCredentials,
   Bootstrap,
   ExecutionSnapshot,
   GraphDocument,
   HookPhase,
-  ModelSummary,
+  ProviderSettings,
   Usage,
 } from "@/types"
 
@@ -75,48 +73,11 @@ const idleExecution: ExecutionSnapshot = {
   current_usage: null,
 }
 
-const emptyCredentials: BedrockCredentials = {
-  access_key_id: "",
-  secret_access_key: "",
-  session_token: "",
-}
-
 const MAX_REQUEST_DOCUMENTS = 10
 const MAX_REQUEST_DOCUMENT_BYTES = 12_000_000
 const hookPhases: HookPhase[] = ["pre_run", "post_run"]
 type InspectorSelection =
   { kind: "node"; id: string } | { kind: "hook"; id: HookPhase } | null
-const credentialFieldByVariable: Record<string, keyof BedrockCredentials> = {
-  AWS_ACCESS_KEY_ID: "access_key_id",
-  AWS_SECRET_ACCESS_KEY: "secret_access_key",
-  AWS_SESSION_TOKEN: "session_token",
-}
-
-function parseAwsCredentialBlock(block: string) {
-  const credentials = { ...emptyCredentials }
-  for (const sourceLine of block.split(/\r?\n/)) {
-    const line = sourceLine.trim()
-    if (!line) continue
-    const match = line.match(
-      /^(?:export\s+)?(AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN)\s*=\s*(.*)$/
-    )
-    if (!match) {
-      throw new Error('AWS credentials must use export AWS_NAME="value" lines.')
-    }
-    const field = credentialFieldByVariable[match[1]]
-    let value = match[2].trim()
-    const quote = value[0]
-    if (quote === '"' || quote === "'") {
-      if (!value.endsWith(quote)) {
-        throw new Error(`AWS credential ${match[1]} has an unmatched quote.`)
-      }
-      value = value.slice(1, -1)
-    }
-    credentials[field] = value
-  }
-  return credentials
-}
-
 function fileAsBase64(file: File) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
@@ -135,6 +96,7 @@ type GraphPageProps = {
   bootstrap: Bootstrap
   packagePath: string
   onPackageChange: (path: string) => void
+  providerSettings: ProviderSettings
 }
 
 function statusVariant(status: string) {
@@ -144,18 +106,16 @@ function statusVariant(status: string) {
   return "outline" as const
 }
 
-function awsStatusLabel(status: string) {
-  return (
-    {
-      not_tested: "disconnected",
-      checking: "connecting",
-      ready: "connected",
-    }[status] ?? status.replaceAll("_", " ")
-  )
-}
-
 function hookLabel(phase: HookPhase) {
   return phase === "pre_run" ? "Pre-run" : "Post-run"
+}
+
+function providerLabel(provider: ProviderSettings["provider"]) {
+  return {
+    aws: "AWS Bedrock",
+    openrouter: "OpenRouter",
+    codex: "Codex app-server",
+  }[provider]
 }
 
 function JsonValue({ value }: { value: unknown }) {
@@ -175,6 +135,7 @@ export function GraphPage({
   bootstrap,
   packagePath,
   onPackageChange,
+  providerSettings,
 }: GraphPageProps) {
   const [graph, setGraph] = useState<GraphDocument | null>(null)
   const [execution, setExecution] = useState<ExecutionSnapshot>(idleExecution)
@@ -182,13 +143,6 @@ export function GraphPage({
   const [request, setRequest] = useState("")
   const [requestFiles, setRequestFiles] = useState<File[]>([])
   const [recordModelCalls, setRecordModelCalls] = useState(false)
-  const [credentialBlock, setCredentialBlock] = useState("")
-  const [credentialsOpen, setCredentialsOpen] = useState(
-    bootstrap.aws.status !== "ready"
-  )
-  const [agents, setAgents] = useState(bootstrap.agents)
-  const [models, setModels] = useState<ModelSummary[]>([])
-  const [awsStatus, setAwsStatus] = useState(bootstrap.aws.status)
   const [busy, setBusy] = useState<string | null>(null)
   const [controlsOpen, setControlsOpen] = useState(true)
   const requestFileInputRef = useRef<HTMLInputElement>(null)
@@ -281,32 +235,20 @@ export function GraphPage({
   const running = ["starting", "running"].includes(execution.status)
   const graphName = packagePath.split("/").filter(Boolean).at(-1) ?? ""
   const hasRequestPayload = Boolean(request.trim() || requestFiles.length)
-
-  async function checkAws() {
-    setBusy("aws")
-    setAwsStatus("checking")
-    try {
-      const credentials = parseAwsCredentialBlock(credentialBlock)
-      const result = await api.checkAws(credentials)
-      setModels(result.models)
-      setAwsStatus(result.status)
-      if (result.status === "ready") {
-        setCredentialsOpen(false)
-        toast.success(
-          `Connected. ${result.models.length} Bedrock text models available.`
-        )
-      } else {
-        setCredentialsOpen(true)
-        toast.error(result.error || "Bedrock connection failed.")
-      }
-    } catch (error) {
-      setAwsStatus("failed")
-      setCredentialsOpen(true)
-      toast.error((error as Error).message)
-    } finally {
-      setBusy(null)
-    }
-  }
+  const activeProvider = providerSettings.provider
+  const providerConnected =
+    providerSettings.connections[activeProvider].status === "ready"
+  const activeAgents = providerSettings.agents[activeProvider]
+  const activeModels = Array.from(
+    new Set(
+      Object.values(activeAgents)
+        .map((agent) => agent.model)
+        .filter(Boolean)
+    )
+  )
+  const providerStatusText = providerConnected
+    ? `${providerLabel(activeProvider)} · Connected${activeModels.length ? ` · ${activeModels.join(" · ")}` : ""}`
+    : "Disconnected"
 
   function selectRequestFiles(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget
@@ -346,10 +288,6 @@ export function GraphPage({
   async function run(mode: "simulate" | "live") {
     setBusy(mode)
     try {
-      const credentials =
-        mode === "live"
-          ? parseAwsCredentialBlock(credentialBlock)
-          : emptyCredentials
       const snapshot = await api.startExecution(
         packagePath,
         {
@@ -358,8 +296,7 @@ export function GraphPage({
           documents: await requestDocuments(),
         },
         mode,
-        credentials,
-        agents,
+        providerSettings,
         recordModelCalls
       )
       setExecution(snapshot)
@@ -386,18 +323,6 @@ export function GraphPage({
       setBusy(null)
     }
   }
-
-  const modelOptions = [...models]
-  Object.values(agents).forEach((modelId) => {
-    if (modelId && !modelOptions.some((model) => model.id === modelId)) {
-      modelOptions.unshift({
-        id: modelId,
-        name: modelId,
-        provider: "Configured",
-        streaming: false,
-      })
-    }
-  })
 
   return (
     <main className="graph-workspace">
@@ -436,9 +361,6 @@ export function GraphPage({
         <Card size="sm" className="glass-card">
           <CardHeader>
             <CardTitle>Graph package</CardTitle>
-            <CardDescription>
-              Validated workflow with bundled read-only context.
-            </CardDescription>
             {graph && (
               <CardAction>
                 <Badge variant="outline">
@@ -530,106 +452,16 @@ export function GraphPage({
           </CardContent>
         </Card>
 
-        <Card size="sm" className="glass-card">
-          <CardHeader>
-            <CardTitle>AWS control</CardTitle>
-            <CardDescription>
-              {bootstrap.aws.region ?? "No region"}
-            </CardDescription>
-            <CardAction>
-              <Badge variant={statusVariant(awsStatus)}>
-                {awsStatusLabel(awsStatus)}
-              </Badge>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <FieldGroup className="gap-3">
-              {Object.keys(agents).map((role) => (
-                <Field key={role}>
-                  <FieldLabel htmlFor={`agent-${role}`}>
-                    {role} model
-                  </FieldLabel>
-                  <Select
-                    value={agents[role] ?? ""}
-                    onValueChange={(value) =>
-                      setAgents((current) => ({ ...current, [role]: value }))
-                    }
-                    disabled={!modelOptions.length}
-                  >
-                    <SelectTrigger id={`agent-${role}`} className="w-full">
-                      <SelectValue placeholder="Connect to load models" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectLabel>Bedrock text models</SelectLabel>
-                        {modelOptions.map((model) => (
-                          <SelectItem key={model.id} value={model.id}>
-                            {model.provider} · {model.name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </Field>
-              ))}
-              <Field>
-                <FieldLabel htmlFor="aws-credentials">
-                  AWS credentials
-                </FieldLabel>
-                {credentialsOpen && (
-                  <FieldGroup className="gap-2">
-                    <Textarea
-                      id="aws-credentials"
-                      rows={4}
-                      wrap="off"
-                      autoComplete="off"
-                      spellCheck={false}
-                      className="min-h-24 font-mono text-xs"
-                      value={credentialBlock}
-                      onChange={(event) =>
-                        setCredentialBlock(event.target.value)
-                      }
-                      placeholder={
-                        'export AWS_ACCESS_KEY_ID="..."\nexport AWS_SECRET_ACCESS_KEY="..."\nexport AWS_SESSION_TOKEN="..."'
-                      }
-                    />
-                    <Field orientation="horizontal">
-                      <Button
-                        size="sm"
-                        onClick={checkAws}
-                        disabled={busy === "aws"}
-                      >
-                        {busy === "aws" ? (
-                          <LoaderCircleIcon
-                            data-icon="inline-start"
-                            className="animate-spin"
-                          />
-                        ) : (
-                          <RadioIcon data-icon="inline-start" />
-                        )}
-                        Connect
-                      </Button>
-                    </Field>
-                  </FieldGroup>
-                )}
-              </Field>
-            </FieldGroup>
-          </CardContent>
-        </Card>
-
         <Card size="sm" className="glass-card run-request-card">
           <CardHeader>
             <CardTitle>Run request</CardTitle>
-            <CardDescription>
-              Instructions and documents for this execution only.
-            </CardDescription>
             <CardAction>
               <Badge variant="outline">Session only</Badge>
             </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <Field>
-              <FieldLabel htmlFor="user-request">
+              <FieldLabel htmlFor="user-request" className="sr-only">
                 {execution.execution_id &&
                 ["needs_review", "blocked"].includes(execution.status)
                   ? "Human response"
@@ -1013,6 +845,20 @@ export function GraphPage({
             </span>
           ))}
         </div>
+      </div>
+
+      <div
+        className={cn(
+          "provider-run-status",
+          providerConnected ? "is-connected" : "is-disconnected",
+          execution.usage && "has-session-usage"
+        )}
+        role="status"
+        aria-live="polite"
+        title={providerStatusText}
+      >
+        <i aria-hidden="true" />
+        <span>{providerStatusText}</span>
       </div>
 
       {execution.usage && (

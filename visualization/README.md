@@ -1,6 +1,6 @@
 # AgentFlow visualization
 
-AgentFlow is a local shadcn-based interface over the repository's validated policy graph and executor boundaries. The Python backend serves the packaged static frontend and keeps graph loading, policy access, AWS checks, and execution lifecycle behind a small JSON API.
+AgentFlow is a local shadcn-based interface over the repository's validated policy graph and executor boundaries. The Python backend serves the packaged static frontend and keeps graph loading, policy access, provider checks, and execution lifecycle behind a small JSON API.
 
 ## Run
 
@@ -32,23 +32,24 @@ npm run build
 - Validated graph package discovery under `graph/`.
 - Read-only graph-resource summaries loaded from each package's `resources/` directory.
 - Typed run requests with text and session-only documents for images, JSON, Markdown, and other evidence files.
-- A collapsed AgentFlow sidebar with Policy and Graph pages only.
+- A collapsed AgentFlow sidebar with Policy, Graph, and Settings pages.
 - GitHub-style rendering of the original package policy markdown.
 - A D3 DAG canvas with pan, zoom, node status, active-node lighting, and click-through details.
-- Compact graph context, AWS control, and run-request cards.
+- Compact graph context and run-request cards.
+- A two-step Settings page for AWS Bedrock, OpenRouter, and Codex app-server: connect and fetch the provider catalog, then choose agent models and save the provider as active.
 - A shared inspector for graph-node details and configured lifecycle-hook attempts.
 - A clickable lifecycle strip in the live response card when pre-run or post-run hooks are configured.
 - Live session and node usage for model-call count, per-tool call counts, input, output, cache activity, model latency, and wall latency; finalized hook-agent usage is included in session totals.
 - An unchecked live-execution option that appends minimal detailed usage to `model-calls.jsonl`; preview runs ignore the option.
 - A preview mode that exercises the monitoring interface without invoking a model.
 - A live mode that instantiates `PolicyGraph`, `ExecutionWorkspace`, and `ExecutionCoordinator` directly.
-- A non-inference Bedrock connection check and available text model discovery.
-- Session-only agent-role model selection used by preview and live runs.
+- Provider checks and model discovery for Bedrock, the authenticated OpenRouter catalog, and the local Codex app-server catalog. Model-specific reasoning choices are shown when the provider reports them.
+- Session-only provider, agent-role model, reasoning, and credential settings used by preview and live runs.
 - Request text, `retain_documents: false`, and sanitized document metadata written to `request/request.json`.
 
 ## Live execution
 
-Live execution uses the executor model selected in the current browser session. It is networked, may incur AWS charges, and creates a durable workspace under `runtime/<policy-id>/<execution-id>`.
+Live execution uses the provider and agent models selected in the current browser session. AWS Bedrock and OpenRouter runs are networked and potentially billable. Codex app-server runs use the locally authenticated Codex account. Every live run creates a durable workspace under `runtime/<policy-id>/<execution-id>`.
 
 `Record detailed model calls` is disabled by default. When selected for a live run, the server validates the boolean option and passes it to both node and hook executors. `node-history.json` remains the authoritative result, identity, status, and aggregate-usage record. `model-calls.jsonl` is optional diagnostics containing only per-call token and latency breakdowns.
 
@@ -56,7 +57,7 @@ Every execution receives an explicit `RunRequest`. The visualization sends reque
 
 Graph resources are separate developer-maintained package files. The interface shows their relative names and count as read-only graph context, while agents consult their copied workspace snapshot only when a node needs them. Request documents remain discoverable through `list_request_documents` and readable through `read_request_document`.
 
-AWS credentials can be pasted into one interface field as `export AWS_NAME="value"` lines. The pasted block is held only in frontend memory for the browser session and is sent only for a connection check or live run. It is never written to disk, logged, returned in API responses, or included in diagnostics. Leaving the field empty uses the repository's normal boto3 credential chain.
+Provider secrets are held only in frontend memory for the browser session and sent only for a configuration check or live run. They are never written to disk, logged, returned in API responses, or included in diagnostics. AWS accepts the three standard `export AWS_...="..."` lines in one field; an empty field uses the normal boto3 credential chain. An empty OpenRouter key field uses `OPENROUTER_API_KEY`. Codex app-server uses the account already authenticated on the local machine.
 
 ## Human review boundary
 
@@ -64,7 +65,7 @@ The current `ExecutionCoordinator` treats `needs_review` as a terminal status. W
 
 ## Architecture
 
-- `server.py` owns package validation, policy access, sanitized AWS operations, model assignments, execution lifecycle, static asset serving, and JSON routes.
+- `server.py` owns package validation, policy access, sanitized provider checks, model assignments, execution lifecycle, static asset serving, and JSON routes.
 - `frontend/src` contains the React pages, shadcn components, and D3 graph canvas.
 - `frontend/dist` is the committed static application served directly by the Python process.
 

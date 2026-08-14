@@ -3,6 +3,7 @@ import json
 from http import HTTPStatus
 from pathlib import Path
 from threading import Thread
+from types import SimpleNamespace
 from urllib.request import urlopen
 
 import pytest
@@ -97,6 +98,132 @@ def test_bootstrap_omits_legacy_input_catalog() -> None:
     bootstrap = VisualizationState().bootstrap()
 
     assert "input_packages" not in bootstrap
+
+
+def test_bootstrap_exposes_all_provider_configurations() -> None:
+    bootstrap = VisualizationState().bootstrap()
+
+    assert bootstrap["provider"] in {"aws", "codex", "openrouter"}
+    assert set(bootstrap["providerAgents"]) == {"aws", "codex", "openrouter"}
+    assert bootstrap["agents"] == bootstrap["providerAgents"][bootstrap["provider"]]
+    assert set(bootstrap["agents"]) == {"executor", "hook"}
+
+
+def test_openrouter_check_accepts_session_or_environment_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeResponse:
+        def __init__(self, document: object) -> None:
+            self.document = document
+
+        def __enter__(self) -> "FakeResponse":
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def read(self, _: int) -> bytes:
+            return json.dumps(self.document).encode()
+
+    requested_urls: list[str] = []
+
+    def fake_urlopen(request: object, **_: object) -> FakeResponse:
+        url = request.full_url
+        requested_urls.append(url)
+        if url == server_module.OPENROUTER_KEY_URL:
+            return FakeResponse({"data": {"label": "test-key"}})
+        return FakeResponse(
+            {
+                "data": [
+                    {
+                        "id": "example/reasoning-model",
+                        "name": "Reasoning model",
+                        "reasoning": {
+                            "supported_efforts": ["high", "low"],
+                            "mandatory": True,
+                        },
+                    },
+                    {
+                        "id": "example/standard-model",
+                        "name": "Standard model",
+                    },
+                ]
+            }
+        )
+
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr(server_module, "load_dotenv", lambda *_, **__: False)
+    monkeypatch.setattr(server_module, "urlopen", fake_urlopen)
+    state = VisualizationState()
+
+    missing = state.test_provider("openrouter", {})
+    configured = state.test_provider(
+        "openrouter",
+        {"api_key": "session-key"},
+    )
+
+    assert missing["status"] == "failed"
+    assert configured["status"] == "ready"
+    assert configured["provider"] == "openrouter"
+    assert configured["error"] is None
+    assert requested_urls == [
+        server_module.OPENROUTER_KEY_URL,
+        server_module.OPENROUTER_MODELS_URL,
+    ]
+    assert configured["models"][0]["reasoning_efforts"] == ["low", "high"]
+    assert configured["models"][1]["reasoning_efforts"] == []
+
+
+def test_codex_check_returns_models_and_supported_reasoning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeCodex:
+        def __enter__(self) -> "FakeCodex":
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def account(self) -> SimpleNamespace:
+            return SimpleNamespace(account=object())
+
+        def models(self) -> SimpleNamespace:
+            return SimpleNamespace(
+                data=[
+                    SimpleNamespace(
+                        model="gpt-test",
+                        display_name="GPT Test",
+                        supported_reasoning_efforts=[
+                            SimpleNamespace(
+                                reasoning_effort=SimpleNamespace(value="medium")
+                            ),
+                            SimpleNamespace(
+                                reasoning_effort=SimpleNamespace(value="high")
+                            ),
+                        ],
+                    )
+                ]
+            )
+
+    monkeypatch.setattr(server_module, "Codex", FakeCodex)
+
+    result = VisualizationState().test_provider("codex", {})
+
+    assert result["status"] == "ready"
+    assert result["models"] == [
+        {
+            "id": "gpt-test",
+            "name": "GPT Test",
+            "provider": "OpenAI",
+            "streaming": True,
+            "reasoning_efforts": ["medium", "high"],
+        }
+    ]
+
+
+def test_provider_check_rejects_unknown_provider() -> None:
+    with pytest.raises(APIError, match="Provider must be one of"):
+        VisualizationState().test_provider("unknown", {})
 
 
 def test_temporary_credentials_require_access_key_pair() -> None:
