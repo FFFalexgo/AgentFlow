@@ -46,10 +46,10 @@ Graph routing and validation are deterministic. Models are used for semantic nod
 | `plans/` | Historical and forward-looking implementation plans. These are design records rather than runtime dependencies. |
 | `policy/` | Source policy documents used for authoring and experimentation. |
 | `schema/` | JSON Schemas, examples, and human-readable documentation for graph, overlay, memory, and history contracts. |
-| `src/aws/` | AWS Bedrock settings and client construction. |
-| `src/codex/` | LangChain chat-model adapter backed by Codex app-server and a ChatGPT subscription. |
+| `src/aws_provider/` | AWS Bedrock settings and client construction. |
+| `src/codex_provider/` | LangChain chat-model adapter backed by Codex app-server and a ChatGPT subscription. |
 | `src/executor/` | CLI, graph loading, validation, Deep Agents integration, hooks, scheduling, usage collection, workspaces, and persistence. |
-| `src/openrouter/` | OpenRouter LangChain model construction and API-key loading. |
+| `src/openrouter_provider/` | OpenRouter LangChain model construction and API-key loading. |
 | `tests/` | Offline unit and integration tests grouped by AWS, Codex, executor, and visualization. |
 | `visualization/` | Python HTTP server, React source, and committed production frontend bundle. |
 

@@ -44,7 +44,7 @@ The CLI `init` command and Python callers create workspaces through `ExecutionWo
 
 `run` and `resume` accept `--record-model-calls`. The flag affects only model calls made by that command and appends minimal successful-call records to the workspace `model-calls.jsonl`. Without the flag, detailed records are neither collected nor written.
 
-## `src/codex/model.py`
+## `src/codex_provider/model.py`
 
 `CodexAppServerChatModel` adapts the official Codex Python SDK to LangChain's `BaseChatModel` boundary. It lazily starts one app-server process, creates an isolated ephemeral thread for each model call, requests JSON-Schema-constrained output, and converts returned tool-call descriptions into `AIMessage` tool calls for the existing Deep Agents loop. `close()` stops the reusable app-server process. `CodexProviderError` reports authentication and response-contract failures.
 
@@ -52,7 +52,7 @@ The CLI `init` command and Python callers create workspaces through `ExecutionWo
 
 `load_agent_model_settings()` validates `config/agents.toml` into one global provider selection and per-agent `AgentModelSettings` values. Each agent can define `aws`, `codex`, and `openrouter` model entries. Codex agents require an explicit reasoning level; OpenRouter reasoning is optional because support varies by model.
 
-## `src/openrouter/model.py`
+## `src/openrouter_provider/model.py`
 
 `create_openrouter_model()` loads the ignored repository `.env` file without overriding the process environment, requires `OPENROUTER_API_KEY`, and constructs the dedicated LangChain `ChatOpenRouter` integration with the configured model and optional reasoning effort.
 

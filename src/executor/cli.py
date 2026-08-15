@@ -14,12 +14,12 @@ from langchain_aws import ChatBedrockConverse
 from langgraph.checkpoint.sqlite import SqliteSaver
 from openai_codex import Codex, CodexError
 
-from aws import (
+from aws_provider import (
     AWSConfigurationError,
     create_bedrock_client,
     load_aws_settings,
 )
-from codex import CodexAppServerChatModel
+from codex_provider import CodexAppServerChatModel
 from executor.agent.deepagent import NodeExecutor
 from executor.graph import PolicyGraph
 from executor.hooks import HookExecutor
@@ -36,7 +36,7 @@ from executor.settings import (
     load_agent_model_settings,
 )
 from executor.workspace import ExecutionWorkspace
-from openrouter import create_openrouter_model
+from openrouter_provider import create_openrouter_model
 
 MODEL_PROVIDERS = tuple(sorted(SUPPORTED_MODEL_PROVIDERS))
 
