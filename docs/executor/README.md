@@ -38,8 +38,8 @@ Aggregate usage remains in `node-history.json`. The option creates or appends `m
 | Node contracts and prompt | `src/executor/node.py`, `src/executor/prompt.py` |
 | Scheduling | `src/executor/runtime.py` |
 | Agent boundary | `src/executor/agent/deepagent.py` |
-| Codex provider | `src/codex/model.py` |
-| OpenRouter provider | `src/openrouter/model.py` |
+| Codex provider | `src/codex_provider/model.py` |
+| OpenRouter provider | `src/openrouter_provider/model.py` |
 | Agent provider settings | `src/executor/settings.py`, `config/agents.toml` |
 | Validation | `src/executor/validation.py` |
 | Runtime agent instructions | `src/executor/guidance/executor.md` |

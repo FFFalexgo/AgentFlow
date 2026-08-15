@@ -4,9 +4,9 @@ from typing import Any
 
 import pytest
 
-import aws.bedrock as bedrock_module
-from aws.bedrock import create_bedrock_client
-from aws.settings import AWSSettings, load_aws_settings
+import aws_provider.bedrock as bedrock_module
+from aws_provider.bedrock import create_bedrock_client
+from aws_provider.settings import AWSSettings, load_aws_settings
 
 
 class FakeCredentials:

@@ -1,6 +1,6 @@
 """Codex app-server provider for the executor."""
 
-from codex.model import (
+from codex_provider.model import (
     CodexAppServerChatModel,
     CodexProviderError,
 )

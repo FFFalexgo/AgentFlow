@@ -32,9 +32,9 @@ SOURCE_ROOT = PROJECT_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from aws.bedrock import create_bedrock_client
-from aws.settings import DEFAULT_ENV_FILE, load_aws_settings
-from codex import CodexAppServerChatModel
+from aws_provider.bedrock import create_bedrock_client
+from aws_provider.settings import DEFAULT_ENV_FILE, load_aws_settings
+from codex_provider import CodexAppServerChatModel
 from executor.agent.deepagent import NodeExecutor
 from executor.graph import PolicyGraph
 from executor.hooks import HookExecutor
