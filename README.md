@@ -67,9 +67,9 @@ Run these commands from the repository root.
 ### Windows PowerShell
 
 ```powershell
-py -3.11 -m venv .venv
+py -3.12 -m venv .venv
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip
-& .\.venv\Scripts\python.exe -m pip install ".[dev]"
+& .\.venv\Scripts\python.exe -m pip install --group dev
 $env:PYTHONPATH = "src"
 ```
 
@@ -78,11 +78,11 @@ $env:PYTHONPATH = "src"
 ```bash
 python3.11 -m venv .venv
 ./.venv/bin/python -m pip install --upgrade pip
-./.venv/bin/python -m pip install ".[dev]"
+./.venv/bin/python -m pip install --group dev
 export PYTHONPATH=src
 ```
 
-The project is installed normally rather than in editable mode. Setting `PYTHONPATH=src` makes commands use the current source tree. Set it again in each new shell, or configure it in your IDE terminal environment.
+The dependency group installs the project's runtime and test dependencies without installing the repository itself. Setting `PYTHONPATH=src` makes commands use the current source tree. Set it again in each new shell, or configure it in your IDE terminal environment.
 
 Run the offline test suite to verify the installation:
 
