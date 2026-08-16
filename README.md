@@ -46,10 +46,10 @@ Graph routing and validation are deterministic. Models are used for semantic nod
 | `plans/` | Historical and forward-looking implementation plans. These are design records rather than runtime dependencies. |
 | `policy/` | Source policy documents used for authoring and experimentation. |
 | `schema/` | JSON Schemas, examples, and human-readable documentation for graph, overlay, memory, and history contracts. |
-| `src/aws/` | AWS Bedrock settings and client construction. |
-| `src/codex/` | LangChain chat-model adapter backed by Codex app-server and a ChatGPT subscription. |
+| `src/aws_provider/` | AWS Bedrock settings and client construction. |
+| `src/codex_provider/` | LangChain chat-model adapter backed by Codex app-server and a ChatGPT subscription. |
 | `src/executor/` | CLI, graph loading, validation, Deep Agents integration, hooks, scheduling, usage collection, workspaces, and persistence. |
-| `src/openrouter/` | OpenRouter LangChain model construction and API-key loading. |
+| `src/openrouter_provider/` | OpenRouter LangChain model construction and API-key loading. |
 | `tests/` | Offline unit and integration tests grouped by AWS, Codex, executor, and visualization. |
 | `visualization/` | Python HTTP server, React source, and committed production frontend bundle. |
 
@@ -67,9 +67,9 @@ Run these commands from the repository root.
 ### Windows PowerShell
 
 ```powershell
-py -3.11 -m venv .venv
+py -3.12 -m venv .venv
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip
-& .\.venv\Scripts\python.exe -m pip install ".[dev]"
+& .\.venv\Scripts\python.exe -m pip install --group dev
 $env:PYTHONPATH = "src"
 ```
 
@@ -78,11 +78,11 @@ $env:PYTHONPATH = "src"
 ```bash
 python3.11 -m venv .venv
 ./.venv/bin/python -m pip install --upgrade pip
-./.venv/bin/python -m pip install ".[dev]"
+./.venv/bin/python -m pip install --group dev
 export PYTHONPATH=src
 ```
 
-The project is installed normally rather than in editable mode. Setting `PYTHONPATH=src` makes commands use the current source tree. Set it again in each new shell, or configure it in your IDE terminal environment.
+The dependency group installs the project's runtime and test dependencies without installing the repository itself. Setting `PYTHONPATH=src` makes commands use the current source tree. Set it again in each new shell, or configure it in your IDE terminal environment.
 
 Run the offline test suite to verify the installation:
 

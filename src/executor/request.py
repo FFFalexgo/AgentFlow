@@ -206,7 +206,7 @@ def request_document_tools(
                     "type": "file",
                     "base64": encoded,
                     "mime_type": document.media_type,
-                    "name": Path(document.name).stem or "request-document",
+                    "filename": document.name,
                 }
             ]
         if (

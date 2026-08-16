@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from aws.settings import (
+from aws_provider.settings import (
     AWSConfigurationError,
     AWSSettings,
     DEFAULT_AGENT_CONFIG,

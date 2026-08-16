@@ -7,8 +7,8 @@ from langchain_core.messages import AIMessage, ToolMessage
 from openai_codex import ImageInput, TextInput
 from pydantic import BaseModel
 
-import codex.model as model_module
-from codex import CodexAppServerChatModel, CodexProviderError
+import codex_provider.model as model_module
+from codex_provider import CodexAppServerChatModel, CodexProviderError
 
 
 class FakeThread:

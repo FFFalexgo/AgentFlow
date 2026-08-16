@@ -5,7 +5,7 @@ from typing import Any
 import boto3
 from dotenv import load_dotenv
 
-from aws.settings import (
+from aws_provider.settings import (
     DEFAULT_ENV_FILE,
     AWSSettings,
 )
