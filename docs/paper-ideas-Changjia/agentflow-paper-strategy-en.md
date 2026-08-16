@@ -94,47 +94,47 @@ We evaluate how policy length, exception density, cross-references, decision dep
 
 An initial definition of the execution graph is:
 
-\[
+$$
 G = (V, E, \mathcal{S}, \mathcal{C}, \Pi, \Delta)
-\]
+$$
 
 where:
 
-- \(V\) is the set of execution nodes;
-- \(E\) is the set of reviewed control transitions;
-- \(\mathcal{S}\) is the typed state schema;
-- \(\mathcal{C}\) is the set of skills, tools, and other business capabilities;
-- \(\Pi\) contains policy provenance, evidence requirements, and compliance constraints;
-- \(\Delta\) defines coordinator-owned transition, retry, and termination semantics.
+- $V$ is the set of execution nodes;
+- $E$ is the set of reviewed control transitions;
+- $\mathcal{S}$ is the typed state schema;
+- $\mathcal{C}$ is the set of skills, tools, and other business capabilities;
+- $\Pi$ contains policy provenance, evidence requirements, and compliance constraints;
+- $\Delta$ defines coordinator-owned transition, retry, and termination semantics.
 
-The execution contract of node \(v\) can be written as:
+The execution contract of node $v$ can be written as:
 
-\[
+$$
 N_v = (P_v, X_v, O_v, C_v, Q_v, B_v)
-\]
+$$
 
 where:
 
-- \(P_v\) is the node-relevant policy context;
-- \(X_v\) is the node-visible state projection and typed input;
-- \(O_v\) is the permitted semantic outcome set;
-- \(C_v \subseteq \mathcal{C}\) is the node-visible skill and tool set;
-- \(Q_v\) contains evidence and compliance admission conditions;
-- \(B_v\) defines attempt budgets, escalation, and termination rules.
+- $P_v$ is the node-relevant policy context;
+- $X_v$ is the node-visible state projection and typed input;
+- $O_v$ is the permitted semantic outcome set;
+- $C_v \subseteq \mathcal{C}$ is the node-visible skill and tool set;
+- $Q_v$ contains evidence and compliance admission conditions;
+- $B_v$ defines attempt budgets, escalation, and termination rules.
 
-The model produces a local result \(r_v\). The coordinator validates that result and applies the transition function. The model cannot return a next-node identifier directly.
+The model produces a local result $r_v$. The coordinator validates that result and applies the transition function. The model cannot return a next-node identifier directly.
 
 ### 4.2 Result Admission
 
 A minimum condition for admitting a result into finalized execution history can be represented as:
 
-\[
+$$
 \operatorname{Accept}(v, r_v, s) =
 \operatorname{Schema}_v(r_v)
 \land \operatorname{Evidence}_v(r_v, s)
 \land \operatorname{Compliance}_v(r_v, s)
 \land \operatorname{Capabilities}(r_v) \subseteq C_v
-\]
+$$
 
 This condition defines control-layer admission. It does not automatically establish the semantic correctness of the model judgment, nor does it imply that external business side effects are transactionally committed.
 
@@ -183,23 +183,23 @@ The paper must maintain the following boundary:
 
 Represent policy-execution complexity as a vector:
 
-\[
+$$
 \kappa = (L, X, D, H, T)
-\]
+$$
 
-where \(L\) is policy length, \(X\) is exception and cross-reference density, \(D\) is decision depth, \(H\) is interaction and state horizon, and \(T\) is tool and capability complexity.
+where $L$ is policy length, $X$ is exception and cross-reference density, $D$ is decision depth, $H$ is interaction and state horizon, and $T$ is tool and capability complexity.
 
-For execution method \(m\), let \(A_m(\kappa)\) denote policy adherence. The paper should test degradation rather than only performance at a fixed difficulty:
+For execution method $m$, let $A_m(\kappa)$ denote policy adherence. The paper should test degradation rather than only performance at a fixed difficulty:
 
-\[
+$$
 D_m(\kappa) = A_m(\kappa_0) - A_m(\kappa)
-\]
+$$
 
 The central hypothesis is that graph-structured execution has lower degradation than monolithic execution above the baseline complexity level.
 
 ### 6.2 Research Questions
 
-- **RQ1 — Complexity robustness:** As \(\kappa\) increases, does graph-structured execution preserve policy adherence and task success more consistently than a monolithic loop?
+- **RQ1 — Complexity robustness:** As $\kappa$ increases, does graph-structured execution preserve policy adherence and task success more consistently than a monolithic loop?
 - **RQ2 — Mechanism attribution:** How much does deterministic routing, context scoping, capability scoping, and compliance admission each contribute?
 - **RQ3 — Production external validity:** Does the trend observed in controlled public experiments hold for structurally more complex banking policy procedures?
 
