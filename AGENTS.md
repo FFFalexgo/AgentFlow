@@ -36,6 +36,8 @@ Prefer:
 
 Avoid:
 
+- Adding any hash unless asked.
+- Over-design because of rare edge cases.
 - Over-engineering.
 - Abstract base classes unless clearly needed.
 - Deep inheritance hierarchies.
@@ -59,6 +61,8 @@ Before finalizing, ask:
 > Can this be simpler?
 
 If yes, simplify it.
+
+Before each planning or coding operation, refresh yourself with the simplicity rules.
 
 ## 3. OOP Where It Helps
 
