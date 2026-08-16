@@ -129,11 +129,11 @@ $$
 一个结果进入已完成执行历史的最低条件可以表示为：
 
 $$
-\operatorname{Accept}(v, r_v, s) =
-\operatorname{Schema}_v(r_v)
-\land \operatorname{Evidence}_v(r_v, s)
-\land \operatorname{Compliance}_v(r_v, s)
-\land \operatorname{Capabilities}(r_v) \subseteq C_v
+\mathrm{Accept}(v, r_v, s) =
+\mathrm{Schema}_v(r_v)
+\land \mathrm{Evidence}_v(r_v, s)
+\land \mathrm{Compliance}_v(r_v, s)
+\land \mathrm{Capabilities}(r_v) \subseteq C_v
 $$
 
 这一定义只表示控制层的准入条件，不自动证明模型判断在语义上正确，也不等同于外部业务副作用已经以事务方式提交。

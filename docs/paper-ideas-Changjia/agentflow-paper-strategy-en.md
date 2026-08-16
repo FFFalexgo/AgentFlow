@@ -129,11 +129,11 @@ The model produces a local result $r_v$. The coordinator validates that result a
 A minimum condition for admitting a result into finalized execution history can be represented as:
 
 $$
-\operatorname{Accept}(v, r_v, s) =
-\operatorname{Schema}_v(r_v)
-\land \operatorname{Evidence}_v(r_v, s)
-\land \operatorname{Compliance}_v(r_v, s)
-\land \operatorname{Capabilities}(r_v) \subseteq C_v
+\mathrm{Accept}(v, r_v, s) =
+\mathrm{Schema}_v(r_v)
+\land \mathrm{Evidence}_v(r_v, s)
+\land \mathrm{Compliance}_v(r_v, s)
+\land \mathrm{Capabilities}(r_v) \subseteq C_v
 $$
 
 This condition defines control-layer admission. It does not automatically establish the semantic correctness of the model judgment, nor does it imply that external business side effects are transactionally committed.
