@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta
+      name="description"
+      content="AgentFlow 与图工程：从单 Agent Loop 到 Policy-to-Skill Typed Graph"
+    >
+    <title>AgentFlow 与图工程</title>
+  <link rel="stylesheet" href="deck.css?v=10">
+  </head>
+  <body data-deck-title="AgentFlow 与图工程">
+    <main class="deck" aria-label="AgentFlow 与图工程演示文稿">
+      <section class="slide title-slide is-active" id="slide-1" data-title="AgentFlow 与图工程">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <p class="eyebrow">POLICY-TO-SKILL TYPED GRAPH · 2026</p>
+            <p class="page-label">01 / 12</p>
+          </header>
+          <div class="title-copy">
+            <p class="kicker">从单体循环到受约束的执行图</p>
+            <h1><span class="title-primary">AgentFlow</span><span class="title-secondary">与图工程</span></h1>
+            <p class="lede">
+              以局部上下文、确定性控制与可追溯执行，
+              将不确定性限制在真正需要语义判断的节点内。
+            </p>
+          </div>
+          <div class="system-stack" aria-label="Agent system 控制面">
+            <div class="stack-item stack-model"><span>01</span><strong>Model</strong><small>能力基座</small></div>
+            <div class="stack-item stack-context"><span>02</span><strong>Context</strong><small>看到什么</small></div>
+            <div class="stack-item stack-harness"><span>03</span><strong>Harness</strong><small>在哪工作</small></div>
+            <div class="stack-item stack-loop"><span>04</span><strong>Loop</strong><small>如何持续</small></div>
+            <div class="stack-item stack-graph"><span>05</span><strong>Graph</strong><small>如何组织</small></div>
+          </div>
+          <blockquote class="thesis">
+            图工程不是堆叠更多 Agent，而是把单体循环拆解为职责明确、
+            边界可控、过程可审计的<strong>执行系统</strong>。
+          </blockquote>
+          <footer class="slide-footer">
+            <span>Agent system ≠ model</span>
+            <span class="footer-line"></span>
+            <span>Graph engineering ≠ more agents</span>
+          </footer>
+        </div>
+      </section>
+
+      <section class="slide" id="slide-2" data-title="从 Loop 到 Graph">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <div>
+              <p class="eyebrow">FOUNDATION · 基本对象</p>
+              <h2>从 Agent Loop 到执行图</h2>
+            </div>
+            <p class="page-label">02 / 12</p>
+          </header>
+          <div class="loop-graph">
+            <div class="loop-panel">
+              <p class="panel-label">SINGLE LOOP</p>
+              <svg class="loop-svg" viewBox="0 0 360 330" role="img" aria-label="单节点 Agent 循环">
+                <defs>
+                  <marker id="arrow-blue-2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 Z"></path>
+                  </marker>
+                </defs>
+                <path class="loop-orbit" d="M180 55 C285 55 310 160 276 232 C245 298 115 298 82 232 C47 160 75 55 180 55"></path>
+                <path class="loop-arrow" d="M266 223 C242 277 142 296 91 236" marker-end="url(#arrow-blue-2)"></path>
+                <g class="typed-node" transform="translate(50,107)">
+                  <rect width="260" height="116"></rect>
+                  <text class="node-type" x="18" y="25">AGENT / LOOP</text>
+                  <text class="node-title" x="18" y="54">Reason · Act · Observe</text>
+                  <line x1="18" y1="69" x2="242" y2="69"></line>
+                  <text class="node-field" x="18" y="91">CONTEXT</text>
+                  <text class="node-field-value" x="242" y="91" text-anchor="end">shared history</text>
+                </g>
+              </svg>
+              <p class="panel-note">一个 Loop 可以视为一种单节点循环图。</p>
+            </div>
+            <div class="compile-arrow" aria-hidden="true">
+              <span>EXPAND</span>
+              <svg viewBox="0 0 100 28"><path d="M2 14 H92 M82 4 L94 14 L82 24"></path></svg>
+            </div>
+            <div class="graph-panel">
+              <p class="panel-label">EXECUTABLE GRAPH</p>
+              <svg class="graph-svg" viewBox="0 0 560 330" role="img" aria-label="节点、边和状态构成的执行图">
+                <defs>
+                <marker id="arrow-navy-2" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="8" refY="4" markerUnits="userSpaceOnUse" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 Z"></path>
+                  </marker>
+                </defs>
+                <path class="graph-edge" d="M160 160 H225" marker-end="url(#arrow-navy-2)"></path>
+                <path class="graph-edge evidence-edge" d="M324 150 C354 150 370 78 400 78" marker-end="url(#arrow-navy-2)"></path>
+                <path class="graph-edge" d="M324 170 C354 170 370 250 400 250" marker-end="url(#arrow-navy-2)"></path>
+                <g class="mini-node" transform="translate(20,112)">
+                  <rect width="140" height="96"></rect>
+                  <text class="node-type" x="12" y="22">NODE · AGENT</text>
+                  <text class="node-title" x="12" y="49">Interpret</text>
+                  <text class="node-field" x="12" y="75">OUT · claim</text>
+                </g>
+                <g class="mini-node decision-node" transform="translate(225,112)">
+                  <path d="M55 0 L110 48 L55 96 L0 48 Z"></path>
+                  <text class="node-type" x="55" y="37" text-anchor="middle">EDGE</text>
+                  <text class="node-title" x="55" y="59" text-anchor="middle">Route</text>
+                  <text class="node-field" x="55" y="78" text-anchor="middle">typed</text>
+                </g>
+                <g class="mini-node state-node" transform="translate(400,30)">
+                  <rect width="145" height="96"></rect>
+                  <text class="node-type" x="12" y="22">STATE</text>
+                  <text class="node-title" x="12" y="49">Approved</text>
+                  <text class="node-field" x="12" y="75">AUTH · commit</text>
+                </g>
+                <g class="mini-node skill-node" transform="translate(400,202)">
+                  <rect width="145" height="96"></rect>
+                  <text class="node-type" x="12" y="22">NODE · SKILL</text>
+                  <text class="node-title" x="12" y="49">Execute</text>
+                  <text class="node-field" x="12" y="75">IN · resource</text>
+                </g>
+                <g class="edge-token" transform="translate(164,124)">
+                  <rect width="58" height="24"></rect><text class="edge-label" x="29" y="16" text-anchor="middle">STATE</text>
+                </g>
+                <g class="edge-token control-token" transform="translate(308,42)">
+                  <rect width="72" height="24"></rect><text class="edge-label coral" x="36" y="16" text-anchor="middle">CONTROL</text>
+                </g>
+                <g class="edge-token" transform="translate(330,266)">
+                  <rect width="52" height="24"></rect><text class="edge-label" x="26" y="16" text-anchor="middle">DATA</text>
+                </g>
+              </svg>
+              <div class="object-key">
+                <span><i class="key-node"></i> Node：工作单元</span>
+                <span><i class="key-edge"></i> Edge：依赖</span>
+                <span><i class="key-state"></i> State：类型化状态</span>
+              </div>
+            </div>
+          </div>
+          <aside class="taxonomy-note">
+            <strong>解释框架，而非学界标准层级</strong>
+            <span>Prompt → Context → Harness → Loop → Graph 描述的是不同控制面；它们可以重叠演化。</span>
+          </aside>
+          <p class="sources">Refs · ReAct (ICLR 2023) · StateFlow (2024) · GPTSwarm (ICML 2024)</p>
+        </div>
+      </section>
+
+      <section class="slide" id="slide-3" data-title="单 Agent Loop 的扩展瓶颈">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <div>
+              <p class="eyebrow">PROBLEM · 规模化代价</p>
+              <h2>单体 Agent 的扩展瓶颈</h2>
+            </div>
+            <p class="page-label">03 / 12</p>
+          </header>
+          <div class="collapse-layout">
+            <div class="context-tape" aria-label="不断增长的上下文">
+              <div class="tape-head">
+                <span>CONTEXT WINDOW</span>
+                <strong>同一份历史被反复带回模型</strong>
+              </div>
+              <div class="tape-row row-1"><span>POLICY</span><span>USER</span></div>
+              <div class="tape-row row-2"><span>POLICY</span><span>USER</span><span>TOOL?</span><span>OBS</span></div>
+              <div class="tape-row row-3"><span>POLICY</span><span>USER</span><span>TOOL?</span><span>OBS</span><span>READ?</span><span>OBS</span></div>
+              <div class="tape-row row-4"><span>POLICY</span><span>USER</span><span>TOOL?</span><span>OBS</span><span>READ?</span><span>OBS</span><span>RETRY</span><span>...</span></div>
+              <p>轮次 ↑　上下文、工具发现、重试与自评成本一起增长</p>
+            </div>
+            <ol class="failure-list">
+              <li><span class="failure-index">01</span><div><strong>信息被历史淹没</strong><p>放得下，不等于模型能稳定利用。</p></div></li>
+              <li><span class="failure-index">02</span><div><strong>每轮重新发现操作</strong><p>搜索工具、读取资源、选择路径都要再次推理。</p></div></li>
+              <li><span class="failure-index">03</span><div><strong>独立工作仍被串行化</strong><p>延迟由所有步骤相加，而不是关键路径决定。</p></div></li>
+              <li><span class="failure-index">04</span><div><strong>控制逻辑藏在 Prompt</strong><p>权限、路由与终止条件难以复现和审计。</p></div></li>
+              <li><span class="failure-index">05</span><div><strong>错误被 Memory 放大</strong><p>未验证的中间判断会持续污染下游。</p></div></li>
+            </ol>
+          </div>
+          <div class="slide-claim">
+            <span>核心矛盾</span>
+            <p>模型既要理解问题，又要反复决定<strong>下一步怎么做</strong>。</p>
+          </div>
+          <p class="sources">Refs · Lost in the Middle (TACL 2024) · Why Do Multi-Agent LLM Systems Fail? (2025) · τ-bench (ICLR 2025)</p>
+        </div>
+      </section>
+
+      <section class="slide" id="slide-4" data-title="图工程必须解决的问题">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <div>
+              <p class="eyebrow">PROBLEM MAP · 先定义问题</p>
+              <h2>图工程要解决两类问题</h2>
+            </div>
+            <p class="page-label">04 / 12</p>
+          </header>
+          <div class="problem-map">
+            <div class="problem-column">
+              <p class="column-title">运行时暴露的问题</p>
+              <article class="problem-card"><span>01</span><div><h3>Context Collapse</h3><p>一个节点承担太多职责</p></div></article>
+              <article class="problem-card"><span>02</span><div><h3>State Contamination</h3><p>错误写入污染共享状态</p></div></article>
+              <article class="problem-card"><span>03</span><div><h3>False Independence</h3><p>表面并行，实际争用资源</p></div></article>
+              <article class="problem-card"><span>04</span><div><h3>Silent Node Failure</h3><p>分支失败，下游仍继续</p></div></article>
+              <article class="problem-card"><span>05</span><div><h3>Hidden Authority</h3><p>副作用提交者不明确</p></div></article>
+              <article class="problem-card"><span>06</span><div><h3>Unbounded Retry</h3><p>缺少预算与终止条件</p></div></article>
+            </div>
+            <div class="problem-axis" aria-hidden="true">
+              <span>暴露</span><i></i><b>GRAPH</b><i></i><span>要求</span>
+            </div>
+            <div class="question-column">
+              <p class="column-title">图设计新增的问题</p>
+              <article class="design-question"><span>NODE</span><h3>这个节点真的有必要存在吗？</h3><p>是否拥有独立职责、工具、权限或上下文？</p></article>
+              <article class="design-question"><span>STATE</span><h3>谁可以修改哪些字段？</h3><p>写入错误如何被阻止、回放和恢复？</p></article>
+              <article class="design-question"><span>ROUTE</span><h3>代码判断，还是模型判断？</h3><p>能确定的路线不应在运行时重新猜测。</p></article>
+              <article class="design-question"><span>REVIEW</span><h3>Reviewer 真的独立吗？</h3><p>相同模型和上下文可能只会确认同一个错误。</p></article>
+            </div>
+          </div>
+          <p class="sources">Refs · Resilience of LLM Multi-Agent Collaboration (ICML 2025) · Great Models Think Alike (ICML 2025) · CONSENSAGENT (ACL Findings 2025)</p>
+        </div>
+      </section>
+
+      <section class="slide" id="slide-5" data-title="设计原则">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <div>
+              <p class="eyebrow">DESIGN · 从问题到机制</p>
+              <h2>把隐式行为变成显式契约</h2>
+            </div>
+            <p class="page-label">05 / 12</p>
+          </header>
+          <div class="mechanism-matrix">
+            <div class="matrix-head"><span>PROBLEM <small>问题</small></span><span>设计机制</span><span>系统效果</span></div>
+            <div class="matrix-row"><div class="matrix-problem"><strong>Context Collapse</strong><small>上下文过载</small></div><strong>Context projection</strong><em>只给必要信息</em></div>
+            <div class="matrix-row"><div class="matrix-problem"><strong>State Contamination</strong><small>状态污染</small></div><strong>Typed state + checkpoint</strong><em>验证后提交</em></div>
+            <div class="matrix-row"><div class="matrix-problem"><strong>Unstable Routing</strong><small>路由不稳定</small></div><strong>Reviewed deterministic route</strong><em>运行时不重猜</em></div>
+            <div class="matrix-row"><div class="matrix-problem"><strong>False Independence</strong><small>伪独立</small></div><strong>Fake-Edge Test</strong><em>只保留真实依赖</em></div>
+            <div class="matrix-row"><div class="matrix-problem"><strong>Silent Failure</strong><small>静默失败</small></div><strong>Join contract</strong><em>缺失分支不可静默</em></div>
+            <div class="matrix-row"><div class="matrix-problem"><strong>Hidden Authority</strong><small>权限主体不明</small></div><strong>Permission edge + commit gate</strong><em>副作用有责任主体</em></div>
+            <div class="matrix-row"><div class="matrix-problem"><strong>Consensus Error</strong><small>错误共识</small></div><strong>Reviewer with teeth</strong><em>独立证据 + 否决权</em></div>
+            <div class="matrix-row"><div class="matrix-problem"><strong>Unbounded Retry</strong><small>无界重试</small></div><strong>Retry budget + terminal state</strong><em>失败是显式状态</em></div>
+          </div>
+          <div class="pattern-strip">
+            <article>
+              <p>CHAIN WITH GATES</p>
+              <svg viewBox="0 0 260 82" aria-label="顺序节点和验证门">
+                <rect x="3" y="25" width="52" height="32"></rect><path d="M55 41 H82"></path>
+                <path class="gate" d="M82 19 V63"></path><path d="M82 41 H108"></path>
+                <rect x="108" y="25" width="52" height="32"></rect><path d="M160 41 H187"></path>
+                <path class="gate" d="M187 19 V63"></path><path d="M187 41 H213"></path>
+                <rect x="213" y="25" width="44" height="32"></rect>
+              </svg>
+            </article>
+            <article>
+              <p>DIAMOND / MAP–REDUCE</p>
+              <svg viewBox="0 0 260 82" aria-label="并行 Diamond 图">
+                <rect x="3" y="25" width="45" height="32"></rect>
+                <path d="M48 41 C76 41 72 17 101 17 M48 41 C76 41 72 65 101 65"></path>
+                <rect x="101" y="3" width="54" height="28"></rect><rect x="101" y="51" width="54" height="28"></rect>
+                <path d="M155 17 C184 17 180 41 207 41 M155 65 C184 65 180 41 207 41"></path>
+                <rect x="207" y="25" width="50" height="32"></rect>
+              </svg>
+            </article>
+            <article>
+              <p>REVIEW / HUMAN GATE</p>
+              <svg viewBox="0 0 260 82" aria-label="审查者和人工审批门">
+                <rect x="3" y="25" width="54" height="32"></rect><path d="M57 41 H97"></path>
+                <path class="reviewer" d="M127 7 L157 41 L127 75 L97 41 Z"></path><path d="M157 41 H199"></path>
+                <path class="human-gate" d="M199 13 V69 M208 13 V69"></path><path d="M208 41 H257"></path>
+              </svg>
+            </article>
+          </div>
+          <p class="transition-line">设计原则不等于当前实现；下一步是把适用机制编译成<strong>真正可执行的系统</strong>。</p>
+        </div>
+      </section>
+
+      <section class="slide" id="slide-6" data-title="AgentFlow v0">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <div>
+              <p class="eyebrow">AGENTFLOW v0 · 当前能力</p>
+              <h2>AgentFlow v0：从 Policy 到执行图</h2>
+            </div>
+            <p class="page-label">06 / 12</p>
+          </header>
+          <div class="agentflow-pipeline">
+            <article class="source-sheet">
+              <div class="sheet-meta"><span>POLICY.md</span><span>SOURCE · §4.2</span></div>
+              <p>“在满足证据要求后，才可以批准后续操作。”</p>
+              <p class="evidence-line">批准必须可追溯到证据与规则。</p>
+              <small>AUTHORING INPUT</small>
+            </article>
+            <div class="pipeline-arrow"><span>COMPILE</span></div>
+            <article class="package-box">
+              <p class="box-type">GRAPH PACKAGE</p>
+              <h3>graph.json</h3>
+              <ul>
+                <li>typed nodes</li>
+                <li>policy references</li>
+                <li>skills + resources</li>
+                <li>bounded outcomes</li>
+              </ul>
+            </article>
+            <div class="pipeline-arrow"><span>RUN</span></div>
+            <article class="executor-box">
+              <p class="box-type">DETERMINISTIC COORDINATOR</p>
+              <div class="run-status"><i></i><strong>NODE · verify_evidence</strong><span>RUNNING</span></div>
+              <dl>
+                <div><dt>AGENT</dt><dd>fresh / isolated</dd></div>
+                <div><dt>TOOLS</dt><dd>node-selected skills</dd></div>
+                <div><dt>OUTPUT</dt><dd>structured NodeResult</dd></div>
+                <div><dt>ROUTE</dt><dd>executor-owned</dd></div>
+              </dl>
+            </article>
+            <div class="pipeline-arrow"><span>RECORD</span></div>
+            <article class="audit-box">
+              <p class="box-type">DURABLE HISTORY</p>
+              <div class="audit-row"><span>attempt</span><strong>02</strong></div>
+              <div class="audit-row"><span>outcome</span><strong>approved</strong></div>
+              <div class="audit-row"><span>next</span><strong>commit</strong></div>
+              <div class="audit-row evidence"><span>source</span><strong>§4.2</strong></div>
+            </article>
+          </div>
+          <div class="capability-map">
+            <div><span>ISOLATION</span><strong>每次尝试创建 fresh agent，仅挂载节点指定的 Skills</strong></div>
+            <div><span>CONTROL</span><strong>模型返回结构化结果；Coordinator 决定路由、重试与终止</strong></div>
+            <div><span>AUDIT</span><strong>节点、来源、attempt 与 outcome 均进入持久历史</strong></div>
+          </div>
+          <aside class="boundary-note">
+            <strong>当前边界</strong>
+            <span>v0 仍为顺序执行，并共享完整 memory.md 与 resources；context projection、事务状态和 fan-out/fan-in 尚待实现。</span>
+          </aside>
+        </div>
+      </section>
+
+      <section class="slide" id="slide-7" data-title="为什么可能更快、更便宜">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <div>
+              <p class="eyebrow">EFFICIENCY · 两层优化假设</p>
+              <h2>效率假设：减少决策轮次与重复上下文</h2>
+            </div>
+            <p class="page-label">07 / 12</p>
+          </header>
+          <div class="efficiency-layout">
+            <article class="skill-comparison">
+              <div class="comparison-head"><p>节点内部：减少模型决策</p><span>TO BE TESTED</span></div>
+              <div class="decision-path before">
+                <span class="path-label">通用 Agent</span>
+                <div class="decision-chip"><b>LLM ①</b><small>搜索可用文档</small></div><i>→</i>
+                <div class="tool-chip"><b>OBS</b><small>返回文件列表</small></div><i>→</i>
+                <div class="decision-chip"><b>LLM ②</b><small>选择并读取</small></div>
+              </div>
+              <div class="decision-path after">
+                <span class="path-label">目标 Skill</span>
+                <div class="skill-chip"><b>SKILL</b><small>直接读取已知资源</small></div><i>→</i>
+                <div class="decision-chip"><b>LLM ①</b><small>处理文件内容</small></div>
+              </div>
+              <p class="comparison-note">
+                若两次决策成本近似且 Skill 开销很小，<strong>决策轮次相关 token</strong>可近似减少 50%；
+                这不是总成本减半。当前 Skill 是 Agent 可选用的程序说明，尚不会自动把多步操作编译成一次调用。
+              </p>
+            </article>
+            <article class="graph-economics">
+              <div class="comparison-head"><p>Graph 级：减少重复与等待</p><span>BREAK-EVEN</span></div>
+              <ul class="saving-list">
+                <li><i></i><span>局部上下文</span><strong>目标能力，尚待实现与验证</strong></li>
+                <li><i></i><span>确定路线</span><strong>不再反复规划下一步</strong></li>
+                <li><i></i><span>Skill 封装</span><strong>目标是压缩节点内部 Loop</strong></li>
+                <li><i></i><span>真实并行</span><strong>未来取决于关键路径</strong></li>
+                <li><i></i><span>模型分层</span><strong>简单节点可用更便宜模型</strong></li>
+              </ul>
+              <div class="equation" role="img" aria-label="图总 token 成本公式">
+                <span>N<sub>graph</sub></span><b>=</b><span class="equation-overhead">H</span><b>+</b><span>Σ n<sub>v</sub>(I<sub>v</sub> + O<sub>v</sub>)</span>
+              </div>
+              <p class="break-even">只有上下文、Loop 和模型节省 <strong>&gt;</strong> 路由、通信、汇合与验证开销，Graph 才更便宜。</p>
+            </article>
+          </div>
+          <p class="sources">Refs · StateFlow (2024) · LLMCompiler (ICML 2024) · AgentPrune (ICLR 2025) · MINIONS (ICML 2025) · RouteLLM (ICLR 2025)</p>
+        </div>
+      </section>
+
+      <section class="slide" id="slide-8" data-title="为什么可能更准、更可审计">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <div>
+              <p class="eyebrow">RELIABILITY · 分离职责</p>
+              <h2>让模型负责语义，让系统负责约束</h2>
+            </div>
+            <p class="page-label">08 / 12</p>
+          </header>
+          <div class="reliability-layers">
+            <section class="semantic-layer">
+              <p class="layer-label">PROBABILISTIC SEMANTIC LAYER</p>
+              <h3>需要模型判断</h3>
+              <div class="semantic-items"><span>理解政策</span><span>处理歧义</span><span>提取语义</span><span>评估证据</span></div>
+              <p>不确定性被保留，但被限制在有明确输入输出的节点内。</p>
+            </section>
+            <div class="commit-boundary"><span>VALIDATE BEFORE HISTORY</span><i></i></div>
+            <section class="control-layer">
+              <p class="layer-label">DETERMINISTIC CONTROL LAYER</p>
+              <h3>当前由系统执行</h3>
+              <div class="control-items"><span>Schema</span><span>Route</span><span>Attempt</span><span>History</span><span>Retry</span><span>Terminal state</span></div>
+              <p>控制流可重复、可测试；有效 NodeResult 经过验证后才进入最终历史。</p>
+            </section>
+          </div>
+          <div class="audit-trace">
+            <article><span>01</span><small>SOURCE</small><strong>政策 §4.2</strong></article><i></i>
+            <article><span>02</span><small>ATTEMPT</small><strong>node · 02</strong></article><i></i>
+            <article><span>03</span><small>VALIDATED OUTCOME</small><strong>typed result</strong></article><i></i>
+            <article><span>04</span><small>ROUTE + HISTORY</small><strong>approved → atomic record</strong></article>
+          </div>
+          <aside class="semantic-boundary">
+            <strong>边界</strong>
+            <span>Schema 不保证内容真实；确定性路由不保证语义正确；当前 runtime 也没有强制 Human Approval Gate。</span>
+          </aside>
+          <p class="sources">Refs · τ-bench (ICLR 2025) · Natural-Language Policies to Executable Decisions (ACL Industry 2026) · IPIGuard (EMNLP 2025) · CaMeL (SaTML 2026)</p>
+        </div>
+      </section>
+
+      <section class="slide pain-map-slide" id="slide-9" data-title="AgentFlow 解决什么痛点">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <div>
+              <p class="eyebrow">AGENTFLOW · PAIN POINT → CONTROL</p>
+              <h2>AgentFlow 解决什么痛点</h2>
+            </div>
+            <p class="page-label">09 / 12</p>
+          </header>
+          <p class="pain-map-lede">
+            v0 已把<strong>路由、重试、历史与来源</strong>从 Prompt 中移出；真正的上下文与 token 节省，仍依赖尚未实现的 context projection 与一步式 Skill。
+          </p>
+          <div class="pain-map" role="table" aria-label="AgentFlow 痛点、机制、效果与实现状态映射">
+            <div class="pain-map-head" role="row">
+              <span role="columnheader">PAIN POINT <small>痛点</small></span>
+              <span role="columnheader">AGENTFLOW CONTROL <small>当前机制</small></span>
+              <span role="columnheader">EFFECT / LIMIT <small>效果与边界</small></span>
+              <span role="columnheader">STATUS <small>状态</small></span>
+            </div>
+            <div class="pain-map-row" role="row">
+              <div class="pain-name" role="cell"><strong>Context Collapse</strong><small>上下文过载</small></div>
+              <div class="pain-control" role="cell"><strong>Fresh attempt + node-scoped Skills</strong><span>隔离尝试并收窄能力面</span></div>
+              <p role="cell">节点仍共享完整 memory.md 与 resources</p>
+              <div class="pain-status" role="cell"><span class="status partial">CURRENT · PARTIAL</span><small>→ context projection</small></div>
+            </div>
+            <div class="pain-map-row" role="row">
+              <div class="pain-name" role="cell"><strong>Multi-step Overhead</strong><small>节点内步骤过多</small></div>
+              <div class="pain-control" role="cell"><strong>Skill-guided operation</strong><span>把推荐操作路径置入节点上下文</span></div>
+              <p role="cell">减少工具发现歧义；尚未证明一步调用或 token 下降</p>
+              <div class="pain-status" role="cell"><span class="status hypothesis">HYPOTHESIS</span><small>→ deterministic operation</small></div>
+            </div>
+            <div class="pain-map-row" role="row">
+              <div class="pain-name" role="cell"><strong>Routing Instability</strong><small>路由不稳定</small></div>
+              <div class="pain-control" role="cell"><strong>Validated outcome → Coordinator</strong><span>模型不能返回下一节点 ID</span></div>
+              <p role="cell">相同有效结果进入相同控制路径</p>
+              <div class="pain-status" role="cell"><span class="status current">CURRENT</span></div>
+            </div>
+            <div class="pain-map-row" role="row">
+              <div class="pain-name" role="cell"><strong>State Contamination</strong><small>状态污染</small></div>
+              <div class="pain-control" role="cell"><strong>Schema gate + atomic history</strong><span>NodeResult 通过校验后再提交</span></div>
+              <p role="cell">无效结构不进入历史；共享 memory 修改尚无回滚</p>
+              <div class="pain-status" role="cell"><span class="status partial">CURRENT · PARTIAL</span><small>→ transactional state</small></div>
+            </div>
+            <div class="pain-map-row" role="row">
+              <div class="pain-name" role="cell"><strong>Hidden Authority</strong><small>权限主体不明</small></div>
+              <div class="pain-control" role="cell"><strong>Coordinator owns route / retry / commit</strong><span>控制权集中在确定性运行时</span></div>
+              <p role="cell">责任主体明确；尚无强制 Human Commit Gate</p>
+              <div class="pain-status" role="cell"><span class="status partial">CURRENT · PARTIAL</span><small>→ permission / human gate</small></div>
+            </div>
+            <div class="pain-map-row" role="row">
+              <div class="pain-name" role="cell"><strong>Unbounded Retry</strong><small>无界重试</small></div>
+              <div class="pain-control" role="cell"><strong>Retry budget + terminal state</strong><span>节点级失败策略由运行时执行</span></div>
+              <p role="cell">循环有上限，失败可见，成本不会无限增长</p>
+              <div class="pain-status" role="cell"><span class="status current">CURRENT</span></div>
+            </div>
+            <div class="pain-map-row" role="row">
+              <div class="pain-name" role="cell"><strong>Weak Traceability</strong><small>难以追踪</small></div>
+              <div class="pain-control" role="cell"><strong>Source → node → attempt → outcome → route</strong><span>写入 durable execution history</span></div>
+              <p role="cell">从政策来源追到每次执行，并支持恢复</p>
+              <div class="pain-status" role="cell"><span class="status current">CURRENT</span></div>
+            </div>
+          </div>
+          <p class="pain-map-claim">AgentFlow v0 最成熟的价值不是“更多 Agent”，而是把控制流变成<strong>可重复、可终止、可追踪</strong>的执行契约。</p>
+        </div>
+      </section>
+
+      <section class="slide frontier-slide" id="slide-10" data-title="还没有解决什么">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <div>
+              <p class="eyebrow">NEXT · 有限且可验证</p>
+              <h2>下一阶段：补齐图运行时</h2>
+            </div>
+            <p class="page-label">10 / 12</p>
+          </header>
+          <div class="frontier-layout">
+            <div class="frontier-graph">
+              <p class="panel-label">TARGETED EXTENSIONS</p>
+              <svg viewBox="0 0 700 460" role="img" aria-label="AgentFlow 有限未来方向图">
+                <defs>
+                  <marker id="arrow-frontier" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 Z"></path>
+                  </marker>
+                </defs>
+                <g class="frontier-node current" transform="translate(15,180)">
+                  <rect width="150" height="92"></rect><text class="node-type" x="14" y="24">CURRENT v0</text>
+                  <text class="node-title" x="14" y="52">Sequential</text><text class="node-field" x="14" y="75">validated route</text>
+                </g>
+                <path class="frontier-edge fake-dependency" d="M165 226 H225"></path>
+                <g class="frontier-node" transform="translate(225,76)">
+                  <rect width="150" height="92"></rect><text class="node-type" x="14" y="24">FAN-OUT</text>
+                  <text class="node-title" x="14" y="52">Worker A</text><text class="node-field" x="14" y="75">independent?</text>
+                </g>
+                <g class="frontier-node" transform="translate(225,284)">
+                  <rect width="150" height="92"></rect><text class="node-type" x="14" y="24">FAN-OUT</text>
+                  <text class="node-title" x="14" y="52">Worker B</text><text class="node-field" x="14" y="75">resource-safe?</text>
+                </g>
+                <path class="frontier-edge" d="M165 226 C190 226 195 122 225 122" marker-end="url(#arrow-frontier)"></path>
+                <path class="frontier-edge" d="M165 226 C190 226 195 330 225 330" marker-end="url(#arrow-frontier)"></path>
+                <g class="fake-edge" transform="translate(165,208)"><rect width="60" height="36"></rect><text x="30" y="23" text-anchor="middle">EDGE?</text></g>
+                <path class="frontier-edge" d="M375 122 C420 122 425 226 465 226" marker-end="url(#arrow-frontier)"></path>
+                <path class="frontier-edge" d="M375 330 C420 330 425 226 465 226" marker-end="url(#arrow-frontier)"></path>
+                <g class="join-gate" transform="translate(455,164)">
+                  <path d="M70 0 L140 62 L70 124 L0 62 Z"></path>
+                  <text class="node-type" x="70" y="46" text-anchor="middle">JOIN CONTRACT</text>
+                  <text class="node-title" x="70" y="70" text-anchor="middle">Complete?</text>
+                  <text class="node-field" x="70" y="92" text-anchor="middle">conflict · failure</text>
+                </g>
+                <path class="frontier-edge" d="M595 226 H665" marker-end="url(#arrow-frontier)"></path>
+                <circle class="commit-node" cx="675" cy="226" r="13"></circle>
+                <text class="commit-label" x="675" y="260" text-anchor="middle">COMMIT</text>
+                <g class="resource-lock" transform="translate(385,202)">
+                  <rect width="58" height="48"></rect><path d="M18 20 V13 C18 4 40 4 40 13 V20"></path><text x="29" y="39" text-anchor="middle">LOCK</text>
+                </g>
+              </svg>
+            </div>
+            <ol class="frontier-list">
+              <li><span>01</span><div><strong>安全 fan-out / fan-in</strong><p>并行不是复制节点，而是证明分支真正独立。</p></div></li>
+              <li><span>02</span><div><strong>Join contract</strong><p>缺失、冲突和部分失败不能被静默拼接。</p></div></li>
+              <li><span>03</span><div><strong>Fake-Edge Test</strong><p>检查数据、控制、资源与审批四类依赖。</p></div></li>
+              <li><span>04</span><div><strong>资源与事务状态</strong><p>resource lock、幂等性、回滚与写入边界。</p></div></li>
+              <li><span>05</span><div><strong>经济性与速度验证</strong><p>测量，而不是从架构形式推断收益。</p></div></li>
+            </ol>
+          </div>
+          <p class="frontier-claim">下一阶段不是增加更多 Agent，而是验证：<strong>哪些边可以删除、哪些任务可以并行、这些改变是否真的降低成本。</strong></p>
+        </div>
+      </section>
+
+      <section class="slide experiment-slide" id="slide-11" data-title="如何证明 AgentFlow 有效">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <div>
+              <p class="eyebrow">EVIDENCE · 统一对照实验</p>
+              <h2>用对照实验验证 AgentFlow</h2>
+            </div>
+            <p class="page-label">11 / 12</p>
+          </header>
+          <div class="experiment-board">
+            <section class="baselines">
+              <p class="board-label">THREE BASELINES</p>
+              <article><span>A</span><div><strong>Monolithic Agent Loop</strong><small>统一上下文 · 自主路由</small></div></article>
+              <article class="current"><span>B</span><div><strong>Sequential Typed Graph</strong><small>当前 AgentFlow v0</small></div></article>
+              <article><span>C</span><div><strong>Parallel Typed Graph</strong><small>未来 prototype</small></div></article>
+            </section>
+            <section class="metrics">
+              <p class="board-label">FOUR OUTCOMES</p>
+              <article class="metric speed"><span>快</span><div><strong>模型轮次</strong><small>p50/p95 · critical path</small></div></article>
+              <article class="metric accuracy"><span>准</span><div><strong>任务成功率</strong><small>合规 · pass^k · unsupported claims</small></div></article>
+              <article class="metric cost"><span>省</span><div><strong>Token / $</strong><small>工具 · 重试成本</small></div></article>
+              <article class="metric audit"><span>审</span><div><strong>可审计性</strong><small>来源 · 路由 · Memory 污染</small></div></article>
+            </section>
+            <section class="skill-ablation">
+              <p class="board-label">SKILL / HARNESS ABLATION</p>
+              <div class="ablation-track">
+                <span>Discovery tools</span><i></i><span>Direct read</span><i></i><span>Inline document</span><i></i><span>Bare model</span>
+              </div>
+              <p>单独测量节点内部模型轮次与 harness overhead，避免把 Skill 收益和 Graph 拓扑收益混为一谈。</p>
+            </section>
+          </div>
+          <blockquote class="closing-thesis">
+            实验回答 AgentFlow 是否有效；最后还要回答：
+            <strong>哪一个机制组合构成可发表、可区分的研究贡献。</strong>
+          </blockquote>
+          <footer class="closing-footer">
+            <span>NEXT · PAPER THESIS</span>
+            <span>从 Graph 编排转向执行契约</span>
+          </footer>
+        </div>
+      </section>
+
+      <section class="slide paper-thesis-slide" id="slide-12" data-title="值得押注的论文主线">
+        <div class="slide-grid">
+          <header class="slide-header">
+            <div>
+              <h2>值得押注的论文主线</h2>
+            </div>
+            <p class="page-label">12 / 12</p>
+          </header>
+          <div class="paper-thesis-body">
+            <section class="thesis-lockup" aria-label="核心论文命题">
+              <div class="thesis-statement" lang="en">
+                <p><span>LLM</span> owns meaning.</p>
+                <p><span>CODE</span> owns control.</p>
+              </div>
+              <p class="thesis-translation">LLM 负责局部语义判断；代码负责所有会改变系统状态的控制决策。</p>
+              <p class="thesis-signature" lang="en">PROVENANCE × AUTHORITY × DURABILITY</p>
+            </section>
+            <section class="authority-stack" aria-label="三层授权模型">
+              <article class="authority-row policy-authority">
+                <span class="authority-index">01</span>
+                <div>
+                  <h3><span lang="en">Policy authority</span><small>政策授权</small></h3>
+                  <p>每个 Node、Edge、Condition、State 都必须追溯到精确的 policy source span。</p>
+                </div>
+              </article>
+              <article class="authority-row human-authority">
+                <span class="authority-index">02</span>
+                <div>
+                  <h3><span lang="en">Human authority</span><small>人工授权</small></h3>
+                  <p>政策未规定的 Skill、Tool 与操作指导，只能由 reviewed、versioned overlay 添加。</p>
+                </div>
+              </article>
+              <article class="authority-row runtime-authority">
+                <span class="authority-index">03</span>
+                <div>
+                  <h3><span lang="en">Runtime authority</span><small>运行时授权</small></h3>
+                  <p>Agent 只返回 semantic outcome；Coordinator 独占 route、retry、commit 与 resume。</p>
+                </div>
+              </article>
+            </section>
+          </div>
+          <div class="execution-contract" aria-label="从权威政策到确定性提交的执行契约">
+            <div class="contract-stage"><small>01</small><strong>Authoritative policy</strong></div>
+            <span class="contract-link" aria-hidden="true"></span>
+            <div class="contract-stage"><small>02</small><strong>Provenance-typed contract</strong></div>
+            <span class="contract-link" aria-hidden="true"></span>
+            <div class="contract-stage"><small>03</small><strong>Bounded semantic outcome</strong></div>
+            <span class="contract-link" aria-hidden="true"></span>
+            <div class="contract-stage"><small>04</small><strong>Deterministic commit</strong></div>
+          </div>
+          <footer class="paper-thesis-footer">
+            <strong>不是更多 Agent</strong>
+            <span>而是可追溯、最小权限、可恢复的执行契约。</span>
+          </footer>
+        </div>
+      </section>
+    </main>
+
+    <nav class="deck-controls" aria-label="幻灯片导航">
+      <button class="nav-button" id="previous-slide" type="button" aria-label="上一页" title="上一页（←）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19"></path></svg>
+      </button>
+      <div class="progress-control">
+        <span id="current-slide">01</span>
+        <div class="progress-track" aria-hidden="true"><i id="progress-bar"></i></div>
+        <span>12</span>
+      </div>
+      <button class="nav-button" id="next-slide" type="button" aria-label="下一页" title="下一页（→ 或空格）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 L16 12 L9 19"></path></svg>
+      </button>
+      <button class="nav-button fullscreen-button" id="toggle-fullscreen" type="button" aria-label="切换全屏" title="全屏（F）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 H3 V8 M16 3 H21 V8 M8 21 H3 V16 M16 21 H21 V16"></path></svg>
+      </button>
+    </nav>
+
+    <div class="keyboard-help" aria-hidden="true">← → · SPACE · F</div>
+    <div class="sr-only" aria-live="polite" id="slide-announcement"></div>
+    <script src="deck.js?v=3"></script>
+  </body>
+</html>
