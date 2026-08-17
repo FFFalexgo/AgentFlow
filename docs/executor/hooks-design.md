@@ -41,7 +41,7 @@ The supported hook-authoring surface is intentionally small:
 | `self.node_id` | Lifecycle node ID: `pre_run` or `post_run`. |
 | `self.attempt_number` | One-based attempt number for the current lifecycle phase. |
 | `HookResult.summary` | Required summary of what the hook did. |
-| `HookResult.memory` | Optional complete replacement for `memory.md`. |
+| `HookResult.state_updates` | Optional dynamic key/value updates merged into runtime state. |
 
 Model objects, model IDs, harness profile keys, checkpointers, usage callbacks, and underscore-prefixed methods are executor-owned implementation details. Hook code must not depend on them.
 
@@ -53,7 +53,7 @@ A hook may:
 - Perform deterministic Python work.
 - Call any number of ordinary helper functions defined in the same file or imported from installed packages.
 - Call `invoke_agent()` once with exact graph resources, optional request access, resolved Python tools, and workspace skill names when model work is required.
-- Return a memory replacement through `HookResult`.
+- Return cross-node values through `HookResult.state_updates`.
 - Raise an exception to fail the current hook attempt.
 
 ### Unsupported hook behavior
@@ -61,7 +61,7 @@ A hook may:
 Hook authors should not:
 
 - Override `Hook.__init__()`.
-- Write `memory.md` or `node-history.json` directly.
+- Write `runtime-state.json` or `node-history.json` directly.
 - Change graph routing, attempt counters, or execution status.
 - Construct or call `NodeExecutor` or `ExecutionCoordinator`.
 - Call underscore-prefixed `Hook` or `HookExecutor` methods.
@@ -103,9 +103,7 @@ class Hook(ABC):
 - `workspace`: the live `ExecutionWorkspace`.
 - `attempt_number`: the current attempt number for this hook.
 
-The hook returns a summary and may return a complete replacement for `memory.md`. `HookExecutor` validates the result, performs the memory write atomically, and records the result in `node-history.json`.
-
-`memory=None` leaves `memory.md` unchanged. Any string value replaces the entire file; it is not a patch or append operation. To update one section, read the current memory, modify it, and return the complete resulting document. The hook author is responsible for preserving required memory structure and values.
+The hook returns a summary and may return dynamic `state_updates`. `HookExecutor` validates the result, merges those values into `runtime-state.json`, and records the result in `node-history.json`. An empty mapping leaves state unchanged.
 
 ## Deterministic example
 
@@ -115,15 +113,7 @@ from executor.hooks import Hook, HookResult
 
 class PreRunHook(Hook):
     def attempt(self) -> HookResult:
-        memory = self.workspace.memory_path.read_text(encoding="utf-8")
-        return HookResult(
-            summary="Prepared execution memory.",
-            memory=prepare_memory(memory),
-        )
-
-
-def prepare_memory(memory: str) -> str:
-    return f"{memory.rstrip()}\n\n## Preparation\nReady.\n"
+        return HookResult(summary="Prepared.", state_updates={"prepared": True})
 ```
 
 The overlay references `PreRunHook` directly. No separate `pre_run` function or alias is needed.
@@ -139,7 +129,7 @@ from executor.hooks import Hook, HookResult
 class PreRunHook(Hook):
     def attempt(self) -> HookResult:
         return self.invoke_agent(
-            "Extract the paystub values and add them to execution memory.",
+            "Extract the paystub values and return them as state updates.",
             resources=["cpp-limits-2026.csv"],
             include_request=True,
             skills=["paystub-ocr"],
@@ -152,7 +142,7 @@ Resource paths are exact paths relative to workspace `resources/`. Each path sho
 
 `tools` contains already-created LangChain tools, callables, or supported tool dictionaries. The hook passes them directly to Deep Agent. Tools are trusted hook code and are not resolved or sandboxed by `ExecutionWorkspace`.
 
-The base `Hook` constructs this agent itself. It uses `HookResult` as the structured response and gives the model read-only access to permitted workspace and selected skill paths. Any memory replacement is returned to `HookExecutor` rather than written by the agent. The top-level provider in `config/agents.toml` selects the provider for both agents, `[agents.hook.models].<provider>` selects the hook model, and `[agents.hook.reasoning].<provider>` selects reasoning when supported. When the hook table is absent, the executor agent settings are reused.
+The base `Hook` constructs this agent itself. It uses `HookResult` as the structured response and gives the model read-only access to permitted workspace and selected skill paths. Runtime-state updates are returned to `HookExecutor` rather than written by the agent. The top-level provider in `config/agents.toml` selects the provider for both agents, `[agents.hook.models].<provider>` selects the hook model, and `[agents.hook.reasoning].<provider>` selects reasoning when supported. When the hook table is absent, the executor agent settings are reused.
 
 ## Dynamic loading and imports
 
@@ -168,7 +158,7 @@ Hook files are loaded as standalone modules. Keep helper functions in the same f
 
 One `HookExecutor` instance owns both phases for a workspace. It contains hook model configuration, dynamic class loading, attempt numbering, invocation, result application, and hook-history persistence. `ExecutionCoordinator` only calls `hook.pre_run()` and `hook.post_run()`.
 
-Each attempted hook produces one finalized history entry. Common identity and start-time fields are established before loading the hook class. A successful attempt applies the optional memory replacement before recording `status="completed"`. A failed attempt records `status="failed"`, a null result, and one retryable `hook_error`, then raises `HookError` to the coordinator. `agent_record` and `usage` remain null when the hook did not invoke its agent.
+Each attempted hook produces one finalized history entry. Common identity and start-time fields are established before loading the hook class. A successful attempt applies optional state updates before recording `status="completed"`. A failed attempt records `status="failed"`, a null result, and one retryable `hook_error`, then raises `HookError` to the coordinator. `agent_record` and `usage` remain null when the hook did not invoke its agent.
 
 Hooks are node-like execution records but are not graph nodes. Their attempts are stored under `hook_entries` in the existing `node-history.json`:
 

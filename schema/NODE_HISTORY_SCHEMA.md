@@ -58,7 +58,7 @@ The graph identity and hash allow every history entry to be checked against the 
 
 ## Lifecycle hook entries
 
-`hook_entries` stores node-like attempts for the reserved `pre_run` and `post_run` lifecycle IDs. Each entry records `node_id`, the configured `hook_class`, attempt number, status, timestamps, a `HookResult` or null, optional agent and usage records, and errors. A deterministic hook has null agent and usage records. A completed hook has a valid result and no errors; a failed hook has a null result and at least one error.
+`hook_entries` stores node-like attempts for the reserved `pre_run` and `post_run` lifecycle IDs. Each entry records `node_id`, the configured `hook_class`, attempt number, status, timestamps, a `HookResult` or null, optional agent and usage records, and errors. `HookResult.state_updates` carries optional dynamic values for executor-owned runtime state. A deterministic hook has null agent and usage records. A completed hook has a valid result and no errors; a failed hook has a null result and at least one error.
 
 Hook entries do not contain graph category or routing fields because lifecycle hooks are declared by the human-owned overlay and do not participate in graph topology. Attempts for each lifecycle ID are contiguous from one and stop after the first completed attempt.
 
@@ -99,7 +99,7 @@ The executor determines whether to retry from the node’s graph `control`, the 
 
 If all allowed attempts fail, every attempt remains in history and no successful route is produced for that node.
 
-The node agent writes the per-run memory directly. Failed-attempt edits are not rolled back; a retry receives the current memory left by the previous attempt.
+The executor commits `state_updates` only after a result validates. Failed attempts do not modify runtime state; a retry receives the last successfully committed state.
 
 ## Attempt statuses
 
@@ -122,8 +122,9 @@ The common result fields are:
 | `outcome` | Decide-only branch key selected by the agent |
 | `evidence_refs` | Evidence supporting the result |
 | `reason_codes` | Optional normalized explanation codes |
+| `state_updates` | Optional dynamic JSON key/value updates merged by the executor after validation |
 
-Result fields are bounded as part of the persistence contract: `summary` is at most 10,000 characters, `outcome` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
+Result fields are bounded as part of the persistence contract: `summary` is at most 10,000 characters, `outcome` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. `state_updates` contains at most 100 dynamic JSON values with simple dotted, dashed, or underscored keys. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
 
 Completed category requirements are:
 

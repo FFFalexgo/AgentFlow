@@ -21,24 +21,22 @@
 - Do not invent missing evidence.
 - Distinguish observation, calculation, and conclusion.
 - Preserve material uncertainty.
-- Cite concrete input, memory, knowledge, or finalized-history locations.
+- Cite concrete input, runtime-state, knowledge, or finalized-history locations.
 - Report missing or ambiguous information instead of guessing.
 
-## Working memory
+## Runtime state
 
-- Read variable definitions and scopes before assigning values.
-- Match variables by meaning and scope.
-- Treat populated document-scope predefined variables as the captured request evidence for the current execution. Use them before consulting request documents.
-- Do not reopen a request document for a value or source locator already captured in memory. Consult the request document only when a required observation is missing or explicitly marked ambiguous.
-- Update an existing matching variable instead of creating a duplicate.
-- Create a structured working-memory variable only when no existing variable matches.
-- Do not copy node history into `memory.md`.
-- Do not repeat memory edits in the structured response.
+- The executor injects the current runtime-state JSON into every node prompt.
+- Every validated prior `NodeResult` is available under `node_result.<node_id>`.
+- Use existing state values before consulting request documents again.
+- Use `state_updates` only for additional concise values that are not already clear in the node result.
+- Keys are dynamic; prefer short descriptive names and reuse an existing key when its meaning matches.
+- Keep values concise and JSON-serializable. Do not copy node history into state.
+- The executor owns persistence. Do not read or write a runtime-state file.
 
 ## Workspace boundaries
 
 - Treat `/resources` and request documents as references, not default context. Consult them only when the current node needs their evidence, and read only the smallest relevant files or ranges. When request evidence is needed, discover its available names with the request-document tools before reading a relevant document.
-- Read and update shared working memory only at `/memory.md`.
 - Read finalized prior results from `/node-history.json` when the current node requires them.
 - Do not read files under `/audit`.
 - Do not write files under `/audit`, `/.agents`, `/node-history.json`, `/resources`, or `/request`.

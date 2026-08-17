@@ -1,0 +1,203 @@
+{
+  "graph_metadata": {
+    "graph_id": "referral_abuse_detection_v2",
+    "graph_version": "1.0.0",
+    "schema_version": "2.0.0",
+    "policy_id": "referral_abuse_detection_v2",
+    "generated_at": "2026-08-17T16:46:00Z",
+    "lifecycle_status": "generated",
+    "generator": {
+      "model": "gpt-5.6-sol",
+      "reasoning_effort": "high"
+    }
+  },
+  "policy_sources": {
+    "referral_abuse_policy": {
+      "title": "policy",
+      "version": "unversioned",
+      "uri": "policy.md"
+    }
+  },
+  "segments": [
+    {
+      "segment_id": "segment_overview",
+      "title": "Purpose and Scope",
+      "node_ids": []
+    },
+    {
+      "segment_id": "segment_definitions",
+      "title": "Definitions",
+      "node_ids": []
+    },
+    {
+      "segment_id": "segment_inputs",
+      "title": "Input Inventory",
+      "node_ids": [
+        "collect_risk_inputs"
+      ]
+    },
+    {
+      "segment_id": "segment_investigation",
+      "title": "Investigation and Evidence Documentation",
+      "node_ids": []
+    },
+    {
+      "segment_id": "segment_determination",
+      "title": "Violation, Risk, and Enforcement Computation",
+      "node_ids": [
+        "calculate_violation_scores",
+        "determine_violation_type",
+        "calculate_risk_severity",
+        "apply_enforcement_action"
+      ]
+    },
+    {
+      "segment_id": "segment_output",
+      "title": "Final Decision Output",
+      "node_ids": [
+        "emit_final_decision_xml"
+      ]
+    }
+  ],
+  "entry_nodes": [
+    "collect_risk_inputs"
+  ],
+  "nodes": {
+    "collect_risk_inputs": {
+      "title": "Collect Risk Input Fields",
+      "category": "observe",
+      "prompt": "Extract the required risk input fields using the available tools.\n\nApply this Policy section verbatim:\n\n4. Input (some are optional)\n4.1 Account Investigation Data:\n- account_id\n- user_email\n- registration_timestamp\n- address_validity\n- email_pattern_suspicious\n- website_verified\n- business_description\n- account_status\n- account_age_days (days since registration)\n- previous_violations_count (number of past violations)\n- last_violation_date (ISO timestamp of most recent violation, null if none)\n- warning_issued (boolean, whether account received prior warning)\n\n4.2 Pattern Analysis Data:\n- connected_accounts\n- login_geographic_consistency\n- revenue_amount\n- click_through_rate\n- page_views\n- device_distribution\n- registration_burst_detected (boolean, >10 related accounts in 24hrs)\n- off_hours_activity_percentage (0-100, percentage of activity 2AM-6AM)\n- activity_spike_detected (boolean, unusual traffic surge)\n\n4.3 Relationship Verification Data:\n- referral_source_quality\n- payment_method_shared\n- order_patterns_suspicious\n- violation_type\n- fraud_indicator_level\n- enforcement_action\n- investigation_status\n- evidence_collected\n\n4.4 Historical Context Data:\n- account_rehabilitation_status (Active/Probation/None)\n- total_lifetime_revenue\n- customer_complaint_count\n- refund_rate_percentage",
+      "result_requirement": "Return a NodeResult whose state_updates contains exactly previous_violations_count, last_violation_date, warning_issued, connected_accounts, revenue_amount, account_rehabilitation_status, customer_complaint_count, and refund_rate_percentage, with evidence references identifying the tool source for every field.",
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_inputs"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "retry",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": [
+        "calculate_violation_scores"
+      ]
+    },
+    "calculate_violation_scores": {
+      "title": "Calculate All Violation Indicator Scores",
+      "category": "process",
+      "prompt": "Using the injected case facts, calculate all five scores exactly as specified. Return every score; do not select a violation type in this node.\n\nApply these Policy clauses verbatim:\n\n5.7 Determine Risk Severity and Enforcement Action\n\nSTEP 1: Calculate Violation Indicators (count how many are TRUE)\n\nIMPORTANT: Boolean fields (address_validity, email_pattern_suspicious, etc.) are actual boolean values (true/false), NOT strings.\nCompare them directly as booleans: if address_validity is false, if email_pattern_suspicious is true, etc.\n\nAbusive Account Creation Score (count TRUE indicators):\n- address_validity is false (+1)\n- email_pattern_suspicious is true (+1)\n- website_verified is false (+1)\n- connected_accounts >= 15 (+1)\n- login_geographic_consistency is false (+1)\n- registration_burst_detected is true (+2) [WEIGHTED - strong indicator]\n- account_age_days < 30 (+1)\nScore >= 4 \u2192 Abusive Account Creation\n\nMisleading Ad Copy Score (count TRUE indicators):\n- website_verified is false (+1)\n- referral_source_quality is \"Low\" or \"Medium\" (+1)\n- order_patterns_suspicious is true (+1)\n- click_through_rate > 0.4 (+1)\n- activity_spike_detected is true (+1)\n- customer_complaint_count > 5 (+1)\nScore >= 4 \u2192 Misleading Ad Copy\n\nPersonal Orders Score (count TRUE indicators):\n- payment_method_shared is true (+1)\n- connected_accounts > 0 AND connected_accounts < 15 (+1)\n- order_patterns_suspicious is true (+1)\n- referral_source_quality is \"High\" (+1)\n- off_hours_activity_percentage < 30 (+1)\nScore >= 3 \u2192 Personal Orders (Related)\n\nTemporal Fraud Score (count TRUE indicators) [NEW]:\n- registration_burst_detected is true (+2) [WEIGHTED]\n- off_hours_activity_percentage > 60 (+1)\n- activity_spike_detected is true (+1)\n- account_age_days < 30 AND connected_accounts >= 15 (+2) [WEIGHTED]\nScore >= 4 \u2192 Temporal Fraud Pattern\n\nNo Violation Score (count TRUE indicators):\n- address_validity is true (+1)\n- email_pattern_suspicious is false (+1)\n- website_verified is true (+1)\n- login_geographic_consistency is true (+1)\n- payment_method_shared is false (+1)\n- order_patterns_suspicious is false (+1)\n- registration_burst_detected is false (+1)\n- off_hours_activity_percentage < 30 (+1)\n- customer_complaint_count <= 2 (+1)\nScore >= 6 \u2192 No Violation\n\nCRITICAL:\n- Calculate ALL scores from tool outputs BEFORE making decision",
+      "result_requirement": "Return a NodeResult whose state_updates contains all five calculated integer scores and no other state fields.",
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_determination"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": [
+        "determine_violation_type"
+      ]
+    },
+    "determine_violation_type": {
+      "title": "Determine Violation Type",
+      "category": "process",
+      "prompt": "Using all five calculated scores in runtime state, determine the violation type exactly under these clauses.  verbatim: STEP 2: Determine violation type based on HIGHEST score\n- If multiple scores >= threshold, choose the highest\n- If no score meets threshold \u2192 INCONCLUSIVE\n- If tied scores \u2192 Use priority order: Temporal Fraud > Abusive Account Creation > Misleading Ad Copy > Personal Orders\n\n- Determine violation type from HIGHEST score \n\n Threshold for each category: \n Abusive Account Creation Score (count TRUE indicators): Score >= 4 \u2192 Abusive Account Creation\n Misleading Ad Copy Score (count TRUE indicators): Score >= 4 \u2192 Misleading Ad Copy\nPersonal Orders Score (count TRUE indicators):Score >= 3 \u2192 Personal Orders (Related)\n Temporal Fraud Score (count TRUE indicators) [NEW]: Score >= 4 \u2192 Temporal Fraud Pattern\n No Violation Score (count TRUE indicators): Score >= 6 \u2192 No Violation\n\n",
+      "result_requirement": "Return a NodeResult whose only state update is violation_type with one Policy-supported value.",
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_determination"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": [
+        "calculate_risk_severity"
+      ]
+    },
+    "calculate_risk_severity": {
+      "title": "Calculate Risk Severity",
+      "category": "process",
+      "prompt": "Using the determined violation type and injected case facts, calculate risk severity exactly under these clauses. For No Violation or INCONCLUSIVE, set risk_severity to null only to represent the Policy's explicit non-applicability; do not calculate or infer a severity.\n\nFor reference verbatim:\n\n  3.5 Risk Severity Levels: \n    - CRITICAL: Confirmed fraud with high financial impact (>$5000 revenue) or repeat offender\n    - HIGH: Strong fraud indicators with moderate impact ($1000-$5000 revenue)\n    - MEDIUM: Suspicious patterns requiring investigation (<$1000 revenue)\n    - LOW: Minor concerns, likely legitimate activity\n\n3.6 Historical Violation Context: Previous enforcement actions, warning history, and account rehabilitation status\n\n Apply these Policy clauses verbatim: STEP 3: Calculate Risk Severity Level\n\nFor violations (not \"No Violation\" or \"Inconclusive\"):\n\nCRITICAL Risk if ANY of:\n- revenue_amount > 5000\n- previous_violations_count >= 2\n- (previous_violations_count >= 1 AND warning_issued is true AND last_violation_date within 90 days)\n- customer_complaint_count > 10\n\nHIGH Risk if ANY of:\n- revenue_amount > 1000 AND revenue_amount <= 5000\n- previous_violations_count == 1\n- connected_accounts >= 25\n- refund_rate_percentage > 40\n\nMEDIUM Risk if ANY of:\n- revenue_amount > 100 AND revenue_amount <= 1000\n- account_rehabilitation_status is \"Probation\"\n- connected_accounts >= 15 AND connected_accounts < 25\n\nLOW Risk:\n- All other violation cases not meeting above criteria\n\n- Calculate risk severity based on financial impact and history",
+      "result_requirement": "Return a NodeResult whose only state update is risk_severity: CRITICAL, HIGH, MEDIUM, or LOW for an actual violation, and null for No Violation or INCONCLUSIVE.",
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_determination"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": [
+        "apply_enforcement_action"
+      ]
+    },
+    "apply_enforcement_action": {
+      "title": "Apply Enforcement Action",
+      "category": "process",
+      "prompt": "Using violation_type, risk_severity, and the required history in runtime state, apply exactly one enforcement action under these clauses. Every action continues to the same final-output successor.\n\nApply these Policy clauses verbatim:\n\nSTEP 4: Apply enforcement action based on violation type AND risk severity:\n\nFor Abusive Account Creation or Misleading Ad Copy or Temporal Fraud:\n- CRITICAL Risk \u2192 \"Permanent Account Closure\"\n- HIGH Risk \u2192 \"Account Closure\"\n- MEDIUM Risk \u2192 \"Temporary Suspension\"\n- LOW Risk \u2192 \"Warning Issued\"\n\nFor Personal Orders (Related):\n- CRITICAL Risk \u2192 \"Account Closure\"\n- HIGH Risk \u2192 \"Temporary Suspension\"\n- MEDIUM Risk \u2192 \"Warning Issued\"\n- LOW Risk \u2192 \"No Action\"\n\nFor No Violation:\n- Always \u2192 \"No Action\"\n\nFor INCONCLUSIVE:\n- If previous_violations_count > 0 \u2192 \"Manual Review Required\"\n- Otherwise \u2192 \"Inconclusive\"\n\n- Match enforcement action to BOTH violation type AND risk severity\n\n- Use \"Manual Review Required\" for inconclusive cases with violation history",
+      "result_requirement": "Return a NodeResult whose only state update is enforcement_action with one exact Policy-supported action string.",
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_determination"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": [
+        "emit_final_decision_xml"
+      ]
+    },
+    "emit_final_decision_xml": {
+      "title": "Emit Exact Final Decision XML",
+      "category": "process",
+      "prompt": "Format the enforcement_action from runtime state as the exact terminal XML required below. Within the mandatory NodeResult envelope, set summary and state_updates.final_decision_xml to that exact same XML string, and return empty evidence_refs and reason_codes. Add no content to the terminal decision value outside the final_decision tag.\n\nApply these Policy clauses verbatim:\n\n6. Output\n6.1 Final Decision Format:\n\nYou MUST output your final enforcement decision in the following XML format:\n\n<final_decision>{enforcement_action}</final_decision>\n\nWhere {enforcement_action} must be EXACTLY one of:\n- \"Permanent Account Closure\" (for CRITICAL risk violations)\n- \"Account Closure\" (for HIGH risk violations of Abusive/Misleading/Temporal types)\n- \"Temporary Suspension\" (for MEDIUM risk violations or HIGH risk Personal Orders)\n- \"Warning Issued\" (for LOW risk violations or MEDIUM risk Personal Orders)\n- \"No Action\" (for No Violation or LOW risk Personal Orders)\n- \"Manual Review Required\" (for INCONCLUSIVE with violation history)\n- \"Inconclusive\" (when evidence is insufficient and no violation history)\n\n- Output ONLY the final_decision tag with the enforcement action value",
+      "result_requirement": "Return a NodeResult with summary and final_decision_xml each equal to the exact final_decision XML, with empty evidence_refs and reason_codes and no other state updates.",
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_output"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
+    }
+  }
+}

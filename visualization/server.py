@@ -332,8 +332,6 @@ class VisualizationState:
             return packages
         for graph_path in sorted(GRAPH_SEARCH_ROOT.rglob("graph.json")):
             package_root = graph_path.parent
-            if not (package_root / "memory.md").is_file():
-                continue
             try:
                 graph = PolicyGraph.load(package_root)
             except (OSError, TypeError, ValueError):

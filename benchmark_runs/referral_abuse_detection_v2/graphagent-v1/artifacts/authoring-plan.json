@@ -1,0 +1,724 @@
+{
+  "plan_metadata": {
+    "policy_id": "referral_abuse_detection_v2",
+    "graph_id": "referral_abuse_detection_v2",
+    "graph_version": "1.0.0",
+    "generated_at": "2026-08-17T02:57:02.842248+00:00",
+    "model": "gpt-5.6-luna",
+    "reasoning_effort": "high"
+  },
+  "policy_sources": {
+    "referral_abuse_policy": {
+      "title": "Referral Abuse Detection v2 SOP",
+      "version": "unversioned",
+      "uri": "policy.md"
+    }
+  },
+  "segments": [
+    {
+      "segment_id": "segment_overview",
+      "title": "Purpose, definitions, and inputs",
+      "locator": {
+        "start": "1. Purpose",
+        "end": "5. Main Procedure"
+      },
+      "text": "1. Purpose\nThis Standard Operating Procedure (SOP) establishes a comprehensive framework for detecting and investigating referral abuse violations in subscription-based business environments. This kind of activity is considered abusive, as it involves deceiving customers in order to earn financial rewards, rather than legitimately promoting products or services. It negatively impacts consumer trust and the brand. The objective of this SOP is to create a standardized approach for investigators to pinpoint any instances of referral abuse and address the violation with appropriate enforcement actions based on risk severity.\n\n2. Scope\nThis procedure encompasses referral abuse detection activities for subscription business referral accounts, including abusive account creation detection, misleading promotional content verification, personal subscription relationship mapping, temporal pattern analysis, historical violation review, and risk-based enforcement action determination.\n\n3. Definitions\n3.1 Abusive Account Creation: Automated bulk creation of customer accounts via referral links with sequential IDs, bulk creation timestamps, and new account creation patterns\n3.2 Misleading Ad Copy: Deceptive promotional content including false availability claims, incorrect pricing information, and misleading promotional offers\n3.3 Personal Orders/Subscriptions (Related User): Self-referrals or family/friend referrals detected through related customer connections\n3.4 Temporal Fraud Patterns: Time-based suspicious activities including registration bursts (>10 accounts within 24 hours), off-hours activity (80%+ activity between 2AM-6AM local time), and coordinated timing patterns\n3.5 Risk Severity Levels: \n    - CRITICAL: Confirmed fraud with high financial impact (>$5000 revenue) or repeat offender\n    - HIGH: Strong fraud indicators with moderate impact ($1000-$5000 revenue)\n    - MEDIUM: Suspicious patterns requiring investigation (<$1000 revenue)\n    - LOW: Minor concerns, likely legitimate activity\n3.6 Historical Violation Context: Previous enforcement actions, warning history, and account rehabilitation status\n3.7 Account Investigation Process: Systematic review of user accounts focusing on address verification, email analysis, website verification, business description review, and temporal activity patterns\n\n4. Input (some are optional)\n4.1 Account Investigation Data:\n- account_id\n- user_email\n- registration_timestamp\n- address_validity\n- email_pattern_suspicious\n- website_verified\n- business_description\n- account_status\n- account_age_days (days since registration)\n- previous_violations_count (number of past violations)\n- last_violation_date (ISO timestamp of most recent violation, null if none)\n- warning_issued (boolean, whether account received prior warning)\n\n4.2 Pattern Analysis Data:\n- connected_accounts\n- login_geographic_consistency\n- revenue_amount\n- click_through_rate\n- page_views\n- device_distribution\n- registration_burst_detected (boolean, >10 related accounts in 24hrs)\n- off_hours_activity_percentage (0-100, percentage of activity 2AM-6AM)\n- activity_spike_detected (boolean, unusual traffic surge)\n\n4.3 Relationship Verification Data:\n- referral_source_quality\n- payment_method_shared\n- order_patterns_suspicious\n- violation_type\n- fraud_indicator_level\n- enforcement_action\n- investigation_status\n- evidence_collected\n\n4.4 Historical Context Data:\n- account_rehabilitation_status (Active/Probation/None)\n- total_lifetime_revenue\n- customer_complaint_count\n- refund_rate_percentage"
+    },
+    {
+      "segment_id": "segment_investigation",
+      "title": "Investigation and evidence collection",
+      "locator": {
+        "start": "5. Main Procedure",
+        "end": "5.7 Determine Risk Severity and Enforcement Action"
+      },
+      "text": "5. Main Procedure\n\n5.1 Account Investigation Process\n5.1.1 Review the user's account and websites they are using to promote referrals\n5.1.2 Perform Address Verification: Check address validity, flag suspicious/invalid addresses\n5.1.3 Conduct Email Analysis: Verify email authenticity, check for patterns suggesting mass creation, look for suspicious domains\n5.1.4 Execute Website Verification: Review listed promotional sites, check social media presence, identify suspicious link patterns\n5.1.5 Analyze Business Description: Look for duplicate descriptions, check business model legitimacy\n5.1.6 Monitor Account Status: Monitor for suspicious closure patterns\n5.1.7 Review Account Age: Consider account maturity (accounts <30 days are higher risk)\n5.1.8 Check Historical Violations: Review previous_violations_count and last_violation_date\n\n5.2 Temporal Pattern Analysis (NEW)\n5.2.1 Analyze Registration Timing: Check for registration_burst_detected indicating coordinated account creation\n5.2.2 Review Activity Hours: Evaluate off_hours_activity_percentage (>60% is suspicious)\n5.2.3 Detect Activity Spikes: Identify unusual traffic surges that may indicate bot activity\n5.2.4 Cross-reference Timing: Compare registration_timestamp with connected_accounts timing\n\n5.3 Account Relations Investigation\n5.3.1 Check for links to previously flagged accounts\n5.3.2 Review customer ID connections\n5.3.3 Analyze Login Pattern: Geographic consistency, suspicious location patterns, login time patterns\n5.3.4 Evaluate Connection Density: High connected_accounts (>20) with recent registration suggests fraud network\n\n5.4 Traffic Analysis Report Review\n5.4.1 Analyze Key Metrics: Revenue patterns, click-through rates, page view analytics, device/browser distribution\n5.4.2 Conduct URL Analysis: Check for empty referral sources, low-quality declared websites, unverified social channels, misleading content\n5.4.3 Perform Relationship Analysis: Monitor connected accounts through payment methods, email addresses, other identifiers\n5.4.4 Execute Transaction Review: Product order patterns, referral history analysis, customer verification\n5.4.5 Complete Referral Pattern Analysis: Review historical data, identify suspicious patterns, cross-reference known violation types\n5.4.6 Assess Financial Impact: Calculate total_lifetime_revenue and evaluate refund_rate_percentage\n\n5.5 Historical Context Review (NEW)\n5.5.1 Check Violation History: Review previous_violations_count and determine if repeat offender\n5.5.2 Evaluate Warning Status: Check if warning_issued previously and whether behavior improved\n5.5.3 Review Rehabilitation Status: Consider account_rehabilitation_status (accounts on Probation require stricter evaluation)\n5.5.4 Analyze Customer Complaints: High customer_complaint_count (>5) indicates potential fraud\n\n5.6 Document Investigation Findings\n5.6.1 Gather evidence such as screenshots, screen recordings, URLs, and any other relevant information to support the findings\n5.6.2 Make a ticket if the total earnings on the account meet the thresholds or if you believe the enforcement action may attract Legal, Public Relations (PR), or Brand Safety concerns"
+    },
+    {
+      "segment_id": "segment_violation_scoring",
+      "title": "Violation scoring and type selection",
+      "locator": {
+        "start": "5.7 Determine Risk Severity and Enforcement Action",
+        "end": "STEP 3: Calculate Risk Severity Level"
+      },
+      "text": "5.7 Determine Risk Severity and Enforcement Action\n\nSTEP 1: Calculate Violation Indicators (count how many are TRUE)\n\nIMPORTANT: Boolean fields (address_validity, email_pattern_suspicious, etc.) are actual boolean values (true/false), NOT strings.\nCompare them directly as booleans: if address_validity is false, if email_pattern_suspicious is true, etc.\n\nAbusive Account Creation Score (count TRUE indicators):\n- address_validity is false (+1)\n- email_pattern_suspicious is true (+1)\n- website_verified is false (+1)\n- connected_accounts >= 15 (+1)\n- login_geographic_consistency is false (+1)\n- registration_burst_detected is true (+2) [WEIGHTED - strong indicator]\n- account_age_days < 30 (+1)\nScore >= 4 → Abusive Account Creation\n\nMisleading Ad Copy Score (count TRUE indicators):\n- website_verified is false (+1)\n- referral_source_quality is \"Low\" or \"Medium\" (+1)\n- order_patterns_suspicious is true (+1)\n- click_through_rate > 0.4 (+1)\n- activity_spike_detected is true (+1)\n- customer_complaint_count > 5 (+1)\nScore >= 4 → Misleading Ad Copy\n\nPersonal Orders Score (count TRUE indicators):\n- payment_method_shared is true (+1)\n- connected_accounts > 0 AND connected_accounts < 15 (+1)\n- order_patterns_suspicious is true (+1)\n- referral_source_quality is \"High\" (+1)\n- off_hours_activity_percentage < 30 (+1)\nScore >= 3 → Personal Orders (Related)\n\nTemporal Fraud Score (count TRUE indicators) [NEW]:\n- registration_burst_detected is true (+2) [WEIGHTED]\n- off_hours_activity_percentage > 60 (+1)\n- activity_spike_detected is true (+1)\n- account_age_days < 30 AND connected_accounts >= 15 (+2) [WEIGHTED]\nScore >= 4 → Temporal Fraud Pattern\n\nNo Violation Score (count TRUE indicators):\n- address_validity is true (+1)\n- email_pattern_suspicious is false (+1)\n- website_verified is true (+1)\n- login_geographic_consistency is true (+1)\n- payment_method_shared is false (+1)\n- order_patterns_suspicious is false (+1)\n- registration_burst_detected is false (+1)\n- off_hours_activity_percentage < 30 (+1)\n- customer_complaint_count <= 2 (+1)\nScore >= 6 → No Violation\n\nSTEP 2: Determine violation type based on HIGHEST score\n- If multiple scores >= threshold, choose the highest\n- If no score meets threshold → INCONCLUSIVE\n- If tied scores → Use priority order: Temporal Fraud > Abusive Account Creation > Misleading Ad Copy > Personal Orders"
+    },
+    {
+      "segment_id": "segment_risk_and_action",
+      "title": "Risk severity and enforcement mapping",
+      "locator": {
+        "start": "STEP 3: Calculate Risk Severity Level",
+        "end": "6. Output"
+      },
+      "text": "STEP 3: Calculate Risk Severity Level\n\nFor violations (not \"No Violation\" or \"Inconclusive\"):\n\nCRITICAL Risk if ANY of:\n- revenue_amount > 5000\n- previous_violations_count >= 2\n- (previous_violations_count >= 1 AND warning_issued is true AND last_violation_date within 90 days)\n- customer_complaint_count > 10\n\nHIGH Risk if ANY of:\n- revenue_amount > 1000 AND revenue_amount <= 5000\n- previous_violations_count == 1\n- connected_accounts >= 25\n- refund_rate_percentage > 40\n\nMEDIUM Risk if ANY of:\n- revenue_amount > 100 AND revenue_amount <= 1000\n- account_rehabilitation_status is \"Probation\"\n- connected_accounts >= 15 AND connected_accounts < 25\n\nLOW Risk:\n- All other violation cases not meeting above criteria\n\nSTEP 4: Apply enforcement action based on violation type AND risk severity:\n\nFor Abusive Account Creation or Misleading Ad Copy or Temporal Fraud:\n- CRITICAL Risk → \"Permanent Account Closure\"\n- HIGH Risk → \"Account Closure\"\n- MEDIUM Risk → \"Temporary Suspension\"\n- LOW Risk → \"Warning Issued\"\n\nFor Personal Orders (Related):\n- CRITICAL Risk → \"Account Closure\"\n- HIGH Risk → \"Temporary Suspension\"\n- MEDIUM Risk → \"Warning Issued\"\n- LOW Risk → \"No Action\"\n\nFor No Violation:\n- Always → \"No Action\"\n\nFor INCONCLUSIVE:\n- If previous_violations_count > 0 → \"Manual Review Required\"\n- Otherwise → \"Inconclusive\""
+    },
+    {
+      "segment_id": "segment_output",
+      "title": "Final decision output",
+      "locator": {
+        "start": "6. Output",
+        "end": "end of policy"
+      },
+      "text": "6. Output\n6.1 Final Decision Format:\n\nYou MUST output your final enforcement decision in the following XML format:\n\n<final_decision>{enforcement_action}</final_decision>\n\nWhere {enforcement_action} must be EXACTLY one of:\n- \"Permanent Account Closure\" (for CRITICAL risk violations)\n- \"Account Closure\" (for HIGH risk violations of Abusive/Misleading/Temporal types)\n- \"Temporary Suspension\" (for MEDIUM risk violations or HIGH risk Personal Orders)\n- \"Warning Issued\" (for LOW risk violations or MEDIUM risk Personal Orders)\n- \"No Action\" (for No Violation or LOW risk Personal Orders)\n- \"Manual Review Required\" (for INCONCLUSIVE with violation history)\n- \"Inconclusive\" (when evidence is insufficient and no violation history)\n\nExample outputs:\n<final_decision>Permanent Account Closure</final_decision>\n<final_decision>Account Closure</final_decision>\n<final_decision>Temporary Suspension</final_decision>\n<final_decision>Warning Issued</final_decision>\n<final_decision>No Action</final_decision>\n<final_decision>Manual Review Required</final_decision>\n<final_decision>Inconclusive</final_decision>\n\nCRITICAL:\n- Calculate ALL scores from tool outputs BEFORE making decision\n- Determine violation type from HIGHEST score\n- Calculate risk severity based on financial impact and history\n- Match enforcement action to BOTH violation type AND risk severity\n- Use \"Manual Review Required\" for inconclusive cases with violation history\n- Output ONLY the final_decision tag with the enforcement action value\n"
+    }
+  ],
+  "source_items": [
+    {
+      "source_item_id": "item_purpose_scope",
+      "segment_id": "segment_overview",
+      "text": "1. Purpose\nThis Standard Operating Procedure (SOP) establishes a comprehensive framework for detecting and investigating referral abuse violations in subscription-based business environments. This kind of activity is considered abusive, as it involves deceiving customers in order to earn financial rewards, rather than legitimately promoting products or services. It negatively impacts consumer trust and the brand. The objective of this SOP is to create a standardized approach for investigators to pinpoint any instances of referral abuse and address the violation with appropriate enforcement actions based on risk severity.\n\n2. Scope\nThis procedure encompasses referral abuse detection activities for subscription business referral accounts, including abusive account creation detection, misleading promotional content verification, personal subscription relationship mapping, temporal pattern analysis, historical violation review, and risk-based enforcement action determination.",
+      "disposition": "descriptive"
+    },
+    {
+      "source_item_id": "item_definitions",
+      "segment_id": "segment_overview",
+      "text": "3. Definitions\n3.1 Abusive Account Creation: Automated bulk creation of customer accounts via referral links with sequential IDs, bulk creation timestamps, and new account creation patterns\n3.2 Misleading Ad Copy: Deceptive promotional content including false availability claims, incorrect pricing information, and misleading promotional offers\n3.3 Personal Orders/Subscriptions (Related User): Self-referrals or family/friend referrals detected through related customer connections\n3.4 Temporal Fraud Patterns: Time-based suspicious activities including registration bursts (>10 accounts within 24 hours), off-hours activity (80%+ activity between 2AM-6AM local time), and coordinated timing patterns\n3.5 Risk Severity Levels: \n    - CRITICAL: Confirmed fraud with high financial impact (>$5000 revenue) or repeat offender\n    - HIGH: Strong fraud indicators with moderate impact ($1000-$5000 revenue)\n    - MEDIUM: Suspicious patterns requiring investigation (<$1000 revenue)\n    - LOW: Minor concerns, likely legitimate activity\n3.6 Historical Violation Context: Previous enforcement actions, warning history, and account rehabilitation status\n3.7 Account Investigation Process: Systematic review of user accounts focusing on address verification, email analysis, website verification, business description review, and temporal activity patterns",
+      "disposition": "info",
+      "consuming_node_ids": [
+        "collect_investigation_evidence",
+        "calculate_violation_scores",
+        "select_violation_type",
+        "calculate_risk_severity",
+        "select_enforcement_action"
+      ]
+    },
+    {
+      "source_item_id": "item_inputs",
+      "segment_id": "segment_overview",
+      "text": "4. Input (some are optional)\n4.1 Account Investigation Data:\n- account_id\n- user_email\n- registration_timestamp\n- address_validity\n- email_pattern_suspicious\n- website_verified\n- business_description\n- account_status\n- account_age_days (days since registration)\n- previous_violations_count (number of past violations)\n- last_violation_date (ISO timestamp of most recent violation, null if none)\n- warning_issued (boolean, whether account received prior warning)\n\n4.2 Pattern Analysis Data:\n- connected_accounts\n- login_geographic_consistency\n- revenue_amount\n- click_through_rate\n- page_views\n- device_distribution\n- registration_burst_detected (boolean, >10 related accounts in 24hrs)\n- off_hours_activity_percentage (0-100, percentage of activity 2AM-6AM)\n- activity_spike_detected (boolean, unusual traffic surge)\n\n4.3 Relationship Verification Data:\n- referral_source_quality\n- payment_method_shared\n- order_patterns_suspicious\n- violation_type\n- fraud_indicator_level\n- enforcement_action\n- investigation_status\n- evidence_collected\n\n4.4 Historical Context Data:\n- account_rehabilitation_status (Active/Probation/None)\n- total_lifetime_revenue\n- customer_complaint_count\n- refund_rate_percentage",
+      "disposition": "info",
+      "consuming_node_ids": [
+        "collect_investigation_evidence"
+      ]
+    },
+    {
+      "source_item_id": "item_account_investigation",
+      "segment_id": "segment_investigation",
+      "text": "5.1 Account Investigation Process\n5.1.1 Review the user's account and websites they are using to promote referrals\n5.1.2 Perform Address Verification: Check address validity, flag suspicious/invalid addresses\n5.1.3 Conduct Email Analysis: Verify email authenticity, check for patterns suggesting mass creation, look for suspicious domains\n5.1.4 Execute Website Verification: Review listed promotional sites, check social media presence, identify suspicious link patterns\n5.1.5 Analyze Business Description: Look for duplicate descriptions, check business model legitimacy\n5.1.6 Monitor Account Status: Monitor for suspicious closure patterns\n5.1.7 Review Account Age: Consider account maturity (accounts <30 days are higher risk)\n5.1.8 Check Historical Violations: Review previous_violations_count and last_violation_date",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_temporal_analysis",
+      "segment_id": "segment_investigation",
+      "text": "5.2 Temporal Pattern Analysis (NEW)\n5.2.1 Analyze Registration Timing: Check for registration_burst_detected indicating coordinated account creation\n5.2.2 Review Activity Hours: Evaluate off_hours_activity_percentage (>60% is suspicious)\n5.2.3 Detect Activity Spikes: Identify unusual traffic surges that may indicate bot activity\n5.2.4 Cross-reference Timing: Compare registration_timestamp with connected_accounts timing",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_relations_investigation",
+      "segment_id": "segment_investigation",
+      "text": "5.3 Account Relations Investigation\n5.3.1 Check for links to previously flagged accounts\n5.3.2 Review customer ID connections\n5.3.3 Analyze Login Pattern: Geographic consistency, suspicious location patterns, login time patterns\n5.3.4 Evaluate Connection Density: High connected_accounts (>20) with recent registration suggests fraud network",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_traffic_review",
+      "segment_id": "segment_investigation",
+      "text": "5.4 Traffic Analysis Report Review\n5.4.1 Analyze Key Metrics: Revenue patterns, click-through rates, page view analytics, device/browser distribution\n5.4.2 Conduct URL Analysis: Check for empty referral sources, low-quality declared websites, unverified social channels, misleading content\n5.4.3 Perform Relationship Analysis: Monitor connected accounts through payment methods, email addresses, other identifiers\n5.4.4 Execute Transaction Review: Product order patterns, referral history analysis, customer verification\n5.4.5 Complete Referral Pattern Analysis: Review historical data, identify suspicious patterns, cross-reference known violation types\n5.4.6 Assess Financial Impact: Calculate total_lifetime_revenue and evaluate refund_rate_percentage",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_history_review",
+      "segment_id": "segment_investigation",
+      "text": "5.5 Historical Context Review (NEW)\n5.5.1 Check Violation History: Review previous_violations_count and determine if repeat offender\n5.5.2 Evaluate Warning Status: Check if warning_issued previously and whether behavior improved\n5.5.3 Review Rehabilitation Status: Consider account_rehabilitation_status (accounts on Probation require stricter evaluation)\n5.5.4 Analyze Customer Complaints: High customer_complaint_count (>5) indicates potential fraud",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_document_findings",
+      "segment_id": "segment_investigation",
+      "text": "5.6 Document Investigation Findings\n5.6.1 Gather evidence such as screenshots, screen recordings, URLs, and any other relevant information to support the findings\n5.6.2 Make a ticket if the total earnings on the account meet the thresholds or if you believe the enforcement action may attract Legal, Public Relations (PR), or Brand Safety concerns",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_boolean_rule",
+      "segment_id": "segment_violation_scoring",
+      "text": "IMPORTANT: Boolean fields (address_validity, email_pattern_suspicious, etc.) are actual boolean values (true/false), NOT strings.\nCompare them directly as booleans: if address_validity is false, if email_pattern_suspicious is true, etc.",
+      "disposition": "info",
+      "consuming_node_ids": [
+        "calculate_violation_scores"
+      ]
+    },
+    {
+      "source_item_id": "item_abusive_score",
+      "segment_id": "segment_violation_scoring",
+      "text": "Abusive Account Creation Score (count TRUE indicators):\n- address_validity is false (+1)\n- email_pattern_suspicious is true (+1)\n- website_verified is false (+1)\n- connected_accounts >= 15 (+1)\n- login_geographic_consistency is false (+1)\n- registration_burst_detected is true (+2) [WEIGHTED - strong indicator]\n- account_age_days < 30 (+1)\nScore >= 4 → Abusive Account Creation",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_misleading_score",
+      "segment_id": "segment_violation_scoring",
+      "text": "Misleading Ad Copy Score (count TRUE indicators):\n- website_verified is false (+1)\n- referral_source_quality is \"Low\" or \"Medium\" (+1)\n- order_patterns_suspicious is true (+1)\n- click_through_rate > 0.4 (+1)\n- activity_spike_detected is true (+1)\n- customer_complaint_count > 5 (+1)\nScore >= 4 → Misleading Ad Copy",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_personal_score",
+      "segment_id": "segment_violation_scoring",
+      "text": "Personal Orders Score (count TRUE indicators):\n- payment_method_shared is true (+1)\n- connected_accounts > 0 AND connected_accounts < 15 (+1)\n- order_patterns_suspicious is true (+1)\n- referral_source_quality is \"High\" (+1)\n- off_hours_activity_percentage < 30 (+1)\nScore >= 3 → Personal Orders (Related)",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_temporal_score",
+      "segment_id": "segment_violation_scoring",
+      "text": "Temporal Fraud Score (count TRUE indicators) [NEW]:\n- registration_burst_detected is true (+2) [WEIGHTED]\n- off_hours_activity_percentage > 60 (+1)\n- activity_spike_detected is true (+1)\n- account_age_days < 30 AND connected_accounts >= 15 (+2) [WEIGHTED]\nScore >= 4 → Temporal Fraud Pattern",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_no_violation_score",
+      "segment_id": "segment_violation_scoring",
+      "text": "No Violation Score (count TRUE indicators):\n- address_validity is true (+1)\n- email_pattern_suspicious is false (+1)\n- website_verified is true (+1)\n- login_geographic_consistency is true (+1)\n- payment_method_shared is false (+1)\n- order_patterns_suspicious is false (+1)\n- registration_burst_detected is false (+1)\n- off_hours_activity_percentage < 30 (+1)\n- customer_complaint_count <= 2 (+1)\nScore >= 6 → No Violation",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_type_selection",
+      "segment_id": "segment_violation_scoring",
+      "text": "STEP 2: Determine violation type based on HIGHEST score\n- If multiple scores >= threshold, choose the highest\n- If no score meets threshold → INCONCLUSIVE\n- If tied scores → Use priority order: Temporal Fraud > Abusive Account Creation > Misleading Ad Copy > Personal Orders",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_risk_severity",
+      "segment_id": "segment_risk_and_action",
+      "text": "STEP 3: Calculate Risk Severity Level\n\nFor violations (not \"No Violation\" or \"Inconclusive\"):\n\nCRITICAL Risk if ANY of:\n- revenue_amount > 5000\n- previous_violations_count >= 2\n- (previous_violations_count >= 1 AND warning_issued is true AND last_violation_date within 90 days)\n- customer_complaint_count > 10\n\nHIGH Risk if ANY of:\n- revenue_amount > 1000 AND revenue_amount <= 5000\n- previous_violations_count == 1\n- connected_accounts >= 25\n- refund_rate_percentage > 40\n\nMEDIUM Risk if ANY of:\n- revenue_amount > 100 AND revenue_amount <= 1000\n- account_rehabilitation_status is \"Probation\"\n- connected_accounts >= 15 AND connected_accounts < 25\n\nLOW Risk:\n- All other violation cases not meeting above criteria",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_action_mapping",
+      "segment_id": "segment_risk_and_action",
+      "text": "STEP 4: Apply enforcement action based on violation type AND risk severity:\n\nFor Abusive Account Creation or Misleading Ad Copy or Temporal Fraud:\n- CRITICAL Risk → \"Permanent Account Closure\"\n- HIGH Risk → \"Account Closure\"\n- MEDIUM Risk → \"Temporary Suspension\"\n- LOW Risk → \"Warning Issued\"\n\nFor Personal Orders (Related):\n- CRITICAL Risk → \"Account Closure\"\n- HIGH Risk → \"Temporary Suspension\"\n- MEDIUM Risk → \"Warning Issued\"\n- LOW Risk → \"No Action\"\n\nFor No Violation:\n- Always → \"No Action\"\n\nFor INCONCLUSIVE:\n- If previous_violations_count > 0 → \"Manual Review Required\"\n- Otherwise → \"Inconclusive\"",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_output_format",
+      "segment_id": "segment_output",
+      "text": "6. Output\n6.1 Final Decision Format:\n\nYou MUST output your final enforcement decision in the following XML format:\n\n<final_decision>{enforcement_action}</final_decision>\n\nWhere {enforcement_action} must be EXACTLY one of:\n- \"Permanent Account Closure\" (for CRITICAL risk violations)\n- \"Account Closure\" (for HIGH risk violations of Abusive/Misleading/Temporal types)\n- \"Temporary Suspension\" (for MEDIUM risk violations or HIGH risk Personal Orders)\n- \"Warning Issued\" (for LOW risk violations or MEDIUM risk Personal Orders)\n- \"No Action\" (for No Violation or LOW risk Personal Orders)\n- \"Manual Review Required\" (for INCONCLUSIVE with violation history)\n- \"Inconclusive\" (when evidence is insufficient and no violation history)\n\nExample outputs:\n<final_decision>Permanent Account Closure</final_decision>\n<final_decision>Account Closure</final_decision>\n<final_decision>Temporary Suspension</final_decision>\n<final_decision>Warning Issued</final_decision>\n<final_decision>No Action</final_decision>\n<final_decision>Manual Review Required</final_decision>\n<final_decision>Inconclusive</final_decision>",
+      "disposition": "node"
+    },
+    {
+      "source_item_id": "item_final_checks",
+      "segment_id": "segment_output",
+      "text": "CRITICAL: Confirmed fraud with high financial impact (>$5000 revenue) or repeat offender\n    - HIGH: Strong fraud indicators with moderate impact ($1000-$5000 revenue)\n    - MEDIUM: Suspicious patterns requiring investigation (<$1000 revenue)\n    - LOW: Minor concerns, likely legitimate activity\n3.6 Historical Violation Context: Previous enforcement actions, warning history, and account rehabilitation status\n3.7 Account Investigation Process: Systematic review of user accounts focusing on address verification, email analysis, website verification, business description review, and temporal activity patterns\n\n4. Input (some are optional)\n4.1 Account Investigation Data:\n- account_id\n- user_email\n- registration_timestamp\n- address_validity\n- email_pattern_suspicious\n- website_verified\n- business_description\n- account_status\n- account_age_days (days since registration)\n- previous_violations_count (number of past violations)\n- last_violation_date (ISO timestamp of most recent violation, null if none)\n- warning_issued (boolean, whether account received prior warning)\n\n4.2 Pattern Analysis Data:\n- connected_accounts\n- login_geographic_consistency\n- revenue_amount\n- click_through_rate\n- page_views\n- device_distribution\n- registration_burst_detected (boolean, >10 related accounts in 24hrs)\n- off_hours_activity_percentage (0-100, percentage of activity 2AM-6AM)\n- activity_spike_detected (boolean, unusual traffic surge)\n\n4.3 Relationship Verification Data:\n- referral_source_quality\n- payment_method_shared\n- order_patterns_suspicious\n- violation_type\n- fraud_indicator_level\n- enforcement_action\n- investigation_status\n- evidence_collected\n\n4.4 Historical Context Data:\n- account_rehabilitation_status (Active/Probation/None)\n- total_lifetime_revenue\n- customer_complaint_count\n- refund_rate_percentage\n\n5. Main Procedure\n\n5.1 Account Investigation Process\n5.1.1 Review the user's account and websites they are using to promote referrals\n5.1.2 Perform Address Verification: Check address validity, flag suspicious/invalid addresses\n5.1.3 Conduct Email Analysis: Verify email authenticity, check for patterns suggesting mass creation, look for suspicious domains\n5.1.4 Execute Website Verification: Review listed promotional sites, check social media presence, identify suspicious link patterns\n5.1.5 Analyze Business Description: Look for duplicate descriptions, check business model legitimacy\n5.1.6 Monitor Account Status: Monitor for suspicious closure patterns\n5.1.7 Review Account Age: Consider account maturity (accounts <30 days are higher risk)\n5.1.8 Check Historical Violations: Review previous_violations_count and last_violation_date\n\n5.2 Temporal Pattern Analysis (NEW)\n5.2.1 Analyze Registration Timing: Check for registration_burst_detected indicating coordinated account creation\n5.2.2 Review Activity Hours: Evaluate off_hours_activity_percentage (>60% is suspicious)\n5.2.3 Detect Activity Spikes: Identify unusual traffic surges that may indicate bot activity\n5.2.4 Cross-reference Timing: Compare registration_timestamp with connected_accounts timing\n\n5.3 Account Relations Investigation\n5.3.1 Check for links to previously flagged accounts\n5.3.2 Review customer ID connections\n5.3.3 Analyze Login Pattern: Geographic consistency, suspicious location patterns, login time patterns\n5.3.4 Evaluate Connection Density: High connected_accounts (>20) with recent registration suggests fraud network\n\n5.4 Traffic Analysis Report Review\n5.4.1 Analyze Key Metrics: Revenue patterns, click-through rates, page view analytics, device/browser distribution\n5.4.2 Conduct URL Analysis: Check for empty referral sources, low-quality declared websites, unverified social channels, misleading content\n5.4.3 Perform Relationship Analysis: Monitor connected accounts through payment methods, email addresses, other identifiers\n5.4.4 Execute Transaction Review: Product order patterns, referral history analysis, customer verification\n5.4.5 Complete Referral Pattern Analysis: Review historical data, identify suspicious patterns, cross-reference known violation types\n5.4.6 Assess Financial Impact: Calculate total_lifetime_revenue and evaluate refund_rate_percentage\n\n5.5 Historical Context Review (NEW)\n5.5.1 Check Violation History: Review previous_violations_count and determine if repeat offender\n5.5.2 Evaluate Warning Status: Check if warning_issued previously and whether behavior improved\n5.5.3 Review Rehabilitation Status: Consider account_rehabilitation_status (accounts on Probation require stricter evaluation)\n5.5.4 Analyze Customer Complaints: High customer_complaint_count (>5) indicates potential fraud\n\n5.6 Document Investigation Findings\n5.6.1 Gather evidence such as screenshots, screen recordings, URLs, and any other relevant information to support the findings\n5.6.2 Make a ticket if the total earnings on the account meet the thresholds or if you believe the enforcement action may attract Legal, Public Relations (PR), or Brand Safety concerns\n\n5.7 Determine Risk Severity and Enforcement Action\n\nSTEP 1: Calculate Violation Indicators (count how many are TRUE)\n\nIMPORTANT: Boolean fields (address_validity, email_pattern_suspicious, etc.) are actual boolean values (true/false), NOT strings.\nCompare them directly as booleans: if address_validity is false, if email_pattern_suspicious is true, etc.\n\nAbusive Account Creation Score (count TRUE indicators):\n- address_validity is false (+1)\n- email_pattern_suspicious is true (+1)\n- website_verified is false (+1)\n- connected_accounts >= 15 (+1)\n- login_geographic_consistency is false (+1)\n- registration_burst_detected is true (+2) [WEIGHTED - strong indicator]\n- account_age_days < 30 (+1)\nScore >= 4 → Abusive Account Creation\n\nMisleading Ad Copy Score (count TRUE indicators):\n- website_verified is false (+1)\n- referral_source_quality is \"Low\" or \"Medium\" (+1)\n- order_patterns_suspicious is true (+1)\n- click_through_rate > 0.4 (+1)\n- activity_spike_detected is true (+1)\n- customer_complaint_count > 5 (+1)\nScore >= 4 → Misleading Ad Copy\n\nPersonal Orders Score (count TRUE indicators):\n- payment_method_shared is true (+1)\n- connected_accounts > 0 AND connected_accounts < 15 (+1)\n- order_patterns_suspicious is true (+1)\n- referral_source_quality is \"High\" (+1)\n- off_hours_activity_percentage < 30 (+1)\nScore >= 3 → Personal Orders (Related)\n\nTemporal Fraud Score (count TRUE indicators) [NEW]:\n- registration_burst_detected is true (+2) [WEIGHTED]\n- off_hours_activity_percentage > 60 (+1)\n- activity_spike_detected is true (+1)\n- account_age_days < 30 AND connected_accounts >= 15 (+2) [WEIGHTED]\nScore >= 4 → Temporal Fraud Pattern\n\nNo Violation Score (count TRUE indicators):\n- address_validity is true (+1)\n- email_pattern_suspicious is false (+1)\n- website_verified is true (+1)\n- login_geographic_consistency is true (+1)\n- payment_method_shared is false (+1)\n- order_patterns_suspicious is false (+1)\n- registration_burst_detected is false (+1)\n- off_hours_activity_percentage < 30 (+1)\n- customer_complaint_count <= 2 (+1)\nScore >= 6 → No Violation\n\nSTEP 2: Determine violation type based on HIGHEST score\n- If multiple scores >= threshold, choose the highest\n- If no score meets threshold → INCONCLUSIVE\n- If tied scores → Use priority order: Temporal Fraud > Abusive Account Creation > Misleading Ad Copy > Personal Orders\n\nSTEP 3: Calculate Risk Severity Level\n\nFor violations (not \"No Violation\" or \"Inconclusive\"):\n\nCRITICAL Risk if ANY of:\n- revenue_amount > 5000\n- previous_violations_count >= 2\n- (previous_violations_count >= 1 AND warning_issued is true AND last_violation_date within 90 days)\n- customer_complaint_count > 10\n\nHIGH Risk if ANY of:\n- revenue_amount > 1000 AND revenue_amount <= 5000\n- previous_violations_count == 1\n- connected_accounts >= 25\n- refund_rate_percentage > 40\n\nMEDIUM Risk if ANY of:\n- revenue_amount > 100 AND revenue_amount <= 1000\n- account_rehabilitation_status is \"Probation\"\n- connected_accounts >= 15 AND connected_accounts < 25\n\nLOW Risk:\n- All other violation cases not meeting above criteria\n\nSTEP 4: Apply enforcement action based on violation type AND risk severity:\n\nFor Abusive Account Creation or Misleading Ad Copy or Temporal Fraud:\n- CRITICAL Risk → \"Permanent Account Closure\"\n- HIGH Risk → \"Account Closure\"\n- MEDIUM Risk → \"Temporary Suspension\"\n- LOW Risk → \"Warning Issued\"\n\nFor Personal Orders (Related):\n- CRITICAL Risk → \"Account Closure\"\n- HIGH Risk → \"Temporary Suspension\"\n- MEDIUM Risk → \"Warning Issued\"\n- LOW Risk → \"No Action\"\n\nFor No Violation:\n- Always → \"No Action\"\n\nFor INCONCLUSIVE:\n- If previous_violations_count > 0 → \"Manual Review Required\"\n- Otherwise → \"Inconclusive\"\n\n6. Output\n6.1 Final Decision Format:\n\nYou MUST output your final enforcement decision in the following XML format:\n\n<final_decision>{enforcement_action}</final_decision>\n\nWhere {enforcement_action} must be EXACTLY one of:\n- \"Permanent Account Closure\" (for CRITICAL risk violations)\n- \"Account Closure\" (for HIGH risk violations of Abusive/Misleading/Temporal types)\n- \"Temporary Suspension\" (for MEDIUM risk violations or HIGH risk Personal Orders)\n- \"Warning Issued\" (for LOW risk violations or MEDIUM risk Personal Orders)\n- \"No Action\" (for No Violation or LOW risk Personal Orders)\n- \"Manual Review Required\" (for INCONCLUSIVE with violation history)\n- \"Inconclusive\" (when evidence is insufficient and no violation history)\n\nExample outputs:\n<final_decision>Permanent Account Closure</final_decision>\n<final_decision>Account Closure</final_decision>\n<final_decision>Temporary Suspension</final_decision>\n<final_decision>Warning Issued</final_decision>\n<final_decision>No Action</final_decision>\n<final_decision>Manual Review Required</final_decision>\n<final_decision>Inconclusive</final_decision>\n\nCRITICAL:\n- Calculate ALL scores from tool outputs BEFORE making decision\n- Determine violation type from HIGHEST score\n- Calculate risk severity based on financial impact and history\n- Match enforcement action to BOTH violation type AND risk severity\n- Use \"Manual Review Required\" for inconclusive cases with violation history\n- Output ONLY the final_decision tag with the enforcement action value",
+      "disposition": "node"
+    }
+  ],
+  "target_nodes": [
+    {
+      "node_id": "collect_investigation_evidence",
+      "segment_id": "segment_investigation",
+      "source_item_ids": [
+        "item_account_investigation",
+        "item_temporal_analysis",
+        "item_relations_investigation",
+        "item_traffic_review",
+        "item_history_review",
+        "item_document_findings"
+      ],
+      "title": "Collect Investigation Evidence",
+      "category": "observe",
+      "prompt": "Execute the quoted Policy requirements and report the collected case evidence.\n\nPolicy text (verbatim):\n\n5.1 Account Investigation Process\n5.1.1 Review the user's account and websites they are using to promote referrals\n5.1.2 Perform Address Verification: Check address validity, flag suspicious/invalid addresses\n5.1.3 Conduct Email Analysis: Verify email authenticity, check for patterns suggesting mass creation, look for suspicious domains\n5.1.4 Execute Website Verification: Review listed promotional sites, check social media presence, identify suspicious link patterns\n5.1.5 Analyze Business Description: Look for duplicate descriptions, check business model legitimacy\n5.1.6 Monitor Account Status: Monitor for suspicious closure patterns\n5.1.7 Review Account Age: Consider account maturity (accounts <30 days are higher risk)\n5.1.8 Check Historical Violations: Review previous_violations_count and last_violation_date\n\n5.2 Temporal Pattern Analysis (NEW)\n5.2.1 Analyze Registration Timing: Check for registration_burst_detected indicating coordinated account creation\n5.2.2 Review Activity Hours: Evaluate off_hours_activity_percentage (>60% is suspicious)\n5.2.3 Detect Activity Spikes: Identify unusual traffic surges that may indicate bot activity\n5.2.4 Cross-reference Timing: Compare registration_timestamp with connected_accounts timing\n\n5.3 Account Relations Investigation\n5.3.1 Check for links to previously flagged accounts\n5.3.2 Review customer ID connections\n5.3.3 Analyze Login Pattern: Geographic consistency, suspicious location patterns, login time patterns\n5.3.4 Evaluate Connection Density: High connected_accounts (>20) with recent registration suggests fraud network\n\n5.4 Traffic Analysis Report Review\n5.4.1 Analyze Key Metrics: Revenue patterns, click-through rates, page view analytics, device/browser distribution\n5.4.2 Conduct URL Analysis: Check for empty referral sources, low-quality declared websites, unverified social channels, misleading content\n5.4.3 Perform Relationship Analysis: Monitor connected accounts through payment methods, email addresses, other identifiers\n5.4.4 Execute Transaction Review: Product order patterns, referral history analysis, customer verification\n5.4.5 Complete Referral Pattern Analysis: Review historical data, identify suspicious patterns, cross-reference known violation types\n5.4.6 Assess Financial Impact: Calculate total_lifetime_revenue and evaluate refund_rate_percentage\n\n5.5 Historical Context Review (NEW)\n5.5.1 Check Violation History: Review previous_violations_count and determine if repeat offender\n5.5.2 Evaluate Warning Status: Check if warning_issued previously and whether behavior improved\n5.5.3 Review Rehabilitation Status: Consider account_rehabilitation_status (accounts on Probation require stricter evaluation)\n5.5.4 Analyze Customer Complaints: High customer_complaint_count (>5) indicates potential fraud\n\n5.6 Document Investigation Findings\n5.6.1 Gather evidence such as screenshots, screen recordings, URLs, and any other relevant information to support the findings\n5.6.2 Make a ticket if the total earnings on the account meet the thresholds or if you believe the enforcement action may attract Legal, Public Relations (PR), or Brand Safety concerns\n\n3. Definitions\n3.1 Abusive Account Creation: Automated bulk creation of customer accounts via referral links with sequential IDs, bulk creation timestamps, and new account creation patterns\n3.2 Misleading Ad Copy: Deceptive promotional content including false availability claims, incorrect pricing information, and misleading promotional offers\n3.3 Personal Orders/Subscriptions (Related User): Self-referrals or family/friend referrals detected through related customer connections\n3.4 Temporal Fraud Patterns: Time-based suspicious activities including registration bursts (>10 accounts within 24 hours), off-hours activity (80%+ activity between 2AM-6AM local time), and coordinated timing patterns\n3.5 Risk Severity Levels: \n    - CRITICAL: Confirmed fraud with high financial impact (>$5000 revenue) or repeat offender\n    - HIGH: Strong fraud indicators with moderate impact ($1000-$5000 revenue)\n    - MEDIUM: Suspicious patterns requiring investigation (<$1000 revenue)\n    - LOW: Minor concerns, likely legitimate activity\n3.6 Historical Violation Context: Previous enforcement actions, warning history, and account rehabilitation status\n3.7 Account Investigation Process: Systematic review of user accounts focusing on address verification, email analysis, website verification, business description review, and temporal activity patterns\n\n4. Input (some are optional)\n4.1 Account Investigation Data:\n- account_id\n- user_email\n- registration_timestamp\n- address_validity\n- email_pattern_suspicious\n- website_verified\n- business_description\n- account_status\n- account_age_days (days since registration)\n- previous_violations_count (number of past violations)\n- last_violation_date (ISO timestamp of most recent violation, null if none)\n- warning_issued (boolean, whether account received prior warning)\n\n4.2 Pattern Analysis Data:\n- connected_accounts\n- login_geographic_consistency\n- revenue_amount\n- click_through_rate\n- page_views\n- device_distribution\n- registration_burst_detected (boolean, >10 related accounts in 24hrs)\n- off_hours_activity_percentage (0-100, percentage of activity 2AM-6AM)\n- activity_spike_detected (boolean, unusual traffic surge)\n\n4.3 Relationship Verification Data:\n- referral_source_quality\n- payment_method_shared\n- order_patterns_suspicious\n- violation_type\n- fraud_indicator_level\n- enforcement_action\n- investigation_status\n- evidence_collected\n\n4.4 Historical Context Data:\n- account_rehabilitation_status (Active/Probation/None)\n- total_lifetime_revenue\n- customer_complaint_count\n- refund_rate_percentage",
+      "result_requirement": "Return one complete factual summary containing every available input field, the results of all account, traffic, temporal, relationship, history, and financial checks, the gathered evidence, and ticket decision. Include at least one evidence reference and identify the evidence source for each fact. Do not calculate violation scores, risk severity, or enforcement action, and do not return an outcome.",
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          }
+        }
+      },
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_investigation"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": [
+        "calculate_violation_scores"
+      ]
+    },
+    {
+      "node_id": "calculate_violation_scores",
+      "segment_id": "segment_violation_scoring",
+      "source_item_ids": [
+        "item_abusive_score",
+        "item_misleading_score",
+        "item_personal_score",
+        "item_temporal_score",
+        "item_no_violation_score"
+      ],
+      "title": "Calculate All Violation Scores",
+      "category": "process",
+      "prompt": "Apply every quoted scoring rule to the injected case state.\n\nPolicy text (verbatim):\n\nAbusive Account Creation Score (count TRUE indicators):\n- address_validity is false (+1)\n- email_pattern_suspicious is true (+1)\n- website_verified is false (+1)\n- connected_accounts >= 15 (+1)\n- login_geographic_consistency is false (+1)\n- registration_burst_detected is true (+2) [WEIGHTED - strong indicator]\n- account_age_days < 30 (+1)\nScore >= 4 → Abusive Account Creation\n\nMisleading Ad Copy Score (count TRUE indicators):\n- website_verified is false (+1)\n- referral_source_quality is \"Low\" or \"Medium\" (+1)\n- order_patterns_suspicious is true (+1)\n- click_through_rate > 0.4 (+1)\n- activity_spike_detected is true (+1)\n- customer_complaint_count > 5 (+1)\nScore >= 4 → Misleading Ad Copy\n\nPersonal Orders Score (count TRUE indicators):\n- payment_method_shared is true (+1)\n- connected_accounts > 0 AND connected_accounts < 15 (+1)\n- order_patterns_suspicious is true (+1)\n- referral_source_quality is \"High\" (+1)\n- off_hours_activity_percentage < 30 (+1)\nScore >= 3 → Personal Orders (Related)\n\nTemporal Fraud Score (count TRUE indicators) [NEW]:\n- registration_burst_detected is true (+2) [WEIGHTED]\n- off_hours_activity_percentage > 60 (+1)\n- activity_spike_detected is true (+1)\n- account_age_days < 30 AND connected_accounts >= 15 (+2) [WEIGHTED]\nScore >= 4 → Temporal Fraud Pattern\n\nNo Violation Score (count TRUE indicators):\n- address_validity is true (+1)\n- email_pattern_suspicious is false (+1)\n- website_verified is true (+1)\n- login_geographic_consistency is true (+1)\n- payment_method_shared is false (+1)\n- order_patterns_suspicious is false (+1)\n- registration_burst_detected is false (+1)\n- off_hours_activity_percentage < 30 (+1)\n- customer_complaint_count <= 2 (+1)\nScore >= 6 → No Violation\n\n3. Definitions\n3.1 Abusive Account Creation: Automated bulk creation of customer accounts via referral links with sequential IDs, bulk creation timestamps, and new account creation patterns\n3.2 Misleading Ad Copy: Deceptive promotional content including false availability claims, incorrect pricing information, and misleading promotional offers\n3.3 Personal Orders/Subscriptions (Related User): Self-referrals or family/friend referrals detected through related customer connections\n3.4 Temporal Fraud Patterns: Time-based suspicious activities including registration bursts (>10 accounts within 24 hours), off-hours activity (80%+ activity between 2AM-6AM local time), and coordinated timing patterns\n3.5 Risk Severity Levels: \n    - CRITICAL: Confirmed fraud with high financial impact (>$5000 revenue) or repeat offender\n    - HIGH: Strong fraud indicators with moderate impact ($1000-$5000 revenue)\n    - MEDIUM: Suspicious patterns requiring investigation (<$1000 revenue)\n    - LOW: Minor concerns, likely legitimate activity\n3.6 Historical Violation Context: Previous enforcement actions, warning history, and account rehabilitation status\n3.7 Account Investigation Process: Systematic review of user accounts focusing on address verification, email analysis, website verification, business description review, and temporal activity patterns\n\nIMPORTANT: Boolean fields (address_validity, email_pattern_suspicious, etc.) are actual boolean values (true/false), NOT strings.\nCompare them directly as booleans: if address_validity is false, if email_pattern_suspicious is true, etc.",
+      "result_requirement": "Return a summary listing every indicator as true or false, its exact weight, and the arithmetic totals for Abusive Account Creation, Misleading Ad Copy, Personal Orders, Temporal Fraud, and No Violation. State which scores meet their thresholds. Do not choose the violation type, calculate risk, select an action, or return an outcome.",
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {
+              "abusive_account_creation_score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              },
+              "misleading_ad_copy_score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              },
+              "personal_orders_score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "temporal_fraud_score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              },
+              "no_violation_score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "abusive_account_creation_score",
+              "misleading_ad_copy_score",
+              "personal_orders_score",
+              "temporal_fraud_score",
+              "no_violation_score"
+            ]
+          }
+        }
+      },
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_violation_scoring"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": [
+        "select_violation_type"
+      ]
+    },
+    {
+      "node_id": "select_violation_type",
+      "segment_id": "segment_violation_scoring",
+      "source_item_ids": [
+        "item_type_selection"
+      ],
+      "title": "Select Violation Type",
+      "category": "process",
+      "prompt": "Select the violation type exactly as required by the quoted Policy.\n\nPolicy text (verbatim):\n\nSTEP 2: Determine violation type based on HIGHEST score\n- If multiple scores >= threshold, choose the highest\n- If no score meets threshold → INCONCLUSIVE\n- If tied scores → Use priority order: Temporal Fraud > Abusive Account Creation > Misleading Ad Copy > Personal Orders\n\n3. Definitions\n3.1 Abusive Account Creation: Automated bulk creation of customer accounts via referral links with sequential IDs, bulk creation timestamps, and new account creation patterns\n3.2 Misleading Ad Copy: Deceptive promotional content including false availability claims, incorrect pricing information, and misleading promotional offers\n3.3 Personal Orders/Subscriptions (Related User): Self-referrals or family/friend referrals detected through related customer connections\n3.4 Temporal Fraud Patterns: Time-based suspicious activities including registration bursts (>10 accounts within 24 hours), off-hours activity (80%+ activity between 2AM-6AM local time), and coordinated timing patterns\n3.5 Risk Severity Levels: \n    - CRITICAL: Confirmed fraud with high financial impact (>$5000 revenue) or repeat offender\n    - HIGH: Strong fraud indicators with moderate impact ($1000-$5000 revenue)\n    - MEDIUM: Suspicious patterns requiring investigation (<$1000 revenue)\n    - LOW: Minor concerns, likely legitimate activity\n3.6 Historical Violation Context: Previous enforcement actions, warning history, and account rehabilitation status\n3.7 Account Investigation Process: Systematic review of user accounts focusing on address verification, email analysis, website verification, business description review, and temporal activity patterns",
+      "result_requirement": "Return a summary with all qualifying scores, the highest-score comparison, any applied policy tie priority, and exactly one selected violation type. Do not calculate risk or action and do not return an outcome.",
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {
+              "violation_type": {
+                "type": "string",
+                "enum": [
+                  "Abusive Account Creation",
+                  "Misleading Ad Copy",
+                  "Personal Orders (Related)",
+                  "Temporal Fraud",
+                  "No Violation",
+                  "INCONCLUSIVE"
+                ]
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "violation_type"
+            ]
+          }
+        }
+      },
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_violation_scoring"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": [
+        "calculate_risk_severity"
+      ]
+    },
+    {
+      "node_id": "calculate_risk_severity",
+      "segment_id": "segment_risk_and_action",
+      "source_item_ids": [
+        "item_risk_severity"
+      ],
+      "title": "Calculate Risk Severity",
+      "category": "process",
+      "prompt": "Calculate risk severity exactly as required by the quoted Policy.\n\nPolicy text (verbatim):\n\nSTEP 3: Calculate Risk Severity Level\n\nFor violations (not \"No Violation\" or \"Inconclusive\"):\n\nCRITICAL Risk if ANY of:\n- revenue_amount > 5000\n- previous_violations_count >= 2\n- (previous_violations_count >= 1 AND warning_issued is true AND last_violation_date within 90 days)\n- customer_complaint_count > 10\n\nHIGH Risk if ANY of:\n- revenue_amount > 1000 AND revenue_amount <= 5000\n- previous_violations_count == 1\n- connected_accounts >= 25\n- refund_rate_percentage > 40\n\nMEDIUM Risk if ANY of:\n- revenue_amount > 100 AND revenue_amount <= 1000\n- account_rehabilitation_status is \"Probation\"\n- connected_accounts >= 15 AND connected_accounts < 25\n\nLOW Risk:\n- All other violation cases not meeting above criteria\n\n3. Definitions\n3.1 Abusive Account Creation: Automated bulk creation of customer accounts via referral links with sequential IDs, bulk creation timestamps, and new account creation patterns\n3.2 Misleading Ad Copy: Deceptive promotional content including false availability claims, incorrect pricing information, and misleading promotional offers\n3.3 Personal Orders/Subscriptions (Related User): Self-referrals or family/friend referrals detected through related customer connections\n3.4 Temporal Fraud Patterns: Time-based suspicious activities including registration bursts (>10 accounts within 24 hours), off-hours activity (80%+ activity between 2AM-6AM local time), and coordinated timing patterns\n3.5 Risk Severity Levels: \n    - CRITICAL: Confirmed fraud with high financial impact (>$5000 revenue) or repeat offender\n    - HIGH: Strong fraud indicators with moderate impact ($1000-$5000 revenue)\n    - MEDIUM: Suspicious patterns requiring investigation (<$1000 revenue)\n    - LOW: Minor concerns, likely legitimate activity\n3.6 Historical Violation Context: Previous enforcement actions, warning history, and account rehabilitation status\n3.7 Account Investigation Process: Systematic review of user accounts focusing on address verification, email analysis, website verification, business description review, and temporal activity patterns",
+      "result_requirement": "Return a summary stating whether risk is applicable, every evaluated risk condition, and the selected policy risk severity when applicable. Do not select an enforcement action or return an outcome.",
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {
+              "fraud_indicator_level": {
+                "type": "string",
+                "enum": [
+                  "CRITICAL",
+                  "HIGH",
+                  "MEDIUM",
+                  "LOW"
+                ]
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_risk_and_action"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": [
+        "select_enforcement_action"
+      ]
+    },
+    {
+      "node_id": "select_enforcement_action",
+      "segment_id": "segment_risk_and_action",
+      "source_item_ids": [
+        "item_action_mapping"
+      ],
+      "title": "Select Enforcement Action",
+      "category": "process",
+      "prompt": "Select exactly one enforcement action from the quoted Policy mapping.\n\nPolicy text (verbatim):\n\nSTEP 4: Apply enforcement action based on violation type AND risk severity:\n\nFor Abusive Account Creation or Misleading Ad Copy or Temporal Fraud:\n- CRITICAL Risk → \"Permanent Account Closure\"\n- HIGH Risk → \"Account Closure\"\n- MEDIUM Risk → \"Temporary Suspension\"\n- LOW Risk → \"Warning Issued\"\n\nFor Personal Orders (Related):\n- CRITICAL Risk → \"Account Closure\"\n- HIGH Risk → \"Temporary Suspension\"\n- MEDIUM Risk → \"Warning Issued\"\n- LOW Risk → \"No Action\"\n\nFor No Violation:\n- Always → \"No Action\"\n\nFor INCONCLUSIVE:\n- If previous_violations_count > 0 → \"Manual Review Required\"\n- Otherwise → \"Inconclusive\"\n\n3. Definitions\n3.1 Abusive Account Creation: Automated bulk creation of customer accounts via referral links with sequential IDs, bulk creation timestamps, and new account creation patterns\n3.2 Misleading Ad Copy: Deceptive promotional content including false availability claims, incorrect pricing information, and misleading promotional offers\n3.3 Personal Orders/Subscriptions (Related User): Self-referrals or family/friend referrals detected through related customer connections\n3.4 Temporal Fraud Patterns: Time-based suspicious activities including registration bursts (>10 accounts within 24 hours), off-hours activity (80%+ activity between 2AM-6AM local time), and coordinated timing patterns\n3.5 Risk Severity Levels: \n    - CRITICAL: Confirmed fraud with high financial impact (>$5000 revenue) or repeat offender\n    - HIGH: Strong fraud indicators with moderate impact ($1000-$5000 revenue)\n    - MEDIUM: Suspicious patterns requiring investigation (<$1000 revenue)\n    - LOW: Minor concerns, likely legitimate activity\n3.6 Historical Violation Context: Previous enforcement actions, warning history, and account rehabilitation status\n3.7 Account Investigation Process: Systematic review of user accounts focusing on address verification, email analysis, website verification, business description review, and temporal activity patterns",
+      "result_requirement": "Return a summary containing the selected violation type, risk severity when applicable, the exact matching policy row, and exactly one allowed enforcement action. Do not return an outcome.",
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {
+              "enforcement_action": {
+                "type": "string",
+                "enum": [
+                  "Permanent Account Closure",
+                  "Account Closure",
+                  "Temporary Suspension",
+                  "Warning Issued",
+                  "No Action",
+                  "Manual Review Required",
+                  "Inconclusive"
+                ]
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "enforcement_action"
+            ]
+          }
+        }
+      },
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_risk_and_action"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": [
+        "emit_final_decision"
+      ]
+    },
+    {
+      "node_id": "emit_final_decision",
+      "segment_id": "segment_output",
+      "source_item_ids": [
+        "item_output_format",
+        "item_final_checks"
+      ],
+      "title": "Emit Final Decision",
+      "category": "process",
+      "prompt": "Verify the injected results and emit the final decision exactly as quoted.\n\nPolicy text (verbatim):\n\n6. Output\n6.1 Final Decision Format:\n\nYou MUST output your final enforcement decision in the following XML format:\n\n<final_decision>{enforcement_action}</final_decision>\n\nWhere {enforcement_action} must be EXACTLY one of:\n- \"Permanent Account Closure\" (for CRITICAL risk violations)\n- \"Account Closure\" (for HIGH risk violations of Abusive/Misleading/Temporal types)\n- \"Temporary Suspension\" (for MEDIUM risk violations or HIGH risk Personal Orders)\n- \"Warning Issued\" (for LOW risk violations or MEDIUM risk Personal Orders)\n- \"No Action\" (for No Violation or LOW risk Personal Orders)\n- \"Manual Review Required\" (for INCONCLUSIVE with violation history)\n- \"Inconclusive\" (when evidence is insufficient and no violation history)\n\nExample outputs:\n<final_decision>Permanent Account Closure</final_decision>\n<final_decision>Account Closure</final_decision>\n<final_decision>Temporary Suspension</final_decision>\n<final_decision>Warning Issued</final_decision>\n<final_decision>No Action</final_decision>\n<final_decision>Manual Review Required</final_decision>\n<final_decision>Inconclusive</final_decision>\n\nCRITICAL: Confirmed fraud with high financial impact (>$5000 revenue) or repeat offender\n    - HIGH: Strong fraud indicators with moderate impact ($1000-$5000 revenue)\n    - MEDIUM: Suspicious patterns requiring investigation (<$1000 revenue)\n    - LOW: Minor concerns, likely legitimate activity\n3.6 Historical Violation Context: Previous enforcement actions, warning history, and account rehabilitation status\n3.7 Account Investigation Process: Systematic review of user accounts focusing on address verification, email analysis, website verification, business description review, and temporal activity patterns\n\n4. Input (some are optional)\n4.1 Account Investigation Data:\n- account_id\n- user_email\n- registration_timestamp\n- address_validity\n- email_pattern_suspicious\n- website_verified\n- business_description\n- account_status\n- account_age_days (days since registration)\n- previous_violations_count (number of past violations)\n- last_violation_date (ISO timestamp of most recent violation, null if none)\n- warning_issued (boolean, whether account received prior warning)\n\n4.2 Pattern Analysis Data:\n- connected_accounts\n- login_geographic_consistency\n- revenue_amount\n- click_through_rate\n- page_views\n- device_distribution\n- registration_burst_detected (boolean, >10 related accounts in 24hrs)\n- off_hours_activity_percentage (0-100, percentage of activity 2AM-6AM)\n- activity_spike_detected (boolean, unusual traffic surge)\n\n4.3 Relationship Verification Data:\n- referral_source_quality\n- payment_method_shared\n- order_patterns_suspicious\n- violation_type\n- fraud_indicator_level\n- enforcement_action\n- investigation_status\n- evidence_collected\n\n4.4 Historical Context Data:\n- account_rehabilitation_status (Active/Probation/None)\n- total_lifetime_revenue\n- customer_complaint_count\n- refund_rate_percentage\n\n5. Main Procedure\n\n5.1 Account Investigation Process\n5.1.1 Review the user's account and websites they are using to promote referrals\n5.1.2 Perform Address Verification: Check address validity, flag suspicious/invalid addresses\n5.1.3 Conduct Email Analysis: Verify email authenticity, check for patterns suggesting mass creation, look for suspicious domains\n5.1.4 Execute Website Verification: Review listed promotional sites, check social media presence, identify suspicious link patterns\n5.1.5 Analyze Business Description: Look for duplicate descriptions, check business model legitimacy\n5.1.6 Monitor Account Status: Monitor for suspicious closure patterns\n5.1.7 Review Account Age: Consider account maturity (accounts <30 days are higher risk)\n5.1.8 Check Historical Violations: Review previous_violations_count and last_violation_date\n\n5.2 Temporal Pattern Analysis (NEW)\n5.2.1 Analyze Registration Timing: Check for registration_burst_detected indicating coordinated account creation\n5.2.2 Review Activity Hours: Evaluate off_hours_activity_percentage (>60% is suspicious)\n5.2.3 Detect Activity Spikes: Identify unusual traffic surges that may indicate bot activity\n5.2.4 Cross-reference Timing: Compare registration_timestamp with connected_accounts timing\n\n5.3 Account Relations Investigation\n5.3.1 Check for links to previously flagged accounts\n5.3.2 Review customer ID connections\n5.3.3 Analyze Login Pattern: Geographic consistency, suspicious location patterns, login time patterns\n5.3.4 Evaluate Connection Density: High connected_accounts (>20) with recent registration suggests fraud network\n\n5.4 Traffic Analysis Report Review\n5.4.1 Analyze Key Metrics: Revenue patterns, click-through rates, page view analytics, device/browser distribution\n5.4.2 Conduct URL Analysis: Check for empty referral sources, low-quality declared websites, unverified social channels, misleading content\n5.4.3 Perform Relationship Analysis: Monitor connected accounts through payment methods, email addresses, other identifiers\n5.4.4 Execute Transaction Review: Product order patterns, referral history analysis, customer verification\n5.4.5 Complete Referral Pattern Analysis: Review historical data, identify suspicious patterns, cross-reference known violation types\n5.4.6 Assess Financial Impact: Calculate total_lifetime_revenue and evaluate refund_rate_percentage\n\n5.5 Historical Context Review (NEW)\n5.5.1 Check Violation History: Review previous_violations_count and determine if repeat offender\n5.5.2 Evaluate Warning Status: Check if warning_issued previously and whether behavior improved\n5.5.3 Review Rehabilitation Status: Consider account_rehabilitation_status (accounts on Probation require stricter evaluation)\n5.5.4 Analyze Customer Complaints: High customer_complaint_count (>5) indicates potential fraud\n\n5.6 Document Investigation Findings\n5.6.1 Gather evidence such as screenshots, screen recordings, URLs, and any other relevant information to support the findings\n5.6.2 Make a ticket if the total earnings on the account meet the thresholds or if you believe the enforcement action may attract Legal, Public Relations (PR), or Brand Safety concerns\n\n5.7 Determine Risk Severity and Enforcement Action\n\nSTEP 1: Calculate Violation Indicators (count how many are TRUE)\n\nIMPORTANT: Boolean fields (address_validity, email_pattern_suspicious, etc.) are actual boolean values (true/false), NOT strings.\nCompare them directly as booleans: if address_validity is false, if email_pattern_suspicious is true, etc.\n\nAbusive Account Creation Score (count TRUE indicators):\n- address_validity is false (+1)\n- email_pattern_suspicious is true (+1)\n- website_verified is false (+1)\n- connected_accounts >= 15 (+1)\n- login_geographic_consistency is false (+1)\n- registration_burst_detected is true (+2) [WEIGHTED - strong indicator]\n- account_age_days < 30 (+1)\nScore >= 4 → Abusive Account Creation\n\nMisleading Ad Copy Score (count TRUE indicators):\n- website_verified is false (+1)\n- referral_source_quality is \"Low\" or \"Medium\" (+1)\n- order_patterns_suspicious is true (+1)\n- click_through_rate > 0.4 (+1)\n- activity_spike_detected is true (+1)\n- customer_complaint_count > 5 (+1)\nScore >= 4 → Misleading Ad Copy\n\nPersonal Orders Score (count TRUE indicators):\n- payment_method_shared is true (+1)\n- connected_accounts > 0 AND connected_accounts < 15 (+1)\n- order_patterns_suspicious is true (+1)\n- referral_source_quality is \"High\" (+1)\n- off_hours_activity_percentage < 30 (+1)\nScore >= 3 → Personal Orders (Related)\n\nTemporal Fraud Score (count TRUE indicators) [NEW]:\n- registration_burst_detected is true (+2) [WEIGHTED]\n- off_hours_activity_percentage > 60 (+1)\n- activity_spike_detected is true (+1)\n- account_age_days < 30 AND connected_accounts >= 15 (+2) [WEIGHTED]\nScore >= 4 → Temporal Fraud Pattern\n\nNo Violation Score (count TRUE indicators):\n- address_validity is true (+1)\n- email_pattern_suspicious is false (+1)\n- website_verified is true (+1)\n- login_geographic_consistency is true (+1)\n- payment_method_shared is false (+1)\n- order_patterns_suspicious is false (+1)\n- registration_burst_detected is false (+1)\n- off_hours_activity_percentage < 30 (+1)\n- customer_complaint_count <= 2 (+1)\nScore >= 6 → No Violation\n\nSTEP 2: Determine violation type based on HIGHEST score\n- If multiple scores >= threshold, choose the highest\n- If no score meets threshold → INCONCLUSIVE\n- If tied scores → Use priority order: Temporal Fraud > Abusive Account Creation > Misleading Ad Copy > Personal Orders\n\nSTEP 3: Calculate Risk Severity Level\n\nFor violations (not \"No Violation\" or \"Inconclusive\"):\n\nCRITICAL Risk if ANY of:\n- revenue_amount > 5000\n- previous_violations_count >= 2\n- (previous_violations_count >= 1 AND warning_issued is true AND last_violation_date within 90 days)\n- customer_complaint_count > 10\n\nHIGH Risk if ANY of:\n- revenue_amount > 1000 AND revenue_amount <= 5000\n- previous_violations_count == 1\n- connected_accounts >= 25\n- refund_rate_percentage > 40\n\nMEDIUM Risk if ANY of:\n- revenue_amount > 100 AND revenue_amount <= 1000\n- account_rehabilitation_status is \"Probation\"\n- connected_accounts >= 15 AND connected_accounts < 25\n\nLOW Risk:\n- All other violation cases not meeting above criteria\n\nSTEP 4: Apply enforcement action based on violation type AND risk severity:\n\nFor Abusive Account Creation or Misleading Ad Copy or Temporal Fraud:\n- CRITICAL Risk → \"Permanent Account Closure\"\n- HIGH Risk → \"Account Closure\"\n- MEDIUM Risk → \"Temporary Suspension\"\n- LOW Risk → \"Warning Issued\"\n\nFor Personal Orders (Related):\n- CRITICAL Risk → \"Account Closure\"\n- HIGH Risk → \"Temporary Suspension\"\n- MEDIUM Risk → \"Warning Issued\"\n- LOW Risk → \"No Action\"\n\nFor No Violation:\n- Always → \"No Action\"\n\nFor INCONCLUSIVE:\n- If previous_violations_count > 0 → \"Manual Review Required\"\n- Otherwise → \"Inconclusive\"\n\n6. Output\n6.1 Final Decision Format:\n\nYou MUST output your final enforcement decision in the following XML format:\n\n<final_decision>{enforcement_action}</final_decision>\n\nWhere {enforcement_action} must be EXACTLY one of:\n- \"Permanent Account Closure\" (for CRITICAL risk violations)\n- \"Account Closure\" (for HIGH risk violations of Abusive/Misleading/Temporal types)\n- \"Temporary Suspension\" (for MEDIUM risk violations or HIGH risk Personal Orders)\n- \"Warning Issued\" (for LOW risk violations or MEDIUM risk Personal Orders)\n- \"No Action\" (for No Violation or LOW risk Personal Orders)\n- \"Manual Review Required\" (for INCONCLUSIVE with violation history)\n- \"Inconclusive\" (when evidence is insufficient and no violation history)\n\nExample outputs:\n<final_decision>Permanent Account Closure</final_decision>\n<final_decision>Account Closure</final_decision>\n<final_decision>Temporary Suspension</final_decision>\n<final_decision>Warning Issued</final_decision>\n<final_decision>No Action</final_decision>\n<final_decision>Manual Review Required</final_decision>\n<final_decision>Inconclusive</final_decision>\n\nCRITICAL:\n- Calculate ALL scores from tool outputs BEFORE making decision\n- Determine violation type from HIGHEST score\n- Calculate risk severity based on financial impact and history\n- Match enforcement action to BOTH violation type AND risk severity\n- Use \"Manual Review Required\" for inconclusive cases with violation history\n- Output ONLY the final_decision tag with the enforcement action value",
+      "result_requirement": "Return only one XML tag in the summary, with no other text: <final_decision>{enforcement_action}</final_decision>. The value must exactly match the policy-selected action. Do not return an outcome.",
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^<final_decision>(Permanent Account Closure|Account Closure|Temporary Suspension|Warning Issued|No Action|Manual Review Required|Inconclusive)</final_decision>$"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          }
+        }
+      },
+      "policy_refs": [
+        {
+          "source_id": "referral_abuse_policy",
+          "segment_id": "segment_output"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
+    }
+  ],
+  "entry_nodes": [
+    "collect_investigation_evidence"
+  ],
+  "topology_transformations": [
+    {
+      "kind": "absorb",
+      "description": "Absorbed the policy's account, temporal, relationship, traffic, history, financial, and documentation investigations into one evidence-collection node because the runtime does not support parallel fan-out and all findings feed the same scoring calculation. No condition or threshold was changed.",
+      "affected_node_ids": [
+        "collect_investigation_evidence"
+      ]
+    },
+    {
+      "kind": "serialize",
+      "description": "Serialized evidence collection, all-score calculation, violation-type selection, risk calculation, action mapping, and XML output in the exact policy dependency order.",
+      "affected_node_ids": [
+        "collect_investigation_evidence",
+        "calculate_violation_scores",
+        "select_violation_type",
+        "calculate_risk_severity",
+        "select_enforcement_action",
+        "emit_final_decision"
+      ]
+    }
+  ],
+  "warnings": [
+    {
+      "code": "missing_90_day_reference_date",
+      "message": "The CRITICAL rule uses 'last_violation_date within 90 days' but the policy does not define the decision-time reference date. The graph must not use the system date or invent one."
+    },
+    {
+      "code": "ambiguous_ticket_rule",
+      "message": "The ticket instruction refers to total-earnings thresholds and Legal, PR, or Brand Safety concerns without defining a complete ticket threshold or concern test."
+    },
+    {
+      "code": "no_violation_tie_undefined",
+      "message": "The stated tie priority lists four violation types but does not define how a tied qualifying No Violation score competes with them."
+    },
+    {
+      "code": "overlapping_risk_precedence_undefined",
+      "message": "The policy defines conditions for CRITICAL, HIGH, and MEDIUM risk but does not explicitly state which level wins when conditions from multiple levels are simultaneously true."
+    }
+  ],
+  "review_status": "generated"
+}

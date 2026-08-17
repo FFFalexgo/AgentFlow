@@ -1,0 +1,60 @@
+{
+  "status": "pass_with_policy_ambiguities",
+  "checks": {
+    "package_policy_is_byte_exact": true,
+    "all_source_items_are_verbatim_policy_text": true,
+    "all_node_source_items_are_covered": true,
+    "all_required_logic_is_present": true,
+    "routing_is_linear_and_expected": true,
+    "no_decide_routing_logic_added": true,
+    "no_skills_or_knowledge_added": true,
+    "package_has_no_memory_template": true,
+    "review_status_is_generated": true,
+    "graph_has_no_needs_review_path": true,
+    "collection_retries_missing_input_once": true,
+    "other_missing_inputs_and_all_errors_fail_explicitly": true
+  },
+  "missing_prompt_logic": {
+    "collect_risk_inputs": [],
+    "calculate_violation_scores": [],
+    "determine_violation_type": [],
+    "calculate_risk_severity": [],
+    "apply_enforcement_action": [],
+    "emit_final_decision_xml": []
+  },
+  "graph_hash": "sha256:27434e0198ee383ead0095df076a304023d913fbf9f01fad32b7c930a95e6b3c",
+  "unresolved_policy_ambiguities": [
+    {
+      "code": "optional_inputs_without_fallback",
+      "message": "Section 4 says some inputs are optional, while the scoring and risk formulas require many of them and provide no missing-value fallback; the collection node retries missing input once before failing."
+    },
+    {
+      "code": "temporal_threshold_conflict",
+      "message": "Definition 3.4 describes off-hours activity at 80%+, while Sections 5.2 and 5.7 use >60% as suspicious; the differing source thresholds are preserved without normalization."
+    },
+    {
+      "code": "no_violation_tie_priority_undefined",
+      "message": "Step 2 gives tie priority only for Temporal Fraud, Abusive Account Creation, Misleading Ad Copy, and Personal Orders; it does not specify how to resolve a highest-score tie involving No Violation."
+    },
+    {
+      "code": "risk_boundary_language_conflict",
+      "message": "Definition 3.5 uses broad revenue bands such as $1000-$5000 and <$1000, while Step 3 uses strict operational comparisons that classify exactly $1000 as MEDIUM and revenue <=$100 as LOW absent other criteria."
+    },
+    {
+      "code": "final_action_description_conflict",
+      "message": "Section 6 labels Permanent Account Closure as applying to CRITICAL risk violations generally, while Step 4 assigns Account Closure to CRITICAL Personal Orders; both clauses are preserved verbatim in their operative nodes."
+    },
+    {
+      "code": "inconclusive_casing_variation",
+      "message": "The Policy uses both INCONCLUSIVE and Inconclusive for the violation result; the Step 2/Step 4 state value remains INCONCLUSIVE, while the exact final enforcement string remains Inconclusive."
+    },
+    {
+      "code": "terminal_noderesult_envelope",
+      "message": "The executor requires every Process node to return a NodeResult JSON envelope. The terminal schema therefore constrains both summary and final_decision_xml to the exact XML and forbids evidence and reason content, while the terminal decision value itself remains only the required XML tag."
+    },
+    {
+      "code": "investigation_subgraph_excluded",
+      "message": "The broader Sections 5.1-5.6 investigation workflow remains source-traceable but excluded; the graph adds only the focused Section 4 risk-input acquisition required by Step 3 and inconclusive enforcement."
+    }
+  ]
+}

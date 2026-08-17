@@ -1,27 +1,24 @@
 ---
 name: policy2graph
-description: Generate a current-schema executable policy graph package directly from one authoritative policy or SOP Markdown file. Use when asked to turn a policy, SOP, or procedure document into an executor graph, a graph.json package, or "policy2graph" output. The skill segments the policy, decomposes each segment into source-grounded executor nodes, and compiles directly to the executor contract.
+description: Generate a current-schema executable policy graph package directly from one authoritative policy or SOP Markdown file. Use when asked to turn a policy, SOP, or procedure document into an executor graph, graph.json package, or policy2graph output.
 ---
 
 # policy2graph — Policy to Executor Graph
 
-Generate a current-schema executable policy graph package directly from one authoritative policy or SOP. The skill segments the policy, decomposes each segment into source-grounded nodes, authors executor-native routing and memory, and compiles directly to the executor package.
+Generate an executor-loadable graph package from one authoritative policy. Preserve source wording, keep runtime routing deterministic, and create an explicit output contract for every executable node.
 
 ## Inputs
 
-- One UTF-8 Markdown policy or SOP path. The content may be unorganized text with no reliable metadata.
-- Optional: an output root (defaults to `./<policy_id>`), a `policy_id`/`graph_id` (derived from the policy title or file name when absent), and approved knowledge references.
+- One UTF-8 Markdown policy or SOP path.
+- Optional output root, policy/graph identifier, and approved knowledge references.
 
 ## Output
 
-An executor-loadable package plus non-runtime audit artifacts.
-
 ```text
 <output_root>/package/
-├── graph.json          # validates against schema/graph.schema.json and validate_graph()
-├── memory.md           # one <execution_id> placeholder, graph id, predefined variables
-├── overlay.json        # empty human-owned skeleton (guidance and skills to be filled by a human)
-└── policy.md           # preserved source policy
+├── graph.json
+├── overlay.json        # generated per-node output schemas; human additions remain optional
+└── policy.md           # unchanged source policy
 <output_root>/artifacts/
 ├── prepare-context.json
 ├── authoring-plan.json
@@ -29,48 +26,45 @@ An executor-loadable package plus non-runtime audit artifacts.
 └── graph-review.md
 ```
 
-The executor never reads the audit artifacts; keep them outside `package/`.
+Runtime cross-node values are executor-owned dynamic `runtime-state.json` data. P2G does not generate fixed memory keys or a memory template.
 
 ## Workflow
 
-1. Prepare: `python scripts/policy_graph.py prepare --policy <policy.md> [--output-root <dir>] [--policy-id <id>]`. Reads the policy without changing it, derives metadata, and records reviewed segment boundaries and text.
-2. Read the reference resources in order:
+1. Run `python scripts/policy_graph.py prepare --policy <policy.md> [--output-root <dir>] [--policy-id <id>]`.
+2. Read these resources in order:
    - `references/01-input-and-segmentation.md`
    - `references/02-semantic-decomposition.md`
    - `references/03-executor-node-lowering.md`
    - `references/04-routing-and-memory.md`
    - `references/05-validation-and-review.md`
-3. Author a semantic plan that validates against `references/authoring-plan.schema.json`.
-4. Compile: `python scripts/policy_graph.py compile --context <context.json> --plan <plan.json>`. Deterministically compiles the reviewed plan into the package (including `memory.md` from the plan's memory variables).
-5. Validate: JSON Schema, `executor.validation.validate_graph()`, and `PolicyGraph.load()`.
-6. Review: `python scripts/policy_graph.py render-review ...` renders the Mermaid route view and the node, Decide-branch, and memory-variable catalogs.
+3. Author a plan conforming to `references/authoring-plan.schema.json`.
+4. Run `python scripts/policy_graph.py compile --context <context.json> --plan <plan.json>`.
+5. Validate the package and render its review artifact.
 
 ## Non-negotiable rules
 
-- Never modify or overwrite the source policy, and never write outputs over an input path.
-- Use only the three executor categories: `observe`, `process`, `decide`. Observe covers human-input requests; there is no separate human-input category.
-- Author self-contained node prompts. Policy references are provenance, not a substitute for prompt content. Node agents have no runtime access to the source policy.
-- Every Decide node has at least two outcome keys, and at least two outcomes must route differently (a different successor or a terminal path). A single-outcome unit, or a pass/fail check whose outcomes all continue to the same successor, is a Process node that records the valid/invalid finding — not a Decide.
-- `outcome` is a Decide-only routing selector, not a validity flag; Observe and Process result requirements record findings in the `summary` (optionally `reason_codes`) and must never ask for an `outcome`. The runtime rejects an Observe or Process result that sets one.
-- Every `next` (top-level or per-branch) holds zero or one node id. A terminal path is an empty `next`. Fan-out and distinct-predecessor fan-in are rejected by the runtime.
-- Resolve unsupported fan-out, fan-in, or branch-and-rejoin by absorbing, serializing, or per-branch duplication when policy-faithful; otherwise stop with `needs_review`. Never silently merge into a converging node.
-- Descriptive content that later nodes need goes into `memory.md` as predefined variables, selected by cross-node consumption, not by importance. Discrete case values an observe node captures and at least one different downstream node consumes are promoted to `runtime` variables (blank value, scoped by execution/document/subject); policy-defined constants consumed by two or more nodes become `static` variables. Do not flood `memory.md` with policy prose.
-- Emit `overlay.json` only as an empty human-owned skeleton; never invent overlay guidance or skill bindings.
-- Set `lifecycle_status` to `generated`; never mark output `reviewed` or `approved`.
-- Leave `knowledge_refs` and `skills` empty unless approved, resolvable references are supplied.
-- Default node control profile: `on_missing_input: needs_review`, `on_invalid_output: retry`, `on_error: needs_review`, `max_attempts: 2`.
-- PDDL-based structured-plan validation is out of scope for this version.
+- Never modify the source policy or write outputs over it.
+- Use only executable categories `observe`, `process`, and `decide`.
+- Copy every policy rule used by a node into that node's `prompt` verbatim. Put minimal execution framing around quoted text, but never paraphrase, summarize, normalize, or strengthen normative Policy wording.
+- Treat definitions, constants, tables, exceptions, and other non-executable clauses needed by executable nodes as `info` source items. An Info item is authoring-time structure, not a runtime graph node: list every consuming node and copy its exact source text into each consumer prompt. Do not create node dependencies or runtime model calls for Info items.
+- Make every executable node independently runnable from its prompt, injected runtime state, and allowed tools. `policy_refs` provide provenance only.
+- Generate one Draft 2020-12 `output_schema` for every target node from the node's cited Policy text, category, result requirement, and Decide branches. The schema describes the complete `NodeResult` JSON object, not free-form text.
+- Keep output schemas compatible with the fixed fields `summary`, optional Decide-only `outcome`, `evidence_refs`, `reason_codes`, and `state_updates`. Use exact Decide branch keys in the `outcome` enum. Describe stable policy-derived state fields; do not invent fields absent from the Policy or graph.
+- Every Decide has at least two source-supported outcomes and at least two outcomes route differently. `outcome` is only a Decide routing selector.
+- Every `next` contains zero or one node ID. Resolve unsupported fan-out/fan-in conservatively or stop and report the blocker without emitting a package.
+- Leave knowledge and skills empty unless approved, resolvable references are supplied.
+- Default control is `on_missing_input: fail`, `on_invalid_output: retry`, `on_error: fail`, `max_attempts: 2`.
+- Set lifecycle status to `generated`, never reviewed or approved.
 
-## Stopping conditions
+## Delivery gate
 
-Stop with `needs_review` when the policy contains unsupported cycles, requires genuine concurrency, produces distinct-predecessor fan-in that cannot be safely duplicated, has ambiguous source authority or identity, or lacks metadata that cannot be safely derived.
+Do not deliver a package unless compilation verifies verbatim Policy inclusion, all Info consumers, every output schema, graph topology, overlay binding, and `PolicyGraph.load()`.
 
 ## Resources
 
-- `scripts/policy_graph.py` — deterministic `prepare`, `compile`, `validate`, and `render-review` commands.
-- `references/authoring-plan.schema.json` — closed contract for the semantic authoring plan.
-- `references/01-input-and-segmentation.md` — input preflight, boundary proposal, and segmentation.
-- `references/02-semantic-decomposition.md` — source-item coverage, direct node classification, and completeness.
-- `references/03-executor-node-lowering.md` — the three categories, prompts, and result requirements.
-- `references/04-routing-and-memory.md` — topology restrictions, outcomes, terminals, and memory ownership.
-- `references/05-validation-and-review.md` — deterministic checks, semantic review, and the delivery gate.
+- `scripts/policy_graph.py` — deterministic prepare, compile, validate, and review commands.
+- `references/authoring-plan.schema.json` — closed semantic-plan contract.
+- `references/02-semantic-decomposition.md` — source coverage and Info-item handling.
+- `references/03-executor-node-lowering.md` — verbatim prompts and output schemas.
+- `references/04-routing-and-memory.md` — routing and runtime-state transport.
+- `references/05-validation-and-review.md` — validation and delivery gate.

@@ -109,21 +109,13 @@ def test_initialize_returns_complete_execution_aggregate(tmp_path: Path) -> None
     )
     assert before <= created_at <= after
 
-    template = graph.memory_template_path.read_bytes()
     audit_directory = workspace.root / "audit"
     assert (audit_directory / "source-graph.json").read_bytes() == (
         graph.graph_path.read_bytes()
     )
-    assert (audit_directory / "source-memory-template.md").read_bytes() == (
-        template
-    )
-    assert workspace.memory_path.read_bytes() == template.replace(
-        b"<execution_id>",
-        EXECUTION_ID.encode(),
-    )
+    assert workspace.runtime_state() == {}
     assert {path.name for path in audit_directory.iterdir()} == {
         "source-graph.json",
-        "source-memory-template.md",
         "source-overlay.json",
         "hooks",
     }
@@ -175,7 +167,6 @@ def test_workspace_initialization_does_not_modify_sources(tmp_path: Path) -> Non
         path: path.read_bytes()
         for path in [
             graph.graph_path,
-            graph.memory_template_path,
             inputs / "case.md",
         ]
     }
@@ -224,20 +215,26 @@ def test_failed_initialization_retains_exact_incomplete_workspace(
         POLICY_PACKAGE,
         tmp_path / "policy-package",
     )
-    (package_root / "memory.md").write_text(
-        "# Runtime Memory\n",
-        encoding="utf-8",
-    )
     graph = PolicyGraph.load(package_root)
     inputs = create_inputs(tmp_path)
     expected_root = tmp_path / "runtime" / graph.policy_id / EXECUTION_ID
 
+    original = workspace_module.atomic_write_json
+
+    def fail_state(path: Path, document: dict) -> None:
+        if path.name == ExecutionWorkspace.RUNTIME_STATE_FILENAME:
+            raise OSError("simulated state failure")
+        original(path, document)
+
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(workspace_module, "atomic_write_json", fail_state)
     with pytest.raises(WorkspaceError) as raised:
         ExecutionWorkspace.initialize(
             workspace_store_root=tmp_path / "runtime",
             request=create_request(inputs),
             graph=graph,
         )
+    monkeypatch.undo()
     assert str(expected_root) in str(raised.value)
     assert expected_root.is_dir()
     assert not (expected_root / ".complete").exists()
@@ -333,7 +330,7 @@ def test_load_rejects_missing_file_even_with_complete_marker(
     tmp_path: Path,
 ) -> None:
     workspace = initialize_workspace(tmp_path)
-    workspace.memory_path.unlink()
+    workspace.runtime_state_path.unlink()
     with pytest.raises(WorkspaceError, match="paths are missing"):
         ExecutionWorkspace.load(
             workspace.root,

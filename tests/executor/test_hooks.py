@@ -27,10 +27,9 @@ from executor.hooks import Hook, HookResult
 
 class PreRunHook(Hook):
     def attempt(self):
-        memory = self.workspace.memory_path.read_text(encoding="utf-8")
         return HookResult(
-            summary="Prepared memory.",
-            memory=memory + "\\nPrepared by pre-run hook.\\n",
+            summary="Prepared state.",
+            state_updates={"hook.prepared": True},
         )
 
 
@@ -42,7 +41,7 @@ class PostRunHook(Hook):
 '''
 
 
-def test_hooks_persist_results_and_update_memory(
+def test_hooks_persist_results_and_update_runtime_state(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -63,9 +62,7 @@ def test_hooks_persist_results_and_update_memory(
     )
 
     assert execution.run() == "completed"
-    assert "Prepared by pre-run hook." in workspace.memory_path.read_text(
-        encoding="utf-8"
-    )
+    assert workspace.runtime_state()["hook.prepared"] is True
     assert [entry["node_id"] for entry in workspace.history.hook_entries] == [
         "pre_run",
         "post_run",
@@ -186,7 +183,7 @@ def test_workspace_load_uses_audited_hook_after_source_changes(
     )
     assert execution.run() == "completed"
     assert loaded.history.hook_entries[0]["result"]["summary"] == (
-        "Prepared memory."
+        "Prepared state."
     )
 
 

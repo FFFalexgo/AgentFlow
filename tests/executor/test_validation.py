@@ -160,7 +160,6 @@ def test_decide_node_rejects_linear_routing(graph: dict) -> None:
 @pytest.mark.parametrize(
     ("field", "value", "code"),
     [
-        ("on_missing_input", "retry", "schema_enum"),
         ("on_missing_input", "skip", "schema_enum"),
         ("on_invalid_output", "skip", "schema_enum"),
         ("on_error", "block", "schema_enum"),

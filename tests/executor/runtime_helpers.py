@@ -63,6 +63,7 @@ def create_workspace(
     hook_classes: dict[str, str] | None = None,
     hook_module: str | None = None,
     skill_names: Sequence[str] = (),
+    output_schemas: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[ExecutionWorkspace, Path]:
     package = tmp_path / "package"
     package.mkdir()
@@ -90,17 +91,14 @@ def create_workspace(
         json.dumps(graph_document, indent=2) + "\n",
         encoding="utf-8",
     )
-    (package / "memory.md").write_text(
-        "# Memory\n\nExecution ID: <execution_id>\n",
-        encoding="utf-8",
-    )
-    if hook_classes is not None:
+    if hook_classes is not None or output_schemas is not None:
         hooks_directory = package / "hooks"
-        hooks_directory.mkdir()
-        (hooks_directory / "runtime_hooks.py").write_text(
-            hook_module or "",
-            encoding="utf-8",
-        )
+        if hook_classes is not None:
+            hooks_directory.mkdir()
+            (hooks_directory / "runtime_hooks.py").write_text(
+                hook_module or "",
+                encoding="utf-8",
+            )
         overlay = {
             "overlay_metadata": {
                 "overlay_id": "runtime_test_overlay",
@@ -110,9 +108,13 @@ def create_workspace(
                     "graph_hash": canonical_graph_hash(graph_document),
                 },
             },
-            "hooks": hook_classes,
-            "nodes": {},
+            "nodes": {
+                node_id: {"output_schema": schema}
+                for node_id, schema in (output_schemas or {}).items()
+            },
         }
+        if hook_classes is not None:
+            overlay["hooks"] = hook_classes
         (package / "overlay.json").write_text(
             json.dumps(overlay, indent=2) + "\n",
             encoding="utf-8",

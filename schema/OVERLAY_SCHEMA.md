@@ -1,8 +1,8 @@
-# Policy Workflow Graph Overlay Schema v2.1
+# Policy Workflow Graph Overlay Schema v2.2
 
 ## Purpose
 
-An overlay is a human-authored additive layer applied to one exact approved policy graph. It allows reviewed guidance, knowledge, and skills to be supplied without modifying the source graph.
+An overlay is a graph-bound layer applied to one exact policy graph. It carries generated per-node output contracts and allows reviewed human guidance, knowledge, and skills without modifying the source graph.
 
 An overlay may provide:
 
@@ -11,8 +11,9 @@ An overlay may provide:
 - node-specific guidance;
 - additional immutable knowledge references; and
 - additional node-specific skills.
+- a Draft 2020-12 output schema for a node's complete `NodeResult` object.
 
-An overlay does not replace graph fields or modify routing. Guidance and node additions do not modify memory. A configured lifecycle hook may request a runtime memory replacement through its validated `HookResult`; it does not alter the source memory template.
+An overlay does not replace graph fields or modify routing. A configured lifecycle hook may return dynamic runtime-state updates through its validated `HookResult`; persistence remains executor-owned.
 
 ## Composition model
 
@@ -121,7 +122,8 @@ The overlay does not replace the graph prompt.
     "check_ei_cap": {
       "guidance": "...",
       "knowledge_refs": [],
-      "skills": []
+      "skills": [],
+      "output_schema": {}
     }
   }
 }
@@ -134,8 +136,15 @@ An overlay node may contain:
 | `guidance` | Human instruction appended to this node’s prompt |
 | `knowledge_refs` | Additional knowledge exposed to this node |
 | `skills` | Additional skills made available to this node |
+| `output_schema` | JSON Schema injected into the node prompt and enforced after structured parsing |
 
-An individual node overlay may be empty. An empty node entry makes no change to that node.
+An individual node overlay may be empty. P2G-generated packages include one entry and output schema for every executable node.
+
+## `output_schema`
+
+`output_schema` is a valid Draft 2020-12 JSON Schema describing the complete fixed `NodeResult` envelope: `summary`, optional Decide-only `outcome`, `evidence_refs`, `reason_codes`, and `state_updates`. The executor includes the schema in the node system prompt as the required output format. After native structured parsing and category validation, the executor validates the same result against this schema. Failure is handled as `invalid_output`.
+
+The graph compiler derives these contracts from the Policy-grounded node, result requirement, category, and Decide branch keys. Human edits require normal overlay review and a version change.
 
 ## Node guidance
 
@@ -194,6 +203,7 @@ lifecycle hooks
 node guidance
 knowledge references
 skill names
+node output schemas
 ```
 
 An overlay may not change:
@@ -209,8 +219,6 @@ result requirements
 controls
 next-node lists
 branch names, descriptions, or next-node lists
-memory metadata
-predefined memory variables
 ```
 
 Structural graph changes require a new graph artifact. Memory-template changes require a newly generated and reviewed template.
@@ -224,10 +232,12 @@ The overlay application process:
 3. Matches the graph ID and graph hash.
 4. Confirms every overlay node ID exists in the graph.
 5. Resolves each knowledge and skill reference.
-6. Resolves the graph and overlay content needed for each node input without changing either source artifact.
-7. Appends graph-wide and node guidance with fixed labels.
-8. Merges knowledge and skill arrays by `ref`.
-9. Validates the resolved node input.
+6. Validates every node output schema as Draft 2020-12 JSON Schema.
+7. Resolves the graph and overlay content needed for each node input without changing either source artifact.
+8. Appends graph-wide and node guidance with fixed labels.
+9. Includes the node output schema with a fixed output-contract label.
+10. Merges knowledge and skill arrays by `ref`.
+11. Validates the resolved node input.
 
 ## Resolved node input
 

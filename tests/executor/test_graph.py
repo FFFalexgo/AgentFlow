@@ -27,7 +27,6 @@ def test_policy_graph_retains_source_path() -> None:
     graph = PolicyGraph.load(POLICY_PACKAGE)
     assert graph.package_root == POLICY_PACKAGE.resolve()
     assert graph.graph_path == POLICY_PACKAGE.resolve() / "graph.json"
-    assert graph.memory_template_path == POLICY_PACKAGE.resolve() / "memory.md"
     assert graph.skills_directory == POLICY_PACKAGE.resolve() / "skills"
     assert graph.overlay_path == POLICY_PACKAGE.resolve() / "overlay.json"
 
@@ -58,14 +57,12 @@ def test_policy_graph_rejects_non_object_graph(tmp_path: Path) -> None:
     assert raised.value.issues[0].code == "schema_type"
 
 
-@pytest.mark.parametrize("missing_name", ["graph.json", "memory.md"])
 def test_policy_graph_requires_named_package_files(
     tmp_path: Path,
-    missing_name: str,
 ) -> None:
     package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
-    (package_root / missing_name).unlink()
-    with pytest.raises(ValueError, match=missing_name):
+    (package_root / "graph.json").unlink()
+    with pytest.raises(ValueError, match="graph.json"):
         PolicyGraph.load(package_root)
 
 
@@ -73,7 +70,6 @@ def test_policy_graph_rejects_non_directory_skills_path(
     tmp_path: Path,
 ) -> None:
     package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
-    (package_root / "skills").rmdir()
     (package_root / "skills").write_text("invalid\n", encoding="utf-8")
     with pytest.raises(ValueError, match="skills must be a directory"):
         PolicyGraph.load(package_root)

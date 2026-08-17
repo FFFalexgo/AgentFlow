@@ -72,10 +72,11 @@ This module owns the immutable-style policy package lifecycle.
 | --- | --- | --- | --- |
 | `load()` | Package directory and optional schema paths | Validated `PolicyGraph`; raises `ValueError` or validation errors | CLI and Python callers. |
 | Identity properties | None | `policy_id`, `graph_id`, `graph_version`, canonical `graph_hash` | Workspace layout, history identity, status output. |
-| Source-path properties | None | Package, graph, memory-template, default skills, and optional overlay paths | Workspace initialization and audit capture. |
+| Source-path properties | None | Package, graph, default skills, and optional overlay paths | Workspace initialization and audit capture. |
 | `entry_nodes` | None | Immutable tuple in declared order | Coordinator scheduling. |
 | `hook_classes`, `hook_source_path(node_id)` | Optional overlay hooks | Copied class-reference mapping and validated package path | Workspace snapshots and lifecycle loading. |
 | `graph_guidance`, `node_guidance(node_id)` | Optional node ID | Overlay guidance or empty string | Prompt assembly through `NodeExecutionSpec`. |
+| `output_schema(node_id)` | Node ID | Deep copy of the overlay schema or `None` | Prompt assembly and result validation. |
 | `node(node_id)` | Node ID | Deep copy of node dictionary | Coordinator, node specification, graph-aware history validation. |
 | `knowledge_refs(node_id)` | Node ID | Merged copied list, graph first | `NodeExecutionSpec`. |
 | `skill_names(node_id)` | Node ID | Merged name list, graph first | Workspace-registry lookup and agent resource mounting. |
@@ -159,9 +160,9 @@ This module owns shared atomic file-writing helpers.
 | --- | --- |
 | `Hook` | Abstract base for a deterministic or optionally agent-backed lifecycle attempt. |
 | `HookExecutor` | Own both configured hook phases, model resources, loading, attempts, result application, hook-history persistence, and the current lifecycle phase for one workspace. |
-| `HookResult` | Validated hook summary and optional executor-applied memory replacement. |
+| `HookResult` | Validated hook summary and optional dynamic runtime-state updates. |
 | `load_hook_class()` | Load one audited concrete hook subclass from a `<path>:<class>` reference. |
-| `apply_hook_result()` | Atomically apply an optional hook-requested memory replacement. |
+| `apply_hook_result()` | Merge validated hook-requested runtime-state updates. |
 
 `Hook.invoke_agent()` accepts an instruction plus selected resource paths, optional request-document tools, ordinary tools, and skill names. Resource selections are trusted hook configuration and are not deduplicated; the helper enforces path safety, existence, count, and total-byte limits. Skill names are looked up in the workspace registry, and repeated skill names are mounted once.
 
@@ -268,6 +269,7 @@ This module combines JSON Schema validation with domain-aware checks.
 | `validate_history()` | History, execution ID, optional graph identity and schema | `None` or `HistoryValidationError` | Enforces document structure and execution/graph identity. |
 | `validate_history_graph()` | History and graph-like object | `None` or `HistoryGraphValidationError` | Enforces known nodes, categories, attempts, outcomes, and successful routes. |
 | `validate_node_result()` | `NodeResult` and node mapping | Same result or `NodeResultCategoryError` | Enforces category-specific semantic result rules. |
+| `validate_node_output_schema()` | `NodeResult` and optional JSON Schema | Same result or `NodeResultSchemaError` | Enforces the per-node output contract after native structured parsing. |
 | `canonical_graph_hash()` | Graph dictionary | `sha256:<hex>` | Overlay targeting, history binding, and package identity. |
 
 ### Validation helpers
@@ -320,7 +322,7 @@ This module builds the isolated model runtime for each node attempt.
 | Tools | Empty list |
 | Subagents | Empty list; general-purpose subagent disabled in harness profile |
 | Excluded harness tool | `execute` |
-| Memory source | Workspace `/memory.md` |
+| Runtime state | Executor-injected JSON from `runtime-state.json`; models cannot access the file directly. |
 | Backend | Workspace filesystem, optionally composed with only selected skills |
 | Response format | `NodeResult` |
 | Checkpointer | SQLite at `audit/langgraph-checkpoints.sqlite` |

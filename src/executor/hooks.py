@@ -3,9 +3,8 @@
 import base64
 import importlib.util
 import inspect
+import json
 import mimetypes
-import os
-import tempfile
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
@@ -23,14 +22,14 @@ from deepagents.backends.filesystem import FilesystemBackend
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from executor.agent.deepagent import SkillsIndex
 from executor.agent.permissions import (
     DEFAULT_SKILLS_PATH,
     filesystem_permissions,
 )
-from executor.node import SummaryText
+from executor.node import StateKey, SummaryText
 from executor.request import request_document_tools
 from executor.usage import (
     ModelCall,
@@ -54,7 +53,10 @@ class HookResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     summary: SummaryText
-    memory: str | None = None
+    state_updates: dict[StateKey, JsonValue] = Field(
+        default_factory=dict,
+        max_length=100,
+    )
 
 
 class Hook(ABC):
@@ -177,9 +179,10 @@ class Hook(ABC):
             f"Node ID: {self.node_id}\n"
             f"Attempt: {self.attempt_number}\n\n"
             "Execute only this lifecycle hook. Read workspace evidence as "
-            "needed, do not write workspace files directly, and return the "
-            "requested memory replacement through the structured "
-            "HookResult.\n\n"
+            "needed, do not write workspace files directly, and return any "
+            "cross-node values through HookResult.state_updates.\n\n"
+            "## Runtime state\n\n"
+            f"```json\n{json.dumps(self.workspace.runtime_state(), ensure_ascii=False)}\n```\n\n"
             f"## Hook instruction\n\n{instruction.strip()}\n"
         )
         self._usage_callback = UsageCallback(
@@ -219,17 +222,10 @@ class Hook(ABC):
             ],
             subagents=[],
             system_prompt=system_prompt,
-            memory=[
-                "/"
-                + self.workspace.memory_path.relative_to(
-                    self.workspace.root
-                ).as_posix()
-            ],
             backend=backend,
             permissions=filesystem_permissions(
                 self.workspace,
                 skill_names=tuple(selected_skills),
-                allow_memory_write=False,
                 allow_resources=False,
             ),
             skills=agent_skills,
@@ -482,28 +478,6 @@ def apply_hook_result(
     workspace: ExecutionWorkspace,
     result: HookResult,
 ) -> None:
-    """Apply a validated hook-requested memory replacement."""
+    """Apply validated hook-requested runtime-state updates."""
 
-    if result.memory is None:
-        return
-    path = workspace.memory_path
-    temporary_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary:
-            temporary_path = Path(temporary.name)
-            temporary.write(result.memory)
-            temporary.flush()
-            os.fsync(temporary.fileno())
-        os.replace(temporary_path, path)
-    except Exception:
-        if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
-        raise
+    workspace.update_runtime_state(result.state_updates)

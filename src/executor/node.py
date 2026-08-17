@@ -3,7 +3,14 @@
 from dataclasses import InitVar, dataclass, field
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    model_validator,
+)
 
 from executor.workspace import ExecutionWorkspace
 
@@ -41,6 +48,15 @@ ReasonCodeText = Annotated[
         pattern=r"^[a-z][a-z0-9_]*$",
     ),
 ]
+StateKey = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+    ),
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +69,7 @@ class NodeExecutionSpec:
     node: dict[str, Any] = field(init=False)
     graph_guidance: str = field(init=False)
     node_guidance: str = field(init=False)
+    output_schema: dict[str, Any] | None = field(init=False)
     knowledge_refs: tuple[dict[str, Any], ...] = field(init=False)
     skill_names: tuple[str, ...] = field(init=False)
 
@@ -73,6 +90,7 @@ class NodeExecutionSpec:
         object.__setattr__(self, "node", node)
         object.__setattr__(self, "graph_guidance", workspace.graph.graph_guidance)
         object.__setattr__(self, "node_guidance", workspace.graph.node_guidance(self.node_id))
+        object.__setattr__(self, "output_schema", workspace.graph.output_schema(self.node_id))
         object.__setattr__(self, "knowledge_refs", tuple(workspace.graph.knowledge_refs(self.node_id)))
         object.__setattr__(self, "skill_names", tuple(skill_names))
 
@@ -95,6 +113,10 @@ class NodeResult(BaseModel):
     reason_codes: list[ReasonCodeText] = Field(
         default_factory=list,
         max_length=50,
+    )
+    state_updates: dict[StateKey, JsonValue] = Field(
+        default_factory=dict,
+        max_length=100,
     )
 
     @model_validator(mode="after")

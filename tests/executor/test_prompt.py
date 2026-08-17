@@ -105,7 +105,7 @@ def test_instruction_omits_empty_guidance_and_runtime_details() -> None:
     excluded = [
         "Human graph guidance",
         "Human node guidance",
-        "/memory.md",
+        "runtime-state.json",
         "/node-history.json",
         "max_attempts",
         "evidence_refs",
@@ -119,3 +119,21 @@ def test_instruction_preserves_graph_owned_text() -> None:
     assembled = instruction("process", PROCESS_NODE)
     assert PROCESS_NODE["prompt"] in assembled
     assert PROCESS_NODE["result_requirement"] in assembled
+
+
+def test_instruction_includes_required_output_schema() -> None:
+    schema = {
+        "type": "object",
+        "properties": {"summary": {"type": "string"}},
+    }
+    assembled = assemble_node_instruction(
+        node_id="process",
+        attempt=1,
+        node=PROCESS_NODE,
+        graph_guidance="",
+        node_guidance="",
+        output_schema=schema,
+    )
+    assert "## Required output schema" in assembled
+    assert '"summary": {' in assembled
+    assert "validates against this schema" in assembled

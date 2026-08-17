@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Iterator, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema.exceptions import SchemaError
 
 if TYPE_CHECKING:
     from executor.node import NodeResult
@@ -148,6 +149,10 @@ class HistoryGraphValidationError(ValueError):
 
 class NodeResultCategoryError(ValueError):
     """Raised when a result violates its graph node category."""
+
+
+class NodeResultSchemaError(ValueError):
+    """Raised when a result violates its per-node output schema."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -355,6 +360,28 @@ def validate_node_result(
     return result
 
 
+def validate_node_output_schema(
+    result: "NodeResult",
+    output_schema: Mapping[str, Any] | None,
+) -> "NodeResult":
+    """Validate a node result against its optional overlay JSON Schema."""
+
+    if output_schema is None:
+        return result
+    errors = sorted(
+        Draft202012Validator(output_schema).iter_errors(
+            result.model_dump(exclude_none=True)
+        ),
+        key=lambda error: (error.json_path, error.message),
+    )
+    if errors:
+        details = "; ".join(
+            f"{error.json_path}: {error.message}" for error in errors
+        )
+        raise NodeResultSchemaError(details)
+    return result
+
+
 def validate_overlay(
     overlay: dict[str, Any],
     graph: dict[str, Any],
@@ -404,6 +431,26 @@ def validate_overlay(
                     invalid_value=node_id,
                 )
             )
+        output_schema = overlay["nodes"][node_id].get("output_schema")
+        if output_schema is not None:
+            try:
+                Draft202012Validator.check_schema(output_schema)
+            except SchemaError as error:
+                issues.append(
+                    ValidationIssue(
+                        code="overlay_output_schema_invalid",
+                        path=f"$.nodes.{node_id}.output_schema",
+                        message=str(error),
+                    )
+                )
+            else:
+                issues.extend(
+                    _node_output_contract_issues(
+                        node_id,
+                        output_schema,
+                        graph["nodes"].get(node_id),
+                    )
+                )
     if issues:
         raise OverlayValidationError(
             sorted(issues, key=lambda issue: (issue.path, issue.code))
@@ -415,6 +462,90 @@ def canonical_graph_hash(graph: dict[str, Any]) -> str:
 
     content = json.dumps(graph, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return f"sha256:{hashlib.sha256(content).hexdigest()}"
+
+
+def _node_output_contract_issues(
+    node_id: str,
+    output_schema: dict[str, Any],
+    node: dict[str, Any] | None,
+) -> list[ValidationIssue]:
+    """Check the P2G output contract against the fixed NodeResult envelope."""
+
+    if node is None:
+        return []
+    path = f"$.nodes.{node_id}.output_schema"
+    properties = output_schema.get("properties", {})
+    required = set(output_schema.get("required", []))
+    expected_required = {
+        "summary",
+        "evidence_refs",
+        "reason_codes",
+        "state_updates",
+    }
+    issues: list[ValidationIssue] = []
+    if output_schema.get("type") != "object":
+        issues.append(
+            ValidationIssue(
+                "overlay_output_contract",
+                path,
+                "Output schema type must be object.",
+            )
+        )
+    if output_schema.get("additionalProperties") is not False:
+        issues.append(
+            ValidationIssue(
+                "overlay_output_contract",
+                path,
+                "Output schema must close the NodeResult envelope with "
+                "additionalProperties: false.",
+            )
+        )
+    if not expected_required.issubset(required):
+        missing = ", ".join(sorted(expected_required - required))
+        issues.append(
+            ValidationIssue(
+                "overlay_output_contract",
+                path,
+                f"Output schema must require: {missing}.",
+            )
+        )
+    if not expected_required.issubset(properties):
+        missing = ", ".join(sorted(expected_required - set(properties)))
+        issues.append(
+            ValidationIssue(
+                "overlay_output_contract",
+                path,
+                f"Output schema must define: {missing}.",
+            )
+        )
+
+    outcome = properties.get("outcome")
+    if node["category"] == "decide":
+        if "outcome" not in required or not isinstance(outcome, dict):
+            issues.append(
+                ValidationIssue(
+                    "overlay_output_contract",
+                    path,
+                    "Decide output schema must define and require outcome.",
+                )
+            )
+        elif set(outcome.get("enum", [])) != set(node["branches"]):
+            issues.append(
+                ValidationIssue(
+                    "overlay_output_contract",
+                    path,
+                    "Decide outcome enum must equal the graph branch keys.",
+                )
+            )
+    elif outcome is not None or "outcome" in required:
+        issues.append(
+            ValidationIssue(
+                "overlay_output_contract",
+                path,
+                "Observe and Process output schemas must forbid outcome.",
+            )
+        )
+    return issues
 
 
 @lru_cache(maxsize=None)

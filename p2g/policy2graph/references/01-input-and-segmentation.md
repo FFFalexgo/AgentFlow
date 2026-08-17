@@ -40,5 +40,5 @@ Semantic density is the rule; the numbers are soft guardrails, not hard limits:
 
 ## Descriptive segments and coverage
 
-- Preserve descriptive segments for traceability even when they produce no node; their content is carried into `memory.md` variables or node prompts during decomposition, not lost.
+- Preserve descriptive segments for traceability even when they produce no node. Static clauses needed for execution become Info items copied verbatim into consuming node prompts; dynamic case values use runtime state.
 - Every executable node authored later must belong to exactly one origin segment.

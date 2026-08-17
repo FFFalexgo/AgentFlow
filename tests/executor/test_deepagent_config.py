@@ -158,7 +158,7 @@ def test_agent_construction_uses_native_bounded_configuration(
         "read_request_document",
     ]
     assert captured["subagents"] == []
-    assert captured["memory"] == ["/memory.md"]
+    assert "memory" not in captured
     assert captured["skills"] is None
     assert captured["response_format"] is NodeResult
     assert captured["checkpointer"] is runtime.checkpointer
@@ -168,6 +168,7 @@ def test_agent_construction_uses_native_bounded_configuration(
     )
     assert "# Runtime Agent Instructions" in captured["system_prompt"]
     assert "# Graph Node Execution" in captured["system_prompt"]
+    assert "## Runtime state" in captured["system_prompt"]
     assert f"Node ID: {NODE_ID}" in captured["system_prompt"]
     assert captured["backend"].cwd == workspace.root.resolve()
     assert captured["backend"].virtual_mode is True
@@ -299,7 +300,7 @@ def test_native_filesystem_permissions_allow_only_declared_access(
     tools = {tool.name: tool for tool in middleware.tools}
     tool_runtime = runtime()
 
-    for path in ["/resources/limits.csv", "/memory.md", "/node-history.json"]:
+    for path in ["/resources/limits.csv", "/node-history.json"]:
         message = tools["read_file"].func(
             file_path=path,
             runtime=tool_runtime,
@@ -308,8 +309,8 @@ def test_native_filesystem_permissions_allow_only_declared_access(
 
     for path in [
         "/audit/source-graph.json",
-        "/audit/source-memory-template.md",
         "/audit/langgraph-checkpoints.sqlite",
+        "/runtime-state.json",
         "/.agents/executor.md",
         "/.complete",
         "/request/files/case.md",
@@ -321,18 +322,8 @@ def test_native_filesystem_permissions_allow_only_declared_access(
         assert message.status == "error"
         assert "permission denied" in message.content
 
-    message = tools["edit_file"].func(
-        file_path="/memory.md",
-        old_string="## Agent working memory",
-        new_string="## Agent working memory\n\nUpdated memory.",
-        runtime=tool_runtime,
-    )
-    assert message.status == "success"
-    assert "Updated memory." in workspace.memory_path.read_text(
-        encoding="utf-8"
-    )
-
     denied_writes = [
+        "/runtime-state.json",
         "/resources/limits.csv",
         "/request/files/case.md",
         "/node-history.json",
@@ -525,18 +516,17 @@ def test_unresolved_workspace_skill_fails_before_agent_creation(
     assert calls == 0
 
 
-def test_retry_builds_fresh_agent_and_reloads_current_memory(
+def test_retry_builds_fresh_agent_and_reloads_current_runtime_state(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace = initialized_workspace(tmp_path)
     created_agents: list[RunnableLambda] = []
-    loaded_memory: list[str] = []
+    prompts: list[str] = []
     invocation_configs: list[dict[str, Any]] = []
 
     def factory(**kwargs: Any) -> RunnableLambda:
-        response = kwargs["backend"].download_files(kwargs["memory"])[0]
-        loaded_memory.append(response.content.decode("utf-8"))
+        prompts.append(kwargs["system_prompt"])
 
         def invoke(value: Any, config: dict[str, Any]) -> Any:
             invocation_configs.append(config)
@@ -569,11 +559,11 @@ def test_retry_builds_fresh_agent_and_reloads_current_memory(
         )
 
     first = invoke_attempt(1)
-    workspace.memory_path.write_text("Current retry memory.\n", encoding="utf-8")
+    workspace.update_runtime_state({"retry_value": "current"})
     second = invoke_attempt(2)
     assert created_agents[0] is not created_agents[1]
-    assert "Current retry memory." not in loaded_memory[0]
-    assert loaded_memory[1].splitlines() == ["Current retry memory."]
+    assert '"retry_value": "current"' not in prompts[0]
+    assert '"retry_value": "current"' in prompts[1]
     assert first == second == {"messages": ATTEMPT_MESSAGES}
     assert invocation_configs[0] != invocation_configs[1]
     assert registered == ["test-provider:test-model"]
@@ -590,8 +580,8 @@ def test_executor_prompt_contains_stable_contract() -> None:
         "Do not retry autonomously",
         "Do not invent missing evidence",
         'reason_codes: ["missing_input"]',
-        "Match variables by meaning and scope",
-        "Do not copy node history into `memory.md`",
+        "Keys are dynamic",
+        "Do not copy node history into state",
         "Do not read files under `/audit`",
         "For Decide nodes, return exactly one allowed outcome",
         "Never return a next-node ID",

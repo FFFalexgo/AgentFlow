@@ -1,10 +1,10 @@
 # Policy-to-Skill Typed Graph
 
-This project turns policy documents into validated, executable graph packages and runs those packages as bounded AI workflows. A graph defines typed nodes, deterministic routing, policy references, optional skills, reusable resources, lifecycle hooks, and a memory template. The executor runs one node attempt at a time, validates the model's structured result, and records durable execution history.
+This project turns policy documents into validated, executable graph packages and runs those packages as bounded AI workflows. A graph defines typed nodes, deterministic routing, policy references, optional skills, reusable resources, and lifecycle hooks. The executor runs one node attempt at a time, validates the model's structured result, persists dynamic runtime state, and records durable execution history.
 
 The repository currently contains:
 
-- JSON Schemas and examples for graphs, overlays, memory, and node history.
+- JSON Schemas and examples for graphs, overlays, and node history.
 - A policy-to-graph authoring skill under `p2g/policy2graph`.
 - A Python executor built around Deep Agents and LangGraph.
 - AWS Bedrock, Codex app-server, and OpenRouter model providers for CLI execution.
@@ -21,7 +21,7 @@ Policy-to-graph authoring
     |
     v
 Graph package
-  graph.json + memory.md + optional overlay/hooks/resources/skills
+  graph.json + optional overlay/hooks/resources/skills
     |
     v
 Executor
@@ -29,7 +29,7 @@ Executor
     |
     v
 Runtime workspace
-  memory + node history + checkpoints + optional model-call diagnostics
+  runtime state + node history + checkpoints + optional model-call diagnostics
 ```
 
 Graph routing and validation are deterministic. Models are used for semantic node and agent-backed hook work; the executor remains responsible for attempts, routing, persistence, and schema enforcement.
@@ -194,7 +194,6 @@ The executor receives a package directory rather than a standalone graph file. A
 ```text
 package/
 |-- graph.json              required typed graph
-|-- memory.md               required memory template
 |-- policy.md               policy source referenced by graph.json
 |-- overlay.json            optional human-authored guidance and hooks
 |-- hooks/                  optional lifecycle-hook Python sources
@@ -278,6 +277,34 @@ Resume an interrupted or retryable execution:
 
 The original policy package must be supplied again for `run`, `resume`, and `inspect` so the executor can verify graph identity and reconstruct package-bound behavior.
 
+## Run SOP-Bench
+
+The repository includes runners for evaluating an AgentFlow graph and control agents against a local [SOP-Bench](benchmarks/SOP-Bench) checkout. These runs use the Codex provider, so authenticate first with `python -m executor codex-check`. They make live model calls and may incur usage charges.
+
+Run a small AgentFlow smoke evaluation:
+
+```powershell
+& .\.venv\Scripts\python.exe scripts\run_sop_bench_agentflow.py `
+  --benchmark referral_abuse_detection_v2 `
+  --package graph\referral_abuse_detection_v2 `
+  --output-dir results\sopbench-referral-abuse-smoke `
+  --num-tasks 5 `
+  --max-workers 1 `
+  --model gpt-5.6-luna `
+  --reasoning-effort medium
+```
+
+Pass `--start-index` to select a task range, increase `--num-tasks` for a larger evaluation, and use `--overwrite` to rerun tasks already recorded in the output directory. The runner resumes existing task results by default. Use `scripts/run_sop_bench_baseline.py` for the raw-policy Deep Agent control, or `scripts/run_sop_bench_function_calling.py` for the native tool-calling control.
+
+Each run writes outputs below its `--output-dir`:
+
+| File | Purpose |
+| --- | --- |
+| `*_results.json` | Benchmark score summary, including `num_correct`, `num_tasks`, `task_success_rate`, completion rate, and tool accuracy. Use `num_correct / num_tasks` as overall task accuracy. |
+| `*_task_results.jsonl` | Per-task predictions, expected outputs, success flags, errors, and tool calls. |
+| `metrics_summary.json` | Cost and performance totals/averages: calls, tokens, latency, and execution time. It intentionally does not contain accuracy. |
+| `task_metrics.csv` | Per-task cost and performance metrics. |
+
 ## Runtime outputs
 
 Each workspace contains the execution's durable state:
@@ -286,11 +313,11 @@ Each workspace contains the execution's durable state:
 | --- | --- |
 | `.complete` | Marks a fully initialized workspace. |
 | `.agents/executor.md` | Snapshot of stable executor instructions. |
-| `audit/` | Graph, memory-template, overlay, hook-source, and checkpoint provenance. |
+| `audit/` | Graph, overlay, hook-source, and checkpoint provenance. |
 | `resources/` | Copied package resources available during execution. |
 | `request/request.json` | Sanitized request metadata. |
 | `request/files/` | Retained request documents when explicitly requested. |
-| `memory.md` | Shared working memory across node attempts. |
+| `runtime-state.json` | Executor-owned dynamic key/value state passed between nodes. |
 | `node-history.json` | Validated finalized node and hook attempts, including aggregate usage. |
 | `model-calls.jsonl` | Optional detailed call usage created by `--record-model-calls`. |
 

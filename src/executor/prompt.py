@@ -1,5 +1,6 @@
 """Deterministic current-node instruction assembly."""
 
+import json
 from collections.abc import Mapping
 from typing import Any
 
@@ -11,6 +12,7 @@ def assemble_node_instruction(
     node: Mapping[str, Any],
     graph_guidance: str | None,
     node_guidance: str | None,
+    output_schema: Mapping[str, Any] | None = None,
 ) -> str:
     """Assemble only the information that varies by node or attempt."""
 
@@ -38,6 +40,16 @@ def assemble_node_instruction(
     sections.append(
         f"## Result requirement\n\n{node['result_requirement']}"
     )
+    if output_schema is not None:
+        sections.append(
+            "## Required output schema\n\n"
+            "Return a complete NodeResult JSON object that validates against "
+            "this schema. This is an output contract, not an instruction to "
+            "copy into the result.\n\n"
+            "```json\n"
+            f"{json.dumps(output_schema, ensure_ascii=False, indent=2)}\n"
+            "```"
+        )
 
     if node["category"] == "decide":
         outcomes = [

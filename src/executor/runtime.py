@@ -7,7 +7,7 @@ from typing import Any, Literal
 from executor.agent.deepagent import NodeExecutor
 from executor.hooks import HookExecutor
 from executor.node import NodeExecutionSpec, NodeExecutionSpecError, NodeResult
-from executor.validation import validate_node_result
+from executor.validation import validate_node_output_schema, validate_node_result
 from executor.workspace import ExecutionWorkspace
 
 ExecutionStatus = Literal[
@@ -188,6 +188,7 @@ class ExecutionCoordinator:
                 )
                 return
             validate_node_result(result, node)
+            validate_node_output_schema(result, spec.output_schema)
         except (KeyError, TypeError, ValueError) as error:
             self._record_failure(
                 node_id=node_id,
@@ -201,6 +202,12 @@ class ExecutionCoordinator:
             )
             return
 
+        state_updates = dict(result.state_updates)
+        state_updates[f"node_result.{node_id}"] = result.model_dump(
+            exclude={"state_updates"},
+            exclude_none=True,
+        )
+        self.workspace.update_runtime_state(state_updates)
         next_nodes = _deterministic_route(node, result)
         completed_at = datetime.now(timezone.utc)
         entry = {

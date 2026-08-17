@@ -1,0 +1,329 @@
+{
+  "overlay_metadata": {
+    "overlay_id": "referral_abuse_detection_v2_overlay",
+    "version": "1.0.0",
+    "target_graph": {
+      "graph_id": "referral_abuse_detection_v2",
+      "graph_hash": "sha256:761d3db89116fc4032539e3ea91239bd705c447bcbbeebdf04bde367d6ef6e55"
+    }
+  },
+  "graph_guidance": "",
+  "nodes": {
+    "collect_investigation_evidence": {
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "calculate_violation_scores": {
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {
+              "abusive_account_creation_score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              },
+              "misleading_ad_copy_score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              },
+              "personal_orders_score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "temporal_fraud_score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              },
+              "no_violation_score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "abusive_account_creation_score",
+              "misleading_ad_copy_score",
+              "personal_orders_score",
+              "temporal_fraud_score",
+              "no_violation_score"
+            ]
+          }
+        }
+      }
+    },
+    "select_violation_type": {
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {
+              "violation_type": {
+                "type": "string",
+                "enum": [
+                  "Abusive Account Creation",
+                  "Misleading Ad Copy",
+                  "Personal Orders (Related)",
+                  "Temporal Fraud",
+                  "No Violation",
+                  "INCONCLUSIVE"
+                ]
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "violation_type"
+            ]
+          }
+        }
+      }
+    },
+    "calculate_risk_severity": {
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {
+              "fraud_indicator_level": {
+                "type": "string",
+                "enum": [
+                  "CRITICAL",
+                  "HIGH",
+                  "MEDIUM",
+                  "LOW"
+                ]
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "select_enforcement_action": {
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {
+              "enforcement_action": {
+                "type": "string",
+                "enum": [
+                  "Permanent Account Closure",
+                  "Account Closure",
+                  "Temporary Suspension",
+                  "Warning Issued",
+                  "No Action",
+                  "Manual Review Required",
+                  "Inconclusive"
+                ]
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "enforcement_action"
+            ]
+          }
+        }
+      }
+    },
+    "emit_final_decision": {
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^<final_decision>(Permanent Account Closure|Account Closure|Temporary Suspension|Warning Issued|No Action|Manual Review Required|Inconclusive)</final_decision>$"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "state_updates": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          }
+        }
+      }
+    }
+  }
+}

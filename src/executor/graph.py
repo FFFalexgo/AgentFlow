@@ -24,7 +24,6 @@ class PolicyGraph:
     _graph: dict[str, Any]
     _package_root: Path
     _graph_path: Path
-    _memory_template_path: Path
     _graph_hash: str
     _resources_directory: Path | None = None
     _overlay: dict[str, Any] | None = None
@@ -46,18 +45,12 @@ class PolicyGraph:
                 f"{resolved_package_root}"
             )
         graph_path = resolved_package_root / "graph.json"
-        memory_template_path = resolved_package_root / "memory.md"
         skills_candidate = resolved_package_root / "skills"
         resources_candidate = resolved_package_root / "resources"
         overlay_candidate = resolved_package_root / "overlay.json"
         if not graph_path.is_file():
             raise ValueError(
                 f"Policy graph package is missing graph.json: "
-                f"{resolved_package_root}"
-            )
-        if not memory_template_path.is_file():
-            raise ValueError(
-                f"Policy graph package is missing memory.md: "
                 f"{resolved_package_root}"
             )
         if skills_candidate.exists() and not skills_candidate.is_dir():
@@ -86,7 +79,6 @@ class PolicyGraph:
             _graph=graph,
             _package_root=resolved_package_root,
             _graph_path=graph_path,
-            _memory_template_path=memory_template_path,
             _graph_hash=graph_hash,
             _resources_directory=resources_directory,
             _overlay=overlay,
@@ -116,10 +108,6 @@ class PolicyGraph:
     @property
     def graph_path(self) -> Path:
         return self._graph_path
-
-    @property
-    def memory_template_path(self) -> Path:
-        return self._memory_template_path
 
     @property
     def skills_directory(self) -> Path:
@@ -174,6 +162,12 @@ class PolicyGraph:
     def node_guidance(self, node_id: str) -> str:
         overlay_node = self._overlay_node(node_id)
         return overlay_node.get("guidance", "")
+
+    def output_schema(self, node_id: str) -> dict[str, Any] | None:
+        """Return an isolated per-node output schema when one is configured."""
+
+        schema = self._overlay_node(node_id).get("output_schema")
+        return copy.deepcopy(schema) if schema is not None else None
 
     def knowledge_refs(self, node_id: str) -> list[dict[str, Any]]:
         """Return graph and overlay knowledge references merged by ref."""

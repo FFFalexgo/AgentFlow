@@ -1,61 +1,45 @@
 # 02 — Semantic Decomposition
 
-> Detailed decomposition rules for the authoring workflow. This resource implements §4.6 and §4.9 of the plan. Read it after segmentation (`01`); author node prompts and routing with `03` and `04`.
+Go directly from reviewed Policy segments to a complete source-item ledger and executable nodes.
 
-There is no candidate or typed-dataflow layer. You go directly from segment text to a coverage ledger of source items and a set of executor nodes.
+## Source items
 
-## Step 1 — Identify source items
+Split every segment into atomic substantive statements: actions, conditions, exceptions, thresholds, definitions, constants, external references, and terminal outcomes. Store the exact source text without rewriting it.
 
-For each segment, break the text into **substantive source items**: the atomic statements that carry procedural meaning — an action, a condition, a threshold or constant, a rule, an external reference, or a terminal outcome. Ignore purely stylistic prose that carries no procedural content.
+Every item gets exactly one disposition:
 
-Record each source item with:
-
-- `source_item_id` — stable, e.g. `item_1`.
-- `segment_id` — its origin segment.
-- `text` — the exact source text.
-- `disposition` — how it is handled (below).
-
-## Step 2 — Assign a disposition
-
-Every substantive source item gets exactly one disposition:
-
-| Disposition | Use when | Result |
+| Disposition | Meaning | Lowering |
 | --- | --- | --- |
-| `node` | The item requires an actual acquisition, transformation, or decision at runtime | Becomes one or more executable nodes |
-| `memory` | The item is a reusable policy-defined value later nodes need (threshold, code, list, definition) | Becomes a `static` predefined `memory.md` variable (selection rules in `04`) |
-| `descriptive` | The item is context, background, or rationale that changes no node's behavior | Retained in its segment for traceability; no node, no variable |
-| `excluded` | The item is not substantive or is out of scope | Recorded with a `disposition_reason` |
+| `node` | Requires acquisition, transformation, or routing decision at runtime | One or more executable nodes cite it and quote it verbatim |
+| `info` | Non-executable definition, constant, table, exception, or shared rule needed by executable nodes | Record all `consuming_node_ids`; quote it verbatim in every consumer prompt |
+| `descriptive` | Background or rationale that changes no execution behavior | Traceability only |
+| `excluded` | Non-substantive or out of scope | Record `disposition_reason` |
 
-Coverage is the core control: **every substantive item must carry a disposition.** Nothing procedural may be silently dropped.
+An Info item is not emitted as a graph node and adds no runtime dependency or model call. It is authoring structure used to make consuming executable nodes self-contained. If an item performs work, it is `node`, not `info`.
 
-An `observe` node that captures discrete case values at least one different downstream node consumes keeps its `node` disposition and additionally emits those values as `runtime` predefined variables in `memory.md` (see selection rules in `04`); no separate `memory`-disposition item is required.
+## Executable nodes
 
-## Step 3 — Author nodes for `node`-disposition items
+Classify by the primary successful result:
 
-Author executable nodes directly and classify each into an executor category by its **primary successful result**, not by individual verbs:
+- `observe`: acquire facts or evidence, including human input.
+- `process`: transform, calculate, populate, consolidate, or record a non-routing finding.
+- `decide`: select a bounded Policy outcome that changes control flow.
 
-- `observe` — the result is acquired facts or evidence, from a document, system, tool, or a **human-input request** (there is no separate human-input category).
-- `process` — the result is transformed, calculated, populated, consolidated, or prepared information, **including a recorded valid/invalid or pass/fail finding** whose outcome does not change routing.
-- `decide` — the result is the selection of one bounded policy outcome **that changes control flow** (a different successor, a terminal path, or gating downstream execution); a Decide node has at least two source-supported outcome keys, and at least two of them route differently. A pass/fail check whose outcomes all continue to the same successor is a `process` node that records the finding, not a Decide.
+Every target node cites at least one source item. Every `node` item is cited by at least one target node. The exact text of every cited item must occur in that node's prompt. Preserve conditions, exceptions, thresholds, calculations, scripts, system names, references, and termination behavior.
 
-Rules:
+## Cross-segment information
 
-- Every node cites the `source_item_ids` it is grounded in, and every `node`-disposition item is cited by at least one node.
-- A single node may consolidate several closely related items; splitting one item across several nodes is rare and must stay source-faithful.
-- Preserve conditions, exceptions, thresholds, calculations, scripts, system names, external references, and termination behavior. Do not add customary steps that are absent from the source.
-- Full prompt and result-requirement authoring is in `03`; routing and memory are in `04`.
+When a later clause defines information an earlier or later executable node needs, mark the clause as `info` and name each consuming node. Compilation verifies that every consumer exists and contains the exact Info text. Runtime ordering must not be used to transport static Policy text.
 
-## Step 4 — Aggregate and resolve cross-segment references
+Dynamic case values discovered during execution are different: producing nodes return them through `state_updates`, and the executor injects the current runtime state into later node prompts. Keys remain dynamic; P2G does not predeclare a global memory schema.
 
-Combine each segment's nodes into one graph. Resolve references where a step in one segment continues into another (for example "go to the review step"). Assign every node to exactly one origin segment.
+## Review
 
-## Step 5 — Completeness and hallucination review
+Re-read the Policy and verify:
 
-Re-read the policy against the plan:
+- every substantive item has one disposition;
+- every node and Info consumer contains its governing source text verbatim;
+- every node is source-grounded; and
+- no customary or inferred step was added.
 
-- **Omissions** — every substantive source item has a disposition, and every `node`/`memory` item is realized as a node or variable.
-- **Hallucinations** — every node is grounded in at least one source item; remove any node with no source basis.
-
-## Stopping conditions
-
-Set `review_status` to `needs_review` and stop when the source requires unsupported cycles, genuine concurrency, or has ambiguous source authority or identity that cannot be resolved safely. Do not force an unsafe structure to satisfy the schema.
+For unresolved source ambiguity, unsupported cycles, genuine concurrency, or topology that cannot be represented faithfully, stop and report the blocker without authoring or compiling a package.

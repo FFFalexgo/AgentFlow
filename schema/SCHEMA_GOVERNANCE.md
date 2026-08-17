@@ -1,235 +1,66 @@
 # Policy Workflow Schema Governance
 
-## Purpose
+## Artifact boundaries
 
-This document defines how the policy graph, overlay, memory, and node history work together. Each artifact has one responsibility and one owner so that policy control, working information, and execution audit records remain separate.
+| Artifact | Owner | Responsibility |
+| --- | --- | --- |
+| `graph.json` | Policy author and graph compiler | Source-grounded node instructions, controls, and routing |
+| `overlay.json` | Graph compiler and human policy owner | Generated node output schemas plus additive guidance, hooks, references, and skills |
+| `runtime-state.json` | Deterministic executor | Dynamic JSON values passed between nodes |
+| `node-history.json` | Deterministic executor | Finalized hook and node attempts |
 
-## Governed artifacts
+Policy node prompts must contain only behavior grounded in the policy source.
+Runtime transport instructions belong to the executor. Human operational
+clarifications belong to an overlay or lifecycle hook and must remain visibly
+separate from policy-derived node instructions.
 
-| Artifact | Format | Owner | Responsibility |
-| --- | --- | --- | --- |
-| Policy graph | JSON | Policy author and graph compiler | Defines approved nodes, instructions, resources, controls, and deterministic routing |
-| Overlay | JSON | Human policy owner | Adds optional guidance, lifecycle hooks, knowledge references, and skills without changing graph control flow |
-| Memory | Markdown | Policy-to-graph generator, human reviewer, and node agents | Holds policy-derived predefined values and agent working information |
-| Node history | JSON | Deterministic executor | Records every finalized lifecycle-hook and graph-node attempt |
+## Runtime state
 
-The executable contracts and supporting examples are:
+Each execution starts with an empty JSON object:
 
-- [`graph.schema.json`](graph.schema.json), [`graph.example.json`](graph.example.json), and [`GRAPH_SCHEMA.md`](GRAPH_SCHEMA.md)
-- [`overlay.schema.json`](overlay.schema.json), [`overlay.example.json`](overlay.example.json), and [`OVERLAY_SCHEMA.md`](OVERLAY_SCHEMA.md)
-- [`memory.template.md`](memory.template.md), [`memory.example.md`](memory.example.md), and [`MEMORY.md`](MEMORY.md)
-- [`node-history.schema.json`](node-history.schema.json), [`node-history.example.json`](node-history.example.json), and [`NODE_HISTORY_SCHEMA.md`](NODE_HISTORY_SCHEMA.md)
+```json
+{}
+```
 
-Schema definitions, examples, documentation, validators, and executor behavior must remain synchronized.
+Keys are dynamic and values may be any JSON value. No predefined keys, schema
+version, revision counter, or separate state event log is required.
+
+Node and hook agents do not read or write `runtime-state.json`. The executor
+injects the current object into the system prompt. Agents propose changes only
+through the validated `state_updates` mapping in `NodeResult` or `HookResult`.
+After a successful result validates, the executor merges those updates into the
+current object with normal last-write-wins dictionary semantics and stores the
+validated result under `node_result.<node_id>`. Failed or invalid attempts do
+not update state.
 
 ## Runtime layout
 
-Each graph execution receives an isolated runtime directory:
-
 ```text
-runtime/
-└── <policy_id>/
-    └── <execution_id>/
-        ├── .complete
-        ├── .agents/
-        │   └── executor.md
-        ├── memory.md
-        ├── node-history.json
-        ├── resources/
-        ├── request/
-        │   ├── request.json
-        │   └── files/  # only for workspace-retained documents
-        └── audit/
-            ├── source-graph.json
-            ├── source-memory-template.md
-            └── source-overlay.json  # only when an overlay is used
+runtime/<policy_id>/<execution_id>/
+|-- .complete
+|-- .agents/executor.md
+|-- runtime-state.json
+|-- node-history.json
+|-- resources/
+|-- request/
+`-- audit/
+    |-- source-graph.json
+    |-- source-overlay.json       optional
+    `-- hooks/                    optional source snapshots
 ```
 
-The policy directory uses the stable `policy_id`, not the policy name or version. The graph version is already recorded in `audit/source-graph.json` and `node-history.json`, so including it in the directory name would duplicate metadata and split executions of the same policy across version-specific folders.
-
-Files under `audit/` are immutable byte-preserved snapshots of graph control sources. Workspace `resources/` is the authoritative copied graph-resource tree for the execution. `request/request.json` contains sanitized one-time request metadata; `request/files/` exists only for workspace-retained document contents. Root `memory.md` is initialized from the audited template and is the only writable working copy.
-
-`.complete` is written last after all workspace content is created and validated. A missing or invalid marker identifies an incomplete workspace that cannot be loaded.
-
-`memory.md` is shared by the node agents participating in that execution. `node-history.json` is maintained only by the deterministic executor. Deep Agents may retain its own checkpoints and scheduling data outside these governed artifacts.
-
-Memory and history are not shared across executions. Any cross-execution or long-term memory requires a separate contract.
-
-## Ownership boundaries
-
-| Content | Authoritative owner | Mutation rule |
-| --- | --- | --- |
-| Graph structure and routing | Approved graph | Immutable during execution |
-| Graph node prompts and result requirements | Approved graph | Immutable during execution |
-| Overlay guidance, knowledge references, and skill names | Approved overlay | Immutable during execution |
-| Memory metadata | Executor | Initialized once and read only to agents |
-| Predefined variable names, definitions, and scopes | Policy-to-graph generator and human reviewer | Read only to agents |
-| Predefined variable values | Node agents | May be assigned and revised during execution |
-| Agent-created structured variables | Node agents | May be created and revised under Agent working memory |
-| Free-form working material | Node agents | May be created and revised under Agent working memory |
-| Attempt records and selected routes | Executor | Append only |
-
-An artifact must not duplicate another artifact’s responsibility. In particular, memory is not an audit log, node history is not agent working memory, and an overlay is not a second graph.
-
-## Policy graph governance
-
-The graph is the immutable source-grounded control contract. It identifies the approved policy sources, optional review segments, entry nodes, executable node contracts, operational controls, and successful routes. Segments group related nodes for traceability but do not define execution order.
-
-Every node has one category:
-
-| Category | Responsibility | Routing form |
-| --- | --- | --- |
-| `observe` | Acquire facts or evidence | Direct `next` node-ID array |
-| `process` | Transform information or perform an operation | Direct `next` node-ID array |
-| `decide` | Select one bounded semantic outcome | Outcome-keyed `branches`, each containing its own `next` node-ID array |
-
-The node agent returns a semantic result. For a Decide node, the result’s `outcome` must match one declared branch key. The executor, not the model, copies the corresponding `next` array and schedules those node IDs.
-
-Graph revisions require a new graph version and graph hash. An execution remains pinned to the exact graph with which it started.
-
-## Overlay governance
-
-An overlay is optional human-authored context for one exact graph. Its target includes the graph identity and graph hash so that guidance cannot silently drift onto a different executable contract.
-
-An overlay may add:
-
-- graph-level guidance;
-- pre-run and post-run lifecycle hooks;
-- node-level guidance;
-- immutable knowledge references; and
-- skill names.
-
-An overlay may not change node categories, prompts, result requirements, controls, branches, routes, entry nodes, policy sources, or the source memory template. A lifecycle hook may request changes to the execution's working memory through its validated result.
-
-Overlay composition is deterministic:
-
-1. Load and validate the approved graph.
-2. Verify that the overlay target matches the exact graph.
-3. Validate every overlaid node ID and referenced resource.
-4. Append the approved guidance, knowledge references, and skill names to the resolved input for each node agent without replacing graph content.
-5. Preserve the graph as the sole source of routing and control behavior.
-
-An overlay revision requires a new overlay version. The executor must retain the overlay identity and version in execution provenance when an overlay is used.
-
-## Memory governance
-
-The executor creates `memory.md` from the approved policy-derived template at the start of each execution and mounts it through the Deep Agents memory backend.
-
-Predefined variables use a consistent Markdown shape:
-
-```markdown
-### `<canonical_variable_name>`
-
-Definition: <meaning and unit>
-
-Scope: <execution, subject ID, document ID, or another named indexing scope>
-
-Value:
-
-<value>
-```
-
-For repeating values, `Values` contains one entry for each identifier in the declared scope. The variable name, definition, and scope are human-defined and must not be changed by an agent. The agent assigns or revises only the value area.
-
-Information that does not semantically match a predefined variable belongs under `Agent working memory`. When that information should be reusable as a structured variable, the agent should give it a canonical name, definition, scope, and value using the same shape as a predefined variable. It remains agent-owned and does not become a predefined variable automatically.
-
-Agents resolve variables by their definitions and scopes, not name similarity alone. Material ambiguity must be reported through the semantic result or an authorized human interaction rather than silently assigned.
-
-Memory is intentionally interpreted semantically. The executor does not require a Markdown or YAML parser to extract variable values.
-
-## Node-history governance
-
-Node history is one flat append-only sequence of finalized attempts. The pair of node ID and one-based attempt number identifies each attempt within an execution.
-
-Every attempt is recorded independently:
-
-```text
-check_ei_cap attempt 1 -> failed    -> next_nodes []
-check_ei_cap attempt 2 -> completed -> next_nodes ["prepare_review_note"]
-```
-
-A failed attempt is appended before a retry begins and is never replaced by the later result. Only a completed attempt may contain selected downstream nodes. The executor determines retries from the node control settings, failure type, and current attempt number.
-
-Edits made directly to memory before a failed graph-node attempt remain available to the retry. Graph-node entries do not copy or version the complete memory file. A lifecycle-hook entry retains its validated `HookResult`, including a returned memory replacement when present.
-
-Agents do not write node history. If an executor agent needs prior attempt information, the runtime may expose a read-only history tool through that executor's shared guidance or configuration.
+`node-history.json` remains the authoritative resume record. Runtime state is
+working data, not a second routing or policy contract. The graph hash binds
+history and overlays to the exact graph used for the execution.
 
 ## Execution sequence
 
-The executor follows this order for one execution:
+1. Load and validate the graph package and optional overlay.
+2. Create the isolated workspace and empty `runtime-state.json`.
+3. Run an optional pre-run hook and merge validated state updates.
+4. Inject current state and the current policy node into a fresh node agent.
+5. Validate its structured result.
+6. Merge `state_updates`, append finalized history, and route deterministically.
+7. Run an optional post-run hook and merge validated state updates.
 
-1. Load and validate the policy graph package as one `PolicyGraph`.
-2. Create the final `runtime/<policy_id>/<execution_id>/` directory directly.
-3. Copy graph, optional overlay, and memory template to audit-only names.
-4. Initialize root `memory.md`, copied graph resources, typed request material, runtime guidance, and the empty node-history document.
-5. Write `.complete` after all workspace files are created and validated.
-6. Schedule the graph entry nodes.
-7. Resolve the active node instructions, result requirement, policy references, overlay context, skills, tools, and shared memory.
-8. Invoke the bounded Deep Agent for the node attempt.
-9. Validate the semantic result and execution records.
-10. For a valid result, select downstream node IDs deterministically from the graph.
-11. Append the finalized attempt to node history.
-12. Retry, schedule the selected nodes, request review, or stop according to the graph control settings.
-
-Workspace initialization does not use a staging directory. A failure leaves the final incomplete directory intact without a valid `.complete` marker so its contents can be inspected. Atomic temporary-file replacement remains required for updates to an existing valid `node-history.json`.
-
-The executor must append an attempt before beginning its retry or scheduling its downstream nodes.
-
-## Metadata hashes
-
-Only hashes required to bind runtime artifacts are retained:
-
-| Metadata hash | Purpose |
-| --- | --- |
-| Overlay target graph hash | Binds an overlay to the graph it was written for |
-| Node-history graph hash | Identifies the graph used for an execution |
-
-Graph-generation prompts, source bundles, policy references, knowledge, skills, responses, and skill-call records do not carry or validate hashes. Their stable identifiers and versions are used directly.
-
-## Validation layers
-
-Validation has three complementary layers:
-
-### Structural validation
-
-JSON Schema validates artifact shape, required fields, primitive formats, enumerations, and closed-object boundaries.
-
-### Graph-aware validation
-
-Deterministic validators confirm cross-reference and execution invariants that standalone JSON Schema cannot express, including:
-
-- entry nodes and route targets exist;
-- segment IDs are unique and segment node assignments are complete when segments are present;
-- every node is reachable;
-- the graph satisfies its acyclicity requirement;
-- policy, knowledge, and skill references can be resolved;
-- Decide outcomes and branches agree;
-- overlay targets and node IDs match the exact graph;
-- node-history categories and selected routes match the graph;
-- attempt numbers increase without gaps and respect retry limits; and
-- non-completed attempts contain no downstream routes.
-
-### Semantic review
-
-Human or model-assisted review confirms meaning that cannot be established structurally, including:
-
-- graph behavior remains faithful to policy sources;
-- prompts and result requirements express the intended operation;
-- overlay guidance clarifies rather than changes approved behavior;
-- predefined memory definitions and scopes are unambiguous;
-- recorded values semantically match their variables; and
-- agent-created variables do not duplicate an existing definition under a different name.
-
-## Change governance
-
-Changes are reviewed according to the artifact whose responsibility they affect:
-
-| Intended change | Artifact to revise |
-| --- | --- |
-| Add, remove, or alter executable behavior or routing | Policy graph |
-| Add optional human guidance or approved resources | Overlay |
-| Add or clarify a predefined working variable | Memory template |
-| Change attempt audit structure | Node-history schema |
-| Change scheduling, checkpointing, or executor tooling | Executor implementation and configuration |
-
-Every material schema revision requires synchronized documentation, examples, validators, and migration treatment for persisted artifacts that remain in use. A change must not be hidden in an overlay, agent prompt, or runtime convention when it belongs in an authoritative contract.
+Models never select next-node IDs and never modify governed workspace files.

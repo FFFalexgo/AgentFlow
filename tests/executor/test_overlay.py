@@ -151,6 +151,50 @@ def test_overlay_schema_failure_has_stable_issue(
     )
 
 
+def test_overlay_rejects_invalid_output_schema(
+    graph: dict,
+    overlay: dict,
+) -> None:
+    overlay["nodes"][NODE_ID]["output_schema"] = {"type": "unknown"}
+    with pytest.raises(OverlayValidationError) as raised:
+        validate_overlay(overlay, graph)
+    assert any(
+        issue.code == "overlay_output_schema_invalid"
+        and issue.path == f"$.nodes.{NODE_ID}.output_schema"
+        for issue in raised.value.issues
+    )
+
+
+def test_policy_graph_returns_isolated_output_schema(
+    tmp_path: Path,
+    graph: dict,
+    overlay: dict,
+) -> None:
+    overlay["nodes"][NODE_ID]["output_schema"] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "summary",
+            "evidence_refs",
+            "reason_codes",
+            "state_updates",
+        ],
+        "properties": {
+            "summary": {"type": "string"},
+            "evidence_refs": {"type": "array"},
+            "reason_codes": {"type": "array"},
+            "state_updates": {"type": "object"},
+        },
+    }
+    package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "package")
+    write_overlay(package_root, overlay)
+    policy_graph = PolicyGraph.load(package_root)
+    first = policy_graph.output_schema(NODE_ID)
+    assert first is not None
+    first["type"] = "changed"
+    assert policy_graph.output_schema(NODE_ID)["type"] == "object"
+
+
 def test_overlay_rejects_unknown_hook_phase(
     graph: dict,
     overlay: dict,

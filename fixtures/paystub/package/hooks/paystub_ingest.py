@@ -1,9 +1,9 @@
-"""Pre-run lifecycle hook that ingests the paystub picture into execution memory."""
+"""Pre-run lifecycle hook that ingests the paystub into runtime state."""
 
 from executor.hooks import Hook, HookResult
 
 INSTRUCTION = """\
-Read the paystub picture supplied as a request document and populate execution memory with the values the policy needs.
+Read the paystub picture supplied as a request document and return the values the policy needs through state_updates.
 
 Steps:
 1. Use the request-document tools to list the request documents and read the paystub image.
@@ -16,7 +16,7 @@ Steps:
    - Current CPP/QPP (may appear as Government Pension), a numeric amount.
    - Current EI deduction, a numeric amount.
    - Year-to-date EI deduction (YTD EI), a numeric amount.
-3. Read the current contents of memory.md. Fill the Value area of each predefined variable with the corresponding extracted value:
+3. Return these dynamic state_updates keys with the corresponding extracted values:
    - employer_name ← Employer (Company) Name
    - current_regular_pay ← Current Regular Pay/Salary Amount
    - ytd_regular_pay ← YTD Regular Pay/Salary Amount
@@ -25,13 +25,12 @@ Steps:
    - current_cpp_qpp ← Current CPP/QPP
    - current_ei ← Current EI
    - year_to_date_ei ← YTD EI
-4. Leave any Value blank when the field is absent or cannot be read confidently; never guess. Do not add, rename, or remove any predefined variable. Do not change definitions or scopes.
-5. Return the complete resulting memory.md as the memory field. Preserve the Metadata section and every predefined variable name, definition, and scope exactly; edit only the predefined Value areas and the Agent working memory section.
+4. Omit a key when the field is absent or cannot be read confidently; never guess.
 """
 
 
 class PreRunHook(Hook):
-    """Ingest all expected paystub field values into execution memory."""
+    """Ingest all expected paystub field values into runtime state."""
 
     def attempt(self) -> HookResult:
         return self.invoke_agent(INSTRUCTION, include_request=True)

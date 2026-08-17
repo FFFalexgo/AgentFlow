@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
 
 SCHEMA_VERSION = "2.0.0"
 DEFAULT_GRAPH_VERSION = "1.0.0"
@@ -22,9 +23,9 @@ DEFAULT_POLICY_VERSION = "unversioned"
 BUNDLED_POLICY_URI = "policy.md"
 AUTHORING_PLAN_SCHEMA_PATH = Path(__file__).resolve().parents[1] / "references" / "authoring-plan.schema.json"
 DEFAULT_CONTROL = {
-    "on_missing_input": "needs_review",
+    "on_missing_input": "fail",
     "on_invalid_output": "retry",
-    "on_error": "needs_review",
+    "on_error": "fail",
     "max_attempts": 2,
 }
 
@@ -264,6 +265,9 @@ def _plan_integrity_issues(plan: dict[str, Any]) -> list[str]:
     source_ids = set(plan["policy_sources"])
     node_ids = {node["node_id"] for node in plan["target_nodes"]}
     source_item_ids = {item["source_item_id"] for item in plan["source_items"]}
+    source_items = {
+        item["source_item_id"]: item for item in plan["source_items"]
+    }
 
     for entry in plan["entry_nodes"]:
         if entry not in node_ids:
@@ -285,16 +289,40 @@ def _plan_integrity_issues(plan: dict[str, Any]) -> list[str]:
         for source_item_id in node["source_item_ids"]:
             if source_item_id not in source_item_ids:
                 issues.append(f"node {node['node_id']!r} cites unknown source item {source_item_id!r}")
+            elif source_items[source_item_id]["text"] not in node["prompt"]:
+                issues.append(
+                    f"node {node['node_id']!r} does not quote source item "
+                    f"{source_item_id!r} verbatim in its prompt"
+                )
             cited_items.add(source_item_id)
+
+        try:
+            Draft202012Validator.check_schema(node["output_schema"])
+        except SchemaError as error:
+            issues.append(
+                f"node {node['node_id']!r} has an invalid output_schema: {error}"
+            )
 
     for item in plan["source_items"]:
         if item["disposition"] == "node" and item["source_item_id"] not in cited_items:
             issues.append(f"source item {item['source_item_id']!r} has disposition 'node' but no node cites it")
-
-    for variable in plan["memory_variables"]:
-        for consumer in variable["consuming_node_ids"]:
-            if consumer not in node_ids:
-                issues.append(f"memory variable {variable['name']!r} references unknown consuming node {consumer!r}")
+        if item["disposition"] == "info":
+            for consumer in item["consuming_node_ids"]:
+                if consumer not in node_ids:
+                    issues.append(
+                        f"info item {item['source_item_id']!r} references "
+                        f"unknown consuming node {consumer!r}"
+                    )
+                    continue
+                consumer_node = next(
+                    node for node in plan["target_nodes"]
+                    if node["node_id"] == consumer
+                )
+                if item["text"] not in consumer_node["prompt"]:
+                    issues.append(
+                        f"info item {item['source_item_id']!r} is not quoted "
+                        f"verbatim in consuming node {consumer!r}"
+                    )
 
     return issues
 
@@ -366,58 +394,21 @@ def build_graph(plan: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_memory(plan: dict[str, Any], graph_id: str) -> str:
-    """Build the memory template Markdown from the plan's memory variables.
-
-    Purpose: emit memory.md with one <execution_id> placeholder and predefined variables.
-    Inputs:
-    - plan (dict): the authoring plan.
-    - graph_id (str): the graph identifier written into metadata.
-    Outputs:
-    - str: the memory template Markdown.
-    Typical response: a document with a Metadata section and predefined variables.
-    """
-
-    lines = [
-        "# Runtime Memory",
-        "",
-        "## Metadata",
-        "",
-        "- Memory format: 1.0.0",
-        "- Execution ID: <execution_id>",
-        f"- Graph ID: {graph_id}",
-        "",
-        "## Predefined variables",
-        "",
-    ]
-    for variable in plan["memory_variables"]:
-        value = variable.get("value", "") if variable["kind"] == "static" else ""
-        lines += [
-            f"### `{variable['name']}`",
-            "",
-            f"Definition: {variable['definition']}",
-            "",
-            f"Scope: {variable['scope']}",
-            "",
-            "Value:",
-            "",
-            value,
-            "",
-        ]
-    lines += ["## Agent working memory", ""]
-    return "\n".join(lines)
-
-
-def build_overlay(graph_id: str, graph_hash: str) -> dict[str, Any]:
-    """Build the empty human-owned overlay skeleton bound to the graph.
+def build_overlay(
+    graph_id: str,
+    graph_hash: str,
+    target_nodes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build the graph-bound overlay with generated node output contracts.
 
     Purpose: emit overlay.json with empty guidance and skills for a human to fill.
     Inputs:
     - graph_id (str): the target graph identifier.
     - graph_hash (str): the canonical graph hash pinning the overlay.
+    - target_nodes (list[dict]): authored nodes carrying output schemas.
     Outputs:
     - dict: a valid overlay skeleton.
-    Typical response: {"overlay_metadata": {...}, "graph_guidance": "", "nodes": {}}.
+    Typical response: an overlay whose node entries contain output_schema.
     """
 
     return {
@@ -427,7 +418,10 @@ def build_overlay(graph_id: str, graph_hash: str) -> dict[str, Any]:
             "target_graph": {"graph_id": graph_id, "graph_hash": graph_hash},
         },
         "graph_guidance": "",
-        "nodes": {},
+        "nodes": {
+            node["node_id"]: {"output_schema": node["output_schema"]}
+            for node in target_nodes
+        },
     }
 
 
@@ -481,16 +475,19 @@ def command_compile(args: argparse.Namespace) -> int:
 
     graph_id = graph["graph_metadata"]["graph_id"]
     graph_hash = canonical_graph_hash(graph)
-    memory = build_memory(plan, graph_id)
-    overlay = build_overlay(graph_id, graph_hash)
-    validate_overlay(overlay, graph)
-    if memory.count("<execution_id>") != 1:
-        _write_report(report_path, {"status": "failed", "errors": ["memory template must contain exactly one <execution_id> placeholder"]})
+    overlay = build_overlay(graph_id, graph_hash, plan["target_nodes"])
+    try:
+        validate_overlay(overlay, graph)
+    except ValueError as error:
+        _write_report(
+            report_path,
+            {"status": "failed", "errors": [f"overlay validation failed: {error}"]},
+        )
+        print(f"compile failed; see {report_path}", file=sys.stderr)
         return 1
 
     package_dir.mkdir(parents=True, exist_ok=True)
     (package_dir / "graph.json").write_text(json.dumps(graph, indent=2) + "\n", encoding="utf-8")
-    (package_dir / "memory.md").write_text(memory, encoding="utf-8")
     (package_dir / "overlay.json").write_text(json.dumps(overlay, indent=2) + "\n", encoding="utf-8")
     (package_dir / "policy.md").write_bytes(Path(context["paths"]["policy_source"]).read_bytes())
     _write_report(
@@ -651,32 +648,12 @@ def _branch_catalog(graph: dict[str, Any]) -> str:
     return "\n".join(rows) if found else "_No Decide nodes._"
 
 
-def _memory_catalog(memory_text: str) -> str:
-    """Render the predefined-variable catalog from memory.md.
-
-    Purpose: list the memory variables carried into the package.
-    Inputs:
-    - memory_text (str): the contents of memory.md.
-    Outputs:
-    - str: a Markdown table, or a note when there are no variables.
-    Typical response: "| Variable | Definition | Scope |".
-    """
-
-    matches = re.findall(r"### `([^`]+)`\n\nDefinition: (.+)\n\nScope: (.+)\n\nValue:", memory_text)
-    if not matches:
-        return "_No predefined variables._"
-    rows = ["| Variable | Definition | Scope |", "| --- | --- | --- |"]
-    rows += [f"| `{name}` | {definition} | {scope} |" for name, definition, scope in matches]
-    return "\n".join(rows)
-
-
-def build_review(graph: dict[str, Any], memory_text: str) -> str:
+def build_review(graph: dict[str, Any]) -> str:
     """Build the graph-review Markdown document.
 
     Purpose: assemble the overview, Mermaid view, and review catalogs.
     Inputs:
     - graph (dict): the executor graph.
-    - memory_text (str): the contents of memory.md.
     Outputs:
     - str: the graph-review Markdown.
     Typical response: a document beginning with "# Graph Review: <graph_id>".
@@ -700,7 +677,6 @@ def build_review(graph: dict[str, Any], memory_text: str) -> str:
             "## Routes\n\n" + _render_mermaid(graph),
             "## Nodes\n\n" + _node_catalog(graph),
             "## Decide branches\n\n" + _branch_catalog(graph),
-            "## Predefined variables\n\n" + _memory_catalog(memory_text),
             "",
         ]
     )
@@ -709,7 +685,7 @@ def build_review(graph: dict[str, Any], memory_text: str) -> str:
 def command_render_review(args: argparse.Namespace) -> int:
     """Render the human review artifact from a validated graph.
 
-    Purpose: generate the Mermaid route view and node, branch, and memory catalogs.
+    Purpose: generate the Mermaid route view and node and branch catalogs.
     Inputs:
     - args.package (str): path to the compiled package directory.
     Outputs:
@@ -723,12 +699,10 @@ def command_render_review(args: argparse.Namespace) -> int:
         print(f"render-review failed: no graph.json in {package}", file=sys.stderr)
         return 1
     graph = json.loads(graph_path.read_text(encoding="utf-8"))
-    memory_path = package / "memory.md"
-    memory_text = memory_path.read_text(encoding="utf-8") if memory_path.is_file() else ""
     out_dir = package.parent / "artifacts"
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "graph-review.md"
-    out_path.write_text(build_review(graph, memory_text), encoding="utf-8")
+    out_path.write_text(build_review(graph), encoding="utf-8")
     print(f"wrote {out_path}")
     return 0
 

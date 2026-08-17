@@ -6,7 +6,7 @@ The executor runs a validated policy workflow as a sequence of isolated node att
 
 The main design boundary is therefore:
 
-- The model interprets evidence, updates shared working memory, and returns a bounded `NodeResult`.
+- The model interprets evidence and returns a bounded `NodeResult` with optional dynamic `state_updates`; the executor persists them.
 - The coordinator decides whether that result is valid, which route follows, whether another attempt is allowed, and what is durably recorded.
 - The model never chooses a next-node ID and cannot directly write the finalized history or audit state.
 
@@ -73,7 +73,6 @@ A policy package is a directory with the following shape:
 ```text
 <policy-package>/
 |-- graph.json                 required
-|-- memory.md                  required
 |-- hooks/                     optional human-authored lifecycle code
 |-- overlay.json               optional
 `-- skills/                    optional directory
@@ -129,7 +128,6 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 |-- audit/
 |   |-- source-graph.json
 |   |-- source-overlay.json                 only when the package has an overlay
-|   |-- source-memory-template.md
 |   |-- hooks/                 audited hook source snapshots when configured
 |   `-- langgraph-checkpoints.sqlite        created when NodeExecutor opens it
 |-- resources/
@@ -137,7 +135,7 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 |-- request/
 |   |-- request.json
 |   `-- files/                 workspace retention only
-|-- memory.md
+|-- runtime-state.json
 |-- node-history.json
 `-- model-calls.jsonl          created only when detailed tracing is enabled
 ```
@@ -151,7 +149,7 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 | `resources/` | Workspace | Read-only to agent | Reusable files copied from the graph package. |
 | `request/request.json` | Workspace | Tool-mediated | Sanitized request text, the required `retain_documents` boolean, and document metadata. |
 | `request/files/` | Workspace | Tool-mediated | Request documents retained only when workspace storage is selected. |
-| `memory.md` | Agent | Read/write | Shared working memory retained across nodes and retries. |
+| `runtime-state.json` | Executor | Read/write | Dynamic JSON state plus validated `node_result.<node_id>` values injected into each node. |
 | `node-history.json` | `HistorySession` | Append-only through atomic replacement | Finalized, validated attempt history and resume source of truth. |
 | `model-calls.jsonl` | Executor diagnostics | Optional append-only file | Minimal per-call token and latency records keyed by `node_id`, `attempt`, and `call_index`. |
 
@@ -201,11 +199,11 @@ sequenceDiagram
 
 ### Node preparation
 
-`NodeExecutionSpec` resolves the graph node, graph-level guidance, node-level guidance, merged knowledge references, and merged skill names. Skill availability is checked against the workspace's initialized registry without rescanning the filesystem. An unknown node or unavailable skill becomes `missing_input` without invoking the agent.
+`NodeExecutionSpec` resolves the graph node, graph-level guidance, node-level guidance, optional output schema, merged knowledge references, and merged skill names. Skill availability is checked against the workspace's initialized registry without rescanning the filesystem. An unknown node or unavailable skill becomes `missing_input` without invoking the agent.
 
 ### Prompt construction
 
-The system prompt is the stable workspace copy of `guidance/executor.md` followed by a deterministic current-node instruction. The variable instruction contains node ID, category, attempt, graph prompt, optional additive guidance, result requirement, and allowed decide outcomes. It deliberately omits next-node IDs.
+The system prompt is the stable workspace copy of `guidance/executor.md` followed by a deterministic current-node instruction. The variable instruction contains node ID, category, attempt, graph prompt, optional additive guidance, result requirement, optional JSON output contract, and allowed Decide outcomes. It deliberately omits next-node IDs. The same output contract is enforced after native `NodeResult` parsing.
 
 ### Agent isolation
 
@@ -241,7 +239,7 @@ For a successful result:
 
 `retry` is effective only while `attempt < max_attempts`. An exhausted retry becomes terminal `failed`. Other actions produce `blocked`, `needs_review`, or `failed`. Each attempt, including a retryable failure, is finalized in history before the loop proceeds.
 
-Memory changes made by a failed attempt are not rolled back. A subsequent attempt reads the current `memory.md`.
+State updates are committed only after a node result validates. Failed attempts do not change `runtime-state.json`.
 
 `KeyboardInterrupt` and other `BaseException` subclasses are not converted into an invocation failure by `_run_current_node()`. This allows process interruption to leave raw checkpoints for resume detection.
 
@@ -283,8 +281,8 @@ The agent receives virtual filesystem access through a backend rooted at the wor
 
 | Operation | Allowed | Explicitly denied |
 | --- | --- | --- |
-| Read | `resources`, all descendants, `memory.md`, `node-history.json`, and current-node selected skill paths. Request documents are read through bounded tools. | `.agents`, `.complete`, `request`, and every other path including `audit`. |
-| Write | `memory.md` only. | `.agents`, `.complete`, and every other path including resources, request, history, audit, and skills. |
+| Read | `resources`, all descendants, `node-history.json`, and current-node selected skill paths. Runtime state is injected by the executor; request documents use bounded tools. | `.agents`, `.complete`, `runtime-state.json`, `request`, and every other path including `audit`. |
+| Write | None. | Every workspace path. State changes are returned through `NodeResult.state_updates`. |
 
 During workspace initialization, every direct child of the policy package's `skills/` directory is validated as a safe skill directory containing a real `SKILL.md` file and saved in `ExecutionWorkspace.skills`. A composite backend mounts only the names selected by the current node beneath `/skills`; other available skills are not listed or routed.
 
@@ -295,7 +293,7 @@ During workspace initialization, every direct child of the policy package's `ski
 | Graph, overlay, history, and output validation | Interpret node prompt and evidence. |
 | Package and workspace identity | Read relevant input and prior finalized results. |
 | Node/attempt selection | Use selected skill instructions. |
-| Retry and terminal control | Update working memory. |
+| Retry and terminal control | Persist runtime state directly. |
 | Route selection from a validated outcome | Produce summary, evidence references, reason codes, and decide outcome. |
 | Atomic finalized-history persistence | Express uncertainty or missing input. |
 
@@ -310,4 +308,4 @@ These points describe present behavior rather than intended future behavior:
 - Detailed model-call recording is disabled by default. `run` and `resume` accept `--record-model-calls`, which appends minimal successful-call usage records to `model-calls.jsonl`; resume appends only calls made during that invocation.
 - `agent_record` stores the configured provider, model, and reasoning effort independently from detailed tracing.
 - Raw LangGraph checkpoints are audit/interruption state, not the scheduling source of truth. Finalized `node-history.json` controls reconstruction.
-- The graph hash covers `graph.json` only. Audit snapshots preserve the original overlay, memory template, and hook sources for inspection without blocking workspace reload when package files change.
+- The graph hash covers `graph.json` only. Audit snapshots preserve the original overlay and hook sources for inspection without blocking workspace reload when package files change.

@@ -19,7 +19,7 @@ from executor.request import (
     read_request_document,
 )
 from executor.usage import ModelCall
-from executor.utils import atomic_append_jsonl
+from executor.utils import atomic_append_jsonl, atomic_write_json
 from executor.validation import validate_relative_path
 
 SAFE_PATH_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -42,7 +42,7 @@ class ExecutionWorkspace:
     LANGGRAPH_CHECKPOINTS_FILENAME: ClassVar[str] = (
         "langgraph-checkpoints.sqlite"
     )
-    MEMORY_FILENAME: ClassVar[str] = "memory.md"
+    RUNTIME_STATE_FILENAME: ClassVar[str] = "runtime-state.json"
     HISTORY_FILENAME: ClassVar[str] = "node-history.json"
     MODEL_CALLS_FILENAME: ClassVar[str] = "model-calls.jsonl"
     RESOURCES_DIRECTORY_NAME: ClassVar[str] = "resources"
@@ -85,10 +85,32 @@ class ExecutionWorkspace:
         return self.audit_directory / self.LANGGRAPH_CHECKPOINTS_FILENAME
 
     @property
-    def memory_path(self) -> Path:
-        """Return the shared writable execution memory path."""
+    def runtime_state_path(self) -> Path:
+        """Return the executor-owned cross-node runtime state path."""
 
-        return self.root / self.MEMORY_FILENAME
+        return self.root / self.RUNTIME_STATE_FILENAME
+
+    def runtime_state(self) -> dict[str, Any]:
+        """Return the current dynamic cross-node state."""
+
+        try:
+            state = json.loads(
+                self.runtime_state_path.read_text(encoding="utf-8")
+            )
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            raise WorkspaceError(f"Cannot load runtime state: {error}") from error
+        if not isinstance(state, dict):
+            raise WorkspaceError("Runtime state must be a JSON object")
+        return state
+
+    def update_runtime_state(self, updates: dict[str, Any]) -> None:
+        """Merge validated dynamic values into cross-node state."""
+
+        if not updates:
+            return
+        state = self.runtime_state()
+        state.update(updates)
+        atomic_write_json(self.runtime_state_path, state)
 
     @property
     def history_path(self) -> Path:
@@ -264,7 +286,7 @@ class ExecutionWorkspace:
 
         agents_directory = workspace_root / cls.AGENTS_DIRECTORY_NAME
         executor_prompt_path = agents_directory / cls.EXECUTOR_PROMPT_FILENAME
-        memory_path = workspace_root / cls.MEMORY_FILENAME
+        runtime_state_path = workspace_root / cls.RUNTIME_STATE_FILENAME
         history_path = workspace_root / cls.HISTORY_FILENAME
         resources_directory = workspace_root / cls.RESOURCES_DIRECTORY_NAME
         request_directory = workspace_root / cls.REQUEST_DIRECTORY_NAME
@@ -294,26 +316,13 @@ class ExecutionWorkspace:
                 destination = audit_directory / relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, destination)
-            shutil.copy2(
-                graph.memory_template_path,
-                audit_directory / "source-memory-template.md",
-            )
             executor_prompt_path.write_text(
                 files("executor")
                 .joinpath("guidance", "executor.md")
                 .read_text(encoding="utf-8"),
                 encoding="utf-8",
             )
-            memory = graph.memory_template_path.read_bytes()
-            placeholder = b"<execution_id>"
-            if memory.count(placeholder) != 1:
-                raise ValueError(
-                    "The policy graph package memory.md must contain exactly "
-                    "one <execution_id> placeholder."
-                )
-            memory_path.write_bytes(
-                memory.replace(placeholder, execution_id.encode("utf-8"))
-            )
+            atomic_write_json(runtime_state_path, {})
             if graph.resources_directory is not None:
                 shutil.copytree(
                     graph.resources_directory,
@@ -371,7 +380,7 @@ class ExecutionWorkspace:
             / cls.AGENTS_DIRECTORY_NAME
             / cls.EXECUTOR_PROMPT_FILENAME,
             workspace_root / cls.AUDIT_DIRECTORY_NAME,
-            workspace_root / cls.MEMORY_FILENAME,
+            workspace_root / cls.RUNTIME_STATE_FILENAME,
             workspace_root / cls.HISTORY_FILENAME,
             workspace_root / cls.RESOURCES_DIRECTORY_NAME,
             workspace_root / cls.REQUEST_DIRECTORY_NAME,

@@ -86,7 +86,7 @@ def test_decide_result_requires_evidence_and_declared_outcome() -> None:
     valid = NodeResult(
         summary="The EI rule is valid.",
         outcome="valid",
-        evidence_refs=["/memory.md#year_to_date_ei"],
+        evidence_refs=["runtime-state:year_to_date_ei"],
     )
     assert validate_node_result(valid, node) is valid
     with pytest.raises(NodeResultCategoryError, match="evidence"):
@@ -99,7 +99,7 @@ def test_decide_result_requires_evidence_and_declared_outcome() -> None:
             NodeResult(
                 summary="Decision.",
                 outcome="undeclared",
-                evidence_refs=["/memory.md#value"],
+                evidence_refs=["runtime-state:value"],
             ),
             node,
         )

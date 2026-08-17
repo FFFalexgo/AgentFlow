@@ -12,6 +12,7 @@ from typing import Any, cast
 from botocore.exceptions import BotoCoreError
 from langchain_aws import ChatBedrockConverse
 from langgraph.checkpoint.sqlite import SqliteSaver
+from langchain_core.tools import BaseTool
 from openai_codex import Codex, CodexError
 
 from aws import (
@@ -318,6 +319,9 @@ def _coordinator(
     provider: str | None = None,
     *,
     record_model_calls: bool = False,
+    tools: Sequence[BaseTool] = (),
+    executor_model: str | None = None,
+    executor_reasoning_effort: str | None = None,
 ) -> ExecutionCoordinator:
     if provider is not None and provider not in SUPPORTED_MODEL_PROVIDERS:
         raise ValueError(f"Unsupported model provider: {provider!r}.")
@@ -339,15 +343,21 @@ def _coordinator(
 
     def build_model(
         agent_settings: AgentModelSettings,
+        model_override: str | None = None,
+        reasoning_override: str | None = None,
     ) -> tuple[Any, str, str]:
         nonlocal bedrock_client
-        model_name = agent_settings.model_for(selected_provider)
+        model_name = model_override or agent_settings.model_for(selected_provider)
         if model_name is None:
             raise AgentConfigurationError(
                 f"Selected provider {selected_provider!r} requires a model "
                 "for every configured agent."
             )
-        reasoning_effort = agent_settings.reasoning_for(selected_provider)
+        reasoning_effort = (
+            reasoning_override
+            if reasoning_override is not None
+            else agent_settings.reasoning_for(selected_provider)
+        )
         if selected_provider == "codex" and reasoning_effort is None:
             raise AgentConfigurationError(
                 "Selected Codex provider requires a reasoning level for "
@@ -386,7 +396,11 @@ def _coordinator(
             profile_key = "amazon_bedrock"
         return model, model_id, profile_key
 
-    model, model_id, profile_key = build_model(executor_settings)
+    model, model_id, profile_key = build_model(
+        executor_settings,
+        executor_model,
+        executor_reasoning_effort,
+    )
     hook_model, hook_model_id, hook_profile_key = build_model(hook_settings)
     checkpointer = SqliteSaver(
         sqlite3.connect(
@@ -402,6 +416,7 @@ def _coordinator(
         checkpointer=checkpointer,
         reasoning_effort=executor_settings.reasoning_for(selected_provider),
         record_model_calls=record_model_calls,
+        tools=tools,
     )
     hook = HookExecutor(
         workspace=workspace,

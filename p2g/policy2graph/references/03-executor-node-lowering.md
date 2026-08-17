@@ -1,32 +1,66 @@
 # 03 — Executor Node Lowering
 
-> Node authoring rules. This resource implements §4.7 and §4.9 of the plan. Read it with `02` (classification) and `04` (routing and memory).
+Each target node carries authoring identifiers plus executor fields and one generated `output_schema`. The compiler removes authoring-only fields from `graph.json` and places the schema under `overlay.nodes.<node_id>.output_schema`.
 
-Each target node in the authoring plan carries authoring fields (`node_id`, `segment_id`, `source_item_ids`) plus the executor node fields below. The compiler drops the authoring fields and keeps only the executor fields.
+## Prompt grounding
+
+The node agent cannot read the source Policy. Its prompt must therefore be self-contained.
+
+For every cited `node` source item and every assigned `info` item:
+
+1. Copy the exact Policy text into the prompt.
+2. Preserve punctuation, modal verbs, thresholds, exceptions, and defined terms.
+3. Add only minimal operational framing that tells the agent what to do with the quoted text.
+4. Never replace the quote with a paraphrase, interpretation, summary, or stronger/weaker rule.
+
+`policy_refs` and source-item IDs are provenance; they do not replace quoted Policy content.
 
 ## Required node fields
 
-- `title` — a concise, reader-facing operation name.
-- `category` — `observe`, `process`, or `decide`.
-- `prompt` — a complete, self-contained instruction grounded in the policy. The node agent has no access to the source policy, so the prompt must contain everything needed to execute the node. Policy references are provenance, not a substitute for prompt content.
-- `result_requirement` — the semantic result the node must return.
-- `policy_refs` — at least one `{ source_id, segment_id }`, both resolving to declared entries.
-- `knowledge_refs` — empty unless approved, resolvable references are supplied.
-- `skills` — empty unless approved, resolvable bindings are supplied.
-- `control` — the node control object (default `on_missing_input: needs_review`, `on_invalid_output: retry`, `on_error: needs_review`, `max_attempts: 2`).
-- `next` for Observe/Process, or `branches` for Decide (see `04`).
+- `title`, `category`, `prompt`, and `result_requirement`.
+- `policy_refs`, `knowledge_refs`, `skills`, and `control`.
+- `next` for Observe/Process or `branches` for Decide.
+- `output_schema`: a valid Draft 2020-12 JSON Schema for the complete `NodeResult` object.
 
-## Result requirements by category
+## NodeResult contract
 
-`outcome` is a **Decide-only routing selector**: it must equal one of the node's branch keys and it chooses the successor. It is not a validity flag or a general result field. The runtime **rejects** an Observe or Process result that sets `outcome` (`validate_node_result` in `executor.validation`). A valid/invalid or pass/fail finding is therefore reported in the `summary` (optionally tagged with `reason_codes`), never in `outcome`. Do not phrase an Observe or Process result requirement in a way that asks for an outcome, a verdict field, or a single-word status token.
+The runtime first parses the fixed structured envelope and then validates the same object against the node schema:
 
-- **Observe** — require a summary and at least one evidence reference. The runtime rejects a successful Observe result without `evidence_refs`, so state the evidence the node must cite. Do not request an `outcome`; record any finding in the summary.
-- **Process** — require a summary of the produced work; evidence and reason codes are optional. A check that records a valid/invalid or pass/fail finding without changing routing is a Process node; state that the summary must report the finding, and do not request an `outcome`.
-- **Decide** — require a summary, at least one evidence reference, and a bounded `outcome` equal to one branch key. The runtime rejects a successful Decide result without evidence. Author a Decide only when outcomes route differently (see `04`); a pass/fail finding that does not change routing is a Process node, not a Decide.
+```json
+{
+  "summary": "string",
+  "outcome": "decide_branch_key only",
+  "evidence_refs": ["string"],
+  "reason_codes": ["identifier"],
+  "state_updates": {"dynamic.key": "any JSON value"}
+}
+```
 
-## Grounding and references
+Generate the schema from the quoted Policy clauses, node category, result requirement, and route definitions:
 
-- Author the prompt directly from the authoritative policy. Do not defer instruction detail to `policy_refs`.
-- Cite the `source_item_ids` the node is grounded in; every `node`-disposition source item must be cited by at least one node.
-- Bind a `skill` only when it is approved and resolvable; otherwise leave `skills` empty and let the human overlay add bindings later.
-- Reusable values a node needs at runtime come from `memory.md` predefined variables (see `04`), not from the source policy.
+- Require `summary`, `evidence_refs`, `reason_codes`, and `state_updates`.
+- Observe requires at least one evidence reference and forbids `outcome`.
+- Process forbids `outcome`; evidence may be empty.
+- Decide requires evidence and `outcome`; set its enum to the exact branch keys.
+- Constrain stable Policy-defined values, reason codes, arrays, and state-update properties where the source supports them.
+- Permit dynamic state keys only when the Policy cannot determine them during authoring. Never invent a semantic field merely to make a schema look detailed.
+- Set top-level `additionalProperties` to `false`; the fixed `NodeResult` envelope is closed.
+
+Example Process schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "evidence_refs", "reason_codes", "state_updates"],
+  "properties": {
+    "summary": {"type": "string", "minLength": 1},
+    "evidence_refs": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "reason_codes": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "state_updates": {"type": "object", "additionalProperties": true}
+  }
+}
+```
+
+The executor includes this schema in the node system prompt as the required output format and treats a nonconforming result as `invalid_output` under the node control policy.

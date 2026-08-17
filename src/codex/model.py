@@ -3,8 +3,11 @@
 import json
 import threading
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 from typing import Any
 from uuid import uuid4
 
@@ -45,6 +48,13 @@ class CodexAppServerChatModel(BaseChatModel):
     _effective_model_name: str = PrivateAttr(default="subscription-default")
     _effective_reasoning_effort: str = PrivateAttr(default="unspecified")
     _lock: threading.Lock = PrivateAttr(default_factory=threading.Lock)
+    _metrics_lock: threading.Lock = PrivateAttr(default_factory=threading.Lock)
+    _task_context: ContextVar[str | None] = PrivateAttr(
+        default_factory=lambda: ContextVar("codex_benchmark_task", default=None)
+    )
+    _task_metrics: dict[str, dict[str, int | float]] = PrivateAttr(
+        default_factory=dict
+    )
 
     @property
     def _llm_type(self) -> str:
@@ -91,6 +101,32 @@ class CodexAppServerChatModel(BaseChatModel):
             **kwargs,
         )
 
+    @contextmanager
+    def track_task(self, task_key: str):
+        """Associate model usage and wall time with one benchmark task."""
+
+        token = self._task_context.set(task_key)
+        started_at = perf_counter()
+        with self._metrics_lock:
+            self._task_metrics.setdefault(task_key, _empty_task_metrics())
+        try:
+            yield
+        finally:
+            elapsed = perf_counter() - started_at
+            with self._metrics_lock:
+                metrics = self._task_metrics[task_key]
+                metrics["execution_time_seconds"] += elapsed
+            self._task_context.reset(token)
+
+    def benchmark_task_metrics(self) -> dict[str, dict[str, int | float]]:
+        """Return an isolated snapshot of task-scoped benchmark metrics."""
+
+        with self._metrics_lock:
+            return {
+                task_key: dict(metrics)
+                for task_key, metrics in self._task_metrics.items()
+            }
+
     def close(self) -> None:
         """Stop the lazily created app-server process, if present."""
 
@@ -113,8 +149,9 @@ class CodexAppServerChatModel(BaseChatModel):
         if self.reasoning_effort is not None:
             thread_config["model_reasoning_effort"] = self.reasoning_effort
 
-        with self._lock, TemporaryDirectory(
-            prefix="policy-codex-provider-"
+        with TemporaryDirectory(
+            prefix="policy-codex-provider-",
+            ignore_cleanup_errors=True,
         ) as directory:
             client = self._get_client()
             thread = client.thread_start(
@@ -159,6 +196,7 @@ class CodexAppServerChatModel(BaseChatModel):
                 "metrics": {"latencyMs": result.duration_ms or 0},
             },
         )
+        self._record_benchmark_usage(message)
         return ChatResult(
             generations=[ChatGeneration(message=message)],
             llm_output={
@@ -167,54 +205,79 @@ class CodexAppServerChatModel(BaseChatModel):
             },
         )
 
-    def _get_client(self) -> Codex:
-        if self._client is not None:
-            return self._client
-
-        client = Codex(
-            CodexConfig(
-                config_overrides=('web_search="disabled"',),
-            )
+    def _record_benchmark_usage(self, message: AIMessage) -> None:
+        task_key = self._task_context.get()
+        if task_key is None:
+            return
+        usage = message.usage_metadata or {}
+        details = usage.get("input_token_details") or {}
+        metrics_value = message.response_metadata.get("metrics") or {}
+        latency_ms = (
+            int(metrics_value.get("latencyMs", 0))
+            if isinstance(metrics_value, Mapping)
+            else 0
         )
-        account = client.account()
-        if account.requires_openai_auth and account.account is None:
-            client.close()
-            raise CodexProviderError(
-                "Codex app-server is not authenticated. Run "
-                "'python -m executor codex-login' and sign in with ChatGPT."
+        with self._metrics_lock:
+            metrics = self._task_metrics.setdefault(
+                task_key,
+                _empty_task_metrics(),
             )
-        catalog = client.models()
-        if self.model_name:
-            selected = next(
-                (
-                    item
-                    for item in catalog.data
-                    if self.model_name in {item.id, item.model}
-                ),
-                None,
+            metrics["model_call_count"] += 1
+            metrics["input_tokens"] += int(usage.get("input_tokens", 0))
+            metrics["output_tokens"] += int(usage.get("output_tokens", 0))
+            metrics["total_tokens"] += int(usage.get("total_tokens", 0))
+            metrics["cache_read_tokens"] += int(details.get("cache_read", 0))
+            metrics["model_latency_ms"] += latency_ms
+
+    def _get_client(self) -> Codex:
+        with self._lock:
+            if self._client is not None:
+                return self._client
+
+            client = Codex(
+                CodexConfig(
+                    config_overrides=('web_search="disabled"',),
+                )
             )
-        else:
-            selected = next(
-                (item for item in catalog.data if item.is_default),
-                None,
-            )
-        if selected is None:
-            client.close()
-            raise CodexProviderError(
-                f"Codex app-server did not report model {self.model_name!r}."
-            )
-        self._effective_model_name = selected.model
-        if self.reasoning_effort is not None:
-            self._effective_reasoning_effort = self.reasoning_effort
-        else:
-            effort = selected.default_reasoning_effort
-            self._effective_reasoning_effort = getattr(
-                effort,
-                "value",
-                str(effort),
-            )
-        self._client = client
-        return client
+            account = client.account()
+            if account.requires_openai_auth and account.account is None:
+                client.close()
+                raise CodexProviderError(
+                    "Codex app-server is not authenticated. Run "
+                    "'python -m executor codex-login' and sign in with ChatGPT."
+                )
+            catalog = client.models()
+            if self.model_name:
+                selected = next(
+                    (
+                        item
+                        for item in catalog.data
+                        if self.model_name in {item.id, item.model}
+                    ),
+                    None,
+                )
+            else:
+                selected = next(
+                    (item for item in catalog.data if item.is_default),
+                    None,
+                )
+            if selected is None:
+                client.close()
+                raise CodexProviderError(
+                    f"Codex app-server did not report model {self.model_name!r}."
+                )
+            self._effective_model_name = selected.model
+            if self.reasoning_effort is not None:
+                self._effective_reasoning_effort = self.reasoning_effort
+            else:
+                effort = selected.default_reasoning_effort
+                self._effective_reasoning_effort = getattr(
+                    effort,
+                    "value",
+                    str(effort),
+                )
+            self._client = client
+            return client
 
 
 def _build_prompt(
@@ -241,6 +304,18 @@ def _build_prompt(
         + json.dumps(payload, ensure_ascii=False, default=str)
     )
     return prompt, images
+
+
+def _empty_task_metrics() -> dict[str, int | float]:
+    return {
+        "model_call_count": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0,
+        "cache_read_tokens": 0,
+        "model_latency_ms": 0,
+        "execution_time_seconds": 0.0,
+    }
 
 
 def _serialize_messages(

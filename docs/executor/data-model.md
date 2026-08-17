@@ -149,7 +149,7 @@ This produces a set of deterministic, non-converging paths with branching decisi
 
 ## Overlay
 
-An overlay is optional, human-owned, and additive. It cannot replace graph prompts, controls, categories, or routes.
+An overlay is optional and graph-bound. It carries generated node output contracts and human-owned additive content; it cannot replace graph prompts, controls, categories, or routes.
 
 ### Shape
 
@@ -165,6 +165,7 @@ An overlay is optional, human-owned, and additive. It cannot replace graph promp
 | `nodes.<id>.guidance` | string, optional | Added only to that node's instruction when non-blank. |
 | `nodes.<id>.knowledge_refs` | unique array, optional | Appended to graph references, deduplicated by `ref`. |
 | `nodes.<id>.skills` | unique array, optional | Appended to graph skill names without duplicates. |
+| `nodes.<id>.output_schema` | JSON Schema object, optional | Included in the node prompt and enforced against the complete `NodeResult`. |
 
 ### Merge order
 
@@ -190,6 +191,7 @@ Graph items appear first. Overlay knowledge references are appended only when th
 | `node` | Deep copy from graph | dictionary | Prompt assembly, category validation, route and control decisions. |
 | `graph_guidance` | Overlay | string | Prompt assembly. |
 | `node_guidance` | Overlay node | string | Prompt assembly. |
+| `output_schema` | Overlay node | copied dictionary or `None` | Prompt assembly and post-parse result validation. |
 | `knowledge_refs` | Graph plus overlay | tuple of dictionaries | Resolved contract data; not independently mounted or fetched by current `NodeExecutor`. |
 | `skill_names` | Graph plus overlay | tuple of strings | Workspace-registry lookup and `/skills` backend construction. |
 
@@ -205,8 +207,9 @@ The model returns a `NodeResult` through the Deep Agent structured response.
 | `outcome` | identifier or null | `None` | 1 to 128 characters; lowercase identifier syntax. |
 | `evidence_refs` | list of strings | Empty list | At most 50 unique values; each 1 to 2,048 stripped characters. |
 | `reason_codes` | list of identifiers | Empty list | At most 50 unique values; each 1 to 128 characters. |
+| `state_updates` | JSON object | Empty object | At most 100 dynamic keys proposed for executor-owned runtime state. |
 
-Unknown fields are forbidden. List uniqueness is enforced by a model-level validator. Category-specific requirements are enforced separately by `validate_node_result()`.
+Unknown fields are forbidden. List uniqueness is enforced by a model-level validator. Category-specific requirements are enforced by `validate_node_result()` and an optional overlay output contract is enforced by `validate_node_output_schema()`.
 
 `missing_input` has special control meaning when present in `reason_codes`: the coordinator records a failure with no semantic result, even if the remaining fields would otherwise satisfy the category.
 
@@ -248,7 +251,7 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 
 ### Nested audit records
 
-Lifecycle-hook entries reuse node ID, attempt, timing, status, agent, usage, and error concepts. Their `result` is a `HookResult` containing a summary and an optional complete memory replacement. They use `hook_class` for the audited `<path>:<class>` reference and omit graph category and routing fields.
+Lifecycle-hook entries reuse node ID, attempt, timing, status, agent, usage, and error concepts. Their `result` is a `HookResult` containing a summary and optional dynamic state updates. They use `hook_class` for the audited `<path>:<class>` reference and omit graph category and routing fields.
 
 Every hook-history entry contains `node_id`, `hook_class`, `attempt`, `status`, `started_at`, `completed_at`, `result`, `agent_record`, `usage`, and `errors`. Deterministic hooks store null `agent_record` and `usage` values. Agent-backed hooks record identity and aggregate usage. Completed hooks require a result and no errors; failed hooks require a null result and at least one error.
 
@@ -290,15 +293,15 @@ flowchart TD
     PP -->|byte snapshots| AU["workspace/audit"]
     GR["Graph resources"] -->|copy, reject symlinks| RS["workspace/resources"]
     RR["RunRequest"] -->|metadata and selected retention| RQ["workspace/request"]
-    MT["package memory.md"] -->|replace one execution placeholder| MEM["workspace/memory.md"]
     GP["Bundled executor guidance"] --> EP["workspace/.agents/executor.md"]
     PG --> HM["History metadata"]
     PG --> CO["Coordinator routing"]
     RS --> AG["Current node agent"]
     RQ -->|bounded document tools| AG
-    MEM <--> AG
+    ST["workspace/runtime-state.json"] -->|inject current JSON| AG
     NH["workspace/node-history.json"] --> AG
-    AG -->|NodeResult| CO
+    AG -->|NodeResult + state_updates| CO
+    CO -->|merge validated updates| ST
     CO -->|atomic append| NH
     CP["Raw SQLite checkpoints"] -->|interruption evidence only| CO
 ```

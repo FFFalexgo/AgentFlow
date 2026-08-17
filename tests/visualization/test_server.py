@@ -99,6 +99,27 @@ def test_bootstrap_omits_legacy_input_catalog() -> None:
     assert "input_packages" not in bootstrap
 
 
+def test_list_packages_includes_valid_graph_without_legacy_memory_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        server_module,
+        "GRAPH_SEARCH_ROOT",
+        server_module.PROJECT_ROOT / "graph",
+    )
+
+    packages = VisualizationState().list_packages()
+
+    assert packages == [
+        {
+            "path": "graph/referral_abuse_detection_v2",
+            "graph_id": "referral_abuse_detection_v2",
+            "policy_id": "referral_abuse_detection_v2",
+            "version": "1.0.0",
+        }
+    ]
+
+
 def test_temporary_credentials_require_access_key_pair() -> None:
     with pytest.raises(APIError) as error:
         BedrockCredentials.from_payload(

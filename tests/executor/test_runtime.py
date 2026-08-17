@@ -175,6 +175,41 @@ def test_invalid_output_retries_and_preserves_attempt_numbering(
     )
 
 
+def test_output_schema_failure_uses_invalid_output_control(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    output_schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "summary",
+            "evidence_refs",
+            "reason_codes",
+            "state_updates",
+        ],
+        "properties": {
+            "summary": {"type": "string", "pattern": "^approved$"},
+            "evidence_refs": {"type": "array"},
+            "reason_codes": {"type": "array"},
+            "state_updates": {"type": "object"},
+        },
+    }
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={"process": node("process")},
+        output_schemas={"process": output_schema},
+    )
+    runner = ScriptedRunner({"process": [{"summary": "rejected"}]})
+
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == "failed"
+    assert workspace.history.entries[0]["errors"][0]["code"] == "invalid_output"
+    assert "does not match" in workspace.history.entries[0]["errors"][0]["message"]
+
+
 @pytest.mark.parametrize(
     ("action", "expected"),
     [("needs_review", "needs_review"), ("fail", "failed")],
@@ -247,6 +282,40 @@ def test_missing_input_uses_declared_control(
     assert entry["next_nodes"] == []
 
 
+def test_missing_input_retries_once_then_completes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={
+            "process": node(
+                "process",
+                node_control=control(missing="retry", max_attempts=2),
+            )
+        },
+    )
+    runner = ScriptedRunner(
+        {
+            "process": [
+                {
+                    "summary": "Required case field is absent.",
+                    "reason_codes": ["missing_input"],
+                },
+                {"summary": "Recovered."},
+            ]
+        }
+    )
+
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == "completed"
+    assert [entry["attempt"] for entry in workspace.history.entries] == [1, 2]
+    assert workspace.history.entries[0]["errors"][0]["retryable"] is True
+    assert workspace.history.entries[1]["status"] == "completed"
+
+
 def test_invocation_retry_exhaustion_is_terminal_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -272,7 +341,7 @@ def test_invocation_retry_exhaustion_is_terminal_failure(
     assert workspace.history.entries[-1]["errors"][0]["retryable"] is False
 
 
-def test_retry_preserves_memory_written_by_failed_attempt(
+def test_retry_applies_runtime_state_only_from_completed_attempt(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -287,29 +356,26 @@ def test_retry_preserves_memory_written_by_failed_attempt(
         },
     )
 
-    class MemoryRunner:
+    class StateRunner:
         def run_attempt(self, *, node, attempt, messages):
             if attempt == 1:
-                workspace.memory_path.write_text(
-                    "Failed-attempt memory.\n",
-                    encoding="utf-8",
-                )
                 raise RuntimeError("Retry me.")
-            assert workspace.memory_path.read_text(encoding="utf-8") == (
-                "Failed-attempt memory.\n"
-            )
             return {
                 "structured_response": {
-                    "summary": "Recovered using current memory."
+                    "summary": "Recovered.",
+                    "state_updates": {"recovered": True},
                 }
             }
 
-    status = coordinator(workspace, MemoryRunner(), monkeypatch).run()
+    status = coordinator(workspace, StateRunner(), monkeypatch).run()
 
     assert status == "completed"
-    assert workspace.memory_path.read_text(encoding="utf-8") == (
-        "Failed-attempt memory.\n"
-    )
+    assert workspace.runtime_state()["recovered"] is True
+    assert workspace.runtime_state()["node_result.process"] == {
+        "summary": "Recovered.",
+        "evidence_refs": [],
+        "reason_codes": [],
+    }
 
 
 @pytest.mark.parametrize(

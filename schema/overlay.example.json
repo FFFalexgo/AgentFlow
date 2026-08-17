@@ -4,7 +4,7 @@
     "version": "1.0.0",
     "target_graph": {
       "graph_id": "paystub_ei_validation",
-      "graph_hash": "sha256:0a5f52abce9d0abba4e4fd4e1ea81d7cb87a39d247ea3192efbf748e50c7b699"
+      "graph_hash": "sha256:a9468c68617adbe440460375f8242c9067ff94e007aad6fc07c9fda03807395c"
     }
   },
   "graph_guidance": "When required evidence is missing or ambiguous, preserve the uncertainty and do not infer a favorable policy outcome.",
@@ -22,7 +22,51 @@
       ],
       "skills": [
         "ei_exception_review"
-      ]
+      ],
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "outcome",
+          "evidence_refs",
+          "reason_codes",
+          "state_updates"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "outcome": {
+            "enum": [
+              "within_cap",
+              "over_cap",
+              "insufficient_evidence"
+            ]
+          },
+          "evidence_refs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason_codes": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "state_updates": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
     }
   }
 }

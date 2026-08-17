@@ -12,7 +12,6 @@
     "source_items",
     "target_nodes",
     "entry_nodes",
-    "memory_variables",
     "topology_transformations",
     "warnings",
     "review_status"
@@ -44,10 +43,6 @@
       "uniqueItems": true,
       "items": { "$ref": "#/$defs/Identifier" }
     },
-    "memory_variables": {
-      "type": "array",
-      "items": { "$ref": "#/$defs/MemoryVariable" }
-    },
     "topology_transformations": {
       "type": "array",
       "items": { "$ref": "#/$defs/TopologyTransformation" }
@@ -58,7 +53,7 @@
     },
     "review_status": {
       "type": "string",
-      "enum": ["generated", "needs_review"]
+      "enum": ["generated"]
     }
   },
   "$defs": {
@@ -127,11 +122,24 @@
         "text": { "type": "string", "minLength": 1 },
         "disposition": {
           "type": "string",
-          "enum": ["node", "memory", "descriptive", "excluded"]
+          "enum": ["node", "info", "descriptive", "excluded"]
         },
-        "disposition_reason": { "type": "string", "minLength": 1 }
+        "disposition_reason": { "type": "string", "minLength": 1 },
+        "consuming_node_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Identifier" }
+        }
       },
       "allOf": [
+        {
+          "if": {
+            "properties": { "disposition": { "const": "info" } },
+            "required": ["disposition"]
+          },
+          "then": { "required": ["consuming_node_ids"] }
+        },
         {
           "if": {
             "properties": { "disposition": { "const": "excluded" } },
@@ -152,6 +160,7 @@
         "category",
         "prompt",
         "result_requirement",
+        "output_schema",
         "policy_refs",
         "knowledge_refs",
         "skills",
@@ -170,6 +179,11 @@
         "category": { "$ref": "#/$defs/Category" },
         "prompt": { "type": "string", "minLength": 1 },
         "result_requirement": { "type": "string", "minLength": 1 },
+        "output_schema": {
+          "description": "Draft 2020-12 JSON Schema for the complete NodeResult object. The compiler places it in overlay.json.",
+          "type": "object",
+          "minProperties": 1
+        },
         "policy_refs": {
           "type": "array",
           "minItems": 1,
@@ -231,15 +245,15 @@
       "properties": {
         "on_missing_input": {
           "type": "string",
-          "enum": ["block", "needs_review", "fail"]
+          "enum": ["retry", "block", "fail"]
         },
         "on_invalid_output": {
           "type": "string",
-          "enum": ["retry", "needs_review", "fail"]
+          "enum": ["retry", "fail"]
         },
         "on_error": {
           "type": "string",
-          "enum": ["retry", "needs_review", "fail"]
+          "enum": ["retry", "fail"]
         },
         "max_attempts": { "type": "integer", "minimum": 1 }
       }
@@ -264,37 +278,6 @@
         "description": { "type": "string", "minLength": 1 },
         "next": { "$ref": "#/$defs/NextNodeList" }
       }
-    },
-    "MemoryVariable": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["name", "definition", "scope", "kind", "consuming_node_ids"],
-      "properties": {
-        "name": { "$ref": "#/$defs/Identifier" },
-        "definition": { "type": "string", "minLength": 1 },
-        "scope": { "type": "string", "minLength": 1 },
-        "kind": {
-          "type": "string",
-          "enum": ["static", "runtime"]
-        },
-        "value": { "type": "string" },
-        "consuming_node_ids": {
-          "type": "array",
-          "description": "Every node that consumes the variable. A runtime value requires at least one consumer distinct from its producing node; a policy-defined static value requires at least two consumers.",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": { "$ref": "#/$defs/Identifier" }
-        }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": { "kind": { "const": "static" } },
-            "required": ["kind"]
-          },
-          "then": { "required": ["value"] }
-        }
-      ]
     },
     "TopologyTransformation": {
       "type": "object",

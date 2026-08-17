@@ -1,4 +1,7 @@
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -113,6 +116,52 @@ def test_app_server_returns_chat_message_and_usage() -> None:
     assert client.thread_arguments["sandbox"].value == "read-only"
     assert client.thread_arguments["approval_mode"].value == "deny_all"
     assert "Review the supplied evidence." in client.prompt
+
+
+def test_app_server_records_task_scoped_benchmark_metrics() -> None:
+    model = CodexAppServerChatModel()
+
+    with model.track_task("ACC1"):
+        model.invoke("Review the supplied evidence.")
+
+    metrics = model.benchmark_task_metrics()["ACC1"]
+    assert metrics["model_call_count"] == 1
+    assert metrics["input_tokens"] == 10
+    assert metrics["output_tokens"] == 4
+    assert metrics["total_tokens"] == 14
+    assert metrics["cache_read_tokens"] == 3
+    assert metrics["model_latency_ms"] == 250
+    assert metrics["execution_time_seconds"] >= 0
+
+
+def test_app_server_ignores_windows_temp_cleanup_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    arguments: dict[str, Any] = {}
+
+    class FakeTemporaryDirectory:
+        def __init__(self, **kwargs: Any) -> None:
+            arguments.update(kwargs)
+
+        def __enter__(self) -> str:
+            return str(tmp_path)
+
+        def __exit__(self, *args: Any) -> None:
+            return None
+
+    monkeypatch.setattr(
+        model_module,
+        "TemporaryDirectory",
+        FakeTemporaryDirectory,
+    )
+
+    CodexAppServerChatModel().invoke("Review the supplied evidence.")
+
+    assert arguments == {
+        "prefix": "policy-codex-provider-",
+        "ignore_cleanup_errors": True,
+    }
 
 
 def test_app_server_exposes_stable_harness_profile_key() -> None:
@@ -243,3 +292,27 @@ def test_close_stops_reused_app_server() -> None:
     assert len(FakeCodex.instances) == 1
     model.close()
     assert FakeCodex.instances[0].closed is True
+
+
+def test_app_server_allows_parallel_turns_on_one_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    barrier = threading.Barrier(2)
+    original_run = FakeThread.run
+
+    def synchronized_run(
+        self: FakeThread,
+        prompt: str,
+        **kwargs: Any,
+    ) -> Any:
+        barrier.wait(timeout=1)
+        return original_run(self, prompt, **kwargs)
+
+    monkeypatch.setattr(FakeThread, "run", synchronized_run)
+    model = CodexAppServerChatModel()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = list(executor.map(model.invoke, ["First", "Second"]))
+
+    assert [response.content for response in responses] == ["Ready.", "Ready."]
+    assert len(FakeCodex.instances) == 1
