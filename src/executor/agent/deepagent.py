@@ -20,7 +20,7 @@ from executor.agent.permissions import (
     DEFAULT_SKILLS_PATH,
     filesystem_permissions,
 )
-from executor.node import NodeExecutionSpec, NodeResult
+from executor.node import NodeExecutionSpec, NodeResult, build_node_result_schema
 from executor.prompt import assemble_node_instruction
 from executor.request import request_document_tools
 from executor.usage import ModelCall, Usage, UsageCallback
@@ -145,6 +145,7 @@ class NodeExecutor:
             node=node.node,
             graph_guidance=node.graph_guidance,
             node_guidance=node.node_guidance,
+            output_schema=node.output_schema,
         )
         system_prompt = (
             f"{self.executor_prompt.rstrip()}\n\n"
@@ -153,6 +154,11 @@ class NodeExecutor:
         backend, permissions, skills = self._resources_for(node)
         self._usage_callback = UsageCallback(
             record_model_calls=self.record_model_calls
+        )
+        response_format = (
+            NodeResult
+            if node.output_schema is None
+            else build_node_result_schema(node.output_schema)
         )
         agent = create_deep_agent(
             model=self.model,
@@ -163,7 +169,7 @@ class NodeExecutor:
             backend=backend,
             permissions=permissions,
             skills=skills,
-            response_format=NodeResult,
+            response_format=response_format,
             checkpointer=self.checkpointer,
         )
         thread_id = f"{self.workspace.execution_id}:{node.node_id}:{attempt}"

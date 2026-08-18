@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from executor.validation import validate_json_schema
 from executor.workspace import ExecutionWorkspace
 
 SummaryText = Annotated[
@@ -55,6 +56,7 @@ class NodeExecutionSpec:
     node_guidance: str = field(init=False)
     knowledge_refs: tuple[dict[str, Any], ...] = field(init=False)
     skill_names: tuple[str, ...] = field(init=False)
+    output_schema: dict[str, Any] | None = field(init=False)
 
     def __post_init__(
         self,
@@ -75,6 +77,13 @@ class NodeExecutionSpec:
         object.__setattr__(self, "node_guidance", workspace.graph.node_guidance(self.node_id))
         object.__setattr__(self, "knowledge_refs", tuple(workspace.graph.knowledge_refs(self.node_id)))
         object.__setattr__(self, "skill_names", tuple(skill_names))
+        output_schema = workspace.graph.output_schema(self.node_id)
+        object.__setattr__(self, "output_schema", output_schema)
+        if output_schema is not None:
+            try:
+                validate_json_schema(output_schema, self.node_id)
+            except ValueError as error:
+                raise NodeExecutionSpecError(str(error)) from error
 
 
 class NodeExecutionSpecError(ValueError):
@@ -88,6 +97,7 @@ class NodeResult(BaseModel):
 
     summary: SummaryText
     outcome: OutcomeText | None = None
+    structured_result: dict[str, Any] | None = None
     evidence_refs: list[ReferenceText] = Field(
         default_factory=list,
         max_length=50,
@@ -106,3 +116,18 @@ class NodeResult(BaseModel):
         if len(self.reason_codes) != len(set(self.reason_codes)):
             raise ValueError("reason_codes must be unique")
         return self
+
+
+def build_node_result_schema(
+    output_schema: dict[str, Any],
+) -> dict[str, Any]:
+    """Add an overlay's structured result to the standard result schema."""
+
+    result_schema = NodeResult.model_json_schema()
+    structured_schema = dict(output_schema)
+    definitions = structured_schema.pop("$defs", None)
+    if definitions:
+        result_schema.setdefault("$defs", {}).update(definitions)
+    result_schema["properties"]["structured_result"] = structured_schema
+    result_schema["required"].append("structured_result")
+    return result_schema

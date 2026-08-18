@@ -196,6 +196,12 @@ class PolicyGraph:
             )
         )
 
+    def output_schema(self, node_id: str) -> dict[str, Any] | None:
+        """Return the overlay output schema for a node, or None."""
+
+        schema = self._overlay_node(node_id).get("output_schema")
+        return copy.deepcopy(schema) if schema else None
+
     def _overlay_node(self, node_id: str) -> dict[str, Any]:
         if self._overlay is None:
             return {}

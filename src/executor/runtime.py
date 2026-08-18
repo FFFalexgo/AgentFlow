@@ -7,7 +7,7 @@ from typing import Any, Literal
 from executor.agent.deepagent import NodeExecutor
 from executor.hooks import HookExecutor
 from executor.node import NodeExecutionSpec, NodeExecutionSpecError, NodeResult
-from executor.validation import validate_node_result
+from executor.validation import validate_node_result, validate_structured_result
 from executor.workspace import ExecutionWorkspace
 
 ExecutionStatus = Literal[
@@ -175,6 +175,11 @@ class ExecutionCoordinator:
                     "structured_response."
                 )
             result = NodeResult.model_validate(raw["structured_response"])
+            if spec.output_schema is not None:
+                validate_structured_result(
+                    result.structured_result,
+                    spec.output_schema,
+                )
             if "missing_input" in result.reason_codes:
                 self._record_failure(
                     node_id=node_id,
