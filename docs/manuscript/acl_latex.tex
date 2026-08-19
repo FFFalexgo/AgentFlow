@@ -148,17 +148,23 @@ This separation yields two evaluation targets. \emph{Semantic correctness} conce
 
 \subsection{Scoped Policy Views}
 
-Before evaluation, an LLM-assisted, source-grounded construction procedure produces a candidate execution graph and maps each node $v$ to its supporting policy passages $M(v)$. The graph and source mapping are validated, reviewed, and frozen across all experimental conditions.
+Before evaluation, an LLM-assisted, source-grounded construction procedure produces a candidate execution graph and maps each node $v$ to its supporting policy passages. The graph and source mapping are validated, reviewed, and frozen across all experimental conditions.
 
-To study policy scoping, we hold the graph and all node interfaces fixed while varying only the policy-bearing text shown to the model:
+Let $M(v)=(m_{v,1},\ldots,m_{v,k_v})$ denote the exact policy passages mapped to node $v$, ordered by their source locations. We define their exact-source rendering as
+\begin{equation}
+S_v=m_{v,1}\Vert\cdots\Vert m_{v,k_v},
+\end{equation}
+where $\Vert$ denotes textual concatenation without rephrasing.
+
+Holding the graph and node interfaces fixed, we vary only the policy-bearing text presented at node $v$:
 \begin{equation}
 \phi_v^F=P,
 \qquad
-\phi_v^S=M(v),
+\phi_v^S=S_v,
 \qquad
-\phi_v^C=C_v.
+\phi_v^C=A_v.
 \end{equation}
-Here, $P$ is the complete policy, $M(v)$ contains the verbatim source passages mapped to node $v$, and $C_v$ is the authored node instruction. The node task, evidence interface, result schema, permitted outcomes, capabilities, routing, and attempt limits remain unchanged across the three graph conditions.
+Here, $P$ is the complete authoritative policy, $S_v$ contains the exact mapped source passages, and $A_v$ is the authored node-local policy instruction derived from those passages. The node task, evidence interface, result schema, permitted outcomes, capabilities, routing, and attempt limits remain unchanged across the three graph conditions.
 
 We evaluate four conditions, summarized in Table~\ref{tab:execution-conditions}.
 
@@ -172,8 +178,8 @@ We evaluate four conditions, summarized in Table~\ref{tab:execution-conditions}.
 \hline
 \textbf{Monolithic} & One agent receives the complete policy and controls reasoning and procedural progression. \\
 \textbf{Graph-F} & The graph controls execution, but every node receives the complete policy $P$. \\
-\textbf{Graph-S} & The same graph presents the exact mapped source $M(v)$ at each node. \\
-\textbf{Graph-C} & The same graph presents the authored instruction $C_v$. \\
+\textbf{Graph-S} & The same graph presents the exact-source rendering $S_v$ at each node. \\
+\textbf{Graph-C} & The same graph presents the authored instruction $A_v$. \\
 \hline
 \end{tabular}
 \caption{Experimental conditions.}
@@ -199,26 +205,23 @@ Do authored node instructions preserve or improve exact-source performance while
 \subsection{Executable Policy Graph}
 \label{sec:typed-graph}
 
-We construct the execution contract offline using an LLM-assisted procedure that semantically decomposes the policy, maps exact source passages to bounded nodes, and authors node instructions and transitions. Deterministic checks validate source coverage, references, schemas, and supported topology. The resulting candidate is reviewed and frozen before runtime; unresolved ambiguity is marked for further review rather than converted into an invented rule. Algorithm~\ref{alg:policy-to-graph} summarizes the construction procedure.
+We construct an executable graph from the authoritative policy using an LLM-assisted, source-grounded procedure. The procedure maps exact policy passages to bounded nodes and authors their instructions and transitions. Deterministic checks validate source coverage, references, schemas, and topology. The resulting graph and source mapping are reviewed and frozen before evaluation. Further construction details are provided in Appendix~\ref{sec:policy2graph-construction}.
 
-% Define the graph, node and edge types, state interface, bounded outcomes,
-% policy provenance, and capability bindings.
-% Graph construction is an enabling step, not the central contribution.
+Each node defines a local task, its available state and evidence, permitted capabilities and outcomes, result requirements, and failure behavior.
 
 \subsection{Compliance-Carrying Execution Nodes}
 \label{sec:node-execution}
 
-% Define the node-local policy context, state projection, skills, tools,
-% evidence requirements, compliance predicates, and typed node result.
-% Distinguish policy authorization from case evidence.
+At runtime, the model reasons only within the current node and returns a typed result. The three graph conditions use the same graph and node interfaces but differ in the policy text presented to the model: Graph-F uses the complete policy, Graph-S uses the exact passages mapped to the node, and Graph-C uses the authored node instruction. All other execution settings remain fixed.
+
+The node contract records the governing policy basis, while the typed result records the local judgment, supporting case evidence, and an outcome when required. This keeps the governing rule distinct from the case information used to apply it.
 
 \subsection{Coordinator-Owned Control}
 \label{sec:coordination}
 
-% Define result validation, route selection, bounded retry, result admission,
-% termination, and the control-conformance invariant.
-% The model never returns a next-node identifier.
-% Do not equate finalized-history admission with transactional external effects.
+The model does not select the next node. The coordinator validates each result and applies the transition declared by the graph. It also controls retries, escalation, termination, and attempt limits.
+
+Each attempt is recorded before execution advances. Thus, the model interprets policy and evidence within a node, while deterministic code controls progression between nodes.
 
 \section{Evaluation}
 \label{sec:evaluation}
@@ -303,6 +306,17 @@ Algorithm~\ref{alg:policy-to-graph} summarizes the implemented policy2graph work
 \State \Return generated $(\mathcal{A},\Pi)$
 \end{algorithmic}
 \end{algorithm}
+
+\subsection{Controlled Policy-View Construction}
+\label{sec:policy-view-construction}
+
+For the controlled policy-view experiment, the harness separates each node's invariant execution interface from its variable policy representation. Let $H_v$ contain the node objective, input and result interfaces, permitted outcomes, evidence requirements, and capability instructions. For policy-view condition $k\in\{F,S,C\}$, the model input is assembled as
+\begin{equation}
+p_v^{(k)}=H_v\oplus x_v\oplus\phi_v^{(k)},
+\end{equation}
+where $x_v$ is the current node-visible case state and evidence, and $\oplus$ denotes deterministic prompt assembly.
+
+For the exact-source condition, $M(v)$ is materialized as an ordered sequence of unique source passages and joined with explicit source delimiters to form $S_v$. No source passage is summarized or rephrased. For the compiled condition, $A_v$ contains the authored policy-bearing instruction grounded in the same mapped source units. The invariant interface $H_v$ is identical across the full-policy, exact-source, and compiled conditions, ensuring that the intervention changes only the policy representation shown to the model.
 
 % ============================================================================
 % DISABLED ACL TEMPLATE FORMATTING GUIDANCE
