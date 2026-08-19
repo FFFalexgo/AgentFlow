@@ -30,6 +30,8 @@
 %Including images in your LaTeX document requires adding
 %additional package(s)
 \usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
 
 % If the title and author information does not fit in the area allocated, uncomment the following
 %
@@ -121,23 +123,83 @@ This setting raises a central design question: which parts of policy execution r
 
 We implement this separation through \emph{graph-structured execution}. The governing instructions are represented as a versioned executable contract. Each node defines a bounded task, its relevant context, available skills and tools, permitted outcomes, and evidence and compliance requirements. The model reasons within the node and returns a typed result. A deterministic coordinator validates the result and controls routing, retries, result admission, and termination. In short, \textit{the LLM owns local meaning while code owns global control}. By encoding task focus, procedural state, permitted capabilities, and compliance requirements at each node, the executable graph supports reliable policy execution as complexity grows.
 
-Accordingly, we define typed execution contracts that bind local semantic decisions to bounded outcomes, evidence obligations, node-scoped capabilities, and admissible transitions. We implement these contracts in a compliance-carrying runtime in which node-local model calls produce typed results and a deterministic coordinator controls result admission, routing, retries, and termination. We evaluate robustness to increasing policy and operational complexity on $\tau^2$-bench and a banking evaluation suite, with ablations of the principal execution mechanisms.
+Accordingly, we make three contributions. First, we define source-grounded, typed execution contracts that bind bounded semantic tasks to governing policy, evidence obligations, permitted outcomes and capabilities, and admissible transitions. Second, we implement a compliance-carrying runtime in which models produce local typed judgments while a deterministic coordinator controls result admission, routing, retries, and termination. Third, we compare end-to-end policy execution with a monolithic full-policy agent and, holding each graph fixed, ablate complete-policy, mapped-source, and authored-node policy views to isolate how node scoping and policy-to-node authoring affect task success, control conformance, reliability, and governing payload.
 
 \section{Problem Formulation}
 \label{sec:problem}
 
-% Define policy, case state, executable capabilities, valid execution trace,
-% policy adherence, and the policy-complexity vector.
-% Formalize the monolithic and graph-structured execution settings.
-% State the central hypothesis: graph-structured execution has a smaller
-% adherence degradation as complexity increases.
-% Separate control correctness from empirical semantic correctness.
+Policy-governed execution requires both correct semantic judgment and adherence to an authorized procedure. A monolithic agent performs both within the same model loop: it interprets policy and case evidence while also tracking the current stage and deciding how execution advances. We instead separate local semantic reasoning from global execution control.
+
+\subsection{Local Reasoning and Global Control}
+
+Let $P$ denote an authoritative policy and $G=(V,E)$ a reviewed execution graph derived from it. Each node $v\in V$ defines a bounded task together with its input and result interfaces, permitted capabilities and outcomes, and execution limits.
+
+At node $v$, the model receives the current case state and evidence $x_v$ together with a policy view $\phi_v$, and returns a local semantic result:
+\begin{equation}
+\hat{y}_v=f_\theta(x_v,\phi_v).
+\end{equation}
+The model does not directly select the next node. After validating the result, the coordinator applies the graph-declared transition
+\begin{equation}
+v'=\delta_G(v,\hat{y}_v),
+\end{equation}
+or invokes the declared retry, escalation, or termination behavior. The model therefore resolves policy meaning within a node, while the coordinator governs procedural progression.
+
+This separation yields two evaluation targets. \emph{Semantic correctness} concerns whether the model interprets the policy and case evidence correctly. \emph{Control conformance} concerns whether execution follows declared outcomes, transitions, attempt limits, and termination rules. A conforming graph trace establishes the latter, but does not by itself prove the former.
+
+\subsection{Scoped Policy Views}
+
+Before evaluation, an LLM-assisted, source-grounded construction procedure produces a candidate execution graph and maps each node $v$ to its supporting policy passages $M(v)$. The graph and source mapping are validated, reviewed, and frozen across all experimental conditions.
+
+To study policy scoping, we hold the graph and all node interfaces fixed while varying only the policy-bearing text shown to the model:
+\begin{equation}
+\phi_v^F=P,
+\qquad
+\phi_v^S=M(v),
+\qquad
+\phi_v^C=C_v.
+\end{equation}
+Here, $P$ is the complete policy, $M(v)$ contains the verbatim source passages mapped to node $v$, and $C_v$ is the authored node instruction. The node task, evidence interface, result schema, permitted outcomes, capabilities, routing, and attempt limits remain unchanged across the three graph conditions.
+
+We evaluate four conditions, summarized in Table~\ref{tab:execution-conditions}.
+
+\begin{table}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}p{0.29\columnwidth}p{0.64\columnwidth}@{}}
+\hline
+\textbf{Condition} & \textbf{Execution setting} \\
+\hline
+\textbf{Monolithic} & One agent receives the complete policy and controls reasoning and procedural progression. \\
+\textbf{Graph-F} & The graph controls execution, but every node receives the complete policy $P$. \\
+\textbf{Graph-S} & The same graph presents the exact mapped source $M(v)$ at each node. \\
+\textbf{Graph-C} & The same graph presents the authored instruction $C_v$. \\
+\hline
+\end{tabular}
+\caption{Experimental conditions.}
+\label{tab:execution-conditions}
+\end{table}
+
+The comparisons form an ablation ladder. Monolithic versus Graph-F examines the effect of externalizing procedural control. Graph-F versus Graph-S examines the net effect of source selection and node scoping. Graph-S versus Graph-C examines the effect of authoring exact source into an executable node instruction. Monolithic versus Graph-C measures the end-to-end effect of the proposed architecture.
+
+This formulation yields three research questions.
+
+\paragraph{RQ1: End-to-end execution.}
+Does graph-structured, node-scoped execution improve task success, control conformance, and repeated-run reliability relative to monolithic full-policy execution?
+
+\paragraph{RQ2: Policy scoping.}
+Holding the graph fixed, how does exact node-mapped policy text affect task success relative to the complete policy?
+
+\paragraph{RQ3: Executable node contracts.}
+Do authored node instructions preserve or improve exact-source performance while reducing the policy payload presented at each call?
 
 \section{Node-Scoped Policy Execution}
 \label{sec:framework}
 
 \subsection{Executable Policy Graph}
 \label{sec:typed-graph}
+
+We construct the execution contract offline using an LLM-assisted procedure that semantically decomposes the policy, maps exact source passages to bounded nodes, and authors node instructions and transitions. Deterministic checks validate source coverage, references, schemas, and supported topology. The resulting candidate is reviewed and frozen before runtime; unresolved ambiguity is marked for further review rather than converted into an invented rule. Algorithm~\ref{alg:policy-to-graph} summarizes the construction procedure.
 
 % Define the graph, node and edge types, state interface, bounded outcomes,
 % policy provenance, and capability bindings.
@@ -208,9 +270,39 @@ Structured workflow systems are closer. JourneyBench executes reviewed SOP DAGs 
 
 \bibliography{custom}
 
-% Optional appendix material. Keep the four-page paper self-contained.
-% \appendix
-% \section{Additional Experimental Details}
+\appendix
+
+\section{Policy2Graph Construction}
+\label{sec:policy2graph-construction}
+
+Algorithm~\ref{alg:policy-to-graph} summarizes the implemented policy2graph workflow. An LLM authors a source-grounded semantic plan, while deterministic commands prepare the source context, validate and compile the plan, validate the executor package, and render review artifacts. The workflow returns generated artifacts or \textsc{NeedsReview}; human review and experimental freezing occur afterward.
+
+\begin{algorithm}[t]
+\caption{Policy-to-graph Workflow}
+\label{alg:policy-to-graph}
+\small
+\begin{algorithmic}[1]
+\Require Authoritative Markdown policy $P$
+\Ensure Generated package $\mathcal{A}$ and authoring plan $\Pi$, or \textsc{NeedsReview}
+\State Preserve $P$; derive candidate identity and source metadata
+\State Segment $P$ by meaning; record exact text and source locators
+\State Extract every substantive procedural source item
+\State Assign each item to \texttt{node}, \texttt{memory}, \texttt{descriptive}, or \texttt{excluded}
+\State Author source-grounded \texttt{observe}, \texttt{process}, and \texttt{decide} nodes
+\State Record each node's source-item links, inducing $M(v)$
+\State Author prompts, result contracts, control, routes, and shared memory
+\State Resolve topology by faithful absorption, serialization, or duplication
+\State Record topology transformations and construction warnings in $\Pi$
+\If{authority or identity is ambiguous, or unsupported cycles, concurrency, or fan-in remain}
+    \State \Return \textsc{NeedsReview}
+\EndIf
+\State Validate $\Pi$'s schema, references, source coverage, and grounding
+\State Deterministically compile $\Pi$ into graph, memory, empty overlay, and preserved policy
+\State Validate graph topology, package contracts, and executor loadability
+\State Render route, node, branch, and memory catalogs for review
+\State \Return generated $(\mathcal{A},\Pi)$
+\end{algorithmic}
+\end{algorithm}
 
 % ============================================================================
 % DISABLED ACL TEMPLATE FORMATTING GUIDANCE
