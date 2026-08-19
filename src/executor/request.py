@@ -76,7 +76,7 @@ class RequestDocument:
         return result
 
     def read(self, offset: int, limit: int) -> bytes:
-        """Read a bounded byte range without changing storage."""
+        """Read at most limit bytes from a zero-based offset."""
 
         if isinstance(self.value, bytes):
             return self.value[offset : offset + limit]
@@ -156,24 +156,45 @@ def request_document_tools(
 
     @tool("list_request_documents")
     def list_request_documents_tool() -> str:
-        """List the request documents available to this execution."""
+        """List request documents available to the current execution.
+
+        Call this before read_request_document to discover each document's
+        logical path, filename, media type, and byte size. The returned paths
+        are stable references and do not expose local filesystem locations.
+
+        Returns:
+            A JSON array containing metadata for every request document.
+        """
 
         return json.dumps(
             list_request_documents(documents),
             ensure_ascii=False,
         )
 
-    @tool("read_request_document")
+    @tool("read_request_document", parse_docstring=True)
     def read_request_document_tool(
         relative_path: str,
-        offset: int = 0,
+        offset: int = -1,
         limit: int = 16_000,
     ) -> str | list[dict[str, Any]]:
-        """Read bounded text or open one image/document by logical path."""
+        """Read an entire request document or an optional byte chunk.
 
-        if offset < 0 or offset > MAX_DOCUMENT_BYTES:
-            raise ValueError("offset is outside the supported range")
-        if limit < 1 or limit > MAX_TEXT_CHUNK_BYTES:
+        By default, this returns the complete document up to the executor's
+        12 MB maximum. Text-like documents return decoded text. Images and
+        supported office or PDF documents return model-compatible content
+        blocks. Use chunked reading only when a smaller text range is useful.
+
+        Args:
+            relative_path: Logical path returned by list_request_documents.
+            offset: Use -1 to read the entire file, or a nonnegative value to
+                start a chunked read at that zero-based byte position.
+            limit: Maximum bytes to return for a chunked read. Used only when
+                offset is nonnegative.
+        """
+
+        if offset < -1 or offset > MAX_DOCUMENT_BYTES:
+            raise ValueError("offset must be -1 or within the supported range")
+        if offset >= 0 and (limit < 1 or limit > MAX_TEXT_CHUNK_BYTES):
             raise ValueError(
                 f"limit must be between 1 and {MAX_TEXT_CHUNK_BYTES} bytes"
             )
@@ -187,7 +208,9 @@ def request_document_tools(
             data = document.read(0, MAX_DOCUMENT_BYTES)
             encoded = base64.b64encode(data).decode("ascii")
         else:
-            data = document.read(offset, limit)
+            read_offset = 0 if offset == -1 else offset
+            read_limit = MAX_DOCUMENT_BYTES if offset == -1 else limit
+            data = document.read(read_offset, read_limit)
 
         if is_image:
             return [

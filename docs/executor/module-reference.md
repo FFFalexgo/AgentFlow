@@ -119,7 +119,7 @@ Important outputs of `initialize()` include an empty graph-bound history and `.c
 
 ## `src/executor/request.py`
 
-This module defines `RequestDocument` and `RunRequest`. A request document contains a logical name, media type, and either uploaded bytes or a caller path. A run request contains text, documents, and the required `retain_documents` boolean. The module validates safe unique names, existing non-symlink paths, explicit retention, and non-empty requests. Plain `list_request_documents()` and `read_request_document()` functions support ordinary Python callers; the reader returns complete bytes. `request_document_tools()` provides equivalent agent tools with bounded text chunking and media formatting.
+This module defines `RequestDocument` and `RunRequest`. A request document contains a logical name, media type, and either uploaded bytes or a caller path. A run request contains text, documents, and the required `retain_documents` boolean. The module validates safe unique names, existing non-symlink paths, explicit retention, and non-empty requests. Plain `list_request_documents()` and `read_request_document()` functions support ordinary Python callers; the reader returns complete bytes. `request_document_tools()` provides equivalent agent tools that read complete files by default, retain optional bounded text chunking, and format supported media.
 
 ## `src/executor/history.py`
 
