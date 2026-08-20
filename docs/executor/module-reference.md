@@ -52,7 +52,7 @@ The CLI `init` command and Python callers create workspaces through `ExecutionWo
 
 `load_agent_model_settings()` validates `config/agents.toml` into one global provider selection and per-agent `AgentModelSettings` values. Each agent can define `aws`, `codex`, and `openrouter` model entries. Codex agents require an explicit reasoning level; OpenRouter reasoning is optional because support varies by model.
 
-## `src/openrouter/model.py`
+## `src/openrouter_client/model.py`
 
 `create_openrouter_model()` loads the ignored repository `.env` file without overriding the process environment, requires `OPENROUTER_API_KEY`, and constructs the dedicated LangChain `ChatOpenRouter` integration with the configured model and optional reasoning effort.
 
@@ -192,9 +192,17 @@ This module performs deterministic current-node prompt assembly and defines no c
 
 | Function | Input | Output | Why and where needed |
 | --- | --- | --- | --- |
-| `assemble_node_instruction()` | Node ID, attempt at least 1, node mapping, optional graph and node guidance | Markdown instruction ending in a newline | Gives each fresh agent only node-varying instructions while the stable behavior contract remains in `guidance/executor.md`. |
+| `assemble_node_instruction()` | Node ID, attempt at least 1, node mapping, optional graph and node guidance, optional prior retry error | Markdown instruction ending in a newline | Gives each fresh agent only node-varying instructions while the stable behavior contract remains in `guidance/executor.md`, and gives retries the concrete validation failure to correct. |
 
-For decide nodes, the function adds outcome names and descriptions. It does not include successor node IDs, preventing the model from taking over routing.
+For decide nodes, the function adds outcome names and descriptions. It does
+not include successor node IDs, preventing the model from taking over routing.
+It identifies outcomes whose declared successor list is empty as terminal for
+the current policy path and instructs the node to complete policy-required side
+effects with available tools before returning that outcome. Leaf non-decide
+nodes receive the same generic completion instruction. The coordinator may
+then advance to another independent entry path when the graph declares
+multiple entries. This behavior is derived from graph topology and does not
+contain policy- or case-specific action IDs.
 
 ## `src/executor/runtime.py`
 
@@ -205,6 +213,7 @@ This module is the deterministic scheduler and control-policy engine.
 | Type | Responsibility | Input | Output/state | Why and where needed |
 | --- | --- | --- | --- | --- |
 | `ExecutionStatus` | Closed terminal-status vocabulary. | N/A | Literal `completed`, `failed`, `blocked`, or `needs_review` | Shared return type and CLI status. |
+| `ConversationExecutionResult` | Report one incremental update's status and graph position. | Coordinator state | `waiting` or terminal status plus current/last node ID | Conversation benchmark progression and exact end-node scoring. |
 | `ExecutionRuntimeError` | Report unsafe run/resume state or impossible routing state. | Message | `RuntimeError` subtype | Prevents silent continuation from inconsistent history. |
 | `ExecutionCoordinator` | Own current position, attempts, status, run/resume loop, routing, and graph-node history finalization. | Keyword-only `ExecutionWorkspace`, `NodeExecutor`, and `HookExecutor` | Stateful coordinator returning `ExecutionStatus` | Central orchestration object used by CLI and Python API. |
 
@@ -215,6 +224,9 @@ This module is the deterministic scheduler and control-policy engine.
 | Constructor | Workspace, configured node executor, and configured hook executor | Validates that all use the same workspace and initializes scheduling state | Keeps model, tools, loading, and checkpoint details outside graph coordination. |
 | `run()` | Empty finalized history | Final status after synchronous loop | Starts a new execution at the first entry node. |
 | `resume()` | Loaded finalized history and raw checkpoint database | Reconstructed or eventual final status | Safely continues interrupted work. |
+| `start_conversation()` | Empty finalized history | Initial `waiting` result at the first entry node | Opens one incremental conversation execution. |
+| `advance_conversation()` | One new string or client/agent message chunk | Advances until `missing_input` or terminal status | Keeps insufficient nodes in place without spending their failure budget. |
+| `finish_conversation()` | Current incremental state | Final current/last node position | Supplies the node ID used by conversation test-case scoring. |
 | `_continue_execution()` | Current coordinator state | Loops until terminal status | Shared run/resume engine. |
 | `_run_current_node()` | Current node and attempt state | Appends success/failure and advances or terminates | Performs preparation, invocation, response parsing, validation, and deterministic routing. |
 | `_record_failure()` | Node/attempt/timestamps, error, control name, invocation flag | Appends failure and optionally sets terminal status | Single implementation of retry and terminal control behavior. |
@@ -229,8 +241,16 @@ This module is the deterministic scheduler and control-policy engine.
 | --- | --- | --- | --- |
 | `_deterministic_route()` | Graph node and validated `NodeResult` | Zero- or one-element next-node list | Ensures route comes only from graph and declared outcome. |
 | `_control_for_error()` | History error code | Control field name | Replays failure policy during resume; missing input and invalid output are specialized, all others use `on_error`. |
+| `_normalize_conversation_messages()` | One string or client/agent message chunk | Standard user/assistant messages | Accepts benchmark role aliases without exposing expected end-node data to the model. |
 
 The coordinator catches ordinary invocation exceptions but intentionally does not catch `BaseException` values such as `KeyboardInterrupt`.
+
+## `src/executor/conversation.py`
+
+| API | Input | Output | Purpose |
+| --- | --- | --- | --- |
+| `ConversationCaseResult` | Expected node, actual node, status, and chunk count | Immutable result record with `passed` | Makes end-node scoring explicit and serializable. |
+| `evaluate_conversation_case()` | Coordinator plus a mapping containing `conversation` and `end_node` | `ConversationCaseResult` | Feeds chunks in order and compares the final graph position exactly; `end_node` is never sent to the model. |
 
 ## `src/executor/usage.py`
 
@@ -300,7 +320,7 @@ This module builds the isolated model runtime for each node attempt.
 | --- | --- | --- | --- | --- |
 | `DeepAgentConfigurationError` | Report invalid model or attempt configuration. | Message | `ValueError` subtype | Fails before unsafe or ambiguous agent construction. |
 | `SkillsIndex` | Minimal backend that lists only selected skill directory names. | Sequence of names | `BackendProtocol` implementation with root-only `ls()` | Prevents node and hook agents from enumerating unselected skills. |
-| `NodeExecutor` | Reuse stable workspace/checkpoint resources while creating a fresh bounded Deep Agent per graph-node attempt. | Workspace, node model, and harness profile key | Model, SQLite saver, prompt, workspace backend, memory source, per-node resource cache | Graph-node execution boundary called by coordinator. |
+| `NodeExecutor` | Reuse stable workspace/checkpoint resources while creating a fresh bounded Deep Agent per graph-node attempt. | Workspace, node model, harness profile key, optional tools, and optional node-to-tool-name mapping | Model, SQLite saver, prompt, workspace backend, memory source, per-node resource cache | Graph-node execution boundary called by coordinator; mapped executions expose only the current node's tools. |
 
 ### `NodeExecutor` operations
 

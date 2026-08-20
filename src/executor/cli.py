@@ -37,7 +37,7 @@ from executor.settings import (
     load_agent_model_settings,
 )
 from executor.workspace import ExecutionWorkspace
-from openrouter import create_openrouter_model
+from openrouter_client import create_openrouter_model
 
 MODEL_PROVIDERS = tuple(sorted(SUPPORTED_MODEL_PROVIDERS))
 
@@ -320,6 +320,7 @@ def _coordinator(
     *,
     record_model_calls: bool = False,
     tools: Sequence[BaseTool] = (),
+    tool_names_by_node: Mapping[str, Sequence[str]] | None = None,
     executor_model: str | None = None,
     executor_reasoning_effort: str | None = None,
 ) -> ExecutionCoordinator:
@@ -417,6 +418,7 @@ def _coordinator(
         reasoning_effort=executor_settings.reasoning_for(selected_provider),
         record_model_calls=record_model_calls,
         tools=tools,
+        tool_names_by_node=tool_names_by_node,
     )
     hook = HookExecutor(
         workspace=workspace,

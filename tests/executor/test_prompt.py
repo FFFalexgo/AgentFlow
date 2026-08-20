@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from typing import Any
 
 from executor.prompt import assemble_node_instruction
@@ -19,8 +21,14 @@ DECIDE_NODE = {
     "prompt": "Decide whether the evidence is valid.",
     "result_requirement": "Return one declared outcome.",
     "branches": {
-        "valid": {"description": "The evidence is valid."},
-        "invalid": {"description": "The evidence is invalid."},
+        "valid": {
+            "description": "The evidence is valid.",
+            "next": ["hidden_route"],
+        },
+        "invalid": {
+            "description": "The evidence is invalid.",
+            "next": ["hidden_route"],
+        },
     },
 }
 
@@ -137,3 +145,82 @@ def test_instruction_includes_required_output_schema() -> None:
     assert "## Required output schema" in assembled
     assert '"summary": {' in assembled
     assert "validates against this schema" in assembled
+
+
+def test_instruction_includes_previous_invalid_output_on_retry() -> None:
+    assembled = assemble_node_instruction(
+        node_id="process",
+        attempt=2,
+        node=PROCESS_NODE,
+        graph_guidance=None,
+        node_guidance=None,
+        retry_error="Malformed NodeResult at column 27.",
+    )
+
+    assert "## Retry correction" in assembled
+    assert "Malformed NodeResult at column 27." in assembled
+    assert "arguments as a JSON object" in assembled
+
+
+def test_decide_instruction_marks_only_process_ending_outcomes() -> None:
+    node = {
+        **DECIDE_NODE,
+        "branches": {
+            "continue": {
+                "description": "Continue processing.",
+                "next": ["next_node"],
+            },
+            "close": {
+                "description": "Complete the required closure and end.",
+                "next": [],
+            },
+        },
+    }
+
+    assembled = instruction("decide", node)
+
+    assert "## Terminal policy-path outcomes" in assembled
+    assert "These outcomes end the current policy path: close." in assembled
+    assert (
+        "Selecting an outcome or writing a summary does not execute" in assembled
+    )
+
+
+def test_terminal_process_instruction_requires_side_effects_before_completion(
+) -> None:
+    node = {**PROCESS_NODE, "next": []}
+
+    assembled = instruction("process", node)
+
+    assert "## Terminal policy-path node" in assembled
+    assert "A summary alone does not execute those actions." in assembled
+
+
+def test_cce0001_marks_every_leaf_route_as_terminal_policy_path() -> None:
+    graph_path = (
+        Path(__file__).resolve().parents[2]
+        / "graph"
+        / "cce0001"
+        / "package"
+        / "graph.json"
+    )
+    graph = json.loads(graph_path.read_text(encoding="utf-8"))
+    terminal_routes = 0
+
+    for node_id, node in graph["nodes"].items():
+        assembled = instruction(node_id, node)
+        if node["category"] == "decide":
+            terminal_outcomes = [
+                name
+                for name, branch in node["branches"].items()
+                if not branch["next"]
+            ]
+            terminal_routes += len(terminal_outcomes)
+            if terminal_outcomes:
+                assert "## Terminal policy-path outcomes" in assembled
+                assert ", ".join(terminal_outcomes) in assembled
+        elif not node["next"]:
+            terminal_routes += 1
+            assert "## Terminal policy-path node" in assembled
+
+    assert terminal_routes == 36

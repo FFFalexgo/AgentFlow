@@ -134,6 +134,12 @@ class PolicyGraph:
         return tuple(self._graph["entry_nodes"])
 
     @property
+    def node_ids(self) -> tuple[str, ...]:
+        """Return graph node identifiers in document order."""
+
+        return tuple(self._graph["nodes"])
+
+    @property
     def graph_guidance(self) -> str:
         if self._overlay is None:
             return ""

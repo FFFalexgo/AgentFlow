@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 import codex.model as model_module
 from codex import CodexAppServerChatModel, CodexProviderError
+from model_errors import MalformedModelOutputError
 
 
 class FakeThread:
@@ -196,7 +197,7 @@ def test_bound_tools_are_returned_without_execution() -> None:
         "tool_calls": [
             {
                 "name": "lookup",
-                "arguments": json.dumps({"reference": "case.md"}),
+                "arguments": {"reference": "case.md"},
             }
         ],
     }
@@ -221,6 +222,105 @@ def test_bound_tools_are_returned_without_execution() -> None:
     assert response.tool_calls[0]["name"] == "lookup"
     assert response.tool_calls[0]["args"] == {"reference": "case.md"}
     assert response.tool_calls[0]["id"].startswith("call_")
+    schema = FakeCodex.instances[0].run_arguments["output_schema"]
+    assert schema["properties"]["tool_calls"]["items"]["properties"][
+        "arguments"
+    ]["type"] == "object"
+
+
+def test_legacy_string_tool_arguments_remain_supported() -> None:
+    FakeCodex.result_document = {
+        "content": "",
+        "tool_calls": [
+            {
+                "name": "lookup",
+                "arguments": json.dumps({"reference": "case.md"}),
+            }
+        ],
+    }
+    tool = {
+        "type": "function",
+        "function": {
+            "name": "lookup",
+            "description": "Read one reference.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }
+
+    response = CodexAppServerChatModel().bind_tools([tool]).invoke("Use lookup.")
+
+    assert response.tool_calls[0]["args"] == {"reference": "case.md"}
+
+
+def test_strict_schema_uses_nullable_placeholders_for_optional_arguments(
+) -> None:
+    FakeCodex.result_document = {
+        "content": "",
+        "tool_calls": [{"name": "lookup", "arguments": {"query": None}}],
+    }
+    tool = {
+        "type": "function",
+        "function": {
+            "name": "lookup",
+            "description": "Read one reference.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "minLength": 1,
+                    }
+                },
+            },
+        },
+    }
+
+    response = CodexAppServerChatModel().bind_tools([tool]).invoke("Use lookup.")
+
+    schema = FakeCodex.instances[0].run_arguments["output_schema"]
+    arguments_schema = schema["properties"]["tool_calls"]["items"][
+        "properties"
+    ]["arguments"]
+    assert arguments_schema["required"] == ["query"]
+    assert arguments_schema["additionalProperties"] is False
+    assert "minLength" not in arguments_schema["properties"]["query"][
+        "anyOf"
+    ][0]
+    assert response.tool_calls[0]["args"] == {}
+
+
+def test_malformed_tool_arguments_have_a_retryable_error_type() -> None:
+    FakeCodex.result_document = {
+        "content": "",
+        "tool_calls": [
+            {
+                "name": "lookup",
+                "arguments": (
+                    '{"email":"alice@example.com" '
+                    '"card":"1234567890123456"}'
+                ),
+            }
+        ],
+    }
+    tool = {
+        "type": "function",
+        "function": {
+            "name": "lookup",
+            "description": "Read one reference.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }
+
+    with pytest.raises(MalformedModelOutputError) as caught:
+        CodexAppServerChatModel().bind_tools([tool]).invoke("Use lookup.")
+
+    assert isinstance(caught.value, CodexProviderError)
+    message = str(caught.value)
+    assert "line 1, column" in message
+    assert "redacted excerpt" in message
+    assert "alice@example.com" not in message
+    assert "1234567890123456" not in message
+    assert len(message) < 400
 
 
 def test_image_blocks_use_native_app_server_inputs() -> None:

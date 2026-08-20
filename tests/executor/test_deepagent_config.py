@@ -9,6 +9,7 @@ from langchain_core.language_models.fake_chat_models import (
     FakeMessagesListChatModel,
 )
 from langchain_core.runnables import RunnableLambda
+from langchain_core.tools import StructuredTool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import START, StateGraph
@@ -183,6 +184,58 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert node.node_id == NODE_ID
     assert node.node["category"] == "process"
     assert node.graph_guidance == workspace.graph.graph_guidance
+
+
+def test_agent_exposes_only_tools_mapped_to_current_node(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = initialized_workspace(tmp_path)
+    captured: dict[str, Any] = {}
+
+    def factory(**kwargs: Any) -> RunnableLambda:
+        captured.update(kwargs)
+        return RunnableLambda(lambda value, config: value)
+
+    def allowed_tool() -> str:
+        """Return an allowed marker."""
+
+        return "allowed"
+
+    def hidden_tool() -> str:
+        """Return a hidden marker."""
+
+        return "hidden"
+
+    monkeypatch.setattr(deepagent_module, "create_deep_agent", factory)
+    monkeypatch.setattr(
+        deepagent_module,
+        "register_harness_profile",
+        lambda *_: None,
+    )
+    executor = NodeExecutor(
+        workspace=workspace,
+        model=FakeMessagesListChatModel(responses=[]),
+        profile_key="test-provider:test-model",
+        checkpointer=InMemorySaver(),
+        tools=[
+            StructuredTool.from_function(allowed_tool),
+            StructuredTool.from_function(hidden_tool),
+        ],
+        tool_names_by_node={NODE_ID: ("allowed_tool",)},
+    )
+
+    executor.run_attempt(
+        node=NodeExecutionSpec(workspace=workspace, node_id=NODE_ID),
+        attempt=1,
+        messages=ATTEMPT_MESSAGES,
+    )
+
+    assert [tool.name for tool in captured["tools"]] == [
+        "list_request_documents",
+        "read_request_document",
+        "allowed_tool",
+    ]
 
 
 def test_sequential_nodes_receive_their_own_instruction(

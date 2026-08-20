@@ -1,6 +1,6 @@
 """OpenRouter model provider for the executor."""
 
-from openrouter.model import (
+from openrouter_client.model import (
     OpenRouterConfigurationError,
     create_openrouter_model,
 )

@@ -24,6 +24,15 @@
 - Cite concrete input, runtime-state, knowledge, or finalized-history locations.
 - Report missing or ambiguous information instead of guessing.
 
+## Incremental conversations
+
+- Conversation evidence may arrive over multiple updates.
+- Use the conversation to establish case facts, customer intent, and prior interaction. When those facts satisfy the current policy step, execute the step's required decision or action; do not wait for a later conversation message merely reporting that the action was performed.
+- A later dispute-agent message may describe an action completed by an earlier graph node. Treat that as confirmation and new context, not as a prerequisite that the earlier node should have waited for.
+- Complete the current node only when the conversation seen so far supports its result.
+- When it does not, return `reason_codes: ["missing_input"]`; the coordinator will keep the graph on the current node until more conversation arrives. Write `summary` as one concise, direct question or request that a bank agent can say to the customer to obtain the missing information. Ask only for information the customer can reasonably know; use an available tool for backend facts.
+- Do not treat the end of one update as the end of the full conversation.
+
 ## Runtime state
 
 - The executor injects the current runtime-state JSON into every node prompt.
@@ -45,7 +54,7 @@
 ## Response
 
 - Return only the structured semantic result.
-- If required information is unavailable, explain what is missing in `summary`, return `reason_codes: ["missing_input"]`, leave `evidence_refs` empty, and omit `outcome`.
+- If required information is unavailable, ask for it directly in `summary`, return `reason_codes: ["missing_input"]`, leave `evidence_refs` empty, and omit `outcome`.
 - For Decide nodes, return exactly one allowed outcome.
 - Never return a next-node ID.
 - Include evidence required by the node category and result requirement.

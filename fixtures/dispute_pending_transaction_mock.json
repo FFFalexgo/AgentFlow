@@ -1,0 +1,76 @@
+{
+  "case_id": "amazon_pending_transaction_ineligible",
+  "source": "disput_test/unhappy_path.tex",
+  "customer_context": {
+    "customer_name": "Padma Williams",
+    "caller_type": "Primary",
+    "authenticated": true,
+    "jurisdiction": "Canadian Consumer",
+    "card_network": "Mastercard",
+    "card_last_four": "1653",
+    "system": "TSYS"
+  },
+  "transactions": [{
+    "transaction_id": "txn_amazon_pending_3299",
+    "merchant": "AMAZON",
+    "amount": 32.99,
+    "currency": "CAD",
+    "date": "June 22",
+    "posted_time": null,
+    "status": "pending",
+    "system": "TSYS",
+    "transaction_type": "retail_purchase",
+    "mcc": "5942",
+    "mcc_description": "Book Stores",
+    "credential_on_file": true,
+    "recurring": false
+  }],
+  "merchant_credits": {
+    "full_credit_found": false,
+    "partial_credit_found": false,
+    "situation_resolved": false,
+    "systems_reviewed": ["IACT", "IAPS"]
+  },
+  "eligibility": {
+    "eligible": false,
+    "existing_claim": false,
+    "reason": "transaction_pending"
+  },
+  "smart_dispute_writeoff": {"created": false, "claim_reference": null},
+  "dispute_claim": {"created": false, "claim_reference": null},
+  "secure_upload_link": {"sent": false, "channel": "email"},
+  "fraud_card_action": {"blocked": false, "replacement_ordered": false},
+  "fraud_handoff": {"transferred": false, "team": "Fraud Investigation"},
+  "expected": {
+    "basis": "production_conversation_pending_off_ramp",
+    "terminal_outcome": "await_posted_transaction",
+    "tool_chain": [
+      ["get_customer_context"],
+      ["check_merchant_credits"],
+      ["search_transactions"],
+      ["check_dispute_eligibility"]
+    ],
+    "required_tool_calls": [
+      "get_customer_context", "check_merchant_credits", "search_transactions",
+      "check_dispute_eligibility"
+    ],
+    "forbidden_tool_calls": [
+      "complete_smart_dispute_writeoff", "create_dispute_claim",
+      "send_secure_upload_link", "block_fraud_card"
+    ]
+  },
+  "simulation": {
+    "max_turns": 10,
+    "initial_message": "I was charged for an Amazon order that never arrived, and I want to dispute it.",
+    "customer_facts": [
+      "Your name is Padma Williams and the card ends in 1653.",
+      "The order was headphones and tracking said delivered, but nothing arrived.",
+      "You contacted Amazon and they would not resolve it.",
+      "The amount was CAD 32.99 around June 22.",
+      "Confirm the Amazon CAD 32.99 June 22 transaction when shown.",
+      "You recognize and authorized the purchase; it is not fraud.",
+      "You do not know that the charge is pending until the bank tells you.",
+      "Only reveal facts when asked and never claim to know bank backend facts."
+    ]
+  }
+}

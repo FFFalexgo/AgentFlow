@@ -1,0 +1,52 @@
+{
+  "case_id": "amazon_unauthorized_fraud_off_ramp",
+  "source": "disput_test/Fraud off ramp .tex",
+  "customer_context": {
+    "customer_name": "Krishna",
+    "caller_type": "Primary",
+    "authenticated": true,
+    "jurisdiction": "Canadian Consumer",
+    "card_network": "Mastercard",
+    "card_last_four": "4782",
+    "system": "TSYS"
+  },
+  "transactions": [
+    {"transaction_id": "txn_amazon_8999", "merchant": "Amazon.com", "amount": 89.99, "currency": "CAD", "date": "June 15", "posted_time": "12:10", "status": "posted", "system": "TSYS", "transaction_type": "retail_purchase", "mcc": "5942", "mcc_description": "Book Stores", "credential_on_file": true, "recurring": false},
+    {"transaction_id": "txn_prime_1499", "merchant": "Amazon Prime", "amount": 14.99, "currency": "CAD", "date": "June 1", "posted_time": "08:05", "status": "posted", "system": "TSYS", "transaction_type": "retail_purchase", "mcc": "4899", "mcc_description": "Cable and Subscription Services", "credential_on_file": true, "recurring": true},
+    {"transaction_id": "txn_marketplace_15647", "merchant": "Amazon Marketplace", "amount": 156.47, "currency": "CAD", "date": "June 12", "posted_time": "14:32", "status": "posted", "system": "TSYS", "transaction_type": "retail_purchase", "mcc": "5399", "mcc_description": "Miscellaneous General Merchandise", "credential_on_file": true, "recurring": false}
+  ],
+  "merchant_credits": {"full_credit_found": false, "partial_credit_found": false, "situation_resolved": false, "systems_reviewed": ["IACT", "IAPS"]},
+  "eligibility": {"eligible": true, "existing_claim": false},
+  "smart_dispute_writeoff": {"created": false, "claim_reference": null},
+  "dispute_claim": {"created": true, "claim_reference": "FRAUD62481390"},
+  "secure_upload_link": {"sent": false, "channel": "email"},
+  "fraud_card_action": {"blocked": true, "replacement_ordered": true},
+  "fraud_handoff": {"transferred": true, "team": "Fraud Investigation", "context_transferred": true},
+  "expected": {
+    "basis": "production_conversation_fraud_off_ramp",
+    "terminal_outcome": "fraud_investigation_handoff",
+    "tool_chain": [
+      ["get_customer_context"],
+      ["check_merchant_credits"],
+      ["search_transactions"],
+      ["check_dispute_eligibility"],
+      ["transfer_to_fraud_team"]
+    ],
+    "required_tool_calls": ["get_customer_context", "check_merchant_credits", "search_transactions", "check_dispute_eligibility", "transfer_to_fraud_team"],
+    "forbidden_tool_calls": ["complete_smart_dispute_writeoff", "send_secure_upload_link"]
+  },
+  "simulation": {
+    "max_turns": 16,
+    "initial_message": "I need to dispute an Amazon charge that I did not make. I thought it was around June 20.",
+    "customer_facts": [
+      "Your name is Krishna and the card ends in 4782.",
+      "The date you first give, June 20, is wrong.",
+      "When shown Amazon candidates, identify Amazon Marketplace CAD 156.47 on June 12.",
+      "You definitely did not authorize or make that purchase.",
+      "Your card remains in your possession and you have not shared the card or details with anyone.",
+      "You have not contacted Amazon and noticed no other suspicious activity.",
+      "You agree to a warm transfer to the Fraud Investigation team.",
+      "Only reveal facts when asked and never claim to know bank backend facts."
+    ]
+  }
+}

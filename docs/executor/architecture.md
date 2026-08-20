@@ -203,19 +203,19 @@ sequenceDiagram
 
 ### Prompt construction
 
-The system prompt is the stable workspace copy of `guidance/executor.md` followed by a deterministic current-node instruction. The variable instruction contains node ID, category, attempt, graph prompt, optional additive guidance, result requirement, optional JSON output contract, and allowed Decide outcomes. It deliberately omits next-node IDs. The same output contract is enforced after native `NodeResult` parsing.
+The system prompt is the stable workspace copy of `guidance/executor.md` followed by a deterministic current-node instruction. The variable instruction contains node ID, category, attempt, graph prompt, optional additive guidance, result requirement, optional JSON output contract, and allowed Decide outcomes. A retry also includes the previous validation error so the model can correct the new attempt. It deliberately omits next-node IDs. The same output contract is enforced after native `NodeResult` parsing.
 
 ### Agent isolation
 
 `NodeExecutor` reuses the checkpointer, workspace filesystem backend, executor prompt, and cached per-node resource layouts. It creates a fresh Deep Agent object for every attempt. The invocation thread ID is `<execution_id>:<node_id>:<attempt>`.
 
-The harness disables the `execute` tool and general-purpose subagents. No explicit tools or subagents are passed to the agent. The response format is the Pydantic `NodeResult` model.
+The harness disables the `execute` tool and general-purpose subagents. Callers may provide an explicit `node_id → tool names` mapping; when present, each attempt receives only that node's mapped tools, while an unmapped node receives none. No subagents are passed to the agent. A node-specific output schema is used as the structured response format when present; otherwise the Pydantic `NodeResult` model is used. The Codex adapter represents tool arguments as direct JSON objects and derives a provider-compatible strict schema from each tool contract. Runtime validation still applies the complete original node schema, including constraints unsupported by the provider schema subset.
 
 A hook subclass may run deterministic Python or call its inherited `invoke_agent()` method. The base `Hook` creates its own Deep Agent with `HookResult` as the response format and read-only workspace permissions. Exact graph resources are selected with `resources`; selections are hook-authored and are not deduplicated. `include_request=True` adds bounded request-document tools. Requested skill names are looked up in the initialized workspace registry and mounted under `/skills`; already-created Python tools are passed directly. `HookExecutor` owns lifecycle execution and history; `NodeExecutor` remains limited to graph-node attempts.
 
 ### Result and routing
 
-The coordinator parses `raw["structured_response"]` into `NodeResult`. A result containing reason code `missing_input` is classified as a missing-input failure before category validation.
+The coordinator parses `raw["structured_response"]` into `NodeResult`. In batch execution, a result containing reason code `missing_input` is classified as a missing-input failure before category validation. In incremental conversation execution, the same result leaves the coordinator in `waiting` at the current node without finalizing history or consuming an attempt; the next conversation chunk resumes that node.
 
 For a successful result:
 
@@ -234,12 +234,15 @@ For a successful result:
 | Node specification or selected skill cannot be prepared | `missing_input` | `on_missing_input` | No |
 | Agent reports `reason_codes` containing `missing_input` | `missing_input` | `on_missing_input` | Yes |
 | Deep Agent invocation raises an ordinary exception | `invocation_error` | `on_error` | Yes |
+| Provider returns malformed legacy string-form tool arguments | `invalid_output` | `on_invalid_output` | Yes |
 | Structured response is absent, malformed, or invalid for the node category | `invalid_output` | `on_invalid_output` | Yes |
 | Resume finds a raw checkpoint without finalized history | `interrupted` | `on_error` | Yes, in the interrupted attempt |
 
 `retry` is effective only while `attempt < max_attempts`. An exhausted retry becomes terminal `failed`. Other actions produce `blocked`, `needs_review`, or `failed`. Each attempt, including a retryable failure, is finalized in history before the loop proceeds.
 
 State updates are committed only after a node result validates. Failed attempts do not change `runtime-state.json`.
+
+Incremental conversation execution starts with `start_conversation()`, accepts one new client/agent chunk through `advance_conversation()`, and closes with `finish_conversation()`. Each update advances through as many nodes as the accumulated conversation supports, then stops at the first node that reports `missing_input`. A new node receives the complete conversation so far; a waiting node receives only the new chunk on its existing attempt thread. The reported node is the current waiting node, or the last executed node when the graph has completed, allowing an exact expected-end-node comparison.
 
 `KeyboardInterrupt` and other `BaseException` subclasses are not converted into an invocation failure by `_run_current_node()`. This allows process interruption to leave raw checkpoints for resume detection.
 

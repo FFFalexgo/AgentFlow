@@ -211,7 +211,7 @@ The model returns a `NodeResult` through the Deep Agent structured response.
 
 Unknown fields are forbidden. List uniqueness is enforced by a model-level validator. Category-specific requirements are enforced by `validate_node_result()` and an optional overlay output contract is enforced by `validate_node_output_schema()`.
 
-`missing_input` has special control meaning when present in `reason_codes`: the coordinator records a failure with no semantic result, even if the remaining fields would otherwise satisfy the category.
+`missing_input` has special control meaning when present in `reason_codes`. Batch execution records a failure with no semantic result, even if the remaining fields would otherwise satisfy the category. Incremental conversation execution instead returns `waiting`, retains the current node, and does not finalize history or consume an attempt budget.
 
 ## Execution history
 

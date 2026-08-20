@@ -19,3 +19,4 @@ The current `src/executor` implementation is documented in the [executor documen
 | [Referral Abuse Detection Hard baseline](referral-abuse-hard-baseline.md) | Minimal no-memory/no-skill SOP-Bench run on the first five hard referral-abuse tasks. |
 | [Dangerous Goods validity notice](dangerous-goods-benchmark-invalid.md) | **UNUSABLE:** the original SOP omits evaluated thresholds, while the minimally patched 20-task prefix is saturated for Luna Function Calling. |
 | [Benchmark task checkpoints](benchmark-checkpoints.md) | Per-task durable results, interruption behavior, and resume semantics for all SOP-Bench runners. |
+| [Dispute happy-path online experiment](dispute-happy-path-experiment.md) | Incremental typed-graph versus raw-policy replay with shared stateful mock APIs. |

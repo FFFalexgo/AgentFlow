@@ -1,7 +1,9 @@
 """LangChain chat-model adapter backed by Codex app-server."""
 
 import json
+import re
 import threading
+from copy import deepcopy
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -28,6 +30,8 @@ from openai_codex import (
 )
 from pydantic import Field, PrivateAttr
 
+from model_errors import MalformedModelOutputError
+
 _BASE_INSTRUCTIONS = """You are a chat-model compatibility layer.
 Use only the supplied conversation and tool definitions.
 Do not inspect files, execute commands, browse, or call app-server tools.
@@ -37,6 +41,13 @@ Return exactly one JSON object matching the requested output schema.
 
 class CodexProviderError(RuntimeError):
     """Raised when Codex app-server cannot provide a valid chat turn."""
+
+
+class CodexMalformedModelOutputError(
+    CodexProviderError,
+    MalformedModelOutputError,
+):
+    """Raised when Codex emits a tool call whose arguments are malformed."""
 
 
 class CodexAppServerChatModel(BaseChatModel):
@@ -186,7 +197,12 @@ class CodexAppServerChatModel(BaseChatModel):
 
         message = _message_from_document(
             document,
-            allowed_tools={tool["function"]["name"] for tool in tools},
+            tool_schemas={
+                tool["function"]["name"]: tool["function"].get(
+                    "parameters", {}
+                )
+                for tool in tools
+            },
             usage=result.usage,
             response_metadata={
                 "provider": "codex-app-server",
@@ -297,8 +313,8 @@ def _build_prompt(
     prompt = (
         "Produce the next assistant turn for this serialized chat request.\n"
         "Return natural-language content in `content`. If a tool is needed, "
-        "return its exact name and its arguments as a JSON-encoded string "
-        "in `tool_calls`. Do not "
+        "return its exact name and its arguments as a JSON object in "
+        "`tool_calls`. Do not "
         "execute the tool yourself. Honor `tool_choice`; `any` or `required` "
         "requires at least one tool call.\n\n"
         + json.dumps(payload, ensure_ascii=False, default=str)
@@ -373,30 +389,29 @@ def _turn_schema(
     tools: Sequence[dict[str, Any]],
     tool_choice: Any,
 ) -> dict[str, Any]:
-    names = [tool["function"]["name"] for tool in tools]
     required = (
         isinstance(tool_choice, Mapping)
         or isinstance(tool_choice, str)
         and tool_choice not in {"auto", "none"}
     )
-    name_schema: dict[str, Any] = {"type": "string"}
-    if names:
-        name_schema["enum"] = names
-
+    call_variants = [_strict_tool_call_schema(tool) for tool in tools]
+    if len(call_variants) == 1:
+        item_schema = call_variants[0]
+    elif call_variants:
+        item_schema = {"anyOf": call_variants}
+    else:
+        item_schema = {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": False,
+        }
     calls_schema: dict[str, Any] = {
         "type": "array",
-        "items": {
-            "type": "object",
-            "properties": {
-                "name": name_schema,
-                "arguments": {"type": "string"},
-            },
-            "required": ["name", "arguments"],
-            "additionalProperties": False,
-        },
+        "items": item_schema,
         "minItems": 1 if required else 0,
     }
-    if not names:
+    if not tools:
         calls_schema["maxItems"] = 0
 
     return {
@@ -413,7 +428,7 @@ def _turn_schema(
 def _message_from_document(
     document: Any,
     *,
-    allowed_tools: set[str],
+    tool_schemas: Mapping[str, Mapping[str, Any]],
     usage: Any,
     response_metadata: Mapping[str, Any] | None = None,
 ) -> AIMessage:
@@ -433,17 +448,30 @@ def _message_from_document(
         if not isinstance(call, Mapping):
             raise CodexProviderError("Codex returned an invalid tool call.")
         name = call.get("name")
-        arguments_json = call.get("arguments")
-        try:
-            arguments = json.loads(arguments_json)
-        except (TypeError, json.JSONDecodeError) as error:
-            raise CodexProviderError(
-                f"Codex returned invalid arguments for tool {name!r}."
-            ) from error
-        if name not in allowed_tools or not isinstance(arguments, Mapping):
+        raw_arguments = call.get("arguments")
+        if isinstance(raw_arguments, Mapping):
+            arguments = dict(raw_arguments)
+        else:
+            try:
+                arguments = json.loads(raw_arguments)
+            except (TypeError, json.JSONDecodeError) as error:
+                location = ""
+                position = None
+                if isinstance(error, json.JSONDecodeError):
+                    position = error.pos
+                    location = (
+                        f" at line {error.lineno}, column {error.colno}"
+                    )
+                excerpt = _diagnostic_argument_excerpt(raw_arguments, position)
+                raise CodexMalformedModelOutputError(
+                    f"Codex returned malformed JSON arguments for tool "
+                    f"{name!r}{location}; redacted excerpt: {excerpt}."
+                ) from error
+        if name not in tool_schemas or not isinstance(arguments, Mapping):
             raise CodexProviderError(
                 f"Codex returned an unavailable or invalid tool call: {name!r}."
             )
+        arguments = _drop_optional_nulls(arguments, tool_schemas[name])
         tool_calls.append(
             {
                 "name": name,
@@ -470,3 +498,123 @@ def _message_from_document(
         usage_metadata=usage_metadata,
         response_metadata=dict(response_metadata or {}),
     )
+
+
+def _diagnostic_argument_excerpt(value: Any, position: int | None) -> str:
+    """Return bounded, redacted context around a malformed argument."""
+
+    if not isinstance(value, str):
+        return f"<{type(value).__name__}>"
+    center = position if position is not None else 0
+    start = max(0, center - 120)
+    end = min(len(value), center + 120)
+    excerpt = value[start:end]
+    excerpt = re.sub(
+        r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}",
+        "<redacted-email>",
+        excerpt,
+        flags=re.IGNORECASE,
+    )
+    excerpt = re.sub(r"(?<!\d)\d{12,19}(?!\d)", "<redacted-number>", excerpt)
+    prefix = "…" if start else ""
+    suffix = "…" if end < len(value) else ""
+    return repr(f"{prefix}{excerpt}{suffix}")
+
+
+def _strict_tool_call_schema(tool: Mapping[str, Any]) -> dict[str, Any]:
+    function = tool["function"]
+    return {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string", "enum": [function["name"]]},
+            "arguments": _strict_response_schema(
+                function.get("parameters", {"type": "object"})
+            ),
+        },
+        "required": ["name", "arguments"],
+        "additionalProperties": False,
+    }
+
+
+def _strict_response_schema(schema: Mapping[str, Any]) -> dict[str, Any]:
+    """Convert a tool schema to the app-server's strict object contract."""
+
+    strict = deepcopy(dict(schema))
+    for keyword in (
+        "$schema",
+        "default",
+        "minLength",
+        "maxLength",
+        "pattern",
+        "format",
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+        "minItems",
+        "maxItems",
+        "uniqueItems",
+        "minProperties",
+        "maxProperties",
+        "allOf",
+        "oneOf",
+        "not",
+        "if",
+        "then",
+        "else",
+        "dependentRequired",
+        "dependentSchemas",
+        "patternProperties",
+    ):
+        strict.pop(keyword, None)
+    if "anyOf" in strict:
+        strict["anyOf"] = [
+            _strict_response_schema(item) for item in strict["anyOf"]
+        ]
+    if "items" in strict and isinstance(strict["items"], Mapping):
+        strict["items"] = _strict_response_schema(strict["items"])
+    if strict.get("type") != "object":
+        return strict
+
+    properties = strict.get("properties") or {}
+    originally_required = set(strict.get("required") or [])
+    strict_properties: dict[str, Any] = {}
+    for name, property_schema in properties.items():
+        property_value = _strict_response_schema(property_schema)
+        if name not in originally_required:
+            property_value = _nullable_schema(property_value)
+        strict_properties[name] = property_value
+    strict["properties"] = strict_properties
+    strict["required"] = list(strict_properties)
+    strict["additionalProperties"] = False
+    return strict
+
+
+def _nullable_schema(schema: Mapping[str, Any]) -> dict[str, Any]:
+    variants = schema.get("anyOf")
+    if isinstance(variants, list) and any(
+        item.get("type") == "null" for item in variants
+    ):
+        return dict(schema)
+    return {"anyOf": [dict(schema), {"type": "null"}]}
+
+
+def _drop_optional_nulls(
+    value: Mapping[str, Any],
+    schema: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Undo null placeholders added only for strict structured output."""
+
+    required = set(schema.get("required") or [])
+    properties = schema.get("properties") or {}
+    cleaned: dict[str, Any] = {}
+    for key, item in value.items():
+        if item is None and key not in required:
+            continue
+        child_schema = properties.get(key)
+        if isinstance(item, Mapping) and isinstance(child_schema, Mapping):
+            cleaned[key] = _drop_optional_nulls(item, child_schema)
+        else:
+            cleaned[key] = item
+    return cleaned

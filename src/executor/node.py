@@ -1,5 +1,6 @@
 """Node execution contracts and structured semantic results."""
 
+import re
 from dataclasses import InitVar, dataclass, field
 from typing import Annotated, Any
 
@@ -114,7 +115,7 @@ class NodeResult(BaseModel):
         default_factory=list,
         max_length=50,
     )
-    state_updates: dict[StateKey, JsonValue] = Field(
+    state_updates: dict[str, JsonValue] = Field(
         default_factory=dict,
         max_length=100,
     )
@@ -127,4 +128,12 @@ class NodeResult(BaseModel):
             raise ValueError("evidence_refs must be unique")
         if len(self.reason_codes) != len(set(self.reason_codes)):
             raise ValueError("reason_codes must be unique")
+        invalid_state_keys = [
+            key
+            for key in self.state_updates
+            if len(key) > 128
+            or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", key) is None
+        ]
+        if invalid_state_keys:
+            raise ValueError("state_updates contains an invalid state key")
         return self

@@ -1,6 +1,7 @@
 """Deterministic execution loop for policy graph node attempts."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Literal
 
@@ -9,6 +10,7 @@ from executor.hooks import HookExecutor
 from executor.node import NodeExecutionSpec, NodeExecutionSpecError, NodeResult
 from executor.validation import validate_node_output_schema, validate_node_result
 from executor.workspace import ExecutionWorkspace
+from model_errors import MalformedModelOutputError
 
 ExecutionStatus = Literal[
     "completed",
@@ -16,6 +18,16 @@ ExecutionStatus = Literal[
     "blocked",
     "needs_review",
 ]
+ConversationExecutionStatus = ExecutionStatus | Literal["waiting"]
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationExecutionResult:
+    """Position reached after one incremental conversation update."""
+
+    status: ConversationExecutionStatus
+    node_id: str | None
+    message: str | None = None
 
 
 class ExecutionRuntimeError(RuntimeError):
@@ -48,6 +60,12 @@ class ExecutionCoordinator:
         self.attempts: dict[str, int] = {}
         self.status: ExecutionStatus | None = None
         self._agent_running = False
+        self._last_node_id: str | None = None
+        self._conversation_started = False
+        self._conversation_finished = False
+        self._conversation_messages: list[dict[str, Any]] = []
+        self._conversation_attempts_seen: set[tuple[str, int]] = set()
+        self._waiting_message: str | None = None
 
     @property
     def current_usage(self) -> Mapping[str, int] | None:
@@ -70,6 +88,77 @@ class ExecutionCoordinator:
         status = self._continue_execution()
         self.hook.post_run()
         return status
+
+    def start_conversation(self) -> ConversationExecutionResult:
+        """Initialize an execution that will receive conversation incrementally."""
+
+        if self._conversation_started:
+            raise ExecutionRuntimeError("Conversation execution already started.")
+        if self.workspace.history.entries:
+            raise ExecutionRuntimeError(
+                "A new conversation execution requires empty history."
+            )
+        self.hook.pre_run()
+        self.entry_index = 0
+        self.current_node_id = self.workspace.graph.entry_nodes[0]
+        self.attempts = {}
+        self.status = None
+        self._last_node_id = None
+        self._conversation_started = True
+        self._conversation_finished = False
+        self._conversation_messages = []
+        self._conversation_attempts_seen = set()
+        self._waiting_message = None
+        return self._conversation_result()
+
+    def advance_conversation(
+        self,
+        messages: str | Mapping[str, Any] | Sequence[Mapping[str, Any]],
+    ) -> ConversationExecutionResult:
+        """Apply one new conversation chunk and advance until evidence runs out."""
+
+        if not self._conversation_started:
+            raise ExecutionRuntimeError(
+                "Call start_conversation() before supplying messages."
+            )
+        if self._conversation_finished:
+            raise ExecutionRuntimeError("Conversation execution already finished.")
+        if self.status is not None:
+            self._finish_conversation()
+            return self._conversation_result()
+
+        new_messages = _normalize_conversation_messages(messages)
+        self._conversation_messages.extend(new_messages)
+
+        while self.status is None:
+            if self.current_node_id is None:
+                self.status = "completed"
+                break
+            node_id = self._current_node()
+            attempt = self.attempts.get(node_id, 0) + 1
+            attempt_key = (node_id, attempt)
+            if attempt_key in self._conversation_attempts_seen:
+                attempt_messages = new_messages
+            else:
+                attempt_messages = tuple(self._conversation_messages)
+                self._conversation_attempts_seen.add(attempt_key)
+            waiting = self._run_current_node(
+                messages=attempt_messages,
+                wait_on_missing=True,
+            )
+            if waiting:
+                return self._conversation_result()
+
+        self._finish_conversation()
+        return self._conversation_result()
+
+    def finish_conversation(self) -> ConversationExecutionResult:
+        """Close an incremental run and report its final graph position."""
+
+        if not self._conversation_started:
+            raise ExecutionRuntimeError("Conversation execution has not started.")
+        self._finish_conversation()
+        return self._conversation_result()
 
     def resume(self) -> ExecutionStatus:
         """Resume by reconstructing position from finalized history."""
@@ -113,11 +202,16 @@ class ExecutionCoordinator:
             self._run_current_node()
         return self.status
 
-    def _run_current_node(self) -> None:
+    def _run_current_node(
+        self,
+        *,
+        messages: Sequence[Mapping[str, Any]] | None = None,
+        wait_on_missing: bool = False,
+    ) -> bool:
         node_id = self._current_node()
+        self._last_node_id = node_id
         node = self.workspace.graph.node(node_id)
         attempt = self.attempts.get(node_id, 0) + 1
-        self.attempts[node_id] = attempt
         started_at = datetime.now(timezone.utc)
 
         try:
@@ -126,6 +220,7 @@ class ExecutionCoordinator:
                 node_id=node_id,
             )
         except NodeExecutionSpecError as error:
+            self.attempts[node_id] = attempt
             self._record_failure(
                 node_id=node_id,
                 attempt=attempt,
@@ -136,14 +231,14 @@ class ExecutionCoordinator:
                 control_name="on_missing_input",
                 agent_invoked=False,
             )
-            return
+            return False
 
         self._agent_running = True
         try:
             raw = self.executor.run_attempt(
                 node=spec,
                 attempt=attempt,
-                messages=(
+                messages=messages or (
                     {
                         "role": "user",
                         "content": (
@@ -153,7 +248,21 @@ class ExecutionCoordinator:
                     },
                 ),
             )
+        except MalformedModelOutputError as error:
+            self.attempts[node_id] = attempt
+            self._record_failure(
+                node_id=node_id,
+                attempt=attempt,
+                started_at=started_at,
+                completed_at=datetime.now(timezone.utc),
+                error_code="invalid_output",
+                error_message=str(error),
+                control_name="on_invalid_output",
+                agent_invoked=True,
+            )
+            return False
         except Exception as error:
+            self.attempts[node_id] = attempt
             self._record_failure(
                 node_id=node_id,
                 attempt=attempt,
@@ -164,7 +273,7 @@ class ExecutionCoordinator:
                 control_name="on_error",
                 agent_invoked=True,
             )
-            return
+            return False
         finally:
             self._agent_running = False
 
@@ -176,6 +285,16 @@ class ExecutionCoordinator:
                 )
             result = NodeResult.model_validate(raw["structured_response"])
             if "missing_input" in result.reason_codes:
+                if wait_on_missing:
+                    self._waiting_message = result.summary
+                    if self.executor.record_model_calls:
+                        self.workspace.append_model_calls(
+                            node_id,
+                            attempt,
+                            self.executor.current_model_calls,
+                        )
+                    return True
+                self.attempts[node_id] = attempt
                 self._record_failure(
                     node_id=node_id,
                     attempt=attempt,
@@ -186,10 +305,11 @@ class ExecutionCoordinator:
                     control_name="on_missing_input",
                     agent_invoked=True,
                 )
-                return
+                return False
             validate_node_result(result, node)
             validate_node_output_schema(result, spec.output_schema)
         except (KeyError, TypeError, ValueError) as error:
+            self.attempts[node_id] = attempt
             self._record_failure(
                 node_id=node_id,
                 attempt=attempt,
@@ -200,8 +320,10 @@ class ExecutionCoordinator:
                 control_name="on_invalid_output",
                 agent_invoked=True,
             )
-            return
+            return False
 
+        self.attempts[node_id] = attempt
+        self._waiting_message = None
         state_updates = dict(result.state_updates)
         state_updates[f"node_result.{node_id}"] = result.model_dump(
             exclude={"state_updates"},
@@ -231,6 +353,26 @@ class ExecutionCoordinator:
                 self.executor.current_model_calls,
             )
         self._advance(next_nodes)
+        return False
+
+    def _conversation_result(self) -> ConversationExecutionResult:
+        status: ConversationExecutionStatus = self.status or "waiting"
+        node_id = (
+            self.current_node_id
+            if self.current_node_id is not None
+            else self._last_node_id
+        )
+        return ConversationExecutionResult(
+            status=status,
+            node_id=node_id,
+            message=self._waiting_message if status == "waiting" else None,
+        )
+
+    def _finish_conversation(self) -> None:
+        if self._conversation_finished:
+            return
+        self.hook.post_run()
+        self._conversation_finished = True
 
     def _record_failure(
         self,
@@ -374,3 +516,44 @@ def _control_for_error(error_code: str) -> str:
     if error_code == "invalid_output":
         return "on_invalid_output"
     return "on_error"
+
+
+def _normalize_conversation_messages(
+    messages: str | Mapping[str, Any] | Sequence[Mapping[str, Any]],
+) -> tuple[dict[str, Any], ...]:
+    """Normalize one client/agent conversation chunk for the node executor."""
+
+    if isinstance(messages, str):
+        values: Sequence[Mapping[str, Any]] = (
+            {"role": "user", "content": messages},
+        )
+    elif isinstance(messages, Mapping):
+        values = (messages,)
+    else:
+        values = messages
+    if not values:
+        raise ValueError("A conversation chunk must contain at least one message.")
+
+    role_aliases = {
+        "agent": "assistant",
+        "assistant": "assistant",
+        "dispute_agent": "assistant",
+        "client": "user",
+        "customer": "user",
+        "user": "user",
+    }
+    normalized: list[dict[str, Any]] = []
+    for message in values:
+        if not isinstance(message, Mapping):
+            raise TypeError("Each conversation message must be a mapping.")
+        raw_role = message.get("role", message.get("speaker"))
+        if not isinstance(raw_role, str):
+            raise ValueError("Each conversation message requires a role or speaker.")
+        role = role_aliases.get(raw_role.strip().lower())
+        if role is None:
+            raise ValueError(f"Unsupported conversation role: {raw_role!r}.")
+        content = message.get("content", message.get("text"))
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("Each conversation message requires non-empty text.")
+        normalized.append({"role": role, "content": content.strip()})
+    return tuple(normalized)

@@ -52,6 +52,20 @@ def test_node_result_rejects_duplicate_list_values(field: str) -> None:
         )
 
 
+def test_node_result_validates_state_keys_without_property_names_schema() -> None:
+    schema = NodeResult.model_json_schema()
+    state_schema = schema["properties"]["state_updates"]
+
+    assert "propertyNames" not in state_schema
+    assert "patternProperties" not in state_schema
+    assert NodeResult(
+        summary="Result",
+        state_updates={"node_result.step_1": {"completed": True}},
+    ).state_updates == {"node_result.step_1": {"completed": True}}
+    with pytest.raises(ValidationError, match="invalid state key"):
+        NodeResult(summary="Result", state_updates={"invalid key": True})
+
+
 def test_observe_result_requires_evidence_and_prohibits_outcome() -> None:
     node = {"category": "observe"}
     valid = NodeResult(

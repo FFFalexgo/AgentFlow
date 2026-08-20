@@ -39,7 +39,7 @@ Aggregate usage remains in `node-history.json`. The option creates or appends `m
 | Scheduling | `src/executor/runtime.py` |
 | Agent boundary | `src/executor/agent/deepagent.py` |
 | Codex provider | `src/codex/model.py` |
-| OpenRouter provider | `src/openrouter/model.py` |
+| OpenRouter provider | `src/openrouter_client/model.py` |
 | Agent provider settings | `src/executor/settings.py`, `config/agents.toml` |
 | Validation | `src/executor/validation.py` |
 | Runtime agent instructions | `src/executor/guidance/executor.md` |

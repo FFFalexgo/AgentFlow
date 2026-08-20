@@ -19,9 +19,21 @@ type PositionedNode = {
   y: number
   height: number
   status: string
+  terminal?: boolean
 }
 
-type Edge = { source: string; target: string }
+type Edge = {
+  id: string
+  source: string
+  target: string
+  branchKey?: string
+  condition?: string
+  sourceIndex: number
+  sourceCount: number
+  targetIndex: number
+  targetCount: number
+  terminal?: boolean
+}
 
 const NODE_WIDTH = 190
 const NODE_HALF_WIDTH = NODE_WIDTH / 2
@@ -31,21 +43,66 @@ const TITLE_LINE_HEIGHT = 17
 const GRAPH_TOP_OFFSET = 76
 
 function graphEdges(graph: GraphDocument): Edge[] {
-  const edges = new Map<string, Edge>()
-  const addEdge = (source: string, target: string) => {
-    edges.set(`${source}\u0000${target}`, { source, target })
+  const edges: Edge[] = []
+  const addEdge = (
+    source: string,
+    target: string,
+    branchKey?: string,
+    condition?: string,
+  ) => {
+    edges.push({
+      id: `${source}\u0000${branchKey ?? target}\u0000${edges.length}`,
+      source,
+      target,
+      branchKey,
+      condition,
+      sourceIndex: 0,
+      sourceCount: 1,
+      targetIndex: 0,
+      targetCount: 1,
+      terminal: target.startsWith("terminal:"),
+    })
   }
   Object.entries(graph.nodes).forEach(([source, node]) => {
     node.next?.forEach((target) => addEdge(source, target))
-    Object.values(node.branches ?? {}).forEach((branch) => {
-      branch.next.forEach((target) => addEdge(source, target))
+    Object.entries(node.branches ?? {}).forEach(([branchKey, branch]) => {
+      if (branch.next.length === 0) {
+        addEdge(
+          source,
+          `terminal:${source}:${branchKey}`,
+          branchKey,
+          branch.description,
+        )
+        return
+      }
+      branch.next.forEach((target) =>
+        addEdge(source, target, branchKey, branch.description),
+      )
     })
   })
-  return [...edges.values()]
+
+  const bySource = d3.group(edges, (edge) => edge.source)
+  bySource.forEach((outgoing) => {
+    outgoing.forEach((edge, index) => {
+      edge.sourceIndex = index
+      edge.sourceCount = outgoing.length
+    })
+  })
+  const byTarget = d3.group(edges, (edge) => edge.target)
+  byTarget.forEach((incoming) => {
+    incoming.forEach((edge, index) => {
+      edge.targetIndex = index
+      edge.targetCount = incoming.length
+    })
+  })
+  return edges
 }
 
 function graphLayers(graph: GraphDocument, edges: Edge[]): string[][] {
-  const ids = Object.keys(graph.nodes)
+  const ids = [
+    ...Object.keys(graph.nodes),
+    ...edges.filter((edge) => edge.terminal).map((edge) => edge.target),
+  ]
   const incoming = new Map(ids.map((id) => [id, 0]))
   const targets = new Map(ids.map((id) => [id, [] as string[]]))
   const depth = new Map(ids.map((id) => [id, 0]))
@@ -92,6 +149,10 @@ function wrapTitle(value: string, maxCharacters: number) {
     }
     return lines
   }, [] as string[])
+}
+
+function branchLabelLines(edge: Edge) {
+  return wrapTitle(`${edge.branchKey}: ${edge.condition}`, 28)
 }
 
 function nodeHeight(category: string, lineCount: number) {
@@ -144,8 +205,10 @@ export function GraphCanvas({
     const centerX = Math.max(size.width / 2, 470)
     const nodeRows = layers.map((layer) =>
       layer.map((id) => {
-        const category = graph.nodes[id].category
-        const title = graph.nodes[id].title
+        const graphNode = graph.nodes[id]
+        const terminal = id.startsWith("terminal:")
+        const category = terminal ? "terminal" : graphNode.category
+        const title = terminal ? "End" : graphNode.title
         const titleLines = wrapTitle(title, category === "decide" ? 17 : 25)
         return {
           id,
@@ -156,7 +219,12 @@ export function GraphCanvas({
           y: 0,
           height: nodeHeight(category, titleLines.length),
           status:
-            execution.current_node_id === id ? "running" : history.get(id) ?? "pending",
+            terminal
+              ? "terminal"
+              : execution.current_node_id === id
+                ? "running"
+                : history.get(id) ?? "pending",
+          terminal,
         }
       })
     )
@@ -204,14 +272,62 @@ export function GraphCanvas({
       .attr("d", (edge) => {
         const source = positions.get(edge.source)!
         const target = positions.get(edge.target)!
-        const startX = source.x
+        const sourceOffset =
+          (edge.sourceIndex - (edge.sourceCount - 1) / 2) * 24
+        const targetOffset =
+          (edge.targetIndex - (edge.targetCount - 1) / 2) * 24
+        const startX = source.x + sourceOffset
         const startY = source.y + source.height / 2
-        const endX = target.x
+        const endX = target.x + targetOffset
         const endY = target.y - target.height / 2
         const middleY = startY + (endY - startY) / 2
         return `M${startX},${startY} C${startX},${middleY} ${endX},${middleY} ${endX},${endY}`
       })
       .attr("marker-end", "url(#graph-arrow)")
+
+    const edgeLabels = root
+      .append("g")
+      .attr("class", "graph-edge-labels")
+      .selectAll<SVGGElement, Edge>("g")
+      .data(edges.filter((edge) => edge.branchKey))
+      .join("g")
+      .attr("transform", (edge) => {
+        const source = positions.get(edge.source)!
+        const target = positions.get(edge.target)!
+        const sourceOffset =
+          (edge.sourceIndex - (edge.sourceCount - 1) / 2) * 24
+        const targetOffset =
+          (edge.targetIndex - (edge.targetCount - 1) / 2) * 24
+        const labelX = (source.x + sourceOffset + target.x + targetOffset) / 2
+        const labelY =
+          (source.y + source.height / 2 + target.y - target.height / 2) / 2
+        return `translate(${labelX},${labelY})`
+      })
+
+    edgeLabels
+      .append("rect")
+      .attr("class", "graph-edge-label-background")
+      .attr("x", -86)
+      .attr("y", (edge) => -(branchLabelLines(edge).length * 12 + 8) / 2)
+      .attr("width", 172)
+      .attr("height", (edge) => branchLabelLines(edge).length * 12 + 8)
+      .attr("rx", 5)
+    edgeLabels
+      .append("text")
+      .attr("class", "graph-edge-label")
+      .attr("text-anchor", "middle")
+      .each(function (edge) {
+        const lines = branchLabelLines(edge)
+        d3.select(this)
+          .selectAll("tspan")
+          .data(lines)
+          .join("tspan")
+          .attr("x", 0)
+          .attr("y", (_, index) =>
+            index * 12 - ((lines.length - 1) * 12) / 2 + 3,
+          )
+          .text((line) => line)
+      })
 
     const node = root
       .append("g")
@@ -227,17 +343,19 @@ export function GraphCanvas({
         ].join(" ")
       )
       .attr("data-node-id", (item) => item.id)
-      .attr("role", "button")
-      .attr("tabindex", 0)
+      .attr("role", (item) => (item.terminal ? "img" : "button"))
+      .attr("tabindex", (item) => (item.terminal ? null : 0))
       .attr("aria-label", (item) => `${item.title}, ${item.status}`)
       .attr("transform", (item) =>
         `translate(${item.x - NODE_HALF_WIDTH},${item.y - item.height / 2})`
       )
-      .on("click", (_, item) => onSelectNode(item.id))
+      .on("click", (_, item) => {
+        if (!item.terminal) onSelectNode(item.id)
+      })
       .on("keydown", (event: KeyboardEvent, item) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault()
-          onSelectNode(item.id)
+          if (!item.terminal) onSelectNode(item.id)
         }
       })
 

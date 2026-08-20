@@ -67,6 +67,7 @@ class NodeExecutor:
         reasoning_effort: str | None = None,
         record_model_calls: bool = False,
         tools: Sequence[BaseTool] = (),
+        tool_names_by_node: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
         if not isinstance(model, BaseChatModel):
             raise DeepAgentConfigurationError(
@@ -94,6 +95,32 @@ class NodeExecutor:
         self.reasoning_effort = reasoning_effort or "unspecified"
         self.record_model_calls = record_model_calls
         self.tools = list(tools)
+        tools_by_name = {tool.name: tool for tool in self.tools}
+        if len(tools_by_name) != len(self.tools):
+            raise DeepAgentConfigurationError("Tool names must be unique.")
+        self._tools_by_name = tools_by_name
+        self._tool_names_by_node = (
+            {
+                node_id: tuple(dict.fromkeys(tool_names))
+                for node_id, tool_names in tool_names_by_node.items()
+            }
+            if tool_names_by_node is not None
+            else None
+        )
+        if self._tool_names_by_node is not None:
+            unknown = sorted(
+                {
+                    tool_name
+                    for tool_names in self._tool_names_by_node.values()
+                    for tool_name in tool_names
+                    if tool_name not in tools_by_name
+                }
+            )
+            if unknown:
+                raise DeepAgentConfigurationError(
+                    "Node tool mapping references unavailable tools: "
+                    + ", ".join(unknown)
+                )
         self.checkpointer = checkpointer
         self.executor_prompt = workspace.executor_prompt_path.read_text(
             encoding="utf-8"
@@ -147,6 +174,7 @@ class NodeExecutor:
             graph_guidance=node.graph_guidance,
             node_guidance=node.node_guidance,
             output_schema=node.output_schema,
+            retry_error=self._previous_attempt_error(node.node_id, attempt),
         )
         system_prompt = (
             f"{self.executor_prompt.rstrip()}\n\n"
@@ -159,6 +187,12 @@ class NodeExecutor:
             f"```json\n{json.dumps(self.workspace.runtime_state(), ensure_ascii=False)}\n```\n"
         )
         backend, permissions, skills = self._resources_for(node)
+        node_tools = self.tools
+        if self._tool_names_by_node is not None:
+            node_tools = [
+                self._tools_by_name[name]
+                for name in self._tool_names_by_node.get(node.node_id, ())
+            ]
         self._usage_callback = UsageCallback(
             record_model_calls=self.record_model_calls
         )
@@ -166,14 +200,14 @@ class NodeExecutor:
             model=self.model,
             tools=[
                 *request_document_tools(self.workspace.request_documents),
-                *self.tools,
+                *node_tools,
             ],
             subagents=[],
             system_prompt=system_prompt,
             backend=backend,
             permissions=permissions,
             skills=skills,
-            response_format=NodeResult,
+            response_format=node.output_schema or NodeResult,
             checkpointer=self.checkpointer,
         )
         thread_id = f"{self.workspace.execution_id}:{node.node_id}:{attempt}"
@@ -184,6 +218,17 @@ class NodeExecutor:
                 "callbacks": [self._usage_callback],
             },
         )
+
+    def _previous_attempt_error(self, node_id: str, attempt: int) -> str | None:
+        if attempt <= 1:
+            return None
+        for entry in reversed(self.workspace.history.entries):
+            if entry.get("node_id") != node_id:
+                continue
+            errors = entry.get("errors") or []
+            if errors and isinstance(errors[0].get("message"), str):
+                return errors[0]["message"]
+        return None
 
     def has_attempt_checkpoint(self, node_id: str, attempt: int) -> bool:
         """Return whether one Deep Agent attempt persisted a checkpoint."""

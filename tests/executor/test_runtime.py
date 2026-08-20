@@ -5,10 +5,12 @@ from typing import get_args
 
 import pytest
 
+from executor.conversation import evaluate_conversation_case
 from executor.runtime import (
     ExecutionStatus,
 )
 from executor.usage import ModelCall
+from model_errors import MalformedModelOutputError
 from tests.executor.runtime_helpers import (
     ScriptedRunner,
     control,
@@ -175,6 +177,42 @@ def test_invalid_output_retries_and_preserves_attempt_numbering(
     )
 
 
+def test_malformed_model_output_uses_invalid_output_retry(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={
+            "process": node(
+                "process",
+                node_control=control(invalid="retry", max_attempts=2),
+            )
+        },
+    )
+    runner = ScriptedRunner(
+        {
+            "process": [
+                MalformedModelOutputError("Malformed tool arguments."),
+                {"summary": "Recovered."},
+            ]
+        }
+    )
+
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == "completed"
+    assert runner.calls == [("process", 1), ("process", 2)]
+    assert [entry["status"] for entry in workspace.history.entries] == [
+        "failed",
+        "completed",
+    ]
+    error = workspace.history.entries[0]["errors"][0]
+    assert error["code"] == "invalid_output"
+    assert error["retryable"] is True
+
+
 def test_output_schema_failure_uses_invalid_output_control(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -314,6 +352,180 @@ def test_missing_input_retries_once_then_completes(
     assert [entry["attempt"] for entry in workspace.history.entries] == [1, 2]
     assert workspace.history.entries[0]["errors"][0]["retryable"] is True
     assert workspace.history.entries[1]["status"] == "completed"
+
+
+def test_incremental_conversation_waits_then_advances_to_expected_end_node(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["authenticate"],
+        nodes={
+            "authenticate": node(
+                "decide",
+                branches={"authenticated": ["review_transaction"], "end": []},
+                node_control=control(max_attempts=1),
+            ),
+            "review_transaction": node(
+                "process",
+                node_control=control(max_attempts=1),
+            ),
+        },
+    )
+
+    class ConversationRunner(ScriptedRunner):
+        def __init__(self) -> None:
+            super().__init__(
+                {
+                    "authenticate": [
+                        {
+                            "summary": "Caller identity is not yet available.",
+                            "reason_codes": ["missing_input"],
+                        },
+                        {
+                            "summary": "Caller authenticated.",
+                            "outcome": "authenticated",
+                            "evidence_refs": ["conversation:2"],
+                        },
+                    ],
+                    "review_transaction": [
+                        {
+                            "summary": "Transaction details are not yet available.",
+                            "reason_codes": ["missing_input"],
+                        }
+                    ],
+                }
+            )
+            self.messages: list[tuple[dict[str, str], ...]] = []
+
+        def run_attempt(self, *, node, attempt, messages):
+            self.messages.append(tuple(messages))
+            return super().run_attempt(
+                node=node,
+                attempt=attempt,
+                messages=messages,
+            )
+
+    runner = ConversationRunner()
+    execution = coordinator(workspace, runner, monkeypatch)
+    test_case = {
+        "conversation": [
+            [{"speaker": "client", "text": "I need to dispute a charge."}],
+            [
+                {
+                    "speaker": "dispute_agent",
+                    "text": "Please authenticate your identity.",
+                },
+                {"speaker": "client", "text": "Authentication completed."},
+            ],
+        ],
+        "end_node": "review_transaction",
+    }
+
+    assert execution.start_conversation().node_id == "authenticate"
+    first = execution.advance_conversation(test_case["conversation"][0])
+    assert first.status == "waiting"
+    assert first.node_id == "authenticate"
+    assert workspace.history.entries == ()
+
+    second = execution.advance_conversation(test_case["conversation"][1])
+    assert second.status == "waiting"
+    assert second.node_id == "review_transaction"
+    final = execution.finish_conversation()
+
+    assert final.node_id == test_case["end_node"]
+    assert [entry["node_id"] for entry in workspace.history.entries] == [
+        "authenticate"
+    ]
+    assert runner.calls == [
+        ("authenticate", 1),
+        ("authenticate", 1),
+        ("review_transaction", 1),
+    ]
+    assert runner.messages[0] == (
+        {"role": "user", "content": "I need to dispute a charge."},
+    )
+    assert runner.messages[1] == (
+        {"role": "assistant", "content": "Please authenticate your identity."},
+        {"role": "user", "content": "Authentication completed."},
+    )
+    assert runner.messages[2] == runner.messages[0] + runner.messages[1]
+
+
+def test_incremental_missing_input_does_not_consume_attempt_budget(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={
+            "process": node(
+                "process",
+                node_control=control(max_attempts=1),
+            )
+        },
+    )
+    missing = {
+        "summary": "More conversation is required.",
+        "reason_codes": ["missing_input"],
+    }
+    runner = ScriptedRunner(
+        {"process": [missing, missing, missing, {"summary": "Done."}]}
+    )
+    execution = coordinator(workspace, runner, monkeypatch)
+    execution.start_conversation()
+
+    for index in range(3):
+        result = execution.advance_conversation(f"Conversation part {index + 1}")
+        assert result.status == "waiting"
+        assert result.node_id == "process"
+        assert result.message == "More conversation is required."
+        assert workspace.history.entries == ()
+
+    result = execution.advance_conversation("Final conversation part")
+
+    assert result.status == "completed"
+    assert result.node_id == "process"
+    assert runner.calls == [("process", 1)] * 4
+    assert len(workspace.history.entries) == 1
+    assert workspace.history.entries[0]["attempt"] == 1
+
+
+def test_conversation_case_evaluator_compares_final_node_exactly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["review_transaction"],
+        nodes={"review_transaction": node("process")},
+    )
+    missing = {
+        "summary": "More transaction details are required.",
+        "reason_codes": ["missing_input"],
+    }
+    runner = ScriptedRunner(
+        {"review_transaction": [missing, missing]}
+    )
+
+    result = evaluate_conversation_case(
+        coordinator(workspace, runner, monkeypatch),
+        {
+            "conversation": [
+                {"role": "client", "content": "I do not recognize a charge."},
+                {"role": "agent", "content": "Which transaction is it?"},
+            ],
+            "end_node": "review_transaction",
+        },
+    )
+
+    assert result.passed is True
+    assert result.expected_end_node == "review_transaction"
+    assert result.actual_end_node == "review_transaction"
+    assert result.status == "waiting"
+    assert result.chunks_consumed == 2
 
 
 def test_invocation_retry_exhaustion_is_terminal_failure(
