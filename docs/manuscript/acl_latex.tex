@@ -197,16 +197,9 @@ We construct the execution graph offline from an authoritative policy. An LLM-as
 
 Each node is an executable contract for one bounded policy judgment. It specifies the local task, visible case state and evidence, permitted skills and tools, admissible outcomes, result schema, and failure behavior. These constraints define both the model's scope and the results that the runtime may accept.
 
-At runtime, the coordinator resolves the current node and presents its contract together with the available case information and policy view, as shown in Figure~\ref{fig:runtime-execution-control}. The model returns a typed result containing its judgment, references to supporting case evidence, optional reason codes, and an outcome when required. The source-grounded node contract supplies the policy basis for that judgment. 
+At runtime, the coordinator resolves the current node and presents its contract together with the available case information, shared memory, and selected policy view. The model returns a typed result containing its judgment, references to supporting case evidence, optional reason codes, and an outcome when required. The source-grounded node contract supplies the policy basis for that judgment. The coordinator validates the typed result before routing, retry, termination, and finalization into the auditable runtime record.
 
 For the fixed-graph comparisons, the node contract and execution interface remain unchanged. Only the policy-bearing text varies: the complete policy, the exact source passages mapped to the node, or the authored instruction derived from those passages. This separation isolates policy representation from graph structure and runtime control. Appendix~\ref{sec:policy-view-construction} describes the controlled prompt construction.
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{runtime_execution_control.png}
-\caption{Runtime execution control. The graph resolves the current node and bounds the agent call with case evidence, capabilities, and shared memory. Typed results pass through deterministic validation before routing, retry, termination, and finalization into the auditable runtime record.}
-\label{fig:runtime-execution-control}
-\end{figure*}
 
 \subsection{Coordinator-Owned Control}
 \label{sec:coordination}
@@ -269,7 +262,7 @@ Figure~\ref{fig:policy2graph-construction} summarizes the offline construction w
 \section{Reconstructed Benchmark Graphs}
 \label{sec:benchmark-graphs}
 
-Figures~\ref{fig:sop-bench-referral-graph}--\ref{fig:smart-dispute-graph} show the reviewed execution graphs used in the evaluation. SOP-Bench Referral Abuse contains six sequential stages for risk calculation, violation classification, severity assessment, and enforcement. Retail contains five nodes and one decision, providing a compact routing structure. Telecom contains 13 nodes and two decisions, adding wider request routing and a deeper technical-support branch. Smart Dispute contains 26 nodes and nine decisions, producing the longest and most conditional execution structure.
+Figures~\ref{fig:sop-bench-referral-graph} and~\ref{fig:benchmark-graphs-combined} show the reviewed execution graphs used in the evaluation. SOP-Bench Referral Abuse contains six sequential stages for risk calculation, violation classification, severity assessment, and enforcement. Retail contains five nodes and one decision, providing a compact routing structure. Telecom contains 13 nodes and two decisions, adding wider request routing and a deeper technical-support branch. Smart Dispute contains 26 nodes and nine decisions, producing the longest and most conditional execution structure.
 
 \begin{figure}[ht]
 \centering
@@ -278,7 +271,7 @@ Figures~\ref{fig:sop-bench-referral-graph}--\ref{fig:smart-dispute-graph} show t
 \label{fig:sop-bench-referral-graph}
 \end{figure}
 
-\begin{figure*}[p]
+\begin{figure*}[t]
 \centering
 \begin{minipage}[t]{0.35\textwidth}
 \centering
@@ -293,15 +286,15 @@ Figures~\ref{fig:sop-bench-referral-graph}--\ref{fig:smart-dispute-graph} show t
 \par\smallskip
 {\fontsize{8.5pt}{10pt}\selectfont\textbf{(b) Telecom}\par}
 \end{minipage}
-\caption{Reconstructed \(\tau^2\)-bench execution graphs. Retail provides the shallowest routing structure, while Telecom adds broader request routing and a nested technical-support decision.}
-\label{fig:public-benchmark-graphs}
-\end{figure*}
-
-\begin{figure*}[p]
+\par\vspace{1.2em}
+\begin{minipage}{\textwidth}
 \centering
-\includegraphics[height=0.84\textheight,keepaspectratio]{smart_dispute.png}
-\caption{Reconstructed Smart Dispute execution graph. Its deeper sequence and repeated conditional branches provide the most complex topology in the evaluation. The figure includes only non-sensitive node titles and outcome labels.}
-\label{fig:smart-dispute-graph}
+\includegraphics[height=0.66\textheight,keepaspectratio]{smart_dispute.png}
+\par\smallskip
+{\fontsize{8.5pt}{10pt}\selectfont\textbf{(c) Smart Dispute}\par}
+\end{minipage}
+\caption{Reconstructed benchmark execution graphs. Retail provides the shallowest routing structure, Telecom adds broader request routing and a nested technical-support decision, and Smart Dispute contains the deepest sequence and most conditional structure. The panels include only non-sensitive node titles and outcome labels.}
+\label{fig:benchmark-graphs-combined}
 \end{figure*}
 
 \section{Controlled Policy-View Construction}
