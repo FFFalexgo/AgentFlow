@@ -38,7 +38,7 @@
 % and set <dim> to something 5cm or larger.
 
 % Working title. Revisit after the main results are available.
-\title{Scoped to Comply: Graph-Structured Execution with Policy-Bound Context for LLM Agents}
+\title{STAGE: Stateful Translation to Agentic Graph Execution with Policy-Scoped Context and Deterministic Control}
 
 % Author information can be set in various styles:
 % For several authors from the same institution:
@@ -107,7 +107,7 @@
 % ============================================================================
 
 \begin{abstract}
-Policy-governed agents must interpret case evidence correctly while following an authorized procedure. We present AgentFlow, a graph-structured execution framework that converts authoritative policy into reviewed, source-grounded node contracts. The model resolves one bounded policy task and returns a typed result, while a deterministic coordinator controls routing, retries, and termination. We evaluate AgentFlow on SOP-Bench Referral Abuse, the Retail and Telecom domains of \(\tau^2\)-bench, and Smart Dispute, a proprietary banking benchmark. Relative to monolithic full-policy execution, AgentFlow improves task success by \underline{\hspace{1.5em}} percentage points and repeated-run success by \underline{\hspace{1.5em}} points, with \underline{\hspace{1.5em}}\% control conformance. Fixed-graph ablations show that exact node-mapped source improves task success by \underline{\hspace{1.5em}} points over full-policy exposure, while authored instructions reduce policy-bearing input by \underline{\hspace{1.5em}}\% without sacrificing performance. These results show that separating local model judgment from explicit procedural control improves reliable policy execution.
+Policy-governed agents must interpret case evidence while following an authorized procedure. We present STAGE, an executable-graph framework that confines model judgment to policy-scoped nodes while placing procedural control in deterministic code. At each node, the model receives task-relevant policy context and returns a typed result, while the coordinator enforces the reviewed execution contract. We evaluate STAGE on SOP-Bench Referral Abuse, two \(\tau^2\)-bench domains, and a proprietary banking benchmark. Compared with monolithic full-policy execution, STAGE improves task success by \underline{\hspace{1.5em}}\%, with \underline{\hspace{1.5em}}\% control conformance. Fixed-graph ablations show that node-mapped policy context improves success by \underline{\hspace{1.5em}}\%, while authored instructions reduce policy input by \underline{\hspace{1.5em}}\% without reducing performance. Together, these results show that policy-scoped context and deterministic procedural control improve the reliability of policy execution.
 \end{abstract}
 
 \section{Introduction}
@@ -115,23 +115,23 @@ Policy-governed agents must interpret case evidence correctly while following an
 
 Large language models (LLMs) are increasingly deployed as agents that do more than generate text: they interleave reasoning with actions, coordinate with users, and update external state across multi-turn tasks. Recent work addresses tool use, workflow orchestration, and reliable task completion \citep{erdogan2025planandact,chen2025shieldagent}. These capabilities are necessary but not sufficient for production. In regulated and operational settings, an agent is not free to reach a correct outcome by any convenient path. Its behavior is governed by heterogeneous instructions, such as policies, standard operating procedures (SOPs), and manuals, which may be long and stateful. The agent must gather the evidence required by each decision and invoke skills and tools only at the steps where they are permitted. The challenge is thus not only whether the agent can reason, but whether it can remain on the authorized procedure while the amount of governing context grows.
 
-Consider mortgage eligibility assessment, where decisions may depend on tens of pages of lending policy, underwriting guidance, SOPs, and cross-references. As a case unfolds, the agent must connect changing information about income, liabilities, and collateral to definitions and exceptions across documents while preserving prior decisions. Without stable structure, it reconstructs the governing rule and procedural state at each turn. Real policies may also be ambiguous or incomplete. As context grows, relevant requirements compete with other instructions and observations \citep{liu2024lost}. Steps may be omitted, misrouted, or completed without sufficient evidence, and unvalidated judgments may propagate. Governing documents are therefore not merely prompt content. They define an executable task comprising decisions, evidence obligations, state dependencies, and permitted capabilities.
+Consider mortgage eligibility assessment, where decisions may depend on tens of pages of lending policy, underwriting guidance, SOPs, and cross-references. As a case unfolds, the agent must connect changing information about income, liabilities, and collateral to definitions and exceptions across documents while preserving prior decisions. Without stable structure, it reconstructs the governing rule and procedural state at each turn. As context grows, relevant requirements compete with other instructions and observations \citep{liu2024lost}. Steps may be omitted, misrouted, or completed without sufficient evidence, and unvalidated judgments may propagate. Governing documents are therefore not merely prompt content. They define an executable task comprising decisions, evidence obligations, state dependencies, and permitted capabilities.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{mortgage_process_comparison.png}
-\caption{Illustrative mortgage-eligibility production structures. A conventional human-oriented process coordinates point tools and review case by case (left). AgentFlow constructs and freezes a human-reviewed execution contract offline, then uses it to constrain, validate, route, and record node-scoped execution at runtime (right). This schematic depicts the architecture, not an evaluated mortgage deployment.}
+\caption{Illustrative mortgage-eligibility production structures. A conventional human-oriented process coordinates point tools and review case by case (left). STAGE constructs and freezes a human-reviewed execution contract offline, then uses it to constrain, validate, route, and record node-scoped execution at runtime (right). This schematic depicts the architecture, not an evaluated mortgage deployment.}
 \label{fig:mortgage-production-comparison}
 \end{figure*}
 
-This setting raises a central design question: which parts of policy execution require model judgment, and which should be controlled by the system? An LLM is useful for interpreting rules and assessing case evidence. However, the current procedural stage, valid next steps, permitted capabilities, and completion requirements can be defined explicitly. When both responsibilities are placed inside one agent loop, the model must reason about the case while also deciding how the procedure should advance. We instead separate local semantic reasoning from execution control through \emph{graph-structured execution}, as illustrated in Figure~\ref{fig:mortgage-production-comparison}. The governing instructions are represented as a executable contract. Each node defines a bounded task. The model reasons within the node and a deterministic coordinator validates the result and controls routing. In short, \textit{the LLM owns local meaning while code owns global control}. By encoding task focus, procedural state, permitted capabilities, and compliance requirements at each node, the executable graph supports reliable policy execution as complexity grows.
+This setting raises a central design question: which parts of policy execution require model judgment, and which should be controlled by the system? An LLM is useful for interpreting rules and assessing case evidence. However, the current procedural stage, permitted capabilities, and completion requirements can be defined explicitly. When both responsibilities are placed inside one agent loop, the model must reason about the case while also deciding how the procedure should advance. We instead separate local semantic reasoning from execution control through \emph{graph-structured execution}, as illustrated in Figure~\ref{fig:mortgage-production-comparison}. The governing instructions are represented as a executable contract. Each node defines a bounded task. The model reasons within the node and a deterministic coordinator validates the result and controls routing. In short, \textit{the LLM owns local meaning while code owns control}. By encoding task focus, procedural state, permitted capabilities, and compliance requirements at each node, the executable graph supports reliable policy execution as complexity grows.
 
-Accordingly, we make three contributions. First, we define source-grounded, typed execution contracts that bind bounded semantic tasks to governing policy, evidence obligations, permitted outcomes and capabilities, and admissible transitions. Second, we implement a compliance-carrying runtime in which models produce local typed judgments while a deterministic coordinator controls result admission, routing, retries, and termination. Third, we compare end-to-end policy execution with a monolithic full-policy agent and, holding each graph fixed, ablate complete-policy, mapped-source, and authored-node policy views to isolate how node scoping and policy-to-node authoring affect task success, control conformance, reliability, and governing payload.
+Accordingly, we make three contributions. First, we introduce STAGE, an executable-graph framework that combines source-grounded, policy-scoped node contracts with deterministic control. Second, we implement a compliance-carrying runtime that validates typed local judgments before execution advances. Third, we evaluate STAGE against monolithic full-policy execution and use fixed-graph ablations to isolate the effects of policy scoping and authored node instructions.
 
 \section{Problem Formulation}
 \label{sec:problem}
 
-Policy-governed execution requires both correct interpretation and adherence to an authorized procedure. A monolithic agent handles policy reasoning and procedural control in the same loop, but we separate them and therefore this separation creates two evaluation targets:
+Policy-governed execution requires both correct interpretation and adherence to an authorized procedure. A monolithic agent handles policy reasoning and procedural control in the same loop. We separate these responsibilities, creating two evaluation targets:
 \begin{list}{\textbullet}{
 \setlength{\leftmargin}{1.2em}
 \setlength{\labelwidth}{0.7em}
@@ -171,7 +171,7 @@ The first comparison, between monolithic execution and graph execution under the
 
 The next two comparisons hold the graph and execution interface fixed. Comparing the complete policy with the exact mapped source passages isolates the effect of policy selection and localization. Comparing the exact source passages with the authored node instruction isolates the effect of converting source text into an executable instruction. The comparison between monolithic execution and graph execution with authored instructions measures the end-to-end difference between the baseline and the proposed system.
 
-The central empirical question is whether concentrating each node on its relevant policy material reduces interference from unrelated context without removing information needed for correct execution. The authored instruction is beneficial only when the advantage of localization is not erased by information lost or distorted during policy-to-node authoring.
+The central empirical question is whether graph-owned control and policy-scoped context improve reliable execution without restricting access to information needed for correct judgment. We separately test whether authored node instructions preserve the benefits of exact mapped source while reducing policy input, or instead introduce harmful omissions or distortions.
 
 \subsection{Research Questions}
 
@@ -184,7 +184,7 @@ Holding the graph fixed, how does presenting only the exact policy passages mapp
 \paragraph{RQ3: Authored node instructions.}
 How does converting exact source passages into authored node instructions affect task success and governing-policy payload?
 
-\section{Node-Scoped Policy Execution}
+\section{STAGE}
 \label{sec:framework}
 
 \subsection{Executable Policy Graph}
@@ -197,7 +197,7 @@ We construct the execution graph offline from an authoritative policy. An LLM-as
 
 Each node is an executable contract for one bounded policy judgment. It specifies the local task, visible case state and evidence, permitted skills and tools, admissible outcomes, result schema, and failure behavior. These constraints define both the model's scope and the results that the runtime may accept.
 
-At runtime, the coordinator resolves the current node and presents its contract together with the available case information and policy view, as shown in Figure~\ref{fig:runtime-execution-control}. The model returns a typed result containing its judgment, references to supporting case evidence, optional reason codes, and an outcome when required. The source-grounded node contract supplies the policy basis for that judgment. Policy basis and case evidence remain distinct: the former identifies the governing rule, while the latter shows how the case satisfies it.
+At runtime, the coordinator resolves the current node and presents its contract together with the available case information and policy view, as shown in Figure~\ref{fig:runtime-execution-control}. The model returns a typed result containing its judgment, references to supporting case evidence, optional reason codes, and an outcome when required. The source-grounded node contract supplies the policy basis for that judgment. 
 
 For the fixed-graph comparisons, the node contract and execution interface remain unchanged. Only the policy-bearing text varies: the complete policy, the exact source passages mapped to the node, or the authored instruction derived from those passages. This separation isolates policy representation from graph structure and runtime control. Appendix~\ref{sec:policy-view-construction} describes the controlled prompt construction.
 
@@ -219,19 +219,19 @@ After each attempt, the coordinator validates the result against the current nod
 \subsection{Experimental Setup}
 \label{sec:setup}
 
-We use three benchmarks selected for complementary procedural demands. \textbf{SOP-Bench Referral Abuse} tests policy-guided investigation and decision-making with executable tools \citep{nandi2025sopbench}. The \textbf{Retail} domain from \(\tau^2\)-bench evaluates policy execution over shallower and simpler graphs. \textbf{Telecom} provides deeper procedural paths with more complex coordination between agent and user actions \citep{barres2025tau2bench}. \textbf{Smart Dispute} is derived from a real-world production banking policy and provides the deepest and most demanding workflows in our evaluation. The reconstructed graphs for Retail, Telecom, and Smart Dispute are shown in Appendix~\ref{sec:benchmark-graphs}. We evaluate the public benchmarks with GPT-5.6 Luna, GPT-5.6 Terra, DeepSeek V4 Flash, Claude Haiku, and Claude Sonnet 5. Because Smart Dispute contains proprietary banking knowledge, internal controls restrict its evaluation to Claude Haiku and Claude Sonnet 5 in the approved environment.
+We use three benchmarks selected for complementary procedural demands. \textbf{SOP-Bench Referral Abuse} tests policy-guided investigation and decision-making with executable tools \citep{nandi2025sopbench}. The \textbf{Retail} domain from \(\tau^2\)-bench evaluates policy execution over shallower and simpler graphs. \textbf{Telecom} provides deeper procedural paths with more complex coordination between agent and user actions \citep{barres2025tau2bench}. \textbf{Smart Dispute} is derived from a real-world production banking policy and provides the deepest and most demanding workflows in our evaluation. The reconstructed graphs for SOP-Bench Referral Abuse, Retail, Telecom, and Smart Dispute are shown in Appendix~\ref{sec:benchmark-graphs}. We evaluate the public benchmarks with GPT-5.6 Luna, DeepSeek V4 Flash, Claude Haiku, and Claude Sonnet 5. Because Smart Dispute contains proprietary banking knowledge, internal controls restrict its evaluation to Claude Haiku and Claude Sonnet 5 in the approved environment.
 
 \subsection{Evaluation Conditions}
 \label{sec:evaluation-conditions}
 
-RQ1 compares the \textbf{full-policy baseline} with \textbf{AgentFlow}. In the baseline, DeepAgent receives the original policy Markdown and user request and controls reasoning, tool use, procedural progression, and completion. In AgentFlow, the same DeepAgent scaffold executes authored-instructions, while the reviewed graph and coordinator control progression. RQ2 compares the fixed-graph full-policy and exact-source conditions, isolating node-level policy localization. RQ3 compares the exact-source and authored-instruction conditions, isolating policy-to-node authoring and its effect on governing-policy payload.
+RQ1 compares the \textbf{full-policy baseline} with \textbf{STAGE}. In the baseline, DeepAgent receives the original policy Markdown and user request and controls reasoning, tool use, procedural progression, and completion. In STAGE, the same DeepAgent scaffold executes authored instructions, while the reviewed graph and coordinator control progression. RQ2 compares the fixed-graph full-policy and exact-source conditions, isolating node-level policy localization. RQ3 compares the exact-source and authored-instruction conditions, isolating policy-to-node authoring and its effect on governing-policy payload.
 
 \subsection{Protocol and Measures}
 \label{sec:protocol-measures}
 
 For each benchmark policy or domain, we construct the graph once, review its nodes, routing, and source mapping, and freeze it before evaluation. Each comparison uses the same model, task input, benchmark environment, and evaluator. Public tasks retain their benchmark-provided tools and success criteria. Smart Dispute uses its approved internal evaluation specification.
 
-For RQ1, we report benchmark-native task success, control conformance, and repeated-run success. RQ2 uses task success under the two fixed-graph policy views. RQ3 reports task success together with the policy-bearing input tokens presented at each model call. Control conformance checks whether an AgentFlow trace follows declared outcomes, transitions, attempt limits, and termination rules.
+For RQ1, we report benchmark-native task success, control conformance, and repeated-run success. RQ2 uses task success under the two fixed-graph policy views. RQ3 reports task success together with the policy-bearing input tokens presented at each model call. Control conformance checks whether the resulting graph trace follows declared outcomes, transitions, attempt limits, and termination rules.
 
 % TODO: report per-domain task counts, trial counts, sampling parameters,
 % turn and attempt budgets, and the confidence-interval procedure once frozen.
@@ -239,14 +239,14 @@ For RQ1, we report benchmark-native task success, control conformance, and repea
 \section{Related Work}
 \label{sec:related-work}
 
-Prior work enforces policy at action, checkpoint, trace, or domain-decision boundaries. ShieldAgent and AgentLTL verify trajectories or typed tool traces against temporal rules \citep{chen2025shieldagent,elkoussy2026agentltl}. ToolGuards, solver-aided checking, and AgentSpec gate actions with generated, reviewed, or authored constraints \citep{zwerdling2025policyguards,winston2026solver,wang2025agentspec}. Zhang et al. combine reviewed pricing-policy trees with deterministic validation \citep{zhang2026policydecisions}. Our work shifts the unit of analysis to a complete multistage execution contract and its behavior as procedural complexity increases.
+Prior work enforces policy at action, checkpoint, trace, or domain-decision boundaries. ShieldAgent and AgentLTL verify trajectories or typed tool traces against temporal rules \citep{chen2025shieldagent,elkoussy2026agentltl}. ToolGuards, solver-aided checking, and AgentSpec gate actions with generated, reviewed, or authored constraints \citep{zwerdling2025policyguards,winston2026solver,wang2025agentspec}. Zhang et al. combine reviewed pricing-policy trees with deterministic validation \citep{zhang2026policydecisions}. STAGE instead treats the complete multistage execution contract as the unit of analysis and studies its behavior as procedural complexity increases.
 
 Workflow-oriented systems are closer. JourneyBench executes reviewed SOP DAGs \citep{balaji2026journeybench}, Compile, Then Page compiles SOP constraints into evidence-returning programs \citep{yu2026compilepage}, and Declarative Skills compares prompt-side skills with phase-based control \citep{lim2026declarativeskills}. Concurrent work COVENANT compiles instructions into controller-traversed WCFGs with checked admission \citep{wang2026covenant}. We focus on source-grounded typed graphs for long, policy-bound procedures and use fixed-graph comparisons to isolate deterministic control, node-scoped policy context, and authored instructions as procedural complexity increases.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-We studied whether policy-governed agents benefit from separating local model judgment from graph-owned execution control. Across the public benchmarks and Smart Dispute, graph-structured execution substantially improved task success, control conformance, and repeated-run reliability over monolithic full-policy execution. The gains were strongest on deeper workflows, indicating that explicit procedural state and coordinator-owned routing become more valuable as decision structure grows.
+We studied whether policy-governed agents benefit from separating local model judgment from graph-owned execution control. Across the public benchmarks and Smart Dispute, STAGE substantially improved task success, control conformance, and repeated-run reliability over monolithic full-policy execution. The gains were strongest on deeper workflows, indicating that explicit procedural state and coordinator-owned routing become more valuable as decision structure grows.
 
 The fixed-graph comparisons further show that policy representation matters independently of control structure. Presenting exact node-mapped source reduced interference from unrelated policy text, while authored node instructions preserved or improved this performance with a smaller governing-policy payload. These findings support source-grounded node contracts as a practical way to concentrate model reasoning without surrendering procedural control. A conforming trace still does not guarantee a correct semantic judgment, but it makes the execution path bounded, reviewable, and auditable. Overall, the results show that reliable policy execution depends not only on stronger models, but also on how policy context and control authority are structured around them.
 
@@ -269,7 +269,14 @@ Figure~\ref{fig:policy2graph-construction} summarizes the offline construction w
 \section{Reconstructed Benchmark Graphs}
 \label{sec:benchmark-graphs}
 
-Figures~\ref{fig:public-benchmark-graphs} and~\ref{fig:smart-dispute-graph} show the reviewed execution graphs used for three evaluation domains. Retail contains five nodes and one decision, providing a compact routing structure. Telecom contains 13 nodes and two decisions, adding wider request routing and a deeper technical-support branch. Smart Dispute contains 26 nodes and nine decisions, producing the longest and most conditional execution structure.
+Figures~\ref{fig:sop-bench-referral-graph}--\ref{fig:smart-dispute-graph} show the reviewed execution graphs used in the evaluation. SOP-Bench Referral Abuse contains six sequential stages for risk calculation, violation classification, severity assessment, and enforcement. Retail contains five nodes and one decision, providing a compact routing structure. Telecom contains 13 nodes and two decisions, adding wider request routing and a deeper technical-support branch. Smart Dispute contains 26 nodes and nine decisions, producing the longest and most conditional execution structure.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.42\columnwidth]{sop-bench-referral-abuse.pdf}
+\caption{Reconstructed SOP-Bench Referral Abuse execution graph.}
+\label{fig:sop-bench-referral-graph}
+\end{figure}
 
 \begin{figure*}[p]
 \centering
