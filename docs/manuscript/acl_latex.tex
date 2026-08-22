@@ -365,6 +365,55 @@ The Smart Dispute chain-length analysis further isolates the effect of procedura
 
 These results support the separation between semantic reasoning and procedural control. As paths grow longer, the baseline must repeatedly reconstruct both the current policy judgment and its position in the procedure. STAGE instead preserves the execution state explicitly, allowing the model to focus on the bounded judgment at the current node.
 
+\subsection{RQ2: Effect of Policy Localization}
+\label{sec:policy-localization-results}
+
+RQ2 examines whether graph execution alone is sufficient, or whether the policy context presented within the graph must also be localized. We compare two conditions using the same reviewed Telecom graph, coordinator, node objectives, tools, result interfaces, routing rules, and attempt budgets. In the full-policy condition, every node receives the complete policy. In the node-scoped condition, each node receives only its mapped policy context. Thus, the policy view is the only experimental variable. Table~\ref{tab:policy-localization} reports the comparison.
+
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}llrrrrrr@{}}
+\hline
+\textbf{Model} & \textbf{Graph condition}
+& \textbf{Avg. acc.}
+& \(\mathbf{Pass^1}\)
+& \(\mathbf{Pass^3}\)
+& \textbf{Avg. output}
+& \textbf{Avg. input}
+& \textbf{Avg. total} \\
+& & \textbf{(\%)} & \textbf{(\%)} & \textbf{(\%)}
+& \multicolumn{3}{c}{\textbf{(K tokens/case)}} \\
+\hline
+Claude Haiku 4.5
+& Full policy
+& 55.00 & 87.50 & 22.50
+& 11.44 & 1890.39 & 1901.83 \\
+& Node-scoped STAGE
+& \textbf{71.67} & \textbf{92.50} & \textbf{50.00}
+& \textbf{10.53} & \textbf{1173.36} & \textbf{1183.89} \\
+\hline
+Claude Sonnet 5
+& Full policy
+& 80.00 & 95.00 & 57.50
+& 5.81 & 881.08 & 886.89 \\
+& Node-scoped STAGE
+& \textbf{91.67} & \textbf{100.00} & \textbf{80.00}
+& \textbf{5.52} & \textbf{377.26} & \textbf{382.78} \\
+\hline
+\end{tabular}
+\caption{Fixed-graph policy-view comparison on the 40 Telecom cases. Both conditions use the same execution graph and coordinator; only the policy context supplied at each node changes. Average total tokens are the sum of average input and output tokens.}
+\label{tab:policy-localization}
+\end{table*}
+
+Policy localization improves both task success and repeated-run reliability. With Haiku, average accuracy increases from 55.0\% under full-policy graph execution to 71.7\% with node-scoped context, while \(\mathrm{Pass}^3\) more than doubles from 22.5\% to 50.0\%. Sonnet shows the same pattern: average accuracy rises from 80.0\% to 91.7\%, and \(\mathrm{Pass}^3\) increases from 57.5\% to 80.0\%. The improvement across both models shows that deterministic graph control is not by itself sufficient; the policy representation exposed at each node also affects reliable execution.
+
+Localization simultaneously reduces the governing-context payload. For Haiku, average total token consumption falls from 1901.83K to 1183.89K tokens per case, a reduction of 37.8\%. For Sonnet, it falls from 886.89K to 382.78K, a reduction of 56.8\%. These reductions come almost entirely from input tokens, while output consumption remains similar. The result indicates that repeatedly supplying the complete policy creates substantial context overhead without improving performance.
+
+Taken together, the accuracy and token results support policy localization as a component distinct from graph control. Restricting each node to task-relevant policy context reduces competition from unrelated instructions, improves repeated-run reliability, and substantially lowers the amount of policy text processed during execution.
+
 \subsection{Post-Generation Optimization}
 \label{sec:post-generation-optimization}
 
