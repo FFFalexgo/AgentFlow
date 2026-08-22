@@ -107,7 +107,7 @@
 % ============================================================================
 
 \begin{abstract}
-Policy-governed agents must interpret case evidence while following an authorized procedure. We present STAGE, an executable-graph framework that confines model judgment to policy-scoped nodes while placing procedural control in deterministic code. At each node, the model receives task-relevant policy context and returns a typed result, while the coordinator enforces the reviewed execution contract. We evaluate STAGE on SOP-Bench Referral Abuse, two \(\tau^2\)-bench domains, and a proprietary banking benchmark. Compared with monolithic full-policy execution, STAGE improves task success by \underline{\hspace{1.5em}}\%, with \underline{\hspace{1.5em}}\% control conformance. Fixed-graph ablations show that node-mapped policy context improves success by \underline{\hspace{1.5em}}\%, while authored instructions reduce policy input by \underline{\hspace{1.5em}}\% without reducing performance. Together, these results show that policy-scoped context and deterministic procedural control improve the reliability of policy execution.
+Policy-governed agents must interpret case evidence while following an authorized procedure. We present STAGE, an executable-graph framework that confines model judgment to policy-scoped nodes while placing procedural control in deterministic code. At each node, the model receives task-relevant policy context and returns a typed result, while the coordinator enforces the reviewed execution contract. We evaluate STAGE on SOP-Bench Referral Abuse, two \(\tau^2\)-bench domains, and a proprietary banking benchmark. Compared with monolithic full-policy execution, STAGE improves task success and repeated-run reliability across workflows of varying procedural complexity. A fixed-graph comparison further shows that node-scoped policy context improves success while reducing the total context processed relative to full-policy exposure. Chain-length analysis shows that the gains persist on the longest workflows and are accompanied by a sharp reduction in path-following errors. Together, these results show that policy-scoped context and deterministic procedural control improve the reliability of policy execution.
 \end{abstract}
 
 \section{Introduction}
@@ -192,11 +192,11 @@ Policy-governed execution requires both correct interpretation and adherence to 
 \item Semantic correctness: whether the model interprets the policy and case evidence correctly.
 \item Control conformance: whether execution follows the reviewed outcomes, transitions, attempt limits, and termination rules.
 \end{list}
-These targets motivate a system comparison of procedural control and fixed-graph comparisons of policy localization and node authoring.
+These targets motivate an end-to-end system comparison, a fixed-graph comparison of policy localization, and an analysis of robustness as execution chains become longer.
 
 \subsection{Experimental Conditions}
 
-Using the reviewed and frozen graph described later in Section~\ref{sec:typed-graph}, we compare the four conditions in Table~\ref{tab:execution-conditions}.
+Using the reviewed and frozen graph described later in Section~\ref{sec:typed-graph}, we compare the three conditions in Table~\ref{tab:execution-conditions}.
 
 \begin{table}[t]
 \centering
@@ -208,30 +208,27 @@ Using the reviewed and frozen graph described later in Section~\ref{sec:typed-gr
 \hline
 \textbf{Baseline} & One agent receives the complete policy and controls both semantic reasoning and procedural progression. \\
 \textbf{Graph with full policy} & The graph controls execution, while every node receives the complete policy. \\
-\textbf{Graph with exact source} & The same graph is used, while each node receives only the exact policy passages mapped to that node. \\
-\textbf{Graph with authored instruction} & The same graph is used, while each node receives the authored instruction derived from its mapped source passages. \\
+\textbf{Node-scoped STAGE} & The same graph is used, while each node receives task-relevant policy context grounded in its mapped source passages. \\
 \hline
 \end{tabular}
-\caption{Experimental conditions. The three graph conditions share the same topology, node objectives, case evidence, capabilities, result interfaces, routing, and attempt budgets.}
+\caption{Experimental conditions. The two graph conditions share the same topology, node objectives, case evidence, capabilities, result interfaces, routing, and attempt budgets.}
 \label{tab:execution-conditions}
 \end{table}
 
-The first comparison, between monolithic execution and graph execution under the complete policy, measures the overall effect of introducing graph-structured execution while holding full-policy exposure constant. This comparison includes bounded node execution and coordinator-owned procedural control.
+The comparison between the monolithic baseline and node-scoped STAGE measures the end-to-end effect of the proposed system, including bounded node execution, coordinator-owned procedural control, and localized policy context. The fixed-graph comparison holds the topology and execution interface constant while varying whether every node receives the complete policy or only its task-relevant policy context.
 
-The next two comparisons hold the graph and execution interface fixed. Comparing the complete policy with the exact mapped source passages isolates the effect of policy selection and localization. Comparing the exact source passages with the authored node instruction isolates the effect of converting source text into an executable instruction. The comparison between monolithic execution and graph execution with authored instructions measures the end-to-end difference between the baseline and the proposed system.
-
-The central empirical question is whether graph-owned control and policy-scoped context improve reliable execution without restricting access to information needed for correct judgment. We separately test whether authored node instructions preserve the benefits of exact mapped source while reducing policy input, or instead introduce harmful omissions or distortions.
+The central empirical question is whether graph-owned control and policy-scoped context improve reliable execution without restricting access to information needed for correct judgment. We also examine whether these gains persist as realized execution chains become longer.
 
 \subsection{Research Questions}
 
 \paragraph{RQ1: Graph-structured execution.}
-How does graph-structured execution affect task success, control conformance, and repeated-run reliability relative to monolithic full-policy execution?
+How does STAGE affect task success and repeated-run reliability relative to monolithic full-policy execution?
 
-\paragraph{RQ2: Policy localization.}
-Holding the graph fixed, how does presenting only the exact policy passages mapped to the current node affect task success relative to presenting the complete policy?
+\paragraph{RQ2: Policy localization under fixed control.}
+Holding the graph fixed, how does node-scoped policy context affect task success, repeated-run reliability, and token consumption relative to presenting the complete policy at every node?
 
-\paragraph{RQ3: Authored node instructions.}
-How does converting exact source passages into authored node instructions affect task success and governing-policy payload?
+\paragraph{RQ3: Robustness to procedural complexity.}
+How do STAGE's performance advantage and error composition vary with execution-chain length?
 
 \section{STAGE}
 \label{sec:framework}
@@ -248,7 +245,7 @@ Each node is an executable contract for one bounded policy judgment. It specifie
 
 At runtime, the coordinator resolves the current node and presents its contract together with the available case information, shared memory, and selected policy view. The model returns a typed result containing its judgment, references to supporting case evidence, optional reason codes, and an outcome when required. The source-grounded node contract supplies the policy basis for that judgment. The coordinator validates the typed result before routing, retry, termination, and finalization into the auditable runtime record.
 
-For the fixed-graph comparisons, the node contract and execution interface remain unchanged. Only the policy-bearing text varies: the complete policy, the exact source passages mapped to the node, or the authored instruction derived from those passages. This separation isolates policy representation from graph structure and runtime control. Appendix~\ref{sec:policy-view-construction} describes the controlled prompt construction.
+For the fixed-graph comparison, the node contract and execution interface remain unchanged. Only the policy-bearing text varies: every node receives either the complete policy or task-relevant policy context grounded in its mapped source passages. This separation isolates policy representation from graph structure and runtime control. Appendix~\ref{sec:policy-view-construction} describes the controlled prompt construction.
 
 \subsection{Coordinator-Owned Control}
 \label{sec:coordination}
@@ -266,14 +263,14 @@ We use three benchmarks selected for complementary procedural demands. \textbf{S
 \subsection{Evaluation Conditions}
 \label{sec:evaluation-conditions}
 
-RQ1 compares the \textbf{full-policy baseline} with \textbf{STAGE}. In the baseline, DeepAgent receives the original policy Markdown and user request and controls reasoning, tool use, procedural progression, and completion. In STAGE, the same DeepAgent scaffold executes authored instructions, while the reviewed graph and coordinator control progression. RQ2 compares the fixed-graph full-policy and exact-source conditions, isolating node-level policy localization. RQ3 compares the exact-source and authored-instruction conditions, isolating policy-to-node authoring and its effect on governing-policy payload.
+RQ1 compares the \textbf{full-policy baseline} with \textbf{node-scoped STAGE}. In the baseline, DeepAgent receives the original policy Markdown and user request and controls reasoning, tool use, procedural progression, and completion. In STAGE, the same DeepAgent scaffold executes node-scoped instructions, while the reviewed graph and coordinator control progression. RQ2 compares the fixed-graph full-policy and node-scoped conditions, isolating the effect of policy localization under the same control structure. RQ3 stratifies Smart Dispute outcomes by realized execution-chain length and decomposes failures into chain and end/other errors.
 
 \subsection{Protocol and Measures}
 \label{sec:protocol-measures}
 
 For each benchmark policy or domain, we construct the graph once, review its nodes, routing, and source mapping, and freeze it before evaluation. Each comparison uses the same model, task input, benchmark environment, and evaluator. Public tasks retain their benchmark-provided tools and success criteria. Smart Dispute uses its approved internal evaluation specification.
 
-For RQ1, we report benchmark-native task success, control conformance, and repeated-run success. RQ2 uses task success under the two fixed-graph policy views. RQ3 reports task success together with the policy-bearing input tokens presented at each model call. Control conformance checks whether the resulting graph trace follows declared outcomes, transitions, attempt limits, and termination rules.
+For RQ1, we report benchmark-native single-run task success and the proportion of cases completed successfully in all three runs. RQ2 reports accuracy, repeated-run success, and average input, output, and total tokens under the two fixed-graph policy views. RQ3 reports accuracy and error composition within short-, medium-, and long-chain groups. We assign each run exactly one outcome using the following priority: a correct completed result is counted as accurate; otherwise, a completed run that skips required steps or follows an incorrect order is counted as a chain error, even when its terminal result is also wrong; all remaining unsuccessful runs, including non-completion and process or tool failures, are counted as execution/end errors.
 
 % TODO: report per-domain task counts, trial counts, sampling parameters,
 % turn and attempt budgets, and the confidence-interval procedure once frozen.
@@ -282,6 +279,9 @@ For RQ1, we report benchmark-native task success, control conformance, and repea
 \label{sec:results}
 
 We report single-run success (\(\mathrm{Pass}^1\)), three-run reliability (\(\mathrm{Pass}^3\)), and average token consumption. \(\mathrm{Pass}^3\) requires the same case to be completed successfully in all three runs and therefore measures reliability beyond average task accuracy. Table~\ref{tab:success-reliability} reports the success and reliability results.
+
+\subsection{RQ1: Overall Effectiveness}
+\label{sec:success-results}
 
 \begin{table*}[t]
 \centering
@@ -345,25 +345,15 @@ Smart Dispute
 \label{tab:success-reliability}
 \end{table*}
 
-\subsection{Task Success and Repeated-Run Reliability}
-\label{sec:success-results}
-
-\paragraph{Smart Dispute.}
-Smart Dispute provides the most demanding evaluation, with 26 nodes, nine decisions, and execution paths of up to 15 steps. STAGE produces large gains for both models. With Haiku, \(\mathrm{Pass}^1\) increases from 14.3\% to 74.3\%, while \(\mathrm{Pass}^3\) rises from 11.4\% to 68.6\%. With Sonnet, \(\mathrm{Pass}^1\) increases from 42.9\% to 88.6\%, and \(\mathrm{Pass}^3\) from 14.3\% to 80.0\%. The particularly large improvement in \(\mathrm{Pass}^3\) shows that graph-structured execution improves not only isolated task completion but also repeated-run reliability on long policy-governed workflows.
-
 \paragraph{Public benchmarks.}
-The public benchmarks show how this benefit changes with procedural complexity. Referral Abuse follows a relatively constrained six-stage sequence, and its stronger baselines are already close to ceiling. STAGE therefore provides its clearest gains for the weaker models: Luna's \(\mathrm{Pass}^3\) increases from 88.0\% to 95.5\%, while Haiku improves from 79.0\% to 88.5\%. Sonnet and DeepSeek remain near saturation under both conditions, leaving little headroom for further improvement.
+Referral Abuse follows a relatively constrained six-stage sequence, and its stronger baselines are already close to ceiling. STAGE therefore provides its clearest gains for the weaker models: Luna's \(\mathrm{Pass}^3\) increases from 88.0\% to 95.5\%, while Haiku improves from 79.0\% to 88.5\%. Sonnet and DeepSeek remain near saturation under both conditions, leaving little headroom for further improvement.
 
 Retail contains only five nodes and one decision and consequently shows more moderate gains. With Haiku, \(\mathrm{Pass}^1\) increases from 52.5\% to 60.0\%, while \(\mathrm{Pass}^3\) rises from 27.5\% to 45.0\%. With Sonnet, \(\mathrm{Pass}^3\) increases from 47.5\% to 62.5\%. Thus, even on a shallow graph, explicit procedural state makes successful execution more reproducible.
 
-The advantage becomes substantially larger on Telecom, whose 13-node graph requires deeper routing and coordination between agent and user actions. Luna's \(\mathrm{Pass}^1\) increases from 47.5\% to 90.0\%, while \(\mathrm{Pass}^3\) rises from 32.5\% to 87.5\%. Haiku improves from 55.0\% to 72.5\% on \(\mathrm{Pass}^1\) and from 25.0\% to 50.0\% on \(\mathrm{Pass}^3\). Gains remain visible for Sonnet and DeepSeek. Across the benchmarks, the strongest improvements therefore occur on Telecom and Smart Dispute, where longer paths and conditional routing create more opportunities for a monolithic agent to lose procedural state.
+The advantage becomes substantially larger on Telecom, whose 13-node graph requires deeper routing and coordination between agent and user actions. Luna's \(\mathrm{Pass}^1\) increases from 47.5\% to 90.0\%, while \(\mathrm{Pass}^3\) rises from 32.5\% to 87.5\%. Haiku improves from 55.0\% to 72.5\% on \(\mathrm{Pass}^1\) and from 25.0\% to 50.0\% on \(\mathrm{Pass}^3\). Gains remain visible for Sonnet and DeepSeek.
 
-\subsection{Effect of Execution-Chain Length}
-\label{sec:chain-length-results}
-
-The Smart Dispute chain-length analysis further isolates the effect of procedural depth. With Sonnet, STAGE raises accuracy from 47\% to 98\% on short chains, from 40\% to 100\% on medium chains, and from 19\% to 59\% on long chains. The error decomposition shows that STAGE nearly eliminates failures occurring during workflow traversal. The remaining errors on long chains are concentrated at the terminal stage, indicating that deterministic coordination prevents most error accumulation but cannot by itself guarantee a correct final judgment.
-
-These results support the separation between semantic reasoning and procedural control. As paths grow longer, the baseline must repeatedly reconstruct both the current policy judgment and its position in the procedure. STAGE instead preserves the execution state explicitly, allowing the model to focus on the bounded judgment at the current node.
+\paragraph{Smart Dispute.}
+Smart Dispute provides the most demanding evaluation, with 26 nodes, nine decisions, and execution paths of up to 15 steps. STAGE produces large gains for both models. With Haiku, \(\mathrm{Pass}^1\) increases from 14.3\% to 74.3\%, while \(\mathrm{Pass}^3\) rises from 11.4\% to 68.6\%. With Sonnet, \(\mathrm{Pass}^1\) increases from 42.9\% to 88.6\%, and \(\mathrm{Pass}^3\) from 14.3\% to 80.0\%. These results show that graph-structured execution improves not only isolated task completion but also repeated-run reliability on long policy-governed workflows. RQ3 returns to Smart Dispute to analyze this behavior by execution-chain length.
 
 \subsection{RQ2: Effect of Policy Localization}
 \label{sec:policy-localization-results}
@@ -414,13 +404,24 @@ Localization simultaneously reduces the governing-context payload. For Haiku, av
 
 Taken together, the accuracy and token results support policy localization as a component distinct from graph control. Restricting each node to task-relevant policy context reduces competition from unrelated instructions, improves repeated-run reliability, and substantially lowers the amount of policy text processed during execution.
 
-\subsection{Post-Generation Optimization}
-\label{sec:post-generation-optimization}
+\subsection{RQ3: Robustness to Procedural Complexity}
+\label{sec:rq3-complexity}
 
-The Smart Dispute graph used for the main results was evaluated exactly as generated, without post-generation manual adjustment. In a separate diagnostic experiment, we used its node-localized execution traces and error messages to perform one targeted revision round, after which task accuracy increased to 94\%. This refined result is not included in the main results, but it illustrates an additional benefit of the structured design: failures are attached to explicit nodes, transitions, and typed outputs, making them easier to diagnose and correct than failures embedded in a monolithic trajectory.
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{smart_dispute_chain_length.png}
+\caption{Smart Dispute accuracy and mutually exclusive error composition by model, method, and realized execution-chain length, aggregated over three runs. Chain errors take priority when a completed run also has an incorrect terminal result. ``AgentFlow'' in the figure denotes STAGE.}
+\label{fig:rq3-chain-length}
+\end{figure*}
 
-\subsection{Token Consumption}
-\label{sec:token-results}
+STAGE improves accuracy for both models across every chain-length group (Figure~\ref{fig:rq3-chain-length}). The largest gains occur on medium chains: Haiku increases from 6.7\% to 80.0\%, while Sonnet increases from 33.3\% to 100.0\%. Improvements remain substantial on long chains, where Haiku rises from 0.0\% to 43.3\% and Sonnet from 13.3\% to 60.0\%. Thus, structured execution remains beneficial as procedural depth increases, although the longest workflows remain the most difficult.
+
+The error decomposition shows that STAGE's gains are accompanied by a sharp reduction in procedural failures. Across the three chain groups, Haiku's chain-error rate falls from 13.3--50.0\% under the baseline to at most 6.7\% with STAGE; Sonnet's falls from 26.7--46.7\% to at most 3.3\%. The remaining failures on long chains are primarily execution/end errors, reaching 56.7\% for Haiku and 36.7\% for Sonnet. Explicit state and coordinator-owned routing therefore remove most path-following errors, while long-horizon completion and terminal judgment remain the principal bottlenecks.
+
+\subsection{Additional Analysis}
+\label{sec:additional-analysis}
+
+\paragraph{End-to-end token trade-offs.}
 
 Table~\ref{tab:token-consumption} reports average input and output token consumption. The reliability gains involve a model- and workflow-dependent token trade-off. STAGE executes multiple node-scoped calls, which generally increases output-token consumption, while accumulated input consumption depends on path length, model behavior, and context reuse. The increase is substantial in several public-model settings, showing that the current implementation should be understood primarily as a reliability and control mechanism rather than a token-reduction method.
 
@@ -476,19 +477,24 @@ Smart Dispute
 
 The trade-off is not universal. On Telecom, Luna's average input consumption decreases by 17.3\%, from 253.15K to 209.47K tokens per case, while its \(\mathrm{Pass}^3\) increases by 55 percentage points. On Smart Dispute with Sonnet, input consumption decreases by 36.9\%, from 153.23K to 96.76K, alongside an increase in \(\mathrm{Pass}^3\) from 14.3\% to 80.0\%. These cases show that node-scoped context can offset coordination overhead when it prevents long or repeated reasoning over the full policy. Improving cache reuse and consolidating simple nodes remain opportunities for further efficiency gains.
 
+\paragraph{Post-generation refinement.}
+\label{sec:post-generation-optimization}
+
+The Smart Dispute graph used for the main results was evaluated exactly as generated, without post-generation manual adjustment. In a separate diagnostic experiment, we used its node-localized execution traces and error messages to perform one targeted revision round, after which task accuracy increased to 94\%. This refined result is not included in the main results, but it illustrates an additional benefit of the structured design: failures are attached to explicit nodes, transitions, and typed outputs, making them easier to diagnose and correct than failures embedded in a monolithic trajectory.
+
 \section{Related Work}
 \label{sec:related-work}
 
 Prior work enforces policy at action, checkpoint, trace, or domain-decision boundaries. ShieldAgent and AgentLTL verify trajectories or typed tool traces against temporal rules \citep{chen2025shieldagent,elkoussy2026agentltl}. ToolGuards, solver-aided checking, and AgentSpec gate actions with generated, reviewed, or authored constraints \citep{zwerdling2025policyguards,winston2026solver,wang2025agentspec}. Zhang et al. combine reviewed pricing-policy trees with deterministic validation \citep{zhang2026policydecisions}. STAGE instead treats the complete multistage execution contract as the unit of analysis and studies its behavior as procedural complexity increases.
 
-Workflow-oriented systems are closer. JourneyBench executes reviewed SOP DAGs \citep{balaji2026journeybench}, Compile, Then Page compiles SOP constraints into evidence-returning programs \citep{yu2026compilepage}, and Declarative Skills compares prompt-side skills with phase-based control \citep{lim2026declarativeskills}. Concurrent work COVENANT compiles instructions into controller-traversed WCFGs with checked admission \citep{wang2026covenant}. We focus on source-grounded typed graphs for long, policy-bound procedures and use fixed-graph comparisons to isolate deterministic control, node-scoped policy context, and authored instructions as procedural complexity increases.
+Workflow-oriented systems are closer. JourneyBench executes reviewed SOP DAGs \citep{balaji2026journeybench}, Compile, Then Page compiles SOP constraints into evidence-returning programs \citep{yu2026compilepage}, and Declarative Skills compares prompt-side skills with phase-based control \citep{lim2026declarativeskills}. Concurrent work COVENANT compiles instructions into controller-traversed WCFGs with checked admission \citep{wang2026covenant}. We focus on source-grounded typed graphs for long, policy-bound procedures, use a fixed-graph comparison to study node-scoped policy context, and analyze reliability as execution chains become longer.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-We studied whether policy-governed agents benefit from separating local model judgment from graph-owned execution control. Across the public benchmarks and Smart Dispute, STAGE substantially improved task success, control conformance, and repeated-run reliability over monolithic full-policy execution. The gains were strongest on deeper workflows, indicating that explicit procedural state and coordinator-owned routing become more valuable as decision structure grows.
+We studied whether policy-governed agents benefit from separating local model judgment from graph-owned execution control. Across the public benchmarks and Smart Dispute, STAGE substantially improved task success and repeated-run reliability over monolithic full-policy execution. The Smart Dispute chain-length analysis further shows that these gains persist on long workflows and that STAGE removes most errors caused by skipped or misordered procedural steps. The remaining failures on the longest chains are concentrated in execution and terminal completion.
 
-The fixed-graph comparisons further show that policy representation matters independently of control structure. Presenting exact node-mapped source reduced interference from unrelated policy text, while authored node instructions preserved or improved this performance with a smaller governing-policy payload. These findings support source-grounded node contracts as a practical way to concentrate model reasoning without surrendering procedural control. A conforming trace still does not guarantee a correct semantic judgment, but it makes the execution path bounded, reviewable, and auditable. Overall, the results show that reliable policy execution depends not only on stronger models, but also on how policy context and control authority are structured around them.
+The fixed-graph comparison further shows that policy representation matters independently of control structure. Node-scoped policy context improves success and repeated-run reliability while reducing the total context processed relative to full-policy exposure. These findings support source-grounded node contracts as a practical way to concentrate model reasoning without surrendering procedural control. A conforming trace still does not guarantee a correct semantic judgment, but it makes the execution path bounded, reviewable, and auditable. Overall, the results show that reliable policy execution depends not only on stronger models, but also on how policy context and control authority are structured around them.
 
 \bibliography{custom}
 
@@ -549,7 +555,7 @@ Figures~\ref{fig:sop-bench-referral-graph} and~\ref{fig:benchmark-graphs-combine
 
 For the controlled policy-view experiment, the harness separates each node's invariant execution interface from its variable policy representation. The invariant interface contains the node objective, input and result interfaces, permitted outcomes, evidence requirements, and capability instructions. The harness deterministically combines this interface and the current node-visible case information with the policy representation assigned to the experimental condition.
 
-For the exact-source condition, the harness orders the unique mapped passages by source location and joins them with explicit delimiters. No passage is summarized or rephrased. For the authored-instruction condition, it uses the policy-bearing instruction grounded in those same source units. The invariant interface remains identical across the full-policy, exact-source, and authored-instruction conditions, so only the policy representation changes.
+For the full-policy condition, the harness supplies the complete governing policy at every node. For the node-scoped condition, it supplies the policy-bearing instruction grounded in the source units mapped to the current node. The invariant interface remains identical across the two conditions, so only the policy representation changes.
 
 % ============================================================================
 % DISABLED ACL TEMPLATE FORMATTING GUIDANCE
