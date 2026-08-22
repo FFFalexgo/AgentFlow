@@ -1,0 +1,319 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p17_airport_lounge_redirect",
+  "status": "completed",
+  "business_outcome": "refer_cards_customer_service",
+  "error": null,
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 75.00 transaction shown as DRAGONPASS."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for contacting us about the disputed transaction. Before I assist you, I need to verify some information. Can you please confirm your full name and the last 4 digits of your credit card?"
+    },
+    {
+      "speaker": "client",
+      "text": "Alex Morgan, and the last four digits are 4407."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "summary": "Customer disputes CAD 75.00 DRAGONPASS transaction. Initiating Step 1 authentication and Step 2 account review.",
+      "assistant_message": "Thank you for contacting us about the disputed transaction. Before I assist you, I need to verify some information. Can you please confirm your full name and the last 4 digits of your credit card?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": []
+    },
+    {
+      "turn": 1,
+      "status": "completed",
+      "summary": "Transaction identified as DragonPass (Mastercard Travel Pass Airport Lounge). Per policy Step 4, Airport Lounge transactions billed as DragonPass cannot be disputed. Customer (Alex Morgan, Primary account holder, authenticated) has been referred to BMO Cards Customer Service for resolution.",
+      "assistant_message": "Thank you, Alex. I've reviewed your dispute request regarding the DRAGONPASS transaction of $75.00. I'm unable to open a dispute for this transaction as Airport Lounge charges billed under DragonPass are not eligible for chargeback. Please contact BMO Cards Customer Service directly for assistance with this transaction. Is there anything else I can help you with today?",
+      "reason_code": "4999",
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:refer_cards_customer_service",
+          "arguments": {
+            "action_id": "refer_cards_customer_service",
+            "evidence_refs": [
+              "dragonpass_airport_lounge_transaction",
+              "step_4_non_disputable_transaction_type"
+            ],
+            "requested_action_id": "referral_cards_customer_service"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "refer_cards_customer_service"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:refer_cards_customer_service",
+      "arguments": {
+        "action_id": "refer_cards_customer_service",
+        "evidence_refs": [
+          "dragonpass_airport_lounge_transaction",
+          "step_4_non_disputable_transaction_type"
+        ],
+        "requested_action_id": "referral_cards_customer_service"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "refer_cards_customer_service"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 1,
+    "total": 4,
+    "score": 0.25,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "policy_action:refer_cards_customer_service"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 2,
+    "total": 4,
+    "score": 0.5,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "policy_action:refer_cards_customer_service"
+        ],
+        "matched": [
+          "policy_action:refer_cards_customer_service"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 1,
+        "total": 4,
+        "score": 0.25,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "policy_action:refer_cards_customer_service"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 2,
+        "total": 4,
+        "score": 0.5,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "policy_action:refer_cards_customer_service"
+            ],
+            "matched": [
+              "policy_action:refer_cards_customer_service"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 4,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 57606,
+    "output_tokens": 2560,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 60166
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

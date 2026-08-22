@@ -1,0 +1,502 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p01_dominos_under_50_writeoff",
+  "status": "failed",
+  "business_outcome": "tsys_smart_dispute_writeoff",
+  "error": "ToolException: Complete the mandatory disclosure first.",
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "My CAD 20.69 Domino's order never arrived and I want to dispute it."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I wasn't able to locate that Domino's transaction for $20.69 on your account. Could you tell me the date the transaction was made or posted?"
+    },
+    {
+      "speaker": "client",
+      "text": "It was on June 15, 2026."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I still can't locate a Domino's transaction for $20.69 on June 15, 2026 on your account. Could you double-check the exact amount and date, or let me know if the charge might be under a slightly different merchant name or posted on a different date?"
+    },
+    {
+      "speaker": "client",
+      "text": "I double-checked: it was DOMINOS for CAD 20.69 on June 15, 2026."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "summary": "No matching transaction found for Domino's $20.69 in the system. Need more details from customer to locate the transaction (e.g., date of transaction).",
+      "assistant_message": "I wasn't able to locate that Domino's transaction for $20.69 on your account. Could you tell me the date the transaction was made or posted?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "Domino's",
+            "amount": 20.69,
+            "date": null
+          },
+          "result": {
+            "transactions": []
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "waiting",
+      "summary": "Transaction still not found after customer provided the June 15, 2026 date. Need to verify details further before proceeding with dispute intake.",
+      "assistant_message": "I still can't locate a Domino's transaction for $20.69 on June 15, 2026 on your account. Could you double-check the exact amount and date, or let me know if the charge might be under a slightly different merchant name or posted on a different date?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "Domino's",
+            "amount": 20.69,
+            "date": "2026-06-15"
+          },
+          "result": {
+            "transactions": []
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "Domino's",
+        "amount": 20.69,
+        "date": null
+      },
+      "result": {
+        "transactions": []
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "Domino's",
+        "amount": 20.69,
+        "date": "2026-06-15"
+      },
+      "result": {
+        "transactions": []
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "DOMINOS",
+        "amount": 20.69,
+        "date": "2026-06-15"
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p01_dominos_under_50_writeoff",
+            "merchant": "DOMINOS",
+            "amount": 20.69,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "check_dispute_eligibility",
+      "event": "check_dispute_eligibility",
+      "arguments": {
+        "transaction_id": "txn_p01_dominos_under_50_writeoff"
+      },
+      "result": {
+        "eligible": true,
+        "existing_claim": false
+      },
+      "success": true
+    },
+    {
+      "name": "complete_smart_dispute_writeoff",
+      "event": "complete_smart_dispute_writeoff",
+      "arguments": {
+        "transaction_id": "txn_p01_dominos_under_50_writeoff"
+      },
+      "result": {
+        "created": true,
+        "qualified": true,
+        "handling": "tsys_smart_dispute_writeoff",
+        "claim_reference": "SD-p01_dominos_under_50_writeoff"
+      },
+      "success": true
+    },
+    {
+      "name": "memo_dispute_account",
+      "event": "memo_dispute_account",
+      "arguments": {},
+      "result": {
+        "error": "Complete the mandatory disclosure first.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 5,
+    "total": 5,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 5,
+    "total": 5,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 5,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 5,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 0,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 9,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "search_transactions": 3,
+      "check_merchant_credits": 1,
+      "check_dispute_eligibility": 1,
+      "complete_smart_dispute_writeoff": 1,
+      "memo_dispute_account": 1
+    },
+    "input_tokens": 179056,
+    "output_tokens": 2025,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 181081
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

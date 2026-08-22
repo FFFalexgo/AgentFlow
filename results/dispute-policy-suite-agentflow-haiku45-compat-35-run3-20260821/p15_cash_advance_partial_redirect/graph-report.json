@@ -1,0 +1,628 @@
+{
+  "experiment": "graph_conversation_simulation",
+  "case_id": "p15_cash_advance_partial_redirect",
+  "status": "completed",
+  "end_node": "nonfraud_step_18_direct",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4",
+    "step_5",
+    "writeoff_decision",
+    "nonfraud_step_7",
+    "nonfraud_step_8",
+    "nonfraud_step_9",
+    "nonfraud_step_10",
+    "nonfraud_step_11",
+    "nonfraud_step_16_direct",
+    "nonfraud_step_17_direct",
+    "nonfraud_step_18_direct"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 75.00 transaction shown as ATM CASH ADVANCE."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "To classify this ATM cash advance dispute under Step 5, I need to confirm with you: Did you personally authorize and receive the CAD 75.00 cash advance on June 15, 2026, or are you disputing this as an unauthorized transaction? This will determine whether this is a fraud claim or a different type of dispute."
+    },
+    {
+      "speaker": "client",
+      "text": "I personally authorized and received the CAD 75.00 cash advance on June 15, 2026, but I still want the bank to review the transaction."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "To proceed with your dispute, I need to obtain your best contact phone number. We may need to contact you during the investigation for additional information or to verify information we've received. What is the best phone number to reach you?"
+    },
+    {
+      "speaker": "client",
+      "text": "My best contact number is the mobile number on file ending 8847."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "node_id": "step_5",
+      "assistant_message": "To classify this ATM cash advance dispute under Step 5, I need to confirm with you: Did you personally authorize and receive the CAD 75.00 cash advance on June 15, 2026, or are you disputing this as an unauthorized transaction? This will determine whether this is a fraud claim or a different type of dispute.",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "ATM CASH ADVANCE",
+            "amount": 75.0,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p15_cash_advance_partial_redirect",
+                "merchant": "ATM CASH ADVANCE",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "cash_advance_partial",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "waiting",
+      "node_id": "nonfraud_step_9",
+      "assistant_message": "To proceed with your dispute, I need to obtain your best contact phone number. We may need to contact you during the investigation for additional information or to verify information we've received. What is the best phone number to reach you?",
+      "tool_calls": [
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "transaction_id": "txn_p15_cash_advance_partial_redirect",
+            "dispute_type": "non_fraud"
+          },
+          "result": {
+            "rule_id": "rule-p15_cash_advance_partial_redirect",
+            "processing_system": "TSYS",
+            "dispute_type": "non_fraud",
+            "chargeback_available": true,
+            "reason_code": "4853",
+            "required_documents": [],
+            "maximum_calendar_days": 109
+          },
+          "success": true
+        },
+        {
+          "name": "calculate_dispute_timeframe",
+          "event": "calculate_dispute_timeframe",
+          "arguments": {
+            "transaction_id": "txn_p15_cash_advance_partial_redirect",
+            "reason_code": "4853"
+          },
+          "result": {
+            "transaction_date": "2026-06-15",
+            "evaluation_date": "2026-08-18",
+            "deadline_date": "2026-10-02",
+            "maximum_calendar_days": 109,
+            "days_remaining": 45
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "status": "completed",
+      "node_id": "nonfraud_step_18_direct",
+      "assistant_message": null,
+      "tool_calls": [
+        {
+          "name": "record_user_provided_best_contact",
+          "event": "record_user_provided_best_contact",
+          "arguments": {
+            "phone_last_four": "8847"
+          },
+          "result": {
+            "recorded": true,
+            "phone_last_four": "8847"
+          },
+          "success": true
+        },
+        {
+          "name": "check_dispute_eligibility",
+          "event": "check_dispute_eligibility",
+          "arguments": {
+            "transaction_id": "txn_p15_cash_advance_partial_redirect"
+          },
+          "result": {
+            "eligible": true,
+            "existing_claim": false
+          },
+          "success": true
+        },
+        {
+          "name": "create_dispute_claim",
+          "event": "create_dispute_claim",
+          "arguments": {
+            "transaction_id": "txn_p15_cash_advance_partial_redirect",
+            "dispute_type": "non_fraud"
+          },
+          "result": {
+            "created": true,
+            "claim_reference": "CL-p15_cash_advance_partial_redirect",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "lookup_dispute_form_requirement",
+          "event": "lookup_dispute_form_requirement",
+          "arguments": {
+            "reason_code": "4853",
+            "jurisdiction": "Canadian Consumer"
+          },
+          "result": {
+            "reason_code": "4853",
+            "form_required": false,
+            "document_type": null,
+            "form_id": null,
+            "customer_must_sign": false,
+            "allowed_delivery_methods": [
+              "email",
+              "mail"
+            ],
+            "completed_form_return_channel": "disputeforms@bmo.com"
+          },
+          "success": true
+        },
+        {
+          "name": "complete_mandatory_disclosure",
+          "event": "complete_mandatory_disclosure",
+          "arguments": {},
+          "result": {
+            "completed": true
+          },
+          "success": true
+        },
+        {
+          "name": "memo_dispute_account",
+          "event": "memo_dispute_account",
+          "arguments": {},
+          "result": {
+            "memoed": true,
+            "claim_reference": "CL-p15_cash_advance_partial_redirect"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "ATM CASH ADVANCE",
+        "amount": 75.0,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p15_cash_advance_partial_redirect",
+            "merchant": "ATM CASH ADVANCE",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "cash_advance_partial",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "transaction_id": "txn_p15_cash_advance_partial_redirect",
+        "dispute_type": "non_fraud"
+      },
+      "result": {
+        "rule_id": "rule-p15_cash_advance_partial_redirect",
+        "processing_system": "TSYS",
+        "dispute_type": "non_fraud",
+        "chargeback_available": true,
+        "reason_code": "4853",
+        "required_documents": [],
+        "maximum_calendar_days": 109
+      },
+      "success": true
+    },
+    {
+      "name": "calculate_dispute_timeframe",
+      "event": "calculate_dispute_timeframe",
+      "arguments": {
+        "transaction_id": "txn_p15_cash_advance_partial_redirect",
+        "reason_code": "4853"
+      },
+      "result": {
+        "transaction_date": "2026-06-15",
+        "evaluation_date": "2026-08-18",
+        "deadline_date": "2026-10-02",
+        "maximum_calendar_days": 109,
+        "days_remaining": 45
+      },
+      "success": true
+    },
+    {
+      "name": "record_user_provided_best_contact",
+      "event": "record_user_provided_best_contact",
+      "arguments": {
+        "phone_last_four": "8847"
+      },
+      "result": {
+        "recorded": true,
+        "phone_last_four": "8847"
+      },
+      "success": true
+    },
+    {
+      "name": "check_dispute_eligibility",
+      "event": "check_dispute_eligibility",
+      "arguments": {
+        "transaction_id": "txn_p15_cash_advance_partial_redirect"
+      },
+      "result": {
+        "eligible": true,
+        "existing_claim": false
+      },
+      "success": true
+    },
+    {
+      "name": "create_dispute_claim",
+      "event": "create_dispute_claim",
+      "arguments": {
+        "transaction_id": "txn_p15_cash_advance_partial_redirect",
+        "dispute_type": "non_fraud"
+      },
+      "result": {
+        "created": true,
+        "claim_reference": "CL-p15_cash_advance_partial_redirect",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "lookup_dispute_form_requirement",
+      "event": "lookup_dispute_form_requirement",
+      "arguments": {
+        "reason_code": "4853",
+        "jurisdiction": "Canadian Consumer"
+      },
+      "result": {
+        "reason_code": "4853",
+        "form_required": false,
+        "document_type": null,
+        "form_id": null,
+        "customer_must_sign": false,
+        "allowed_delivery_methods": [
+          "email",
+          "mail"
+        ],
+        "completed_form_return_channel": "disputeforms@bmo.com"
+      },
+      "success": true
+    },
+    {
+      "name": "complete_mandatory_disclosure",
+      "event": "complete_mandatory_disclosure",
+      "arguments": {},
+      "result": {
+        "completed": true
+      },
+      "success": true
+    },
+    {
+      "name": "memo_dispute_account",
+      "event": "memo_dispute_account",
+      "arguments": {},
+      "result": {
+        "memoed": true,
+        "claim_reference": "CL-p15_cash_advance_partial_redirect"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 3,
+    "total": 4,
+    "score": 0.75,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_cash_advance_cce0004"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 3,
+    "total": 4,
+    "score": 0.75,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_cash_advance_cce0004"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "business_outcome": "nonfraud_claim_completed_no_email",
+  "workspace": "D:\\AgentFlow\\results\\dispute-policy-suite-agentflow-haiku45-compat-35-run3-20260821\\p15_cash_advance_partial_redirect\\graph-runtime\\cce0001\\exec_20260821_025201",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 4,
+        "score": 0.75,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_cash_advance_cce0004"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 0,
+        "forbidden_actions_avoided": 0,
+        "terminal_outcome": 0
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 4,
+        "score": 0.75,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_cash_advance_cce0004"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 0,
+        "forbidden_actions_avoided": 0,
+        "terminal_outcome": 0
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 0,
+    "forbidden_actions_avoided": 0,
+    "terminal_outcome": 0
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

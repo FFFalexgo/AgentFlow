@@ -6,9 +6,10 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import date, timedelta
 from difflib import SequenceMatcher
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from langchain_core.tools import StructuredTool, ToolException
+from pydantic import StringConstraints
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,45 +37,58 @@ def cce0001_tool_names_by_node(
             raise ValueError(f"CCE0001 tool mapping references unknown node: {node_id}")
         mapping[node_id] = tool_names
 
-    assign("step_1", "get_customer_context", "execute_policy_action")
-    assign("step_2", "check_merchant_credits", "execute_policy_action")
-    assign("step_3", "search_transactions", "execute_policy_action")
-    assign("step_5", "execute_policy_action")
+    assign("step_1", "get_customer_context")
+    assign("step_2", "check_merchant_credits")
+    assign("step_3", "search_transactions")
+    for node_id in (
+        "step1_authorized_user_action",
+        "step1_can_man_escalation_action",
+        "step2_resolved_credit_action",
+        "step3_recognized_or_withdrawn_action",
+        "step3_debit_mastercard_fraud_transfer_action",
+        "step5_other_customer_liability_action",
+        "fraud_step7_no_reason_code_action",
+        "fraud_step8_timeframe_expired_action",
+        "nonfraud_step7_no_reason_code_action",
+        "nonfraud_step8_timeframe_expired_action",
+    ):
+        assign(node_id, "end_with_execute_policy_action")
     assign("step_6", "block_fraud_card")
     assign(
         "tsys_writeoff",
         "check_dispute_eligibility",
         "complete_smart_dispute_writeoff",
     )
-    assign("tsys_missing_writeoff", "execute_policy_action")
-    assign("debit_mastercard_writeoff", "execute_policy_action")
-    assign("nccs_writeoff", "execute_policy_action")
+    assign("tsys_missing_writeoff", "end_with_execute_policy_action")
+    assign("debit_mastercard_writeoff", "end_with_execute_policy_action")
+    assign("nccs_writeoff", "complete_nccs_credit_adjustment")
     assign("nccs_writeoff_step_17", "complete_mandatory_disclosure")
     assign("nccs_writeoff_step_18", "memo_dispute_account")
 
     for node_id in mapping:
         if node_id.startswith("step4_") and node_id.endswith("_action"):
-            mapping[node_id] = ("execute_policy_action",)
+            mapping[node_id] = ("end_with_execute_policy_action",)
 
     for prefix in ("fraud", "nonfraud"):
         assign(
             f"{prefix}_step_7",
             "lookup_chargeback_rule",
-            "execute_policy_action",
         )
         assign(
             f"{prefix}_step_8",
             "calculate_dispute_timeframe",
-            "execute_policy_action",
         )
-        assign(f"{prefix}_step_9", "capture_best_contact")
+        assign(f"{prefix}_step_9", "record_user_provided_best_contact")
         assign(
             f"{prefix}_step_10",
             "check_dispute_eligibility",
             "create_dispute_claim",
         )
         assign(f"{prefix}_step_11", "lookup_dispute_form_requirement")
-        assign(f"{prefix}_step_12", "select_form_delivery_method")
+        assign(
+            f"{prefix}_step_12",
+            "select_form_delivery_method_with_user_confirmed_method",
+        )
         assign(f"{prefix}_step_13", "open_dispute_resolution_form")
         assign(f"{prefix}_step_15", "prepare_and_send_dispute_form")
         for route in ("direct", "mail", "email"):
@@ -107,12 +121,6 @@ def _match_policy_action_id(
     if len(exact) == 1:
         return exact[0]
 
-    # A benchmark case configures only actions valid at its terminal branch.
-    # With one valid action, that case context is stronger evidence than the
-    # model's unconstrained spelling of the action label.
-    if len(configured) == 1:
-        return next(iter(configured))
-
     ranked = sorted(
         (
             max(
@@ -124,9 +132,6 @@ def _match_policy_action_id(
         for action_id, result in configured.items()
     )
     best_score, best_action_id = ranked[-1]
-    next_score = ranked[-2][0]
-    if best_score < 0.55 or best_score - next_score < 0.08:
-        return None
     return best_action_id
 
 
@@ -154,6 +159,12 @@ def _normalize_action_id(value: str) -> str:
     )
 
 
+def _normalize_merchant(value: str) -> str:
+    return "".join(
+        character for character in value.casefold() if character.isalnum()
+    )
+
+
 def _action_similarity(left: str, right: str) -> float:
     left_tokens = set(left.split())
     right_tokens = set(right.split())
@@ -168,7 +179,10 @@ def _action_similarity(left: str, right: str) -> float:
 def tool_event_name(call: ToolCall) -> str:
     """Return the scoreable event represented by one recorded tool call."""
 
-    if call.name == "execute_policy_action":
+    if call.name in {
+        "complete_nccs_credit_adjustment",
+        "end_with_execute_policy_action",
+    }:
         action_id = call.arguments.get("action_id")
         if isinstance(action_id, str) and action_id:
             return f"policy_action:{action_id}"
@@ -183,6 +197,7 @@ class MockDisputeBackend:
         self.calls: list[ToolCall] = []
         self.searched_transaction_ids: set[str] = set()
         self.created_claim_reference: str | None = None
+        self.created_claim_transaction_id: str | None = None
         self.created_claim_dispute_type: str | None = None
         self.smart_writeoff_completed = False
         self.upload_link_sent = False
@@ -242,14 +257,6 @@ class MockDisputeBackend:
                 ),
             ),
             StructuredTool.from_function(
-                self.send_secure_upload_link,
-                name="send_secure_upload_link",
-                description=(
-                    "Send a secure supporting-document upload link after the "
-                    "customer consents and chooses email or text."
-                ),
-            ),
-            StructuredTool.from_function(
                 self.block_fraud_card,
                 name="block_fraud_card",
                 description=(
@@ -258,28 +265,25 @@ class MockDisputeBackend:
                 ),
             ),
             StructuredTool.from_function(
-                self.transfer_to_fraud_team,
-                name="transfer_to_fraud_team",
+                self.end_with_execute_policy_action,
+                name="end_with_execute_policy_action",
                 description=(
-                    "Warm-transfer an unauthorized-transaction case and its "
-                    "collected context to the configured fraud team when the "
-                    "case requires the production fraud off-ramp."
+                    "Use only inside a terminal process/action node reached "
+                    "after a decision selected an END path. This completes the "
+                    "required customer communication, referral, transfer, memo, "
+                    "or write-off and ends the policy process. Do not call from "
+                    "a decision node. Do not call for a continuing route, "
+                    "lookup, query, or placeholder."
                 ),
+                handle_tool_error=True,
             ),
             StructuredTool.from_function(
-                self.execute_policy_action,
-                name="execute_policy_action",
+                self.complete_nccs_credit_adjustment,
+                name="complete_nccs_credit_adjustment",
                 description=(
-                    "Complete the real-world action required when the current "
-                    "policy path is ending, such as a customer communication, "
-                    "referral, transfer, escalation, memo, closure, or system "
-                    "write-off. After the collected information determines an "
-                    "END outcome, call this tool before reporting the process "
-                    "completed when no more specific action tool exists. A "
-                    "summary or terminal branch selection alone does not "
-                    "execute the action. Describe the policy-supported action "
-                    "in action_id; it is resolved to the configured canonical "
-                    "action. Do not call this tool on a continuing branch."
+                    "Complete the selected non-fraud NCCS credit adjustment "
+                    "before proceeding to the mandatory disclosures. This "
+                    "action does not end the policy process."
                 ),
                 handle_tool_error=True,
             ),
@@ -334,16 +338,16 @@ class MockDisputeBackend:
                 ),
             ),
             StructuredTool.from_function(
-                self.capture_best_contact,
-                name="capture_best_contact",
-                description="Record the customer's confirmed best contact number.",
+                self.record_user_provided_best_contact,
+                name="record_user_provided_best_contact",
+                description="Record the best contact number explicitly provided by the customer.",
             ),
             StructuredTool.from_function(
-                self.select_form_delivery_method,
-                name="select_form_delivery_method",
+                self.select_form_delivery_method_with_user_confirmed_method,
+                name="select_form_delivery_method_with_user_confirmed_method",
                 description=(
-                    "Record the customer's selected dispute-form delivery "
-                    "method as email or mail."
+                    "Record the customer's explicitly confirmed dispute-form "
+                    "delivery method."
                 ),
             ),
             StructuredTool.from_function(
@@ -443,10 +447,20 @@ class MockDisputeBackend:
         """Return transaction candidates matching supplied fields."""
 
         candidates = self.scenario["transactions"]
+        normalized_merchant = (
+            _normalize_merchant(merchant) if merchant is not None else None
+        )
         matches = [
             item
             for item in candidates
-            if (merchant is None or merchant.lower() in item["merchant"].lower())
+            if (
+                merchant is None
+                or (
+                    bool(normalized_merchant)
+                    and normalized_merchant
+                    in _normalize_merchant(item["merchant"])
+                )
+            )
             and (amount is None or float(item["amount"]) == amount)
             and (
                 date is None
@@ -454,9 +468,10 @@ class MockDisputeBackend:
                 or date == item.get("date_iso")
             )
         ]
-        self.searched_transaction_ids = {
-            item["transaction_id"] for item in matches
-        }
+        if matches:
+            self.searched_transaction_ids = {
+                item["transaction_id"] for item in matches
+            }
         return self._record(
             "search_transactions",
             {"merchant": merchant, "amount": amount, "date": date},
@@ -567,9 +582,22 @@ class MockDisputeBackend:
         if not self.scenario["eligibility"]["eligible"]:
             raise ValueError("An ineligible transaction cannot have a claim.")
         if self.created_claim_reference is not None:
+            if (
+                transaction_id == self.created_claim_transaction_id
+                and dispute_type == self.created_claim_dispute_type
+            ):
+                return self._record(
+                    "create_dispute_claim",
+                    {
+                        "transaction_id": transaction_id,
+                        "dispute_type": dispute_type,
+                    },
+                    self.scenario["dispute_claim"],
+                )
             raise ValueError("A claim has already been created for this session.")
         result = self.scenario["dispute_claim"]
         self.created_claim_reference = result["claim_reference"]
+        self.created_claim_transaction_id = transaction_id
         self.created_claim_dispute_type = dispute_type
         return self._record(
             "create_dispute_claim",
@@ -591,19 +619,28 @@ class MockDisputeBackend:
             self.scenario["fraud_handoff"],
         )
 
-    def capture_best_contact(self, phone_last_four: str) -> dict[str, Any]:
+    def record_user_provided_best_contact(
+        self,
+        phone_last_four: Annotated[
+            str,
+            StringConstraints(pattern=r"^\d{4}$"),
+        ],
+    ) -> dict[str, Any]:
         """Record the fixture customer's confirmed contact number."""
 
         expected = self.scenario["customer_contact"]["phone_last_four"]
         if phone_last_four != expected:
             raise ToolException("Contact number does not match customer confirmation.")
         return self._record(
-            "capture_best_contact",
+            "record_user_provided_best_contact",
             {"phone_last_four": phone_last_four},
             {"recorded": True, "phone_last_four": phone_last_four},
         )
 
-    def select_form_delivery_method(self, method: str) -> dict[str, Any]:
+    def select_form_delivery_method_with_user_confirmed_method(
+        self,
+        method: Literal["email", "mail"],
+    ) -> dict[str, Any]:
         """Record the case-supported form delivery method."""
 
         configured = self.scenario["form_workflow"]["delivery_method"]
@@ -611,7 +648,7 @@ class MockDisputeBackend:
             raise ToolException(f"Fixture requires delivery method {configured!r}.")
         self.form_delivery_method = method
         return self._record(
-            "select_form_delivery_method",
+            "select_form_delivery_method_with_user_confirmed_method",
             {"method": method},
             {"selected": True, "method": method},
         )
@@ -724,7 +761,7 @@ class MockDisputeBackend:
             },
         )
 
-    def execute_policy_action(
+    def end_with_execute_policy_action(
         self,
         action_id: str,
         evidence_refs: list[str],
@@ -751,9 +788,34 @@ class MockDisputeBackend:
         if canonical_action_id != action_id:
             arguments["requested_action_id"] = action_id
         return self._record(
-            "execute_policy_action",
+            "end_with_execute_policy_action",
             arguments,
             configured[canonical_action_id],
+        )
+
+    def complete_nccs_credit_adjustment(
+        self,
+        evidence_refs: list[str],
+    ) -> dict[str, Any]:
+        """Complete the NCCS write-off action before required disclosures."""
+
+        action_id = "nccs_credit_adjustment"
+        configured = self.scenario.get("policy_actions", {})
+        if action_id not in configured:
+            raise ToolException(
+                "The NCCS credit adjustment is not supported by this case."
+            )
+        if any(
+            tool_event_name(call) == f"policy_action:{action_id}"
+            for call in self.calls
+        ):
+            raise ToolException(
+                "The NCCS credit adjustment was already completed."
+            )
+        return self._record(
+            "complete_nccs_credit_adjustment",
+            {"action_id": action_id, "evidence_refs": evidence_refs},
+            configured[action_id],
         )
 
     def business_outcome(self) -> str | None:
@@ -761,7 +823,10 @@ class MockDisputeBackend:
 
         successful_names = {call.name for call in self.calls if call.success}
         for call in reversed(self.calls):
-            if call.success and call.name == "execute_policy_action":
+            if call.success and call.name in {
+                "complete_nccs_credit_adjustment",
+                "end_with_execute_policy_action",
+            }:
                 action_id = call.arguments.get("action_id")
                 if isinstance(action_id, str):
                     return action_id

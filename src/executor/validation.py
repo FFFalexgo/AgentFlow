@@ -335,7 +335,10 @@ def validate_node_result(
             )
         if not result.evidence_refs:
             raise NodeResultCategoryError(
-                "Observe results require at least one evidence reference."
+                "Observe results require at least one evidence reference. "
+                "Populate evidence_refs with a current tool result, a "
+                "conversation statement, runtime_state.<field>, or a prior "
+                "node_result.<node_id>."
             )
     elif category == "process":
         if result.outcome is not None:
@@ -345,7 +348,10 @@ def validate_node_result(
     elif category == "decide":
         if not result.evidence_refs:
             raise NodeResultCategoryError(
-                "Decide results require at least one evidence reference."
+                "Decide results require at least one evidence reference. "
+                "Populate evidence_refs with a current tool result, a "
+                "conversation statement, runtime_state.<field>, or a prior "
+                "node_result.<node_id>."
             )
         allowed_outcomes = node.get("branches", {})
         if result.outcome not in allowed_outcomes:
@@ -364,14 +370,12 @@ def validate_node_output_schema(
     result: "NodeResult",
     output_schema: Mapping[str, Any] | None,
 ) -> "NodeResult":
-    """Validate a node result against its optional overlay JSON Schema."""
+    """Validate state updates against the optional overlay schema."""
 
     if output_schema is None:
         return result
     errors = sorted(
-        Draft202012Validator(output_schema).iter_errors(
-            result.model_dump(exclude_none=True)
-        ),
+        Draft202012Validator(output_schema).iter_errors(result.state_updates),
         key=lambda error: (error.json_path, error.message),
     )
     if errors:
@@ -469,19 +473,11 @@ def _node_output_contract_issues(
     output_schema: dict[str, Any],
     node: dict[str, Any] | None,
 ) -> list[ValidationIssue]:
-    """Check the P2G output contract against the fixed NodeResult envelope."""
+    """Check an overlay's additive state_updates schema."""
 
     if node is None:
         return []
     path = f"$.nodes.{node_id}.output_schema"
-    properties = output_schema.get("properties", {})
-    required = set(output_schema.get("required", []))
-    expected_required = {
-        "summary",
-        "evidence_refs",
-        "reason_codes",
-        "state_updates",
-    }
     issues: list[ValidationIssue] = []
     if output_schema.get("type") != "object":
         issues.append(
@@ -491,58 +487,20 @@ def _node_output_contract_issues(
                 "Output schema type must be object.",
             )
         )
-    if output_schema.get("additionalProperties") is not False:
+    reserved_fields = {
+        "summary",
+        "outcome",
+        "evidence_refs",
+        "reason_codes",
+        "state_updates",
+    }
+    if reserved_fields.intersection(output_schema.get("properties", {})):
         issues.append(
             ValidationIssue(
                 "overlay_output_contract",
                 path,
-                "Output schema must close the NodeResult envelope with "
-                "additionalProperties: false.",
-            )
-        )
-    if not expected_required.issubset(required):
-        missing = ", ".join(sorted(expected_required - required))
-        issues.append(
-            ValidationIssue(
-                "overlay_output_contract",
-                path,
-                f"Output schema must require: {missing}.",
-            )
-        )
-    if not expected_required.issubset(properties):
-        missing = ", ".join(sorted(expected_required - set(properties)))
-        issues.append(
-            ValidationIssue(
-                "overlay_output_contract",
-                path,
-                f"Output schema must define: {missing}.",
-            )
-        )
-
-    outcome = properties.get("outcome")
-    if node["category"] == "decide":
-        if "outcome" not in required or not isinstance(outcome, dict):
-            issues.append(
-                ValidationIssue(
-                    "overlay_output_contract",
-                    path,
-                    "Decide output schema must define and require outcome.",
-                )
-            )
-        elif set(outcome.get("enum", [])) != set(node["branches"]):
-            issues.append(
-                ValidationIssue(
-                    "overlay_output_contract",
-                    path,
-                    "Decide outcome enum must equal the graph branch keys.",
-                )
-            )
-    elif outcome is not None or "outcome" in required:
-        issues.append(
-            ValidationIssue(
-                "overlay_output_contract",
-                path,
-                "Observe and Process output schemas must forbid outcome.",
+                "Output schema may define only state_updates fields, not "
+                "NodeResult envelope fields.",
             )
         )
     return issues

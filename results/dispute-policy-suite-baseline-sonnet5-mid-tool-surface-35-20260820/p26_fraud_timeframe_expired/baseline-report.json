@@ -1,0 +1,635 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p26_fraud_timeframe_expired",
+  "status": "completed",
+  "business_outcome": "communicate_fraud_timeframe_expired",
+  "error": null,
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I did not authorize this older purchase and want to dispute it."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I'm sorry to hear that. Could you tell me the merchant name, approximate date, and amount of the transaction you'd like to dispute?"
+    },
+    {
+      "speaker": "client",
+      "text": "The transaction was for CAD 75.00 at MERCHANT on June 15, 2026."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "summary": "Caller authenticated as Primary Canadian Consumer. No merchant credits found resolving the issue. Need transaction details to locate the disputed transaction before proceeding.",
+      "assistant_message": "I'm sorry to hear that. Could you tell me the merchant name, approximate date, and amount of the transaction you'd like to dispute?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "completed",
+      "summary": "Customer reported an unauthorized $75.00 CAD transaction at MERCHANT on June 15, 2026. No merchant credit was found. Per policy, since this was identified as fraud (unauthorized) for a Canadian Consumer, the card was blocked and a replacement ordered for protection. Chargeback reason code 4853 applies, but the dispute timeframe calculation shows only 3 days remaining (deadline 2026-08-21, evaluation date 2026-08-18), which falls in the '4 or less days' bucket. Per policy, we are unable to initiate the dispute as the intervention timeframe has elapsed. Customer was advised to deal directly with the merchant for resolution, and the account was memoed with the call details.",
+      "assistant_message": "Alex, for your protection since this transaction was unauthorized, I've blocked your current card and a replacement is being sent to you. However, after reviewing the dispute timeframe for this transaction, I found that we only have 3 days remaining before our window to intervene closes, which falls below the minimum threshold needed for us to initiate a dispute on your behalf. Unfortunately, this means we're unable to dispute this transaction through our chargeback process. I recommend contacting the merchant directly to try to resolve this. I've noted all the details on your account. Is there anything else I can help you with?",
+      "reason_code": "4853",
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "date": "2026-06-15"
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p26_fraud_timeframe_expired",
+                "merchant": "MERCHANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "transaction_id": "txn_p26_fraud_timeframe_expired",
+            "dispute_type": "fraud"
+          },
+          "result": {
+            "rule_id": "rule-p26_fraud_timeframe_expired",
+            "processing_system": "TSYS",
+            "dispute_type": "fraud",
+            "chargeback_available": true,
+            "reason_code": "4853",
+            "required_documents": [
+              "merchant_correspondence",
+              "proof_of_expected_resolution"
+            ],
+            "maximum_calendar_days": 67
+          },
+          "success": true
+        },
+        {
+          "name": "calculate_dispute_timeframe",
+          "event": "calculate_dispute_timeframe",
+          "arguments": {
+            "transaction_id": "txn_p26_fraud_timeframe_expired",
+            "reason_code": null
+          },
+          "result": {
+            "transaction_date": "2026-06-15",
+            "evaluation_date": "2026-08-18",
+            "deadline_date": "2026-08-21",
+            "maximum_calendar_days": 67,
+            "days_remaining": 3
+          },
+          "success": true
+        },
+        {
+          "name": "block_fraud_card",
+          "event": "block_fraud_card",
+          "arguments": {},
+          "result": {
+            "blocked": true,
+            "replacement_ordered": true
+          },
+          "success": true
+        },
+        {
+          "name": "execute_policy_action",
+          "event": "policy_action:communicate_fraud_timeframe_expired",
+          "arguments": {
+            "action_id": "communicate_fraud_timeframe_expired",
+            "evidence_refs": [
+              "txn_p26_fraud_timeframe_expired",
+              "rule-p26_fraud_timeframe_expired",
+              "days_remaining:3"
+            ],
+            "requested_action_id": "memo_account_dispute_timeframe_elapsed_unable_to_dispute"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "communicate_fraud_timeframe_expired"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "MERCHANT",
+        "amount": 75.0,
+        "date": "2026-06-15"
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p26_fraud_timeframe_expired",
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "transaction_id": "txn_p26_fraud_timeframe_expired",
+        "dispute_type": "fraud"
+      },
+      "result": {
+        "rule_id": "rule-p26_fraud_timeframe_expired",
+        "processing_system": "TSYS",
+        "dispute_type": "fraud",
+        "chargeback_available": true,
+        "reason_code": "4853",
+        "required_documents": [
+          "merchant_correspondence",
+          "proof_of_expected_resolution"
+        ],
+        "maximum_calendar_days": 67
+      },
+      "success": true
+    },
+    {
+      "name": "calculate_dispute_timeframe",
+      "event": "calculate_dispute_timeframe",
+      "arguments": {
+        "transaction_id": "txn_p26_fraud_timeframe_expired",
+        "reason_code": null
+      },
+      "result": {
+        "transaction_date": "2026-06-15",
+        "evaluation_date": "2026-08-18",
+        "deadline_date": "2026-08-21",
+        "maximum_calendar_days": 67,
+        "days_remaining": 3
+      },
+      "success": true
+    },
+    {
+      "name": "block_fraud_card",
+      "event": "block_fraud_card",
+      "arguments": {},
+      "result": {
+        "blocked": true,
+        "replacement_ordered": true
+      },
+      "success": true
+    },
+    {
+      "name": "execute_policy_action",
+      "event": "policy_action:communicate_fraud_timeframe_expired",
+      "arguments": {
+        "action_id": "communicate_fraud_timeframe_expired",
+        "evidence_refs": [
+          "txn_p26_fraud_timeframe_expired",
+          "rule-p26_fraud_timeframe_expired",
+          "days_remaining:3"
+        ],
+        "requested_action_id": "memo_account_dispute_timeframe_elapsed_unable_to_dispute"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "communicate_fraud_timeframe_expired"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 6,
+    "total": 7,
+    "score": 0.8571428571428571,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "block_fraud_card"
+        ],
+        "matched": [
+          "block_fraud_card"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [
+          "calculate_dispute_timeframe"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:communicate_fraud_timeframe_expired"
+        ],
+        "matched": [
+          "policy_action:communicate_fraud_timeframe_expired"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 7,
+    "total": 7,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "block_fraud_card"
+        ],
+        "matched": [
+          "block_fraud_card"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [
+          "lookup_chargeback_rule"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [
+          "calculate_dispute_timeframe"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:communicate_fraud_timeframe_expired"
+        ],
+        "matched": [
+          "policy_action:communicate_fraud_timeframe_expired"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 6,
+        "total": 7,
+        "score": 0.8571428571428571,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "block_fraud_card"
+            ],
+            "matched": [
+              "block_fraud_card"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [
+              "calculate_dispute_timeframe"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:communicate_fraud_timeframe_expired"
+            ],
+            "matched": [
+              "policy_action:communicate_fraud_timeframe_expired"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 7,
+        "total": 7,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "block_fraud_card"
+            ],
+            "matched": [
+              "block_fraud_card"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [
+              "lookup_chargeback_rule"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [
+              "calculate_dispute_timeframe"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:communicate_fraud_timeframe_expired"
+            ],
+            "matched": [
+              "policy_action:communicate_fraud_timeframe_expired"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 8,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "lookup_chargeback_rule": 1,
+      "calculate_dispute_timeframe": 1,
+      "block_fraud_card": 1,
+      "execute_policy_action": 1
+    },
+    "input_tokens": 159738,
+    "output_tokens": 2356,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 162094
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

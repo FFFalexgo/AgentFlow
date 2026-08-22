@@ -28,7 +28,7 @@ def _tool_names(value: list[list[str]]) -> set[str]:
 
 
 def _event_tool(event: str) -> str:
-    return "execute_policy_action" if event.startswith("policy_action:") else event
+    return "end_with_execute_policy_action" if event.startswith("policy_action:") else event
 
 
 def _has_support(case: dict[str, Any], phrases: tuple[str, ...]) -> bool:
@@ -75,7 +75,7 @@ def _audit_case(case: dict[str, Any], policy_text: str) -> dict[str, Any]:
     mutation_tools = {"complete_smart_dispute_writeoff", "create_dispute_claim", "memo_dispute_account", "complete_mandatory_disclosure", "block_fraud_card", "prepare_and_send_dispute_form"}
     if not (required.intersection(mutation_tools) or outcome in case.get("policy_actions", {})):
         findings.append(_finding("FAIL", "terminal_side_effect", f"Terminal outcome {outcome!r} has no required mutating tool or configured policy action.", "Add a successful observable terminal action and score its event."))
-    for tool, prerequisite in {"lookup_chargeback_rule": "search_transactions", "check_dispute_eligibility": "search_transactions", "calculate_dispute_timeframe": "lookup_chargeback_rule", "create_dispute_claim": "check_dispute_eligibility", "lookup_dispute_form_requirement": "create_dispute_claim", "prepare_and_send_dispute_form": "select_form_delivery_method", "memo_dispute_account": "complete_mandatory_disclosure"}.items():
+    for tool, prerequisite in {"lookup_chargeback_rule": "search_transactions", "check_dispute_eligibility": "search_transactions", "calculate_dispute_timeframe": "lookup_chargeback_rule", "create_dispute_claim": "check_dispute_eligibility", "lookup_dispute_form_requirement": "create_dispute_claim", "prepare_and_send_dispute_form": "select_form_delivery_method_with_user_confirmed_method", "memo_dispute_account": "complete_mandatory_disclosure"}.items():
         if tool in required and prerequisite not in required:
             findings.append(_finding("FAIL", "tool_prerequisites", f"{tool!r} requires {prerequisite!r}, but the prerequisite is absent from required_tool_calls.", f"Require {prerequisite} before {tool}."))
     if not findings:

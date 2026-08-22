@@ -6,11 +6,16 @@ from typing import get_args
 import pytest
 
 from executor.conversation import evaluate_conversation_case
+from executor.node import NodeResult
 from executor.runtime import (
     ExecutionStatus,
 )
 from executor.usage import ModelCall
-from model_errors import MalformedModelOutputError
+from model_errors import (
+    MalformedModelOutputError,
+    ModelToolCallLimitError,
+    ModelToolExecutionIncompleteError,
+)
 from tests.executor.runtime_helpers import (
     ScriptedRunner,
     control,
@@ -213,6 +218,89 @@ def test_malformed_model_output_uses_invalid_output_retry(
     assert error["retryable"] is True
 
 
+def test_tool_call_limit_uses_distinct_retryable_error_code(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={
+            "process": node(
+                "process",
+                node_control=control(invalid="retry", max_attempts=2),
+            )
+        },
+    )
+    runner = ScriptedRunner(
+        {
+            "process": [
+                ModelToolCallLimitError("Tool call limit reached."),
+                {"summary": "Recovered with a normal retry."},
+            ]
+        }
+    )
+
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == "completed"
+    assert runner.calls == [("process", 1), ("process", 2)]
+    error = workspace.history.entries[0]["errors"][0]
+    assert error["code"] == "tool_call_limit"
+    assert error["retryable"] is True
+
+
+def test_incomplete_tool_execution_uses_invalid_output_retry_policy(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={
+            "process": node(
+                "process",
+                node_control=control(invalid="retry", max_attempts=2),
+            )
+        },
+    )
+    runner = ScriptedRunner(
+        {
+            "process": [
+                ModelToolExecutionIncompleteError("Action did not succeed."),
+                {"summary": "Recovered with a successful action."},
+            ]
+        }
+    )
+
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == "completed"
+    assert runner.calls == [("process", 1), ("process", 2)]
+    error = workspace.history.entries[0]["errors"][0]
+    assert error["code"] == "tool_execution_incomplete"
+    assert error["retryable"] is True
+
+
+def test_runtime_accepts_pydantic_structured_response(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={"process": node("process")},
+    )
+    runner = ScriptedRunner(
+        {"process": [NodeResult(summary="Completed.")]}
+    )
+
+    status = coordinator(workspace, runner, monkeypatch).run()
+
+    assert status == "completed"
+    assert workspace.history.entries[0]["result"]["summary"] == "Completed."
+
+
 def test_output_schema_failure_uses_invalid_output_control(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -220,18 +308,10 @@ def test_output_schema_failure_uses_invalid_output_control(
     output_schema = {
         "type": "object",
         "additionalProperties": False,
-        "required": [
-            "summary",
-            "evidence_refs",
-            "reason_codes",
-            "state_updates",
-        ],
         "properties": {
-            "summary": {"type": "string", "pattern": "^approved$"},
-            "evidence_refs": {"type": "array"},
-            "reason_codes": {"type": "array"},
-            "state_updates": {"type": "object"},
+            "approval": {"type": "string", "pattern": "^approved$"},
         },
+        "required": ["approval"],
     }
     workspace, _ = create_workspace(
         tmp_path,
@@ -239,7 +319,9 @@ def test_output_schema_failure_uses_invalid_output_control(
         nodes={"process": node("process")},
         output_schemas={"process": output_schema},
     )
-    runner = ScriptedRunner({"process": [{"summary": "rejected"}]})
+    runner = ScriptedRunner(
+        {"process": [{"summary": "Rejected.", "state_updates": {"approval": "rejected"}}]}
+    )
 
     status = coordinator(workspace, runner, monkeypatch).run()
 

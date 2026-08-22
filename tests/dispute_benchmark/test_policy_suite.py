@@ -37,12 +37,17 @@ def test_every_graph_node_has_a_scoped_backend_tool_mapping() -> None:
     available = {
         tool.name for tool in MockDisputeBackend(_load_cases()[0]).tools()
     }
+    mapped = set().union(*map(set, mapping.values()))
 
     assert set(mapping) == set(graph["nodes"])
-    assert all(set(tool_names) <= available for tool_names in mapping.values())
-    assert mapping["step_3"] == (
-        "search_transactions",
-        "execute_policy_action",
+    assert mapped == available
+    assert mapping["step_3"] == ("search_transactions",)
+    assert mapping["step_5"] == ()
+    assert mapping["step3_recognized_or_withdrawn_action"] == (
+        "end_with_execute_policy_action",
+    )
+    assert mapping["step5_other_customer_liability_action"] == (
+        "end_with_execute_policy_action",
     )
     assert mapping["fraud_step_10"] == (
         "check_dispute_eligibility",
@@ -55,6 +60,22 @@ def test_every_graph_node_has_a_scoped_backend_tool_mapping() -> None:
         "send_secure_upload_link" in tool_names
         or "transfer_to_fraud_team" in tool_names
         for tool_names in mapping.values()
+    )
+    generic_action_nodes = {
+        node_id
+        for node_id, tool_names in mapping.items()
+        if "end_with_execute_policy_action" in tool_names
+    }
+    assert generic_action_nodes
+    assert all(
+        graph["nodes"][node_id]["category"] == "process"
+        and graph["nodes"][node_id].get("next") == []
+        for node_id in generic_action_nodes
+    )
+    assert all(
+        branch["next"]
+        for node in graph["nodes"].values()
+        for branch in node.get("branches", {}).values()
     )
 
 
@@ -69,9 +90,7 @@ def test_graph_requires_reusable_cross_node_state() -> None:
         for node_id, node in overlay["nodes"].items()
     }
 
-    step_1_required = set(
-        schemas["step_1"]["properties"]["state_updates"]["required"]
-    )
+    step_1_required = set(schemas["step_1"]["required"])
     assert {
         "jurisdiction",
         "card_network",
@@ -80,9 +99,7 @@ def test_graph_requires_reusable_cross_node_state() -> None:
         "processing_system",
     } <= step_1_required
 
-    step_3_fields = schemas["step_3"]["properties"]["state_updates"][
-        "properties"
-    ]
+    step_3_fields = schemas["step_3"]["properties"]
     assert {
         "transaction_id",
         "transaction_amount",
@@ -97,25 +114,15 @@ def test_graph_requires_reusable_cross_node_state() -> None:
         "unrecognized",
         "not_specifically_mentioned",
     ]
-    step_3_continue_requirement = schemas["step_3"]["allOf"][0]["then"][
-        "properties"
-    ]["state_updates"]["required"]
-    assert "transaction_recognized" not in step_3_continue_requirement
-    assert "transaction_recognition_status" in step_3_continue_requirement
-
     for prefix in ("fraud", "nonfraud"):
-        form_state = schemas[f"{prefix}_step_11"]["properties"][
-            "state_updates"
-        ]
+        form_state = schemas[f"{prefix}_step_11"]
         assert {
             "document_type",
             "form_id",
             "allowed_delivery_methods",
             "completed_form_return_channel",
         } <= set(form_state["required"])
-        opened_form_state = schemas[f"{prefix}_step_13"]["properties"][
-            "state_updates"
-        ]
+        opened_form_state = schemas[f"{prefix}_step_13"]
         assert opened_form_state["required"] == [
             "opened",
             "document_type",
@@ -136,8 +143,7 @@ def test_tool_actions_are_not_self_reported_as_state() -> None:
     )
     state_fields = {
         node_id: set(
-            node["output_schema"]["properties"]["state_updates"]
-            .get("properties", {})
+            node["output_schema"].get("properties", {})
         )
         for node_id, node in overlay["nodes"].items()
     }
@@ -171,9 +177,7 @@ def test_tool_actions_are_not_self_reported_as_state() -> None:
     }
     assert all(not state_fields[node_id] for node_id in action_nodes)
     for node_id in action_nodes:
-        state_schema = overlay["nodes"][node_id]["output_schema"][
-            "properties"
-        ]["state_updates"]
+        state_schema = overlay["nodes"][node_id]["output_schema"]
         if node_id.startswith("step4_"):
             assert state_schema["additionalProperties"] is False
 
@@ -198,6 +202,15 @@ def test_generated_policy_suite_is_committed_and_reproducible(tmp_path: Path) ->
         assert committed.read_text(encoding="utf-8") == generated_path.read_text(
             encoding="utf-8"
         )
+
+
+def test_mail_only_form_requirement_matches_fixture_delivery() -> None:
+    for case in _load_cases():
+        allowed = case["mock_reference_data"]["form_rule"][
+            "allowed_delivery_methods"
+        ]
+        if allowed == ["mail"]:
+            assert case["form_workflow"]["delivery_method"] == "mail"
 
 
 def test_comparative_golden_has_no_graph_dependency() -> None:
@@ -426,13 +439,13 @@ def test_late_customer_facing_steps_are_observable_business_tools() -> None:
     events = [stage[0] for stage in case["expected"]["business_tool_chain"]]
     assert events[-6:] == [
         "lookup_dispute_form_requirement",
-        "select_form_delivery_method",
+        "select_form_delivery_method_with_user_confirmed_method",
         "open_dispute_resolution_form",
         "prepare_and_send_dispute_form",
         "complete_mandatory_disclosure",
         "memo_dispute_account",
     ]
-    assert "capture_best_contact" in events
+    assert "record_user_provided_best_contact" in events
 
     backend = MockDisputeBackend(case)
     transaction_id = "txn_p28_fraud_rush_email_path"
@@ -441,8 +454,8 @@ def test_late_customer_facing_steps_are_observable_business_tools() -> None:
     backend.check_dispute_eligibility(transaction_id)
     claim = backend.create_dispute_claim(transaction_id, "fraud")
     form = backend.lookup_dispute_form_requirement("Canadian Consumer")
-    backend.capture_best_contact("8847")
-    backend.select_form_delivery_method("email")
+    backend.record_user_provided_best_contact("8847")
+    backend.select_form_delivery_method_with_user_confirmed_method("email")
     with pytest.raises(ToolException, match="Open the dispute form"):
         backend.prepare_and_send_dispute_form(
             "alex.morgan@example.test",
@@ -500,7 +513,7 @@ def test_reference_tools_return_raw_inputs_without_branch_outcomes() -> None:
 
     assert rule["reason_code"] == "4853"
     assert form["reason_code"] == rule["reason_code"]
-    assert rule["required_documents"]
+    assert rule["required_documents"] == []
     assert timeframe["days_remaining"] == 12
     assert form["form_required"] is True
     assert (
@@ -579,9 +592,16 @@ def test_reference_reason_codes_use_policy_vocabulary() -> None:
         code = reference["chargeback_rule"]["reason_code"]
         if code is None:
             continue
-        assert code in {"4834", "4853"}
+        assert code in {"13.3", "4853"}
         assert code in policy
         assert code == reference["form_rule"]["reason_code"]
+
+
+def test_4853_never_requires_supporting_documents() -> None:
+    for case in _load_cases():
+        rule = case["mock_reference_data"]["chargeback_rule"]
+        if rule["reason_code"] == "4853":
+            assert rule["required_documents"] == []
 
 
 def test_generic_policy_action_tool_emits_distinct_event() -> None:
@@ -591,11 +611,11 @@ def test_generic_policy_action_tool_emits_distinct_event() -> None:
     action_tool = next(
         tool
         for tool in action_backend.tools()
-        if tool.name == "execute_policy_action"
+        if tool.name == "end_with_execute_policy_action"
     )
-    assert "when the current policy path is ending" in action_tool.description
-    assert "A summary or terminal branch selection alone" in action_tool.description
-    action = action_backend.execute_policy_action(
+    assert "only inside a terminal process/action node" in action_tool.description
+    assert "Do not call for a continuing route" in action_tool.description
+    action = action_backend.end_with_execute_policy_action(
         "advise_primary_or_coborrower_required",
         ["tool:get_customer_context"],
     )
@@ -628,12 +648,24 @@ def test_generic_policy_action_fuzzy_matches_canonical_id(
     cases = {case["case_id"]: case for case in _load_cases()}
     backend = MockDisputeBackend(cases[case_id])
 
-    backend.execute_policy_action(requested_action_id, ["case evidence"])
+    backend.end_with_execute_policy_action(requested_action_id, ["case evidence"])
 
     call = backend.calls[-1]
     assert call.arguments["action_id"] == expected_action_id
     assert call.arguments["requested_action_id"] == requested_action_id
     assert tool_event_name(call) == f"policy_action:{expected_action_id}"
+
+
+def test_generic_policy_action_uses_closest_match_for_single_action_case() -> None:
+    cases = {case["case_id"]: case for case in _load_cases()}
+    backend = MockDisputeBackend(cases["p11_bmo_life_redirect"])
+
+    backend.end_with_execute_policy_action(
+        "Proceed to Step 2 - Review Account for authenticated Primary caller",
+        ["tool:get_customer_context"],
+    )
+
+    assert tool_event_name(backend.calls[-1]) == "policy_action:refer_bmo_life"
 
 
 def test_backend_records_failed_tool_attempts() -> None:
@@ -645,13 +677,32 @@ def test_backend_records_failed_tool_attempts() -> None:
     tools = {tool.name: tool for tool in backend.tools()}
 
     with pytest.raises(Exception, match="does not match"):
-        tools["capture_best_contact"].invoke({"phone_last_four": "0000"})
-    tools["capture_best_contact"].invoke({})
+        tools["record_user_provided_best_contact"].invoke({"phone_last_four": "0000"})
+    tools["record_user_provided_best_contact"].invoke({})
 
     assert len(backend.calls) == 2
     assert all(call.success is False for call in backend.calls)
     assert backend.calls[0].arguments == {"phone_last_four": "0000"}
     assert "validation_errors" in backend.calls[1].arguments
+
+
+def test_customer_confirmed_input_tools_have_constrained_schemas() -> None:
+    case = next(
+        case
+        for case in _load_cases()
+        if case["case_id"] == "p28_fraud_rush_email_path"
+    )
+    tools = {tool.name: tool for tool in MockDisputeBackend(case).tools()}
+
+    contact_schema = tools[
+        "record_user_provided_best_contact"
+    ].args_schema.model_json_schema()
+    delivery_schema = tools[
+        "select_form_delivery_method_with_user_confirmed_method"
+    ].args_schema.model_json_schema()
+
+    assert contact_schema["properties"]["phone_last_four"]["pattern"] == r"^\d{4}$"
+    assert delivery_schema["properties"]["method"]["enum"] == ["email", "mail"]
 
 
 def test_baseline_retries_malformed_structured_output_once() -> None:

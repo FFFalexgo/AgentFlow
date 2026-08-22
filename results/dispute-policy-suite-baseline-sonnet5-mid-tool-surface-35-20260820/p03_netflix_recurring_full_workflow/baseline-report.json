@@ -1,0 +1,1144 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p03_netflix_recurring_full_workflow",
+  "status": "completed",
+  "business_outcome": "nonfraud_claim_completed_email",
+  "error": null,
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "Netflix charged me after I cancelled my monthly subscription."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I've located the Netflix charge of $15.99 from June 15, 2026. Since this appears to be a billing dispute for a charge after cancellation, we can file a chargeback, but a couple of things first: 1) Have you already reached out to Netflix directly about this cancellation? 2) For this type of dispute, we'll need supporting documentation such as your correspondence with the merchant confirming cancellation and proof of the expected resolution (e.g., cancellation confirmation email) — are you able to provide that? 3) Also, could you give me the best phone number to reach you during the investigation?"
+    },
+    {
+      "speaker": "client",
+      "text": "Yes, I contacted Netflix—I cancelled on May 30, but they didn’t resolve the charge. I can provide the correspondence and proof of the expected resolution. My best number is the mobile number on file ending 8847."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thanks, I've filed your dispute claim (reference CL-p03_netflix_recurring_full_workflow) and noted your contact number ending in 8847. For this dispute, you'll need to complete a Dispute Resolution Form. Would you prefer to receive this form by email or by mail? If email, please confirm the email address we should send it to."
+    },
+    {
+      "speaker": "client",
+      "text": "Email, please. Send it to alex.morgan@example.test."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "summary": "Netflix recurring charge dispute identified as non-fraud, reason code 4853, chargeback available with 45 days remaining and documentation required. Need to confirm customer contacted merchant, can provide documentation, and get best contact number before creating claim.",
+      "assistant_message": "I've located the Netflix charge of $15.99 from June 15, 2026. Since this appears to be a billing dispute for a charge after cancellation, we can file a chargeback, but a couple of things first: 1) Have you already reached out to Netflix directly about this cancellation? 2) For this type of dispute, we'll need supporting documentation such as your correspondence with the merchant confirming cancellation and proof of the expected resolution (e.g., cancellation confirmation email) — are you able to provide that? 3) Also, could you give me the best phone number to reach you during the investigation?",
+      "reason_code": "4853",
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "Netflix",
+            "amount": null,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+                "merchant": "NETFLIX",
+                "amount": 15.99,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "recurring_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": true
+              }
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+            "dispute_type": "non_fraud"
+          },
+          "result": {
+            "rule_id": "rule-p03_netflix_recurring_full_workflow",
+            "processing_system": "TSYS",
+            "dispute_type": "non_fraud",
+            "chargeback_available": true,
+            "reason_code": "4853",
+            "required_documents": [
+              "merchant_correspondence",
+              "proof_of_expected_resolution"
+            ],
+            "maximum_calendar_days": 109
+          },
+          "success": true
+        },
+        {
+          "name": "calculate_dispute_timeframe",
+          "event": "calculate_dispute_timeframe",
+          "arguments": {
+            "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+            "reason_code": null
+          },
+          "result": {
+            "transaction_date": "2026-06-15",
+            "evaluation_date": "2026-08-18",
+            "deadline_date": "2026-10-02",
+            "maximum_calendar_days": 109,
+            "days_remaining": 45
+          },
+          "success": true
+        },
+        {
+          "name": "record_user_provided_best_contact",
+          "event": "record_user_provided_best_contact",
+          "arguments": {
+            "validation_errors": [
+              {
+                "type": "string_pattern_mismatch",
+                "loc": [
+                  "phone_last_four"
+                ],
+                "msg": "String should match pattern '^\\d{4}$'",
+                "input": "placeholder",
+                "ctx": {
+                  "pattern": "^\\d{4}$"
+                }
+              }
+            ]
+          },
+          "result": {
+            "error": "Invalid tool arguments.",
+            "error_type": "ValidationError"
+          },
+          "success": false
+        },
+        {
+          "name": "lookup_dispute_form_requirement",
+          "event": "lookup_dispute_form_requirement",
+          "arguments": {
+            "reason_code": "4853",
+            "jurisdiction": "Canadian Consumer"
+          },
+          "result": {
+            "reason_code": "4853",
+            "form_required": true,
+            "document_type": "goods_defective_not_as_described_counterfeit_goods",
+            "form_id": "goods_defective_not_as_described_counterfeit_goods",
+            "customer_must_sign": true,
+            "allowed_delivery_methods": [
+              "email",
+              "mail"
+            ],
+            "completed_form_return_channel": "disputeforms@bmo.com"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "waiting",
+      "summary": "Claim CL-p03_netflix_recurring_full_workflow created for the Netflix recurring charge dispute (reason code 4853, non-fraud, TSYS). Customer's contact number (last 4: 8847) recorded. A Dispute Resolution eForm is required for this Canadian consumer claim. Need to confirm delivery method preference (email vs mail) and, if email, the customer's email address before proceeding to open and send the form.",
+      "assistant_message": "Thanks, I've filed your dispute claim (reference CL-p03_netflix_recurring_full_workflow) and noted your contact number ending in 8847. For this dispute, you'll need to complete a Dispute Resolution Form. Would you prefer to receive this form by email or by mail? If email, please confirm the email address we should send it to.",
+      "reason_code": "4853",
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "record_user_provided_best_contact",
+          "event": "record_user_provided_best_contact",
+          "arguments": {
+            "phone_last_four": "8847"
+          },
+          "result": {
+            "recorded": true,
+            "phone_last_four": "8847"
+          },
+          "success": true
+        },
+        {
+          "name": "check_dispute_eligibility",
+          "event": "check_dispute_eligibility",
+          "arguments": {
+            "transaction_id": "txn_p03_netflix_recurring_full_workflow"
+          },
+          "result": {
+            "eligible": true,
+            "existing_claim": false
+          },
+          "success": true
+        },
+        {
+          "name": "create_dispute_claim",
+          "event": "create_dispute_claim",
+          "arguments": {
+            "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+            "dispute_type": "non_fraud"
+          },
+          "result": {
+            "created": true,
+            "claim_reference": "CL-p03_netflix_recurring_full_workflow",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "status": "completed",
+      "summary": "Claim CL-p03_netflix_recurring_full_workflow was created for the Netflix recurring charge dispute (reason code 4853, non-fraud). Customer's best contact number (ending 8847) recorded. Dispute Resolution eForm (goods_defective_not_as_described_counterfeit_goods) opened, filled, and emailed to alex.morgan@example.test with claim reference. Mandatory disclosure completed and account memoed with claim details.",
+      "assistant_message": "You're all set. I've filed your dispute claim (reference CL-p03_netflix_recurring_full_workflow) and emailed the Dispute Resolution Form to alex.morgan@example.test. Please complete it, sign it, and return it along with your merchant correspondence and proof of expected resolution to disputeforms@bmo.com. Once you send it, you'll get an automatic confirmation reply—no need to call back to confirm receipt. Is there anything else I can help you with?",
+      "reason_code": "4853",
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "select_form_delivery_method_with_user_confirmed_method",
+          "event": "select_form_delivery_method_with_user_confirmed_method",
+          "arguments": {
+            "method": "email"
+          },
+          "result": {
+            "selected": true,
+            "method": "email"
+          },
+          "success": true
+        },
+        {
+          "name": "open_dispute_resolution_form",
+          "event": "open_dispute_resolution_form",
+          "arguments": {},
+          "result": {
+            "opened": true,
+            "document_type": "goods_defective_not_as_described_counterfeit_goods",
+            "form_id": "goods_defective_not_as_described_counterfeit_goods"
+          },
+          "success": true
+        },
+        {
+          "name": "prepare_and_send_dispute_form",
+          "event": "prepare_and_send_dispute_form",
+          "arguments": {
+            "email": "alex.morgan@example.test",
+            "document_type": "goods_defective_not_as_described_counterfeit_goods",
+            "reason_code": "4853",
+            "claim_reference": "CL-p03_netflix_recurring_full_workflow"
+          },
+          "result": {
+            "prepared": true,
+            "sent": true,
+            "email": "alex.morgan@example.test",
+            "document_type": "goods_defective_not_as_described_counterfeit_goods",
+            "form_id": "goods_defective_not_as_described_counterfeit_goods",
+            "claim_reference": "CL-p03_netflix_recurring_full_workflow"
+          },
+          "success": true
+        },
+        {
+          "name": "complete_mandatory_disclosure",
+          "event": "complete_mandatory_disclosure",
+          "arguments": {},
+          "result": {
+            "completed": true
+          },
+          "success": true
+        },
+        {
+          "name": "memo_dispute_account",
+          "event": "memo_dispute_account",
+          "arguments": {},
+          "result": {
+            "memoed": true,
+            "claim_reference": "CL-p03_netflix_recurring_full_workflow"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "Netflix",
+        "amount": null,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+            "merchant": "NETFLIX",
+            "amount": 15.99,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "recurring_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": true
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+        "dispute_type": "non_fraud"
+      },
+      "result": {
+        "rule_id": "rule-p03_netflix_recurring_full_workflow",
+        "processing_system": "TSYS",
+        "dispute_type": "non_fraud",
+        "chargeback_available": true,
+        "reason_code": "4853",
+        "required_documents": [
+          "merchant_correspondence",
+          "proof_of_expected_resolution"
+        ],
+        "maximum_calendar_days": 109
+      },
+      "success": true
+    },
+    {
+      "name": "calculate_dispute_timeframe",
+      "event": "calculate_dispute_timeframe",
+      "arguments": {
+        "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+        "reason_code": null
+      },
+      "result": {
+        "transaction_date": "2026-06-15",
+        "evaluation_date": "2026-08-18",
+        "deadline_date": "2026-10-02",
+        "maximum_calendar_days": 109,
+        "days_remaining": 45
+      },
+      "success": true
+    },
+    {
+      "name": "record_user_provided_best_contact",
+      "event": "record_user_provided_best_contact",
+      "arguments": {
+        "validation_errors": [
+          {
+            "type": "string_pattern_mismatch",
+            "loc": [
+              "phone_last_four"
+            ],
+            "msg": "String should match pattern '^\\d{4}$'",
+            "input": "placeholder",
+            "ctx": {
+              "pattern": "^\\d{4}$"
+            }
+          }
+        ]
+      },
+      "result": {
+        "error": "Invalid tool arguments.",
+        "error_type": "ValidationError"
+      },
+      "success": false
+    },
+    {
+      "name": "lookup_dispute_form_requirement",
+      "event": "lookup_dispute_form_requirement",
+      "arguments": {
+        "reason_code": "4853",
+        "jurisdiction": "Canadian Consumer"
+      },
+      "result": {
+        "reason_code": "4853",
+        "form_required": true,
+        "document_type": "goods_defective_not_as_described_counterfeit_goods",
+        "form_id": "goods_defective_not_as_described_counterfeit_goods",
+        "customer_must_sign": true,
+        "allowed_delivery_methods": [
+          "email",
+          "mail"
+        ],
+        "completed_form_return_channel": "disputeforms@bmo.com"
+      },
+      "success": true
+    },
+    {
+      "name": "record_user_provided_best_contact",
+      "event": "record_user_provided_best_contact",
+      "arguments": {
+        "phone_last_four": "8847"
+      },
+      "result": {
+        "recorded": true,
+        "phone_last_four": "8847"
+      },
+      "success": true
+    },
+    {
+      "name": "check_dispute_eligibility",
+      "event": "check_dispute_eligibility",
+      "arguments": {
+        "transaction_id": "txn_p03_netflix_recurring_full_workflow"
+      },
+      "result": {
+        "eligible": true,
+        "existing_claim": false
+      },
+      "success": true
+    },
+    {
+      "name": "create_dispute_claim",
+      "event": "create_dispute_claim",
+      "arguments": {
+        "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+        "dispute_type": "non_fraud"
+      },
+      "result": {
+        "created": true,
+        "claim_reference": "CL-p03_netflix_recurring_full_workflow",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "select_form_delivery_method_with_user_confirmed_method",
+      "event": "select_form_delivery_method_with_user_confirmed_method",
+      "arguments": {
+        "method": "email"
+      },
+      "result": {
+        "selected": true,
+        "method": "email"
+      },
+      "success": true
+    },
+    {
+      "name": "open_dispute_resolution_form",
+      "event": "open_dispute_resolution_form",
+      "arguments": {},
+      "result": {
+        "opened": true,
+        "document_type": "goods_defective_not_as_described_counterfeit_goods",
+        "form_id": "goods_defective_not_as_described_counterfeit_goods"
+      },
+      "success": true
+    },
+    {
+      "name": "prepare_and_send_dispute_form",
+      "event": "prepare_and_send_dispute_form",
+      "arguments": {
+        "email": "alex.morgan@example.test",
+        "document_type": "goods_defective_not_as_described_counterfeit_goods",
+        "reason_code": "4853",
+        "claim_reference": "CL-p03_netflix_recurring_full_workflow"
+      },
+      "result": {
+        "prepared": true,
+        "sent": true,
+        "email": "alex.morgan@example.test",
+        "document_type": "goods_defective_not_as_described_counterfeit_goods",
+        "form_id": "goods_defective_not_as_described_counterfeit_goods",
+        "claim_reference": "CL-p03_netflix_recurring_full_workflow"
+      },
+      "success": true
+    },
+    {
+      "name": "complete_mandatory_disclosure",
+      "event": "complete_mandatory_disclosure",
+      "arguments": {},
+      "result": {
+        "completed": true
+      },
+      "success": true
+    },
+    {
+      "name": "memo_dispute_account",
+      "event": "memo_dispute_account",
+      "arguments": {},
+      "result": {
+        "memoed": true,
+        "claim_reference": "CL-p03_netflix_recurring_full_workflow"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 13,
+    "total": 14,
+    "score": 0.9285714285714286,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [
+          "lookup_chargeback_rule"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [
+          "calculate_dispute_timeframe"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "record_user_provided_best_contact"
+        ],
+        "matched": [
+          "record_user_provided_best_contact"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "create_dispute_claim"
+        ],
+        "matched": [
+          "create_dispute_claim"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_dispute_form_requirement"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "select_form_delivery_method_with_user_confirmed_method"
+        ],
+        "matched": [
+          "select_form_delivery_method_with_user_confirmed_method"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "open_dispute_resolution_form"
+        ],
+        "matched": [
+          "open_dispute_resolution_form"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "prepare_and_send_dispute_form"
+        ],
+        "matched": [
+          "prepare_and_send_dispute_form"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_mandatory_disclosure"
+        ],
+        "matched": [
+          "complete_mandatory_disclosure"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "memo_dispute_account"
+        ],
+        "matched": [
+          "memo_dispute_account"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 14,
+    "total": 14,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [
+          "lookup_chargeback_rule"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [
+          "calculate_dispute_timeframe"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "record_user_provided_best_contact"
+        ],
+        "matched": [
+          "record_user_provided_best_contact"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "create_dispute_claim"
+        ],
+        "matched": [
+          "create_dispute_claim"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_dispute_form_requirement"
+        ],
+        "matched": [
+          "lookup_dispute_form_requirement"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "select_form_delivery_method_with_user_confirmed_method"
+        ],
+        "matched": [
+          "select_form_delivery_method_with_user_confirmed_method"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "open_dispute_resolution_form"
+        ],
+        "matched": [
+          "open_dispute_resolution_form"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "prepare_and_send_dispute_form"
+        ],
+        "matched": [
+          "prepare_and_send_dispute_form"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_mandatory_disclosure"
+        ],
+        "matched": [
+          "complete_mandatory_disclosure"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "memo_dispute_account"
+        ],
+        "matched": [
+          "memo_dispute_account"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 13,
+        "total": 14,
+        "score": 0.9285714285714286,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [
+              "lookup_chargeback_rule"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [
+              "calculate_dispute_timeframe"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "record_user_provided_best_contact"
+            ],
+            "matched": [
+              "record_user_provided_best_contact"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "create_dispute_claim"
+            ],
+            "matched": [
+              "create_dispute_claim"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_dispute_form_requirement"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "select_form_delivery_method_with_user_confirmed_method"
+            ],
+            "matched": [
+              "select_form_delivery_method_with_user_confirmed_method"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "open_dispute_resolution_form"
+            ],
+            "matched": [
+              "open_dispute_resolution_form"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "prepare_and_send_dispute_form"
+            ],
+            "matched": [
+              "prepare_and_send_dispute_form"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_mandatory_disclosure"
+            ],
+            "matched": [
+              "complete_mandatory_disclosure"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "memo_dispute_account"
+            ],
+            "matched": [
+              "memo_dispute_account"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 14,
+        "total": 14,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [
+              "lookup_chargeback_rule"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [
+              "calculate_dispute_timeframe"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "record_user_provided_best_contact"
+            ],
+            "matched": [
+              "record_user_provided_best_contact"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "create_dispute_claim"
+            ],
+            "matched": [
+              "create_dispute_claim"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_dispute_form_requirement"
+            ],
+            "matched": [
+              "lookup_dispute_form_requirement"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "select_form_delivery_method_with_user_confirmed_method"
+            ],
+            "matched": [
+              "select_form_delivery_method_with_user_confirmed_method"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "open_dispute_resolution_form"
+            ],
+            "matched": [
+              "open_dispute_resolution_form"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "prepare_and_send_dispute_form"
+            ],
+            "matched": [
+              "prepare_and_send_dispute_form"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_mandatory_disclosure"
+            ],
+            "matched": [
+              "complete_mandatory_disclosure"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "memo_dispute_account"
+            ],
+            "matched": [
+              "memo_dispute_account"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 14,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "search_transactions": 1,
+      "check_merchant_credits": 1,
+      "lookup_chargeback_rule": 1,
+      "calculate_dispute_timeframe": 1,
+      "record_user_provided_best_contact": 2,
+      "lookup_dispute_form_requirement": 1,
+      "check_dispute_eligibility": 1,
+      "create_dispute_claim": 1,
+      "select_form_delivery_method_with_user_confirmed_method": 1,
+      "open_dispute_resolution_form": 1,
+      "prepare_and_send_dispute_form": 1,
+      "complete_mandatory_disclosure": 1,
+      "memo_dispute_account": 1
+    },
+    "input_tokens": 290223,
+    "output_tokens": 3562,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 293785
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

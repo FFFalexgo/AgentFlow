@@ -1,0 +1,319 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p24_ebt_transfer_to_fist",
+  "status": "failed",
+  "business_outcome": "warm_transfer_fist_ebt",
+  "error": "ToolException: Complete the mandatory disclosure first.",
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I do not recognize an electronic balance transfer from my credit card."
+    }
+  ],
+  "steps": [],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:warm_transfer_fist_ebt",
+      "arguments": {
+        "action_id": "warm_transfer_fist_ebt",
+        "evidence_refs": [
+          "customer_reports_unrecognized_ebt",
+          "caller_authenticated_primary_canadian_consumer",
+          "tsys_mastercard"
+        ],
+        "requested_action_id": "transfer_to_fist_ebt"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "warm_transfer_fist_ebt"
+      },
+      "success": true
+    },
+    {
+      "name": "record_user_provided_best_contact",
+      "event": "record_user_provided_best_contact",
+      "arguments": {
+        "validation_errors": [
+          {
+            "type": "string_pattern_mismatch",
+            "loc": [
+              "phone_last_four"
+            ],
+            "msg": "String should match pattern '^\\d{4}$'",
+            "input": "PENDING",
+            "ctx": {
+              "pattern": "^\\d{4}$"
+            }
+          }
+        ]
+      },
+      "result": {
+        "error": "Invalid tool arguments.",
+        "error_type": "ValidationError"
+      },
+      "success": false
+    },
+    {
+      "name": "memo_dispute_account",
+      "event": "memo_dispute_account",
+      "arguments": {},
+      "result": {
+        "error": "Complete the mandatory disclosure first.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 2,
+    "total": 4,
+    "score": 0.5,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "policy_action:warm_transfer_fist_ebt"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 3,
+    "total": 4,
+    "score": 0.75,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "policy_action:warm_transfer_fist_ebt"
+        ],
+        "matched": [
+          "policy_action:warm_transfer_fist_ebt"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 2,
+        "total": 4,
+        "score": 0.5,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "policy_action:warm_transfer_fist_ebt"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 4,
+        "score": 0.75,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "policy_action:warm_transfer_fist_ebt"
+            ],
+            "matched": [
+              "policy_action:warm_transfer_fist_ebt"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 0,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 5,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "end_with_execute_policy_action": 1,
+      "record_user_provided_best_contact": 1,
+      "memo_dispute_account": 1
+    },
+    "input_tokens": 72741,
+    "output_tokens": 1467,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 74208
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

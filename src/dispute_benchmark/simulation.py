@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from deepagents import create_deep_agent
+from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
 from pydantic import BaseModel
 
@@ -136,11 +137,11 @@ def run_graph_simulation(
     coordinator = _coordinator(
         workspace,
         provider,
+        executor_model=model,
+        executor_reasoning_effort=reasoning_effort,
         record_model_calls=True,
         tools=backend.tools(),
         tool_names_by_node=cce0001_tool_names_by_node(graph.node_ids),
-        executor_model=model,
-        executor_reasoning_effort=reasoning_effort,
     )
     simulation = scenario["simulation"]
     transcript = [
@@ -248,6 +249,7 @@ def run_full_policy_simulation(
     policy: str,
     scenario: dict[str, Any],
     customer: CustomerSimulator,
+    haiku_compat: bool = False,
     model: BaseChatModel,
     model_callbacks: Sequence[Any] | None = None,
 ) -> dict[str, Any]:
@@ -263,7 +265,11 @@ def run_full_policy_simulation(
         subagents=[],
         memory=None,
         skills=None,
-        response_format=BaselineCheckpointResult,
+        response_format=(
+            ToolStrategy(BaselineCheckpointResult)
+            if haiku_compat
+            else BaselineCheckpointResult
+        ),
     )
     simulation = scenario["simulation"]
     transcript = [

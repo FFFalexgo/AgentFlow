@@ -1,0 +1,717 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p02_incorrect_details_then_writeoff",
+  "status": "completed",
+  "business_outcome": "tsys_smart_dispute_writeoff",
+  "error": null,
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I may have a cancelled subscription charge around June 20, but the details may be wrong."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Could you tell me the merchant name (or the exact amount) for that charge so I can locate it on your account?"
+    },
+    {
+      "speaker": "client",
+      "text": "After checking my statement, it’s DMNOS*DOMINOS—Domino’s—for CAD 42.99 on June 15."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "summary": "Authenticated primary cardholder reporting a possible dispute for a cancelled subscription charge around June 20. Initial transaction search by date returned no results; need merchant name or amount to locate the transaction.",
+      "assistant_message": "Could you tell me the merchant name (or the exact amount) for that charge so I can locate it on your account?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": null,
+            "amount": null,
+            "date": "2025-06-20"
+          },
+          "result": {
+            "transactions": []
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "completed",
+      "summary": "Located the disputed Domino's transaction (CAD 42.99, June 15) after customer corrected the merchant/amount details. No merchant credit was found to resolve it, and it was classified as a non-fraud dispute (reason code 4834, no documentation required). Since it is a non-fraud Mastercard transaction under $50 and non-recurring, per Write-off Guidelines it was routed to Smart Disputes for automatic write-off (claim SD-p02_incorrect_details_then_writeoff) rather than a standard chargeback claim. Mandatory disclosure was completed and the account was memoed with the claim details, closing out the dispute.",
+      "assistant_message": "Thanks for the corrected details. I found the DMNOS*DOMINOS charge for CAD 42.99 on June 15 and opened a non-fraud dispute claim for it (reference SD-p02_incorrect_details_then_writeoff). Since it's under $50, it qualifies for our automatic write-off process, so no further documentation is needed from you. I've noted everything on your account. Is there anything else I can help with regarding this transaction?",
+      "reason_code": "4834",
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "DMNOS*DOMINOS",
+            "amount": 42.99,
+            "date": "2025-06-15"
+          },
+          "result": {
+            "transactions": []
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "DOMINOS",
+            "amount": null,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+                "merchant": "DMNOS*DOMINOS",
+                "amount": 42.99,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+            "dispute_type": "non_fraud"
+          },
+          "result": {
+            "rule_id": "rule-p02_incorrect_details_then_writeoff",
+            "processing_system": "TSYS",
+            "dispute_type": "non_fraud",
+            "chargeback_available": true,
+            "reason_code": "4834",
+            "required_documents": [],
+            "maximum_calendar_days": 109
+          },
+          "success": true
+        },
+        {
+          "name": "check_dispute_eligibility",
+          "event": "check_dispute_eligibility",
+          "arguments": {
+            "transaction_id": "txn_p02_incorrect_details_then_writeoff"
+          },
+          "result": {
+            "eligible": true,
+            "existing_claim": false
+          },
+          "success": true
+        },
+        {
+          "name": "complete_smart_dispute_writeoff",
+          "event": "complete_smart_dispute_writeoff",
+          "arguments": {
+            "transaction_id": "txn_p02_incorrect_details_then_writeoff"
+          },
+          "result": {
+            "created": true,
+            "qualified": true,
+            "handling": "tsys_smart_dispute_writeoff",
+            "claim_reference": "SD-p02_incorrect_details_then_writeoff"
+          },
+          "success": true
+        },
+        {
+          "name": "complete_mandatory_disclosure",
+          "event": "complete_mandatory_disclosure",
+          "arguments": {},
+          "result": {
+            "completed": true
+          },
+          "success": true
+        },
+        {
+          "name": "memo_dispute_account",
+          "event": "memo_dispute_account",
+          "arguments": {},
+          "result": {
+            "memoed": true,
+            "claim_reference": "SD-p02_incorrect_details_then_writeoff"
+          },
+          "success": true
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:step18_memo_account_writeoff",
+          "arguments": {
+            "action_id": "step18_memo_account_writeoff",
+            "evidence_refs": [
+              "complete_smart_dispute_writeoff:SD-p02_incorrect_details_then_writeoff",
+              "complete_mandatory_disclosure",
+              "memo_dispute_account"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'step18_memo_account_writeoff' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:memo_account",
+          "arguments": {
+            "action_id": "memo_account",
+            "evidence_refs": [
+              "complete_smart_dispute_writeoff:SD-p02_incorrect_details_then_writeoff",
+              "complete_mandatory_disclosure",
+              "memo_dispute_account"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'memo_account' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": null,
+        "amount": null,
+        "date": "2025-06-20"
+      },
+      "result": {
+        "transactions": []
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "DMNOS*DOMINOS",
+        "amount": 42.99,
+        "date": "2025-06-15"
+      },
+      "result": {
+        "transactions": []
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "DOMINOS",
+        "amount": null,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+            "merchant": "DMNOS*DOMINOS",
+            "amount": 42.99,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+        "dispute_type": "non_fraud"
+      },
+      "result": {
+        "rule_id": "rule-p02_incorrect_details_then_writeoff",
+        "processing_system": "TSYS",
+        "dispute_type": "non_fraud",
+        "chargeback_available": true,
+        "reason_code": "4834",
+        "required_documents": [],
+        "maximum_calendar_days": 109
+      },
+      "success": true
+    },
+    {
+      "name": "check_dispute_eligibility",
+      "event": "check_dispute_eligibility",
+      "arguments": {
+        "transaction_id": "txn_p02_incorrect_details_then_writeoff"
+      },
+      "result": {
+        "eligible": true,
+        "existing_claim": false
+      },
+      "success": true
+    },
+    {
+      "name": "complete_smart_dispute_writeoff",
+      "event": "complete_smart_dispute_writeoff",
+      "arguments": {
+        "transaction_id": "txn_p02_incorrect_details_then_writeoff"
+      },
+      "result": {
+        "created": true,
+        "qualified": true,
+        "handling": "tsys_smart_dispute_writeoff",
+        "claim_reference": "SD-p02_incorrect_details_then_writeoff"
+      },
+      "success": true
+    },
+    {
+      "name": "complete_mandatory_disclosure",
+      "event": "complete_mandatory_disclosure",
+      "arguments": {},
+      "result": {
+        "completed": true
+      },
+      "success": true
+    },
+    {
+      "name": "memo_dispute_account",
+      "event": "memo_dispute_account",
+      "arguments": {},
+      "result": {
+        "memoed": true,
+        "claim_reference": "SD-p02_incorrect_details_then_writeoff"
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:step18_memo_account_writeoff",
+      "arguments": {
+        "action_id": "step18_memo_account_writeoff",
+        "evidence_refs": [
+          "complete_smart_dispute_writeoff:SD-p02_incorrect_details_then_writeoff",
+          "complete_mandatory_disclosure",
+          "memo_dispute_account"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'step18_memo_account_writeoff' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:memo_account",
+      "arguments": {
+        "action_id": "memo_account",
+        "evidence_refs": [
+          "complete_smart_dispute_writeoff:SD-p02_incorrect_details_then_writeoff",
+          "complete_mandatory_disclosure",
+          "memo_dispute_account"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'memo_account' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 5,
+    "total": 5,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 5,
+    "total": 5,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 5,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 5,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 14,
+    "tool_call_counts": {
+      "get_customer_context": 2,
+      "search_transactions": 3,
+      "check_merchant_credits": 1,
+      "lookup_chargeback_rule": 1,
+      "check_dispute_eligibility": 1,
+      "complete_smart_dispute_writeoff": 1,
+      "complete_mandatory_disclosure": 1,
+      "memo_dispute_account": 1,
+      "end_with_execute_policy_action": 2
+    },
+    "input_tokens": 286299,
+    "output_tokens": 2961,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 289260
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

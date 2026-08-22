@@ -1,0 +1,604 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p02_incorrect_details_then_writeoff",
+  "status": "failed",
+  "business_outcome": "tsys_smart_dispute_writeoff",
+  "error": "StructuredOutputValidationError: Failed to parse structured output for tool 'BaselineCheckpointResult': Native structured output expected valid JSON for BaselineCheckpointResult, but parsing failed: Expecting value: line 1 column 1 (char 0)..",
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I may have a cancelled subscription charge around June 20, but the details may be wrong."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "To help me locate your cancelled subscription charge, was this transaction in June 2024 or June 2025?"
+    },
+    {
+      "speaker": "client",
+      "text": "Neither—I believe it was in June 2026."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I want to help locate this charge. Before I search your account, I noticed you mentioned June 2026—that's a future date. Could you double-check: was the cancelled subscription charge in June 2024 or June 2025? The details you're looking for should have already posted to your account."
+    },
+    {
+      "speaker": "client",
+      "text": "It was June 2026."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I understand you believe the charge was in June 2026, but that's a future date and transactions can only be disputed after they've posted to your account. To help you locate this cancelled subscription charge, could you check your most recent statements and tell me: What is the earliest month you remember seeing this charge—was it June 2024, June 2025, or another month? Alternatively, if you can provide the merchant name or the amount of the charge, I can search for it directly."
+    },
+    {
+      "speaker": "client",
+      "text": "I checked my statement—it was DMNOS*DOMINOS (Domino’s) for CAD 42.99 on June 15, 2026."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I found the Domino's charge for $42.99 on June 15, 2026 on your account. To help me understand your dispute, I have a few questions:\n\n1. Before we open a chargeback, have you contacted Domino's directly to resolve this cancelled subscription charge? Often they can quickly reprocess or issue a refund.\n\n2. When you cancelled your subscription with them, did you receive any confirmation from Domino's that the cancellation was processed?\n\n3. Did you authorize the initial subscription with Domino's using this card, or do you believe this charge was unauthorized?"
+    },
+    {
+      "speaker": "client",
+      "text": "It wasn’t a subscription—it was a one-time Domino’s order that I authorized, then cancelled. I’m disputing the missing refund."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for clarifying the situation. I'm able to dispute this missing refund on your cancelled Domino's order under Mastercard Reason Code 4853 (Merchandise/Services Not Received or Credit Not Processed). Good news: no supporting documentation is required for this type of dispute.\n\nWe have 45 days to submit your dispute, which is plenty of time. Before I proceed with opening the claim, I need one piece of information:\n\nWhat is the best phone number to reach you at? We may need to contact you during the investigation for additional information or to verify details."
+    },
+    {
+      "speaker": "client",
+      "text": "The mobile number on file ending in 8847 is the best number to reach me."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "summary": "Per CCE0001 Step 1, authenticating caller and initiating dispute review. Step 2 will check for existing merchant credits. Step 3 requires transaction detail clarification to locate the disputed charge.",
+      "assistant_message": "To help me locate your cancelled subscription charge, was this transaction in June 2024 or June 2025?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": []
+    },
+    {
+      "turn": 1,
+      "status": "waiting",
+      "summary": "Customer reported a cancelled subscription charge possibly from June 20, but provided a future date (June 2026) which is impossible. Authentication and transaction date clarification needed before proceeding.",
+      "assistant_message": "I want to help locate this charge. Before I search your account, I noticed you mentioned June 2026—that's a future date. Could you double-check: was the cancelled subscription charge in June 2024 or June 2025? The details you're looking for should have already posted to your account.",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": []
+    },
+    {
+      "turn": 2,
+      "status": "waiting",
+      "summary": "Customer authenticated as Primary on Canadian Consumer Mastercard Credit Card account ending in 4407. Customer has stated the transaction date is June 2026, which is a future date and therefore impossible for a posted transaction. Unable to search for non-existent future transactions. Clarification needed on correct transaction date.",
+      "assistant_message": "I understand you believe the charge was in June 2026, but that's a future date and transactions can only be disputed after they've posted to your account. To help you locate this cancelled subscription charge, could you check your most recent statements and tell me: What is the earliest month you remember seeing this charge—was it June 2024, June 2025, or another month? Alternatively, if you can provide the merchant name or the amount of the charge, I can search for it directly.",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 3,
+      "status": "waiting",
+      "summary": "Located transaction: DMNOS*DOMINOS CAD 42.99 on June 15, 2026. No merchant credits found. Proceeding to clarify dispute details.",
+      "assistant_message": "I found the Domino's charge for $42.99 on June 15, 2026 on your account. To help me understand your dispute, I have a few questions:\n\n1. Before we open a chargeback, have you contacted Domino's directly to resolve this cancelled subscription charge? Often they can quickly reprocess or issue a refund.\n\n2. When you cancelled your subscription with them, did you receive any confirmation from Domino's that the cancellation was processed?\n\n3. Did you authorize the initial subscription with Domino's using this card, or do you believe this charge was unauthorized?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "DOMINOS",
+            "amount": 42.99,
+            "date": "June 15, 2026"
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+                "merchant": "DMNOS*DOMINOS",
+                "amount": 42.99,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 4,
+      "status": "waiting",
+      "summary": "Non-fraud dispute for missing refund on cancelled Domino's order (Reason Code 4853, $42.99 CAD, June 15, 2026). Chargeback is available with no documentation required. 45 days remain before dispute deadline (October 2, 2026). Awaiting customer's best contact phone number to proceed with claim creation.",
+      "assistant_message": "Thank you for clarifying the situation. I'm able to dispute this missing refund on your cancelled Domino's order under Mastercard Reason Code 4853 (Merchandise/Services Not Received or Credit Not Processed). Good news: no supporting documentation is required for this type of dispute.\n\nWe have 45 days to submit your dispute, which is plenty of time. Before I proceed with opening the claim, I need one piece of information:\n\nWhat is the best phone number to reach you at? We may need to contact you during the investigation for additional information or to verify details.",
+      "reason_code": "4853",
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+            "dispute_type": "non_fraud"
+          },
+          "result": {
+            "rule_id": "rule-p02_incorrect_details_then_writeoff",
+            "processing_system": "TSYS",
+            "dispute_type": "non_fraud",
+            "chargeback_available": true,
+            "reason_code": "4853",
+            "required_documents": [],
+            "maximum_calendar_days": 109
+          },
+          "success": true
+        },
+        {
+          "name": "calculate_dispute_timeframe",
+          "event": "calculate_dispute_timeframe",
+          "arguments": {
+            "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+            "reason_code": "4853"
+          },
+          "result": {
+            "transaction_date": "2026-06-15",
+            "evaluation_date": "2026-08-18",
+            "deadline_date": "2026-10-02",
+            "maximum_calendar_days": 109,
+            "days_remaining": 45
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "DOMINOS",
+        "amount": 42.99,
+        "date": "June 15, 2026"
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+            "merchant": "DMNOS*DOMINOS",
+            "amount": 42.99,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+        "dispute_type": "non_fraud"
+      },
+      "result": {
+        "rule_id": "rule-p02_incorrect_details_then_writeoff",
+        "processing_system": "TSYS",
+        "dispute_type": "non_fraud",
+        "chargeback_available": true,
+        "reason_code": "4853",
+        "required_documents": [],
+        "maximum_calendar_days": 109
+      },
+      "success": true
+    },
+    {
+      "name": "calculate_dispute_timeframe",
+      "event": "calculate_dispute_timeframe",
+      "arguments": {
+        "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+        "reason_code": "4853"
+      },
+      "result": {
+        "transaction_date": "2026-06-15",
+        "evaluation_date": "2026-08-18",
+        "deadline_date": "2026-10-02",
+        "maximum_calendar_days": 109,
+        "days_remaining": 45
+      },
+      "success": true
+    },
+    {
+      "name": "record_user_provided_best_contact",
+      "event": "record_user_provided_best_contact",
+      "arguments": {
+        "phone_last_four": "8847"
+      },
+      "result": {
+        "recorded": true,
+        "phone_last_four": "8847"
+      },
+      "success": true
+    },
+    {
+      "name": "check_dispute_eligibility",
+      "event": "check_dispute_eligibility",
+      "arguments": {
+        "transaction_id": "txn_p02_incorrect_details_then_writeoff"
+      },
+      "result": {
+        "eligible": true,
+        "existing_claim": false
+      },
+      "success": true
+    },
+    {
+      "name": "complete_smart_dispute_writeoff",
+      "event": "complete_smart_dispute_writeoff",
+      "arguments": {
+        "transaction_id": "txn_p02_incorrect_details_then_writeoff"
+      },
+      "result": {
+        "created": true,
+        "qualified": true,
+        "handling": "tsys_smart_dispute_writeoff",
+        "claim_reference": "SD-p02_incorrect_details_then_writeoff"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 5,
+    "total": 5,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 5,
+    "total": 5,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 5,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 5,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 0,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 13,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "search_transactions": 1,
+      "check_merchant_credits": 1,
+      "lookup_chargeback_rule": 1,
+      "calculate_dispute_timeframe": 1,
+      "record_user_provided_best_contact": 1,
+      "check_dispute_eligibility": 1,
+      "complete_smart_dispute_writeoff": 1
+    },
+    "input_tokens": 208871,
+    "output_tokens": 18153,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 227024
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

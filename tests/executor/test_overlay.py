@@ -172,18 +172,8 @@ def test_policy_graph_returns_isolated_output_schema(
 ) -> None:
     overlay["nodes"][NODE_ID]["output_schema"] = {
         "type": "object",
-        "additionalProperties": False,
-        "required": [
-            "summary",
-            "evidence_refs",
-            "reason_codes",
-            "state_updates",
-        ],
         "properties": {
-            "summary": {"type": "string"},
-            "evidence_refs": {"type": "array"},
-            "reason_codes": {"type": "array"},
-            "state_updates": {"type": "object"},
+            "transaction_id": {"type": "string"},
         },
     }
     package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "package")

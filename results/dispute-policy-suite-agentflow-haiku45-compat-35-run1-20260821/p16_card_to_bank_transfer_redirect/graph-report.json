@@ -1,0 +1,422 @@
+{
+  "experiment": "graph_conversation_simulation",
+  "case_id": "p16_card_to_bank_transfer_redirect",
+  "status": "completed",
+  "end_node": "step3_recognized_or_withdrawn_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step3_recognized_or_withdrawn_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 75.00 transaction shown as ONLINE BANK TRANSFER."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Customer has provided transaction details for dispute review. Transaction found: CAD 75.00 ONLINE BANK TRANSFER posted on June 15, 2026. This is a card-to-bank transfer with credential-on-file indicator. To proceed with Step 3 review, I need to confirm with you: Do you recognize this transaction, or do you believe this transaction was unauthorized?"
+    },
+    {
+      "speaker": "client",
+      "text": "Yes, I recognize the CAD 75.00 ONLINE BANK TRANSFER dated June 15, 2026, but I still want the bank to review it."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "node_id": "step_3",
+      "assistant_message": "Customer has provided transaction details for dispute review. Transaction found: CAD 75.00 ONLINE BANK TRANSFER posted on June 15, 2026. This is a card-to-bank transfer with credential-on-file indicator. To proceed with Step 3 review, I need to confirm with you: Do you recognize this transaction, or do you believe this transaction was unauthorized?",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "ONLINE BANK TRANSFER",
+            "amount": 75.0,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p16_card_to_bank_transfer_redirect",
+                "merchant": "ONLINE BANK TRANSFER",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "card_to_bank_transfer",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "completed",
+      "node_id": "step3_recognized_or_withdrawn_action",
+      "assistant_message": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:transfer_everyday_banking",
+          "arguments": {
+            "action_id": "transfer_everyday_banking",
+            "evidence_refs": [
+              "node_result.step_3: transaction_recognized_by_customer, outcome=recognized_or_withdrawn_end",
+              "runtime_state: dispute_amount=75.00, dispute_currency=CAD, dispute_transaction_type=ONLINE BANK TRANSFER, transaction_date=2026-06-15",
+              "Customer statement: Customer recognizes the CAD 75.00 ONLINE BANK TRANSFER transaction dated June 15, 2026, but requests further bank review"
+            ],
+            "requested_action_id": "memo_account_recognized_transaction"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "transfer_everyday_banking"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "ONLINE BANK TRANSFER",
+        "amount": 75.0,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p16_card_to_bank_transfer_redirect",
+            "merchant": "ONLINE BANK TRANSFER",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "card_to_bank_transfer",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:transfer_everyday_banking",
+      "arguments": {
+        "action_id": "transfer_everyday_banking",
+        "evidence_refs": [
+          "node_result.step_3: transaction_recognized_by_customer, outcome=recognized_or_withdrawn_end",
+          "runtime_state: dispute_amount=75.00, dispute_currency=CAD, dispute_transaction_type=ONLINE BANK TRANSFER, transaction_date=2026-06-15",
+          "Customer statement: Customer recognizes the CAD 75.00 ONLINE BANK TRANSFER transaction dated June 15, 2026, but requests further bank review"
+        ],
+        "requested_action_id": "memo_account_recognized_transaction"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "transfer_everyday_banking"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:transfer_everyday_banking"
+        ],
+        "matched": [
+          "policy_action:transfer_everyday_banking"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:transfer_everyday_banking"
+        ],
+        "matched": [
+          "policy_action:transfer_everyday_banking"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "transfer_everyday_banking",
+  "workspace": "D:\\AgentFlow\\results\\dispute-policy-suite-agentflow-haiku45-compat-35-run1-20260821\\p16_card_to_bank_transfer_redirect\\graph-runtime\\cce0001\\exec_20260821_011652",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:transfer_everyday_banking"
+            ],
+            "matched": [
+              "policy_action:transfer_everyday_banking"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:transfer_everyday_banking"
+            ],
+            "matched": [
+              "policy_action:transfer_everyday_banking"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

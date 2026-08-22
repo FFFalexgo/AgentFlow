@@ -1,0 +1,465 @@
+{
+  "experiment": "graph_conversation_simulation",
+  "case_id": "p23_identity_check_takeover_transfer",
+  "status": "completed",
+  "end_node": "step4_identity_check_account_takeover_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4",
+    "step4_identity_check_account_takeover_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I do not recognize an online purchase where an authentication code was involved."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Could you tell me the merchant name, the transaction amount, and the date of the online purchase you don't recognize, so I can look it up and review the MCC and authentication details?"
+    },
+    {
+      "speaker": "client",
+      "text": "It was MERCHANT for CAD 75.00 on June 15, 2026."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "To determine whether this Mastercard Identity Check transaction should be treated as a potential account takeover or remain unrecognized, please ask the customer: Did you receive an authentication code (such as a One Time Password) during this transaction? Were you instructed to share that code with anyone or take any action after receiving it? Did you enter a code on a website?"
+    },
+    {
+      "speaker": "client",
+      "text": "Someone instructed me to provide the authentication code."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "node_id": "step_3",
+      "assistant_message": "Could you tell me the merchant name, the transaction amount, and the date of the online purchase you don't recognize, so I can look it up and review the MCC and authentication details?",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "online purchase",
+            "amount": null,
+            "date": null
+          },
+          "result": {
+            "transactions": []
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "waiting",
+      "node_id": "step_4",
+      "assistant_message": "To determine whether this Mastercard Identity Check transaction should be treated as a potential account takeover or remain unrecognized, please ask the customer: Did you receive an authentication code (such as a One Time Password) during this transaction? Were you instructed to share that code with anyone or take any action after receiving it? Did you enter a code on a website?",
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": null,
+            "amount": 75.0,
+            "date": "2026-06-15"
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p23_identity_check_takeover_transfer",
+                "merchant": "MERCHANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "mastercard_identity_check",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "status": "completed",
+      "node_id": "step4_identity_check_account_takeover_action",
+      "assistant_message": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:warm_transfer_fist_account_takeover",
+          "arguments": {
+            "action_id": "warm_transfer_fist_account_takeover",
+            "evidence_refs": [
+              "node_result.step_4",
+              "Customer statement: 'Someone instructed me to provide the authentication code.'",
+              "runtime_state.transaction_id=txn_p23_identity_check_takeover_transfer"
+            ],
+            "requested_action_id": "warm_transfer_fraud_inbound_team_account_takeover"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "warm_transfer_fist_account_takeover"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "online purchase",
+        "amount": null,
+        "date": null
+      },
+      "result": {
+        "transactions": []
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": null,
+        "amount": 75.0,
+        "date": "2026-06-15"
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p23_identity_check_takeover_transfer",
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "mastercard_identity_check",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:warm_transfer_fist_account_takeover",
+      "arguments": {
+        "action_id": "warm_transfer_fist_account_takeover",
+        "evidence_refs": [
+          "node_result.step_4",
+          "Customer statement: 'Someone instructed me to provide the authentication code.'",
+          "runtime_state.transaction_id=txn_p23_identity_check_takeover_transfer"
+        ],
+        "requested_action_id": "warm_transfer_fraud_inbound_team_account_takeover"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "warm_transfer_fist_account_takeover"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:warm_transfer_fist_account_takeover"
+        ],
+        "matched": [
+          "policy_action:warm_transfer_fist_account_takeover"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:warm_transfer_fist_account_takeover"
+        ],
+        "matched": [
+          "policy_action:warm_transfer_fist_account_takeover"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "warm_transfer_fist_account_takeover",
+  "workspace": "D:\\AgentFlow\\results\\dispute-policy-suite-agentflow-sonnet5-medium-terminal-nodes-policy-fix-35-20260820\\p23_identity_check_takeover_transfer\\graph-runtime\\cce0001\\exec_20260820_200629",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:warm_transfer_fist_account_takeover"
+            ],
+            "matched": [
+              "policy_action:warm_transfer_fist_account_takeover"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:warm_transfer_fist_account_takeover"
+            ],
+            "matched": [
+              "policy_action:warm_transfer_fist_account_takeover"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

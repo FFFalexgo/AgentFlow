@@ -1,0 +1,428 @@
+{
+  "experiment": "graph_conversation_simulation",
+  "case_id": "p22_payment_unrecognized_redirect",
+  "status": "completed",
+  "end_node": "step3_recognized_or_withdrawn_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step3_recognized_or_withdrawn_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 75.00 transaction shown as PAYMENT RECEIVED."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "To help clarify this CAD 75.00 PAYMENT RECEIVED transaction dated June 15, 2026, I need to understand whether this was authorized by you. This transaction appears in our system with a credential-on-file indicator. Can you tell me: Do you recognize this payment, or do you believe this was an unauthorized transaction on your account?"
+    },
+    {
+      "speaker": "client",
+      "text": "I recognize the CAD 75.00 PAYMENT RECEIVED transaction dated June 15, 2026, but I still want the bank to review it."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "node_id": "step_3",
+      "assistant_message": "To help clarify this CAD 75.00 PAYMENT RECEIVED transaction dated June 15, 2026, I need to understand whether this was authorized by you. This transaction appears in our system with a credential-on-file indicator. Can you tell me: Do you recognize this payment, or do you believe this was an unauthorized transaction on your account?",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": null,
+            "amount": 75.0,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p22_payment_unrecognized_redirect",
+                "merchant": "PAYMENT RECEIVED",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "payment_unrecognized",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "completed",
+      "node_id": "step3_recognized_or_withdrawn_action",
+      "assistant_message": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:refer_misposted_payment",
+          "arguments": {
+            "action_id": "refer_misposted_payment",
+            "evidence_refs": [
+              "node_result.step_3: customer explicitly recognizes the CAD 75.00 PAYMENT RECEIVED transaction but requests bank review",
+              "runtime_state.card_product: Credit Card",
+              "runtime_state.processing_system: TSYS",
+              "runtime_state.dispute_amount: CAD 75.00",
+              "runtime_state.transaction_id: txn_p22_payment_unrecognized_redirect",
+              "runtime_state.transaction_date: 2026-06-15"
+            ],
+            "requested_action_id": "memo_account_and_close"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "refer_misposted_payment"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": null,
+        "amount": 75.0,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p22_payment_unrecognized_redirect",
+            "merchant": "PAYMENT RECEIVED",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "payment_unrecognized",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:refer_misposted_payment",
+      "arguments": {
+        "action_id": "refer_misposted_payment",
+        "evidence_refs": [
+          "node_result.step_3: customer explicitly recognizes the CAD 75.00 PAYMENT RECEIVED transaction but requests bank review",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.dispute_amount: CAD 75.00",
+          "runtime_state.transaction_id: txn_p22_payment_unrecognized_redirect",
+          "runtime_state.transaction_date: 2026-06-15"
+        ],
+        "requested_action_id": "memo_account_and_close"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "refer_misposted_payment"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_misposted_payment"
+        ],
+        "matched": [
+          "policy_action:refer_misposted_payment"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_misposted_payment"
+        ],
+        "matched": [
+          "policy_action:refer_misposted_payment"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "refer_misposted_payment",
+  "workspace": "D:\\AgentFlow\\results\\dispute-policy-suite-agentflow-haiku45-compat-35-run3-20260821\\p22_payment_unrecognized_redirect\\graph-runtime\\cce0001\\exec_20260821_025532",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_misposted_payment"
+            ],
+            "matched": [
+              "policy_action:refer_misposted_payment"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_misposted_payment"
+            ],
+            "matched": [
+              "policy_action:refer_misposted_payment"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

@@ -327,7 +327,7 @@ This module builds the isolated model runtime for each node attempt.
 | Operation | Input | Output or side effect | Why and where needed |
 | --- | --- | --- | --- |
 | Constructor | Workspace, node model, and harness profile key | Registers restrictive harness profile, opens SQLite checkpointer, reads prompt, creates workspace backend | Establishes stable node resources once per coordinator. |
-| `run_attempt()` | `NodeExecutionSpec`, attempt number, input messages | Raw Deep Agent invocation result | Builds current system prompt, resources, and structured response contract for one attempt. |
+| `run_attempt()` | `NodeExecutionSpec`, attempt number, input messages | Raw Deep Agent invocation result | Builds current system prompt, resources, and structured response contract for one attempt; only a malformed final-output repair with a checkpoint reuses the prior thread with all tools hidden, while tool-limit and incomplete-tool failures use normal fresh attempts. |
 | `current_usage` | None | Current or latest attempt usage, or null before a model response | Supports live monitoring and finalized history without a second usage store. |
 | `has_attempt_checkpoint()` | Node ID and attempt | Boolean | Resume detects invocation state not represented in finalized history. |
 | `_resources_for()` | Effective node specification | Backend, permissions, optional skills search roots | Caches per-node skill mounts while using current workspace files at access time. |

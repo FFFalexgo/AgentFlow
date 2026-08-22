@@ -165,7 +165,7 @@ An overlay is optional and graph-bound. It carries generated node output contrac
 | `nodes.<id>.guidance` | string, optional | Added only to that node's instruction when non-blank. |
 | `nodes.<id>.knowledge_refs` | unique array, optional | Appended to graph references, deduplicated by `ref`. |
 | `nodes.<id>.skills` | unique array, optional | Appended to graph skill names without duplicates. |
-| `nodes.<id>.output_schema` | JSON Schema object, optional | Included in the node prompt and enforced against the complete `NodeResult`. |
+| `nodes.<id>.output_schema` | JSON Schema object, optional | Adds and validates fields inside `NodeResult.state_updates`; the runtime composes the complete result envelope from the graph node category. |
 
 ### Merge order
 
@@ -209,7 +209,7 @@ The model returns a `NodeResult` through the Deep Agent structured response.
 | `reason_codes` | list of identifiers | Empty list | At most 50 unique values; each 1 to 128 characters. |
 | `state_updates` | JSON object | Empty object | At most 100 dynamic keys proposed for executor-owned runtime state. |
 
-Unknown fields are forbidden. List uniqueness is enforced by a model-level validator. Category-specific requirements are enforced by `validate_node_result()` and an optional overlay output contract is enforced by `validate_node_output_schema()`.
+Unknown envelope fields are forbidden. List uniqueness is enforced by a model-level validator. Category-specific requirements, including decision outcomes, are enforced by `validate_node_result()`. An optional overlay schema validates only `state_updates` through `validate_node_output_schema()`.
 
 `missing_input` has special control meaning when present in `reason_codes`. Batch execution records a failure with no semantic result, even if the remaining fields would otherwise satisfy the category. Incremental conversation execution instead returns `waiting`, retains the current node, and does not finalize history or consume an attempt budget.
 

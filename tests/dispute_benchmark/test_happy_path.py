@@ -91,7 +91,22 @@ def test_additional_case_specific_terminal_actions() -> None:
         "txn_netflix_1599",
         "cancelled_recurring_transaction",
     )
+    replayed_claim = recurring_backend.create_dispute_claim(
+        "txn_netflix_1599",
+        "cancelled_recurring_transaction",
+    )
     assert claim["claim_reference"] == "DISP78451239"
+    assert replayed_claim == claim
+    assert all(
+        call.success
+        for call in recurring_backend.calls
+        if call.name == "create_dispute_claim"
+    )
+    with pytest.raises(ValueError, match="already been created"):
+        recurring_backend.create_dispute_claim(
+            "txn_netflix_1599",
+            "fraud",
+        )
     assert recurring_backend.business_outcome() == "regular_nonfraud_dispute"
 
 
@@ -128,6 +143,41 @@ def test_mock_backend_enforces_searched_transaction_and_writeoff_rules() -> None
     assert backend.business_outcome() == "tsys_smart_dispute_writeoff"
     with pytest.raises(ValueError, match="already been created"):
         backend.complete_smart_dispute_writeoff("txn_dominos_2069")
+
+
+def test_empty_search_preserves_last_successful_transaction() -> None:
+    backend = MockDisputeBackend(_scenario())
+
+    first = backend.search_transactions(merchant="Dominos", amount=20.69)
+    empty = backend.search_transactions(merchant="not a real merchant")
+    eligibility = backend.check_dispute_eligibility("txn_dominos_2069")
+
+    assert [item["transaction_id"] for item in first["transactions"]] == [
+        "txn_dominos_2069"
+    ]
+    assert empty == {"transactions": []}
+    assert eligibility == {"eligible": True, "existing_claim": False}
+
+
+def test_merchant_search_ignores_punctuation_and_case() -> None:
+    scenario = json.loads(
+        (
+            PROJECT_ROOT
+            / "fixtures"
+            / "dispute_policy_cases"
+            / "p01_dominos_under_50_writeoff.json"
+        ).read_text(encoding="utf-8")
+    )
+    backend = MockDisputeBackend(scenario)
+
+    result = backend.search_transactions(
+        merchant="Domino's",
+        amount=20.69,
+    )
+
+    assert [item["transaction_id"] for item in result["transactions"]] == [
+        "txn_p01_dominos_under_50_writeoff"
+    ]
 
 
 def test_transaction_tool_descriptions_match_search_based_contract() -> None:
@@ -186,6 +236,15 @@ def test_full_policy_baseline_receives_checkpoints_incrementally() -> None:
     prompt = create.call_args.kwargs["system_prompt"]
     assert "RAW CCE0001 POLICY" in prompt
     assert "future conversation is unavailable" in prompt
+    assert "When an available tool represents a required backend check" in prompt
+    assert "action, call that tool at the applicable policy step" in prompt
+    assert "unless the corresponding tool call succeeded" in prompt
+    assert "Call applicable tools first" in prompt
+    assert "Do not ask the customer to replace a system query" in prompt
+    assert "correct explanation alone does not complete an" in prompt
+    assert "Do not guess, invent, or use placeholder values" in prompt
+    assert "Never substitute `MISSING`, `UNKNOWN`, `N/A`" in prompt
+    assert "return `missing_input` and" in prompt
     assert "fraud_step_7" not in prompt
     exposed_tools = {
         tool.name for tool in create.call_args.kwargs["tools"]

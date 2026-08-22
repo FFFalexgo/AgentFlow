@@ -1,7 +1,9 @@
 """Node execution contracts and structured semantic results."""
 
 import re
+from copy import deepcopy
 from dataclasses import InitVar, dataclass, field
+from collections.abc import Mapping
 from typing import Annotated, Any
 
 from pydantic import (
@@ -137,3 +139,42 @@ class NodeResult(BaseModel):
         if invalid_state_keys:
             raise ValueError("state_updates contains an invalid state key")
         return self
+
+
+def node_result_output_schema(
+    node: Mapping[str, Any],
+    state_updates_schema: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Compose the fixed NodeResult envelope with additive state fields."""
+
+    state_schema = deepcopy(dict(state_updates_schema or {}))
+    if not state_schema:
+        state_schema = {"type": "object", "additionalProperties": True}
+    properties: dict[str, Any] = {
+        "summary": {"type": "string", "minLength": 1},
+        "evidence_refs": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1},
+            "uniqueItems": True,
+        },
+        "reason_codes": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1},
+            "uniqueItems": True,
+        },
+        "state_updates": state_schema,
+    }
+    required = ["summary", "evidence_refs", "reason_codes", "state_updates"]
+    if node["category"] == "decide":
+        properties["outcome"] = {
+            "type": "string",
+            "enum": list(node["branches"]),
+        }
+        required.append("outcome")
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": False,
+        "required": required,
+        "properties": properties,
+    }

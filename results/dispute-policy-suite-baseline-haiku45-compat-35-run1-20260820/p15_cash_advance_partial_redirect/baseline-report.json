@@ -1,0 +1,447 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p15_cash_advance_partial_redirect",
+  "status": "completed",
+  "business_outcome": "refer_cash_advance_cce0004",
+  "error": null,
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 75.00 transaction shown as ATM CASH ADVANCE."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for calling. I can see a $75 CAD ATM cash advance transaction posted to your account on June 15, 2026. Before I proceed with your dispute, I need to understand your concern. Did you authorize this cash advance, and did you receive the full $75 in funds at the ATM?"
+    },
+    {
+      "speaker": "client",
+      "text": "Yes, that’s the transaction I want reviewed."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for confirming. To help me route your dispute correctly, I need to clarify two things: (1) When you made this ATM cash advance on June 15, 2026, did you authorize this withdrawal yourself, or did someone else make it? (2) When you completed the transaction, did you receive the full $75 in cash, or did you receive less than $75 or no funds at all?"
+    },
+    {
+      "speaker": "client",
+      "text": "I still want the bank to review the transaction."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "summary": "Primary caller Alex Morgan authenticated on Canadian Consumer Mastercard credit card ending in 4407. Transaction identified: CAD $75.00 ATM cash advance posted June 15, 2026. No merchant credits found. Proceeding to probe dispute reason and determine if transaction involves partial/no funds received or unauthorized cash advance.",
+      "assistant_message": "Thank you for calling. I can see a $75 CAD ATM cash advance transaction posted to your account on June 15, 2026. Before I proceed with your dispute, I need to understand your concern. Did you authorize this cash advance, and did you receive the full $75 in funds at the ATM?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "ATM CASH ADVANCE",
+            "amount": 75.0,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p15_cash_advance_partial_redirect",
+                "merchant": "ATM CASH ADVANCE",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "cash_advance_partial",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "waiting",
+      "summary": "Customer Alex Morgan (Primary, Canadian Consumer, TSYS Mastercard) wants to dispute a $75 CAD ATM cash advance posted June 15, 2026. Transaction search confirmed a cash advance transaction marked as partial funds type. No merchant credits found. Clarification needed from customer regarding authorization and funds received before proceeding to appropriate dispute path.",
+      "assistant_message": "Thank you for confirming. To help me route your dispute correctly, I need to clarify two things: (1) When you made this ATM cash advance on June 15, 2026, did you authorize this withdrawal yourself, or did someone else make it? (2) When you completed the transaction, did you receive the full $75 in cash, or did you receive less than $75 or no funds at all?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": []
+    },
+    {
+      "turn": 2,
+      "status": "completed",
+      "summary": "Transaction identified as Cash Advance – Partial or No Funds Received dispute. Per CCE0001 policy Step 4, this transaction type is not eligible for standard chargeback processing and requires referral to the Cash Advance Disputes procedure (CCE0004) for specialized handling and resolution.",
+      "assistant_message": "Thank you for contacting us about this transaction. This ATM cash advance requires specialized handling. I've referred you to our Cash Advance Disputes team at [CCC.Chargeback@bmo.com] who will contact you to investigate whether you received the full amount and determine next steps for your claim.",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:refer_cash_advance_cce0004",
+          "arguments": {
+            "action_id": "refer_cash_advance_cce0004",
+            "evidence_refs": [
+              "txn_p15_cash_advance_partial_redirect"
+            ],
+            "requested_action_id": "refer_cash_advance_disputes_cce0004"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "refer_cash_advance_cce0004"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "ATM CASH ADVANCE",
+        "amount": 75.0,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p15_cash_advance_partial_redirect",
+            "merchant": "ATM CASH ADVANCE",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "cash_advance_partial",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:refer_cash_advance_cce0004",
+      "arguments": {
+        "action_id": "refer_cash_advance_cce0004",
+        "evidence_refs": [
+          "txn_p15_cash_advance_partial_redirect"
+        ],
+        "requested_action_id": "refer_cash_advance_disputes_cce0004"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "refer_cash_advance_cce0004"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_cash_advance_cce0004"
+        ],
+        "matched": [
+          "policy_action:refer_cash_advance_cce0004"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_cash_advance_cce0004"
+        ],
+        "matched": [
+          "policy_action:refer_cash_advance_cce0004"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_cash_advance_cce0004"
+            ],
+            "matched": [
+              "policy_action:refer_cash_advance_cce0004"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_cash_advance_cce0004"
+            ],
+            "matched": [
+              "policy_action:refer_cash_advance_cce0004"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 5,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "search_transactions": 1,
+      "check_merchant_credits": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 76178,
+    "output_tokens": 8615,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 84793
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

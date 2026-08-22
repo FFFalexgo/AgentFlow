@@ -5,12 +5,18 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Literal
 
+from pydantic import BaseModel
+
 from executor.agent.deepagent import NodeExecutor
 from executor.hooks import HookExecutor
 from executor.node import NodeExecutionSpec, NodeExecutionSpecError, NodeResult
 from executor.validation import validate_node_output_schema, validate_node_result
 from executor.workspace import ExecutionWorkspace
-from model_errors import MalformedModelOutputError
+from model_errors import (
+    MalformedModelOutputError,
+    ModelToolCallLimitError,
+    ModelToolExecutionIncompleteError,
+)
 
 ExecutionStatus = Literal[
     "completed",
@@ -248,6 +254,32 @@ class ExecutionCoordinator:
                     },
                 ),
             )
+        except ModelToolCallLimitError as error:
+            self.attempts[node_id] = attempt
+            self._record_failure(
+                node_id=node_id,
+                attempt=attempt,
+                started_at=started_at,
+                completed_at=datetime.now(timezone.utc),
+                error_code="tool_call_limit",
+                error_message=str(error),
+                control_name="on_invalid_output",
+                agent_invoked=True,
+            )
+            return False
+        except ModelToolExecutionIncompleteError as error:
+            self.attempts[node_id] = attempt
+            self._record_failure(
+                node_id=node_id,
+                attempt=attempt,
+                started_at=started_at,
+                completed_at=datetime.now(timezone.utc),
+                error_code="tool_execution_incomplete",
+                error_message=str(error),
+                control_name="on_invalid_output",
+                agent_invoked=True,
+            )
+            return False
         except MalformedModelOutputError as error:
             self.attempts[node_id] = attempt
             self._record_failure(
@@ -283,7 +315,10 @@ class ExecutionCoordinator:
                     "Deep Agent response must be a mapping containing "
                     "structured_response."
                 )
-            result = NodeResult.model_validate(raw["structured_response"])
+            structured_response = raw["structured_response"]
+            if isinstance(structured_response, BaseModel):
+                structured_response = structured_response.model_dump()
+            result = NodeResult.model_validate(structured_response)
             if "missing_input" in result.reason_codes:
                 if wait_on_missing:
                     self._waiting_message = result.summary
@@ -513,7 +548,11 @@ def _deterministic_route(
 def _control_for_error(error_code: str) -> str:
     if error_code == "missing_input":
         return "on_missing_input"
-    if error_code == "invalid_output":
+    if error_code in {
+        "invalid_output",
+        "tool_call_limit",
+        "tool_execution_incomplete",
+    }:
         return "on_invalid_output"
     return "on_error"
 

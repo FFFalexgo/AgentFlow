@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, cast
 
-ModelProvider = Literal["aws", "codex", "openrouter"]
-SUPPORTED_MODEL_PROVIDERS = frozenset({"aws", "codex", "openrouter"})
+ModelProvider = Literal["aws", "codex", "openrouter", "openrouter-haiku"]
+SUPPORTED_MODEL_PROVIDERS = frozenset({"aws", "codex", "openrouter", "openrouter-haiku"})
 REASONING_EFFORTS = {
     "codex": frozenset(
         {"none", "low", "medium", "high", "xhigh", "max"}
@@ -14,6 +14,7 @@ REASONING_EFFORTS = {
     "openrouter": frozenset(
         {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
     ),
+    "openrouter-haiku": frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max"}),
 }
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_AGENT_CONFIG = PROJECT_ROOT / "config" / "agents.toml"

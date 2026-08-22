@@ -73,7 +73,10 @@ def test_observe_result_requires_evidence_and_prohibits_outcome() -> None:
         evidence_refs=["/request/files/case.md"],
     )
     assert validate_node_result(valid, node) is valid
-    with pytest.raises(NodeResultCategoryError, match="evidence"):
+    with pytest.raises(
+        NodeResultCategoryError,
+        match=r"runtime_state\.<field>.*node_result\.<node_id>",
+    ):
         validate_node_result(NodeResult(summary="Observed."), node)
     with pytest.raises(NodeResultCategoryError, match="must not"):
         validate_node_result(
@@ -103,7 +106,10 @@ def test_decide_result_requires_evidence_and_declared_outcome() -> None:
         evidence_refs=["runtime-state:year_to_date_ei"],
     )
     assert validate_node_result(valid, node) is valid
-    with pytest.raises(NodeResultCategoryError, match="evidence"):
+    with pytest.raises(
+        NodeResultCategoryError,
+        match=r"runtime_state\.<field>.*node_result\.<node_id>",
+    ):
         validate_node_result(
             NodeResult(summary="Decision.", outcome="valid"),
             node,

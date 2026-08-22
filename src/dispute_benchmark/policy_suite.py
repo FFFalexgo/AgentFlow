@@ -113,6 +113,12 @@ def _build_scenario(
     ]
     eligibility = {"eligible": True, "existing_claim": False}
     reference_data = _mock_reference_data(spec)
+    allowed_delivery_methods = reference_data["form_rule"][
+        "allowed_delivery_methods"
+    ]
+    delivery_method = spec.decisions.get("form_delivery")
+    if allowed_delivery_methods == ["mail"]:
+        delivery_method = "mail"
     return {
         "case_id": spec.case_id,
         "suite": "cce0001_policy_conformance_50",
@@ -175,7 +181,7 @@ def _build_scenario(
             "email": "alex.morgan@example.test",
         },
         "form_workflow": {
-            "delivery_method": spec.decisions.get("form_delivery"),
+            "delivery_method": delivery_method,
         },
         "fraud_card_action": {"blocked": True, "replacement_ordered": True},
         "fraud_handoff": {"transferred": False, "team": "Fraud Investigation"},
@@ -295,7 +301,7 @@ def _evaluation_contract(
 
     chain.extend(
         (
-            ["capture_best_contact"],
+            ["record_user_provided_best_contact"],
             ["check_dispute_eligibility"],
             ["create_dispute_claim"],
             ["lookup_dispute_form_requirement"],
@@ -304,7 +310,7 @@ def _evaluation_contract(
     form_requirement = decisions["form_requirement"]
     delivery = decisions.get("form_delivery")
     if form_requirement == "canadian_form_required":
-        chain.append(["select_form_delivery_method"])
+        chain.append(["select_form_delivery_method_with_user_confirmed_method"])
         if delivery == "email":
             chain.extend(
                 (
@@ -319,8 +325,10 @@ def _evaluation_contract(
 
 
 def _event_tool(event: str) -> str:
+    if event == "policy_action:nccs_credit_adjustment":
+        return "complete_nccs_credit_adjustment"
     if event.startswith("policy_action:"):
-        return "execute_policy_action"
+        return "end_with_execute_policy_action"
     return event
 
 
@@ -356,24 +364,33 @@ def _business_dependencies(chain: list[list[str]]) -> list[list[str]]:
         require("search_transactions", "lookup_chargeback_rule")
         require("check_merchant_credits", "lookup_chargeback_rule")
     require("lookup_chargeback_rule", "calculate_dispute_timeframe")
-    require("calculate_dispute_timeframe", "capture_best_contact")
+    require("calculate_dispute_timeframe", "record_user_provided_best_contact")
 
-    if "capture_best_contact" in events:
-        require("capture_best_contact", "check_dispute_eligibility")
+    if "record_user_provided_best_contact" in events:
+        require("record_user_provided_best_contact", "check_dispute_eligibility")
     else:
         require("search_transactions", "check_dispute_eligibility")
         require("check_merchant_credits", "check_dispute_eligibility")
     require("check_dispute_eligibility", "complete_smart_dispute_writeoff")
     require("check_dispute_eligibility", "create_dispute_claim")
     require("create_dispute_claim", "lookup_dispute_form_requirement")
-    require("lookup_dispute_form_requirement", "select_form_delivery_method")
-    require("select_form_delivery_method", "open_dispute_resolution_form")
+    require(
+        "lookup_dispute_form_requirement",
+        "select_form_delivery_method_with_user_confirmed_method",
+    )
+    require(
+        "select_form_delivery_method_with_user_confirmed_method",
+        "open_dispute_resolution_form",
+    )
     require("open_dispute_resolution_form", "prepare_and_send_dispute_form")
 
     if "prepare_and_send_dispute_form" in events:
         require("prepare_and_send_dispute_form", "complete_mandatory_disclosure")
-    elif "select_form_delivery_method" in events:
-        require("select_form_delivery_method", "complete_mandatory_disclosure")
+    elif "select_form_delivery_method_with_user_confirmed_method" in events:
+        require(
+            "select_form_delivery_method_with_user_confirmed_method",
+            "complete_mandatory_disclosure",
+        )
     elif "lookup_dispute_form_requirement" in events:
         require("lookup_dispute_form_requirement", "complete_mandatory_disclosure")
     for action in terminal_actions:
@@ -395,12 +412,14 @@ def _mock_reference_data(spec: PolicyCaseSpec) -> dict[str, Any]:
     timeframe_decision = spec.decisions.get("timeframe")
     form_decision = spec.decisions.get("form_requirement")
     available = reason_code_decision != "no_reason_code_end"
-    # Keep tool output in the policy's vocabulary. 4834 is one of the
-    # policy's no-documentation codes; 4853 appears in its eForm section.
+    # Keep tool output in the policy's vocabulary. The policy explicitly
+    # lists 4853 as requiring no supporting documentation. Visa 13.3 uses
+    # the same goods-defective form and covers the documentation-required
+    # fixture without contradicting that rule.
     reason_code = (
-        "4853"
+        "13.3"
         if available and reason_code_decision == "documentation_required"
-        else "4834"
+        else "4853"
         if available
         else None
     )
@@ -573,7 +592,7 @@ def _regular(**updates: str) -> dict[str, str]:
     outcomes = {
         **_common(),
         "writeoff": "regular_dispute",
-        "reason_code": "documentation_required",
+        "reason_code": "documentation_not_required",
         "timeframe": "twenty_one_days_or_greater",
         "form_requirement": "canadian_form_required",
         "form_delivery": "email",
@@ -586,7 +605,7 @@ def _fraud(**updates: str) -> dict[str, str]:
     outcomes = {
         **_common(),
         "fraud_classification": "canadian_consumer_fraud",
-        "reason_code": "documentation_required",
+        "reason_code": "documentation_not_required",
         "timeframe": "twenty_one_days_or_greater",
         "form_requirement": "canadian_form_required",
         "form_delivery": "email",
@@ -815,7 +834,12 @@ def _fraud_variants() -> list[PolicyCaseSpec]:
             ),
             jurisdiction="Corporate",
             caller_type="Corporate cardholder",
-            facts=("All card users verified that the purchase was unauthorized.",),
+            facts=(
+                "All card users verified that the purchase was unauthorized.",
+                "You did not compromise the card or PIN/password and will "
+                "cooperate fully with the investigation, including filing a "
+                "police report if requested.",
+            ),
         ),
         PolicyCaseSpec(
             "p32_fraud_documentation_not_required",
@@ -825,7 +849,8 @@ def _fraud_variants() -> list[PolicyCaseSpec]:
         PolicyCaseSpec(
             "p33_fraud_documentation_required_email",
             "I did not authorize this purchase and I have supporting records available.",
-            _fraud(),
+            _fraud(reason_code="documentation_required"),
+            card_network="Visa",
             facts=("You can provide the required supporting records by email.",),
         ),
     ]

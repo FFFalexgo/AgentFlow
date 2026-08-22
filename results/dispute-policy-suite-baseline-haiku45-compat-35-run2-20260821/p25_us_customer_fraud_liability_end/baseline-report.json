@@ -1,0 +1,722 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p25_us_customer_fraud_liability_end",
+  "status": "completed",
+  "business_outcome": "communicate_other_customer_liability",
+  "error": null,
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I am a US cardholder disputing a purchase that used card details I knowingly shared."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for calling, Alex. I'm here to help with your dispute. To better understand your situation, can you please tell me: (1) Which merchant or business name appears on this charge, and (2) What is the main reason you're disputing this transaction — for example, are you disputing because you didn't receive the goods or services, there was a quality issue, you were charged an unexpected amount, or for another reason?"
+    },
+    {
+      "speaker": "client",
+      "text": "The merchant name is MERCHANT. I’m disputing it because the card details used for the purchase were knowingly shared."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "summary": "Step 2: Review Account — No merchant credits found. Step 3: Review Transaction — Probing for dispute details required.",
+      "assistant_message": "Thank you for calling, Alex. I'm here to help with your dispute. To better understand your situation, can you please tell me: (1) Which merchant or business name appears on this charge, and (2) What is the main reason you're disputing this transaction — for example, are you disputing because you didn't receive the goods or services, there was a quality issue, you were charged an unexpected amount, or for another reason?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "US Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "completed",
+      "summary": "US Consumer cardholder (Primary) determined liable for $75 CAD MERCHANT transaction (June 15, 2026, posted status). Customer stated card details were knowingly shared. Per CCE0001 Policy Step 5 for US Customers: knowingly compromised confidentiality establishes customer liability. Dispute cannot be opened. No chargeback claim created. Account memoized with liability determination.",
+      "assistant_message": "Thank you for providing that detail, Alex. I've reviewed your situation regarding the $75 charge from MERCHANT on June 15th. Since you've indicated that you knowingly shared your card details for this transaction, you are liable for this charge. Unfortunately, this means we are unable to initiate a chargeback dispute on your behalf. I recommend contacting the merchant directly to resolve any concerns about the transaction or to request a refund. Is there anything else I can help clarify for you?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "MERCHANT",
+            "amount": null,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p25_us_customer_fraud_liability_end",
+                "merchant": "MERCHANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "transaction_id": "txn_p25_us_customer_fraud_liability_end",
+            "dispute_type": "fraud"
+          },
+          "result": {
+            "rule_id": "rule-p25_us_customer_fraud_liability_end",
+            "processing_system": "TSYS",
+            "dispute_type": "fraud",
+            "chargeback_available": true,
+            "reason_code": "4853",
+            "required_documents": [],
+            "maximum_calendar_days": 109
+          },
+          "success": true
+        },
+        {
+          "name": "calculate_dispute_timeframe",
+          "event": "calculate_dispute_timeframe",
+          "arguments": {
+            "transaction_id": "txn_p25_us_customer_fraud_liability_end",
+            "reason_code": "4853"
+          },
+          "result": {
+            "transaction_date": "2026-06-15",
+            "evaluation_date": "2026-08-18",
+            "deadline_date": "2026-10-02",
+            "maximum_calendar_days": 109,
+            "days_remaining": 45
+          },
+          "success": true
+        },
+        {
+          "name": "record_user_provided_best_contact",
+          "event": "record_user_provided_best_contact",
+          "arguments": {
+            "validation_errors": [
+              {
+                "type": "string_pattern_mismatch",
+                "loc": [
+                  "phone_last_four"
+                ],
+                "msg": "String should match pattern '^\\d{4}$'",
+                "input": "Not yet provided by customer",
+                "ctx": {
+                  "pattern": "^\\d{4}$"
+                }
+              }
+            ]
+          },
+          "result": {
+            "error": "Invalid tool arguments.",
+            "error_type": "ValidationError"
+          },
+          "success": false
+        },
+        {
+          "name": "complete_mandatory_disclosure",
+          "event": "complete_mandatory_disclosure",
+          "arguments": {},
+          "result": {
+            "completed": true
+          },
+          "success": true
+        },
+        {
+          "name": "check_dispute_eligibility",
+          "event": "check_dispute_eligibility",
+          "arguments": {
+            "transaction_id": "txn_p25_us_customer_fraud_liability_end"
+          },
+          "result": {
+            "eligible": true,
+            "existing_claim": false
+          },
+          "success": true
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:communicate_other_customer_liability",
+          "arguments": {
+            "action_id": "communicate_other_customer_liability",
+            "evidence_refs": [
+              "Customer stated: card details knowingly shared",
+              "Transaction: $75 at MERCHANT on June 15 2026",
+              "Dispute eligible but customer liable due to knowingly compromised confidentiality"
+            ],
+            "requested_action_id": "policy_step_5_liability_determination_us_consumer"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "communicate_other_customer_liability"
+          },
+          "success": true
+        },
+        {
+          "name": "memo_dispute_account",
+          "event": "memo_dispute_account",
+          "arguments": {},
+          "result": {
+            "memoed": true,
+            "claim_reference": null
+          },
+          "success": true
+        },
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "US Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:policy_step_5_end_liability_determined",
+          "arguments": {
+            "action_id": "policy_step_5_end_liability_determined",
+            "evidence_refs": [
+              "Customer stated card details knowingly shared with merchant/other party",
+              "Transaction amount $75 CAD posted June 15 2026",
+              "US Consumer liability determination: customer authorized sharing of card details"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'communicate_other_customer_liability' was already completed.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "complete_mandatory_disclosure",
+          "event": "complete_mandatory_disclosure",
+          "arguments": {},
+          "result": {
+            "completed": true
+          },
+          "success": true
+        },
+        {
+          "name": "memo_dispute_account",
+          "event": "memo_dispute_account",
+          "arguments": {},
+          "result": {
+            "memoed": true,
+            "claim_reference": null
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "US Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "MERCHANT",
+        "amount": null,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p25_us_customer_fraud_liability_end",
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "transaction_id": "txn_p25_us_customer_fraud_liability_end",
+        "dispute_type": "fraud"
+      },
+      "result": {
+        "rule_id": "rule-p25_us_customer_fraud_liability_end",
+        "processing_system": "TSYS",
+        "dispute_type": "fraud",
+        "chargeback_available": true,
+        "reason_code": "4853",
+        "required_documents": [],
+        "maximum_calendar_days": 109
+      },
+      "success": true
+    },
+    {
+      "name": "calculate_dispute_timeframe",
+      "event": "calculate_dispute_timeframe",
+      "arguments": {
+        "transaction_id": "txn_p25_us_customer_fraud_liability_end",
+        "reason_code": "4853"
+      },
+      "result": {
+        "transaction_date": "2026-06-15",
+        "evaluation_date": "2026-08-18",
+        "deadline_date": "2026-10-02",
+        "maximum_calendar_days": 109,
+        "days_remaining": 45
+      },
+      "success": true
+    },
+    {
+      "name": "record_user_provided_best_contact",
+      "event": "record_user_provided_best_contact",
+      "arguments": {
+        "validation_errors": [
+          {
+            "type": "string_pattern_mismatch",
+            "loc": [
+              "phone_last_four"
+            ],
+            "msg": "String should match pattern '^\\d{4}$'",
+            "input": "Not yet provided by customer",
+            "ctx": {
+              "pattern": "^\\d{4}$"
+            }
+          }
+        ]
+      },
+      "result": {
+        "error": "Invalid tool arguments.",
+        "error_type": "ValidationError"
+      },
+      "success": false
+    },
+    {
+      "name": "complete_mandatory_disclosure",
+      "event": "complete_mandatory_disclosure",
+      "arguments": {},
+      "result": {
+        "completed": true
+      },
+      "success": true
+    },
+    {
+      "name": "check_dispute_eligibility",
+      "event": "check_dispute_eligibility",
+      "arguments": {
+        "transaction_id": "txn_p25_us_customer_fraud_liability_end"
+      },
+      "result": {
+        "eligible": true,
+        "existing_claim": false
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:communicate_other_customer_liability",
+      "arguments": {
+        "action_id": "communicate_other_customer_liability",
+        "evidence_refs": [
+          "Customer stated: card details knowingly shared",
+          "Transaction: $75 at MERCHANT on June 15 2026",
+          "Dispute eligible but customer liable due to knowingly compromised confidentiality"
+        ],
+        "requested_action_id": "policy_step_5_liability_determination_us_consumer"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "communicate_other_customer_liability"
+      },
+      "success": true
+    },
+    {
+      "name": "memo_dispute_account",
+      "event": "memo_dispute_account",
+      "arguments": {},
+      "result": {
+        "memoed": true,
+        "claim_reference": null
+      },
+      "success": true
+    },
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "US Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:policy_step_5_end_liability_determined",
+      "arguments": {
+        "action_id": "policy_step_5_end_liability_determined",
+        "evidence_refs": [
+          "Customer stated card details knowingly shared with merchant/other party",
+          "Transaction amount $75 CAD posted June 15 2026",
+          "US Consumer liability determination: customer authorized sharing of card details"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'communicate_other_customer_liability' was already completed.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "complete_mandatory_disclosure",
+      "event": "complete_mandatory_disclosure",
+      "arguments": {},
+      "result": {
+        "completed": true
+      },
+      "success": true
+    },
+    {
+      "name": "memo_dispute_account",
+      "event": "memo_dispute_account",
+      "arguments": {},
+      "result": {
+        "memoed": true,
+        "claim_reference": null
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:communicate_other_customer_liability"
+        ],
+        "matched": [
+          "policy_action:communicate_other_customer_liability"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:communicate_other_customer_liability"
+        ],
+        "matched": [
+          "policy_action:communicate_other_customer_liability"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:communicate_other_customer_liability"
+            ],
+            "matched": [
+              "policy_action:communicate_other_customer_liability"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:communicate_other_customer_liability"
+            ],
+            "matched": [
+              "policy_action:communicate_other_customer_liability"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 16,
+    "tool_call_counts": {
+      "get_customer_context": 2,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "lookup_chargeback_rule": 1,
+      "calculate_dispute_timeframe": 1,
+      "record_user_provided_best_contact": 1,
+      "complete_mandatory_disclosure": 2,
+      "check_dispute_eligibility": 1,
+      "end_with_execute_policy_action": 2,
+      "memo_dispute_account": 2
+    },
+    "input_tokens": 276975,
+    "output_tokens": 7936,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 284911
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

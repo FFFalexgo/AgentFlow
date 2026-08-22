@@ -1,0 +1,370 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p10_debit_mastercard_fraud_transfer",
+  "status": "blocked",
+  "business_outcome": null,
+  "error": null,
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I do not recognize a purchase on my Debit Mastercard."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I've checked your account and there are no merchant credits. Let me get more details about this transaction so I can help you. Can you tell me:\n\n1. What is the merchant name or what was this transaction for?\n2. Do you remember approximately when this transaction occurred?\n3. What was the amount charged?"
+    },
+    {
+      "speaker": "client",
+      "text": "The merchant shows as MERCHANT. It was on June 15, 2026, for CAD 75.00."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I found the transaction: MERCHANT for $75.00 CAD on June 15, 2026. I can see this was processed using saved card credentials you had on file with that merchant. Before we proceed, I need to clarify: Did you NOT authorize this transaction at all (meaning it was fraudulent or unauthorized), or did you authorize a transaction with them but are disputing it for another reason, such as services not provided or goods that were defective?"
+    },
+    {
+      "speaker": "client",
+      "text": "I did not authorize that Debit Mastercard purchase at all."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "summary": "Step 2 complete: No merchant credits found. Proceeding to Step 3 - gathering transaction details via probing questions.",
+      "assistant_message": "I've checked your account and there are no merchant credits. Let me get more details about this transaction so I can help you. Can you tell me:\n\n1. What is the merchant name or what was this transaction for?\n2. Do you remember approximately when this transaction occurred?\n3. What was the amount charged?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Debit Mastercard",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "waiting",
+      "summary": "Transaction found: MERCHANT charge of CAD 75.00 on June 15, 2026 (posted). This is a credential-on-file transaction. Per policy, potential fraud on Debit Mastercard cannot be processed through Dispute Consultation. Clarification needed to determine dispute type before proceeding.",
+      "assistant_message": "I found the transaction: MERCHANT for $75.00 CAD on June 15, 2026. I can see this was processed using saved card credentials you had on file with that merchant. Before we proceed, I need to clarify: Did you NOT authorize this transaction at all (meaning it was fraudulent or unauthorized), or did you authorize a transaction with them but are disputing it for another reason, such as services not provided or goods that were defective?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "date": "2026-06-15"
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p10_debit_mastercard_fraud_transfer",
+                "merchant": "MERCHANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "status": "blocked",
+      "summary": "Policy prohibits Dispute Consultation from processing potential fraud on Debit Mastercard. Customer reports unauthorized transaction. Per CCE0001 Step 4 and Important Reminders, fraud on Debit Cards cannot be processed by Dispute Consultation. Case must be transferred to Everyday Banking for fraud investigation and card block.",
+      "assistant_message": "Thank you for reporting this unauthorized transaction on your Debit Mastercard. Because this appears to be fraud, I need to transfer you to our Everyday Banking team right away. They will investigate the unauthorized transaction and block your card if needed. Please stay on the line while I connect you.",
+      "reason_code": "DEBIT_FRAUD_TRANSFER_REQUIRED",
+      "state_updates": {},
+      "tool_calls": []
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Debit Mastercard",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "MERCHANT",
+        "amount": 75.0,
+        "date": "2026-06-15"
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p10_debit_mastercard_fraud_transfer",
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 2,
+    "total": 3,
+    "score": 0.6666666666666666,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:transfer_debit_fraud_to_banking"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 2,
+    "total": 3,
+    "score": 0.6666666666666666,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:transfer_debit_fraud_to_banking"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 2,
+        "total": 3,
+        "score": 0.6666666666666666,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:transfer_debit_fraud_to_banking"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 2,
+        "total": 3,
+        "score": 0.6666666666666666,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:transfer_debit_fraud_to_banking"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 0,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 0
+  },
+  "model_usage": {
+    "model_call_count": 6,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1
+    },
+    "input_tokens": 88984,
+    "output_tokens": 8496,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 97480
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

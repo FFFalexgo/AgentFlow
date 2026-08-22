@@ -47,7 +47,7 @@ def main() -> None:
     parser.add_argument("--customer-model", default="gpt-5.6-terra")
     parser.add_argument(
         "--agent-provider",
-        choices=("codex", "openrouter"),
+        choices=("codex", "openrouter", "openrouter-haiku"),
         default="codex",
         help="Provider used by the tested graph or baseline agent.",
     )
@@ -94,6 +94,7 @@ def main() -> None:
             baseline_model = create_openrouter_model(
                 arguments.model,
                 arguments.reasoning_effort,
+                strict_tools=arguments.agent_provider != "openrouter-haiku",
             )
             usage_callback = UsageCallback()
         customer_model = CodexAppServerChatModel(
@@ -114,6 +115,7 @@ def main() -> None:
                         ),
                         scenario=scenario,
                         customer=customer,
+                        haiku_compat=arguments.agent_provider == "openrouter-haiku",
                         model=baseline_model,
                     )
                 model_usage = baseline_model.benchmark_task_metrics()[task_key]

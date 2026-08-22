@@ -5,26 +5,36 @@ from typing import Any
 
 import pytest
 from deepagents.middleware.filesystem import FilesystemMiddleware
+from langchain.agents.middleware.tool_call_limit import (
+    ToolCallLimitExceededError,
+)
+from langchain.agents.structured_output import ProviderStrategy
 from langchain_core.language_models.fake_chat_models import (
     FakeMessagesListChatModel,
 )
+from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableLambda
 from langchain_core.tools import StructuredTool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import START, StateGraph
 from langgraph.prebuilt import ToolRuntime
+from pydantic import BaseModel
 
 import executor.agent.deepagent as deepagent_module
 from executor.agent.deepagent import (
     DeepAgentConfigurationError,
+    MAX_TOOL_CALLS_PER_NODE_ATTEMPT,
+    MappedToolsOnlyMiddleware,
     NodeExecutor,
+    _response_format,
 )
 from executor.graph import PolicyGraph
 from executor.node import (
     NodeExecutionSpec,
     NodeExecutionSpecError,
     NodeResult,
+    node_result_output_schema,
 )
 from executor.request import (
     RequestDocument,
@@ -161,13 +171,40 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert captured["subagents"] == []
     assert "memory" not in captured
     assert captured["skills"] is None
-    assert captured["response_format"] is NodeResult
+    assert captured["response_format"]["properties"]["state_updates"] == {
+        "type": "object",
+        "additionalProperties": True,
+    }
     assert captured["checkpointer"] is runtime.checkpointer
     assert captured["system_prompt"].startswith(
         workspace.executor_prompt_path.read_text(encoding="utf-8").rstrip()
         + "\n\n"
     )
     assert "# Runtime Agent Instructions" in captured["system_prompt"]
+    assert (
+        "When an available tool represents a required backend check"
+        in captured["system_prompt"]
+    )
+    assert (
+        "action, call that tool at the applicable policy step"
+        in captured["system_prompt"]
+    )
+    assert (
+        "unless the corresponding tool call succeeded"
+        in captured["system_prompt"]
+    )
+    assert "Call applicable tools first" in captured["system_prompt"]
+    assert (
+        "Do not ask the customer to replace a system query"
+        in captured["system_prompt"]
+    )
+    assert (
+        "correct explanation alone does not complete an"
+        in captured["system_prompt"]
+    )
+    assert "Do not guess, invent, or use placeholder values" in captured["system_prompt"]
+    assert "Never substitute `MISSING`, `UNKNOWN`, `N/A`" in captured["system_prompt"]
+    assert "return `missing_input` and ask the customer" in captured["system_prompt"]
     assert "# Graph Node Execution" in captured["system_prompt"]
     assert "## Runtime state" in captured["system_prompt"]
     assert f"Node ID: {NODE_ID}" in captured["system_prompt"]
@@ -184,6 +221,140 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert node.node_id == NODE_ID
     assert node.node["category"] == "process"
     assert node.graph_guidance == workspace.graph.graph_guidance
+
+
+def test_openrouter_uses_one_native_provider_schema(
+) -> None:
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "summary",
+            "evidence_refs",
+            "reason_codes",
+            "state_updates",
+            "outcome",
+        ],
+        "properties": {
+            "summary": {"type": "string"},
+            "evidence_refs": {
+                "type": "array",
+                "items": {"type": "string"},
+                "minItems": 1,
+            },
+            "reason_codes": {
+                "type": "array",
+                "items": {"type": "string"},
+            },
+            "state_updates": {
+                "type": "object",
+                "properties": {
+                    "transaction_id": {"type": "string"},
+                },
+                "required": ["transaction_id"],
+            },
+            "outcome": {"type": "string", "enum": ["continue"]},
+        },
+        "allOf": [{"required": ["state_updates"]}],
+    }
+
+    response_format = _response_format("openrouter", schema)
+
+    assert isinstance(response_format, ProviderStrategy)
+    node_result = response_format.schema
+    assert issubclass(node_result, BaseModel)
+    assert response_format.schema_spec.name == "NodeResult"
+    assert response_format.schema_spec.strict is True
+    exposed_schema = node_result.model_json_schema()
+    assert "allOf" not in exposed_schema
+    transaction_id_schema = exposed_schema["properties"]["state_updates"][
+        "properties"
+    ]["transaction_id"]
+    assert transaction_id_schema["type"] == "string"
+    exposed_outcome = exposed_schema["properties"]["outcome"]
+    outcome_variants = exposed_outcome.get("anyOf", [exposed_outcome])
+    assert any(
+        item.get("const") == "continue"
+        or item.get("enum") == ["continue"]
+        for item in outcome_variants
+    )
+    assert any(item.get("type") == "null" for item in outcome_variants)
+    assert "outcome" in exposed_schema["required"]
+    assert "allOf" in schema
+
+    with pytest.raises(ValueError, match="evidence_refs.*required"):
+        node_result.model_validate(
+            {
+                "summary": (
+                    "Continue.</summary><parameter "
+                    'name="evidence_refs">["node_result.step_3"]'
+                ),
+                "reason_codes": ["continue"],
+                "state_updates": {},
+                "outcome": "continue",
+            }
+        )
+
+    result = node_result.model_validate(
+        {
+            "summary": "Continue.",
+            "evidence_refs": ["node_result.step_3"],
+            "reason_codes": ["continue"],
+            "state_updates": {"transaction_id": "txn-1"},
+            "outcome": "continue",
+        }
+    )
+    assert result.evidence_refs == ["node_result.step_3"]
+
+
+def test_native_response_schema_preserves_missing_input_exception() -> None:
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["summary", "evidence_refs", "reason_codes", "state_updates", "outcome"],
+        "properties": {
+            "summary": {"type": "string"},
+            "evidence_refs": {"type": "array", "minItems": 1},
+            "reason_codes": {"type": "array"},
+            "state_updates": {"type": "object"},
+            "outcome": {"type": "string", "enum": ["continue"]},
+        },
+    }
+
+    response_format = _response_format("openrouter", schema)
+    assert isinstance(response_format, ProviderStrategy)
+    result = response_format.schema.model_validate(
+        {
+            "summary": "Which transaction do you mean?",
+            "evidence_refs": [],
+            "reason_codes": ["missing_input"],
+            "state_updates": {},
+            "outcome": None,
+        }
+    )
+
+    assert result.evidence_refs == []
+    assert result.outcome is None
+
+
+def test_native_process_schema_omits_decision_outcome() -> None:
+    schema = node_result_output_schema(
+        {"category": "process", "next": []},
+        {"type": "object", "properties": {"claim_reference": {"type": "string"}}},
+    )
+
+    response_format = _response_format("openrouter", schema)
+    assert isinstance(response_format, ProviderStrategy)
+    exposed_schema = response_format.schema.model_json_schema()
+    assert "outcome" not in exposed_schema["properties"]
+    response_format.schema.model_validate(
+        {
+            "summary": "Claim completed.",
+            "evidence_refs": ["complete_smart_dispute_writeoff result"],
+            "reason_codes": ["writeoff_completed"],
+            "state_updates": {"claim_reference": "SD-123"},
+        }
+    )
 
 
 def test_agent_exposes_only_tools_mapped_to_current_node(
@@ -236,6 +407,117 @@ def test_agent_exposes_only_tools_mapped_to_current_node(
         "read_request_document",
         "allowed_tool",
     ]
+    assert len(captured["middleware"]) == 2
+    assert isinstance(captured["middleware"][0], MappedToolsOnlyMiddleware)
+    limiter = captured["middleware"][1]
+    assert limiter.tool_name == "allowed_tool"
+    assert limiter.run_limit == MAX_TOOL_CALLS_PER_NODE_ATTEMPT == 3
+    assert limiter.thread_limit is None
+    assert limiter.exit_behavior == "error"
+
+
+def test_tool_call_limit_becomes_retryable_model_output_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = initialized_workspace(tmp_path)
+
+    def factory(**kwargs: Any) -> RunnableLambda:
+        def invoke(value: Any, config: dict[str, Any]) -> Any:
+            raise ToolCallLimitExceededError(
+                thread_count=3,
+                run_count=4,
+                thread_limit=None,
+                run_limit=3,
+                tool_name="allowed_tool",
+            )
+
+        return RunnableLambda(invoke)
+
+    def allowed_tool() -> str:
+        """Return an allowed marker."""
+
+        return "allowed"
+
+    monkeypatch.setattr(deepagent_module, "create_deep_agent", factory)
+    monkeypatch.setattr(
+        deepagent_module,
+        "register_harness_profile",
+        lambda *_: None,
+    )
+    executor = NodeExecutor(
+        workspace=workspace,
+        model=FakeMessagesListChatModel(responses=[]),
+        profile_key="test-provider:test-model",
+        checkpointer=InMemorySaver(),
+        tools=[StructuredTool.from_function(allowed_tool)],
+        tool_names_by_node={NODE_ID: ("allowed_tool",)},
+    )
+
+    with pytest.raises(
+        deepagent_module.ModelToolCallLimitError,
+        match="allowed_tool.*4/3 calls",
+    ):
+        executor.run_attempt(
+            node=NodeExecutionSpec(workspace=workspace, node_id=NODE_ID),
+            attempt=1,
+            messages=ATTEMPT_MESSAGES,
+        )
+
+
+@pytest.mark.parametrize("status", ["success", "error"])
+def test_mapped_tool_must_succeed_before_node_result_is_accepted(
+    status: str,
+) -> None:
+    def required_action() -> str:
+        """Perform the required action."""
+
+        return "done"
+
+    tool = StructuredTool.from_function(required_action)
+    raw = {
+        "messages": [
+            ToolMessage(
+                content="result",
+                name="required_action",
+                tool_call_id="call-1",
+                status=status,
+            )
+        ],
+        "structured_response": {
+            "summary": "Completed.",
+            "reason_codes": [],
+        },
+    }
+
+    if status == "error":
+        with pytest.raises(
+            deepagent_module.ModelToolExecutionIncompleteError,
+            match="required_action",
+        ):
+            NodeExecutor._require_mapped_tool_successes(raw, [tool])
+    else:
+        NodeExecutor._require_mapped_tool_successes(raw, [tool])
+
+
+def test_missing_input_does_not_require_mapped_tool_success() -> None:
+    def required_action() -> str:
+        """Perform the required action."""
+
+        return "done"
+
+    raw = {
+        "messages": [],
+        "structured_response": {
+            "summary": "Please provide the required value.",
+            "reason_codes": ["missing_input"],
+        },
+    }
+
+    NodeExecutor._require_mapped_tool_successes(
+        raw,
+        [StructuredTool.from_function(required_action)],
+    )
 
 
 def test_sequential_nodes_receive_their_own_instruction(
@@ -620,6 +902,99 @@ def test_retry_builds_fresh_agent_and_reloads_current_runtime_state(
     assert first == second == {"messages": ATTEMPT_MESSAGES}
     assert invocation_configs[0] != invocation_configs[1]
     assert registered == ["test-provider:test-model"]
+
+
+@pytest.mark.parametrize(
+    ("error_code", "output_repair"),
+    [("invalid_output", True), ("tool_call_limit", False)],
+)
+def test_only_invalid_output_retry_reuses_checkpoint_without_tools(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error_code: str,
+    output_repair: bool,
+) -> None:
+    workspace = initialized_workspace(tmp_path)
+    captured: dict[str, Any] = {}
+
+    def allowed_tool() -> str:
+        """Perform one business action."""
+
+        return "done"
+
+    def factory(**kwargs: Any) -> RunnableLambda:
+        captured.update(kwargs)
+
+        def invoke(value: Any, config: dict[str, Any]) -> Any:
+            captured["input"] = value
+            captured["config"] = config
+            return value
+
+        return RunnableLambda(invoke)
+
+    monkeypatch.setattr(deepagent_module, "create_deep_agent", factory)
+    monkeypatch.setattr(
+        deepagent_module,
+        "register_harness_profile",
+        lambda *_: None,
+    )
+    executor = NodeExecutor(
+        workspace=workspace,
+        model=FakeMessagesListChatModel(responses=[]),
+        profile_key="test-provider:test-model",
+        checkpointer=InMemorySaver(),
+        tools=[StructuredTool.from_function(allowed_tool)],
+        tool_names_by_node={NODE_ID: ("allowed_tool",)},
+    )
+    workspace.history.append(
+        {
+            "node_id": NODE_ID,
+            "attempt": 1,
+            "category": "process",
+            "status": "failed",
+            "started_at": "2026-01-01T00:00:00+00:00",
+            "completed_at": "2026-01-01T00:00:01+00:00",
+            "result": None,
+            "next_nodes": [],
+            "agent_record": None,
+            "usage": None,
+            "errors": [
+                {
+                    "code": error_code,
+                    "message": "The preceding attempt needs correction.",
+                    "at": "2026-01-01T00:00:01+00:00",
+                    "retryable": True,
+                }
+            ],
+        }
+    )
+    monkeypatch.setattr(
+        executor,
+        "has_attempt_checkpoint",
+        lambda node_id, attempt: (node_id, attempt) == (NODE_ID, 1),
+    )
+
+    executor.run_attempt(
+        node=NodeExecutionSpec(workspace=workspace, node_id=NODE_ID),
+        attempt=2,
+        messages=ATTEMPT_MESSAGES,
+    )
+
+    thread_id = captured["config"]["configurable"]["thread_id"]
+    if output_repair:
+        assert captured["tools"] == []
+        assert thread_id.endswith(f":{NODE_ID}:1")
+        repair_message = captured["input"]["messages"][0]["content"]
+        assert "Repair only the final NodeResult" in repair_message
+        assert "Do not repeat any tool or business action" in repair_message
+    else:
+        assert [tool.name for tool in captured["tools"]] == [
+            "list_request_documents",
+            "read_request_document",
+            "allowed_tool",
+        ]
+        assert thread_id.endswith(f":{NODE_ID}:2")
+        assert captured["input"] == {"messages": ATTEMPT_MESSAGES}
 
 
 def test_executor_prompt_contains_stable_contract() -> None:

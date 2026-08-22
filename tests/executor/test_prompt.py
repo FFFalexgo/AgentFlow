@@ -162,6 +162,25 @@ def test_instruction_includes_previous_invalid_output_on_retry() -> None:
     assert "arguments as a JSON object" in assembled
 
 
+def test_retry_preserves_actionable_evidence_correction() -> None:
+    error = (
+        "Decide results require at least one evidence reference. "
+        "Populate evidence_refs with runtime_state.<field> or a prior "
+        "node_result.<node_id>."
+    )
+    assembled = assemble_node_instruction(
+        node_id="decision",
+        attempt=2,
+        node=DECIDE_NODE,
+        graph_guidance=None,
+        node_guidance=None,
+        retry_error=error,
+    )
+
+    assert error in assembled
+    assert "Regenerate the complete result" in assembled
+
+
 def test_decide_instruction_marks_only_process_ending_outcomes() -> None:
     node = {
         **DECIDE_NODE,

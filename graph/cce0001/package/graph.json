@@ -40,8 +40,13 @@
       "title": "Authentication and Transaction Review",
       "node_ids": [
         "step_1",
+        "step1_authorized_user_action",
+        "step1_can_man_escalation_action",
         "step_2",
+        "step2_resolved_credit_action",
         "step_3",
+        "step3_recognized_or_withdrawn_action",
+        "step3_debit_mastercard_fraud_transfer_action",
         "step_4",
         "step4_bmo_life_action",
         "step4_aimia_action",
@@ -66,6 +71,7 @@
       "title": "Fraud Classification and Card Block",
       "node_ids": [
         "step_5",
+        "step5_other_customer_liability_action",
         "step_6"
       ]
     },
@@ -74,10 +80,14 @@
       "title": "Chargeback Eligibility, Timeframe, and Contact",
       "node_ids": [
         "fraud_step_7",
+        "fraud_step7_no_reason_code_action",
         "fraud_step_8",
+        "fraud_step8_timeframe_expired_action",
         "fraud_step_9",
         "nonfraud_step_7",
+        "nonfraud_step7_no_reason_code_action",
         "nonfraud_step_8",
+        "nonfraud_step8_timeframe_expired_action",
         "nonfraud_step_9"
       ]
     },
@@ -149,7 +159,7 @@
     "step_1": {
       "title": "Authenticate Caller and Determine Caller Type",
       "category": "decide",
-      "prompt": "Handle a written request before authenticating; then execute Step 1.\n\nPolicy text (apply verbatim):\n- For **written dispute requests**, ensure to contact the customer and refer to the **[Making an Outbound Call (MLB002)](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/MLB002.pdf)**. Once connected with the customer follow the procedure below.\n\n### Step 1 \u2014 Determine Who Is Calling: Authenticate Caller\n\nAuthenticate caller; refer to **JA0628 - Authentication Process Matrix**.\n\nThe following table determines how to proceed based on caller type:\n\n| If | Then |\n|----|------|\n| Primary, Co-borrower, Power of Attorney (POA) | Go to [Step 2](#step-2--review-account). |\n| US Consumer account - Authorized User | Tell customer we need to speak with the Primary or Co-borrower. **END** |\n| Authorized User/Signer | Authorized User/Signer can request chargeback investigation of a transaction on their access only. **Note:** If request is on another access, advise caller only the Primary customer or Co-borrower can make that request. Go to [Step 2](#step-2--review-account). |\n| CAN/MAN customer | Send an email to **[CCC.ChargebackEscalations@bmo.com](mailto:CCC.ChargebackEscalations@bmo.com)** with Subject: **CAN/MAN Chargeback**. Ensure you include the following information: Card Number; Name; Preferred Language (Cantonese/Mandarin); Date and time of the call; Nature of the call escalation and preferred time for call back. Memo NAMD/AAME screen \"email sent for can/man chargeback call back\". **END** |",
+      "prompt": "Handle a written request before authenticating; then execute Step 1.\n\nPolicy text (apply verbatim):\n- For **written dispute requests**, ensure to contact the customer and refer to the **[Making an Outbound Call (MLB002)](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/MLB002.pdf)**. Once connected with the customer follow the procedure below.\n\n### Step 1 — Determine Who Is Calling: Authenticate Caller\n\nAuthenticate caller; refer to **JA0628 - Authentication Process Matrix**.\n\nThe following table determines how to proceed based on caller type:\n\n| If | Then |\n|----|------|\n| Primary, Co-borrower, Power of Attorney (POA) | Go to [Step 2](#step-2--review-account). |\n| US Consumer account - Authorized User | Tell customer we need to speak with the Primary or Co-borrower. **END** |\n| Authorized User/Signer | Authorized User/Signer can request chargeback investigation of a transaction on their access only. **Note:** If request is on another access, advise caller only the Primary customer or Co-borrower can make that request. Go to [Step 2](#step-2--review-account). |\n| CAN/MAN customer | Send an email to **[CCC.ChargebackEscalations@bmo.com](mailto:CCC.ChargebackEscalations@bmo.com)** with Subject: **CAN/MAN Chargeback**. Ensure you include the following information: Card Number; Name; Preferred Language (Cantonese/Mandarin); Date and time of the call; Nature of the call escalation and preferred time for call back. Memo NAMD/AAME screen \"email sent for can/man chargeback call back\". **END** |",
       "result_requirement": "Return the authenticated caller-type route. In state_updates, preserve caller_type, caller_authenticated, jurisdiction, card_network, card_product, card_last_four, and processing_system for later policy decisions.",
       "policy_refs": [
         {
@@ -174,18 +184,64 @@
         },
         "authorized_user_end": {
           "description": "A U.S. Consumer Authorized User must be told that the Primary or Co-borrower is required.",
-          "next": []
+          "next": [
+            "step1_authorized_user_action"
+          ]
         },
         "can_man_escalation_end": {
           "description": "Complete the CAN/MAN email and memo escalation, then end.",
-          "next": []
+          "next": [
+            "step1_can_man_escalation_action"
+          ]
         }
       }
+    },
+    "step1_authorized_user_action": {
+      "title": "Advise U.S. Authorized User and End",
+      "category": "process",
+      "prompt": "Execute only the selected terminal policy action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nTell customer we need to speak with the Primary or Co-borrower. **END**",
+      "result_requirement": "Complete the required policy action and end.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "segment_intake"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "step1_can_man_escalation_action": {
+      "title": "Complete CAN/MAN Escalation and End",
+      "category": "process",
+      "prompt": "Execute only the selected terminal policy action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nSend an email to **[CCC.ChargebackEscalations@bmo.com](mailto:CCC.ChargebackEscalations@bmo.com)** with Subject: **CAN/MAN Chargeback**. Ensure you include the following information: Card Number; Name; Preferred Language (Cantonese/Mandarin); Date and time of the call; Nature of the call escalation and preferred time for call back. Memo NAMD/AAME screen \"email sent for can/man chargeback call back\". **END**",
+      "result_requirement": "Complete the required policy action and end.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "segment_intake"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
     },
     "step_2": {
       "title": "Review Account for Merchant Credits",
       "category": "decide",
-      "prompt": "Review the specified systems and determine whether merchant credits resolve the situation. Complete the quoted closing question for the terminal outcome.\n\nPolicy text (apply verbatim):\n### Step 2 \u2014 Review Account\n\nReview statements/recent transactions on all accesses for merchant credit(s).\n- Review **IACT/IAPS** on TS2 and **NSTL/NTXD** on NCCS.\n- If credit(s) appears, probe to determine if any full or partial credits from the merchant resolved the situation.\n\n| If | Then |\n|----|------|\n| Credit(s) does not appear OR credit(s) appears but does not resolve the situation | Go to [Step 3](#step-3--review-transaction). |\n| Credit(s) appear, and situation is resolved | Close by asking customer: \"Were we able to address your concerns regarding the transaction, today?\" **END** |",
+      "prompt": "Review the specified systems and determine whether merchant credits resolve the situation. Complete the quoted closing question for the terminal outcome.\n\nPolicy text (apply verbatim):\n### Step 2 — Review Account\n\nReview statements/recent transactions on all accesses for merchant credit(s).\n- Review **IACT/IAPS** on TS2 and **NSTL/NTXD** on NCCS.\n- If credit(s) appears, probe to determine if any full or partial credits from the merchant resolved the situation.\n\n| If | Then |\n|----|------|\n| Credit(s) does not appear OR credit(s) appears but does not resolve the situation | Go to [Step 3](#step-3--review-transaction). |\n| Credit(s) appear, and situation is resolved | Close by asking customer: \"Were we able to address your concerns regarding the transaction, today?\" **END** |",
       "result_requirement": "Return whether merchant credits resolved the dispute.",
       "policy_refs": [
         {
@@ -210,14 +266,37 @@
         },
         "resolved_end": {
           "description": "Credits appear and resolve the situation; close the call.",
-          "next": []
+          "next": [
+            "step2_resolved_credit_action"
+          ]
         }
       }
+    },
+    "step2_resolved_credit_action": {
+      "title": "Close Resolved Merchant Credit Case",
+      "category": "process",
+      "prompt": "Execute only the selected terminal policy action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nClose by asking customer: \"Were we able to address your concerns regarding the transaction, today?\" **END**",
+      "result_requirement": "Complete the required policy action and end.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "segment_intake"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
     },
     "step_3": {
       "title": "Review and Identify the Transaction",
       "category": "decide",
-      "prompt": "Execute Step 3 and apply only the reminders relevant at transaction review.\n\nPolicy text (apply verbatim):\n### Step 3 \u2014 Review Transaction\n\n**Ask [probing questions](https://intranet.bmogc.net/ccc/portal/Procedures/NonSearchableDocuments/CCE-ProbingQuestions.pdf) to determine the details of the situation.**\n\n> **Note:** If the call is for potential fraud transactions on a Debit Mastercard, transfer back to Everyday Banking or Business Banking based on product.\n\n- If customer is unfamiliar with the merchant, use the transaction's MCC description to determine merchant type.\n\n#### Locating MCC Description \u2014 TS2\n\n- The MCC description is indicated in the **MCC** field of the **IAPS/IACT** 2nd screen \u2013 next to the digit MCC code.\n  - **EXAMPLE:** MCC: 5814 Eating Places, Restaurants\n\n#### Locating MCC Description \u2014 NCCS\n\n- On **NSTL** or **NTXD** selected transaction by putting a **R** in the C column \u2013 Press **F9**\n- On **NRRD** \u2013 Check and copy the MCC code\n- Navigate to **BISC** \u2013\n  - In the **SIC TYPE** - Input **M**\n  - Enter MCC code copied from NRRD\n  - Press enter\n\n#### Credential-on-File (COF) Identification\n\nDetermine if the customer has saved their credit card credentials with the online merchant to help guide the conversation. These transactions can be customer-initiated transactions (e.g., ecommerce, mail/phone order transaction, MC Identity Check/Visa Secure) or, the result of an agreement that a customer has with a merchant (e.g., installment payments/recurring payments).\n\n- For **NCCS** accounts, check if credential-on-file (COF):\n  - On **NTXD**, the Transaction Type field will indicate **'F'**\n  - On **NDAD, NDID, NFID, NRID** or **NRRD**, the Card Input Mode field will indicate **'COF'**\n\n- For **TS2** accounts, on **IAPS** check the **POS ENTRY** field for **'10'**\n  - For cash advances that posted on a Monday, ask the customer if they took any cash advance over the weekend.\n    > **Note:** Cash advances withdrawn over the weekend will post the next business day however it will have the transaction date of the original authorization date.\n  - For foreign cash advances, ask the customer if they attempted to withdraw funds from their chequing/savings bank account while using their Credit Card.\n    - Some ABM machines outside of Canada do not allow for the option to access your bank account via your Credit Card.\n    - Some ATM machines in Europe will notify you that an additional access fee will be applied. You must agree to the charge before the transaction is completed.\n  - For Branch ATM/ABM, ask the customer if they recall being in a branch for a cash advance.\n    > **Note:** These cash advances can be identified as:\n    > - Face-to-Face: TCAT value is **0002**\n    > - ATM/ABM: TCAT value is **0003**\n    > - BMO to BMO: TCAT values are:\n    >   - BMO INSTABANK MACHINE **9991**\n    >   - OTC BMO BRANCH **9992**\n    >   - QUASI CASH **9993**\n    >   - PMT IN ADV TRANSFER **9994**\n    >   - BMO MOLA AND MCCA **9992**\n    >   - EFTPOS BILL PYMT **9994**\n\n#### Step 3 Branch \u2014 Transaction Recognition Outcome\n\n> **Conditional branch:** If the transaction is now recognized or customer no longer wishes to dispute, follow the left column. If the transaction is still unrecognized or customer wishes to initiate a dispute, proceed to [Step 4](#step-4--determine-if-the-transactions-can-be-disputed).\n\n| The transaction is now recognized, or the customer no longer wishes to dispute | The transaction is still unrecognized, or the customer wishes to initiate a dispute |\n|---|---|\n| Memo account with the details. Close by asking customer \"Were we able to address your concerns regarding the transaction, today?\" **END** | Go to [Step 4](#step-4--determine-if-the-transactions-can-be-disputed). |\n\n- Business Banking Department Cards may have multiple users. Card Program Administrator(s) are required to verify charge(s) with all users prior to proceeding with chargeback.\n- **Customers should always attempt to contact the merchant prior to disputing a transaction. Often a merchant can quickly resolve the issue.**",
+      "prompt": "Execute Step 3 and apply only the reminders relevant at transaction review.\n\nPolicy text (apply verbatim):\n### Step 3 — Review Transaction\n\n**Ask [probing questions](https://intranet.bmogc.net/ccc/portal/Procedures/NonSearchableDocuments/CCE-ProbingQuestions.pdf) to determine the details of the situation.**\n\n> **Note:** If the call is for potential fraud transactions on a Debit Mastercard, transfer back to Everyday Banking or Business Banking based on product.\n\n- If customer is unfamiliar with the merchant, use the transaction's MCC description to determine merchant type.\n\n#### Locating MCC Description — TS2\n\n- The MCC description is indicated in the **MCC** field of the **IAPS/IACT** 2nd screen – next to the digit MCC code.\n  - **EXAMPLE:** MCC: 5814 Eating Places, Restaurants\n\n#### Locating MCC Description — NCCS\n\n- On **NSTL** or **NTXD** selected transaction by putting a **R** in the C column – Press **F9**\n- On **NRRD** – Check and copy the MCC code\n- Navigate to **BISC** –\n  - In the **SIC TYPE** - Input **M**\n  - Enter MCC code copied from NRRD\n  - Press enter\n\n#### Credential-on-File (COF) Identification\n\nDetermine if the customer has saved their credit card credentials with the online merchant to help guide the conversation. These transactions can be customer-initiated transactions (e.g., ecommerce, mail/phone order transaction, MC Identity Check/Visa Secure) or, the result of an agreement that a customer has with a merchant (e.g., installment payments/recurring payments).\n\n- For **NCCS** accounts, check if credential-on-file (COF):\n  - On **NTXD**, the Transaction Type field will indicate **'F'**\n  - On **NDAD, NDID, NFID, NRID** or **NRRD**, the Card Input Mode field will indicate **'COF'**\n\n- For **TS2** accounts, on **IAPS** check the **POS ENTRY** field for **'10'**\n  - For cash advances that posted on a Monday, ask the customer if they took any cash advance over the weekend.\n    > **Note:** Cash advances withdrawn over the weekend will post the next business day however it will have the transaction date of the original authorization date.\n  - For foreign cash advances, ask the customer if they attempted to withdraw funds from their chequing/savings bank account while using their Credit Card.\n    - Some ABM machines outside of Canada do not allow for the option to access your bank account via your Credit Card.\n    - Some ATM machines in Europe will notify you that an additional access fee will be applied. You must agree to the charge before the transaction is completed.\n  - For Branch ATM/ABM, ask the customer if they recall being in a branch for a cash advance.\n    > **Note:** These cash advances can be identified as:\n    > - Face-to-Face: TCAT value is **0002**\n    > - ATM/ABM: TCAT value is **0003**\n    > - BMO to BMO: TCAT values are:\n    >   - BMO INSTABANK MACHINE **9991**\n    >   - OTC BMO BRANCH **9992**\n    >   - QUASI CASH **9993**\n    >   - PMT IN ADV TRANSFER **9994**\n    >   - BMO MOLA AND MCCA **9992**\n    >   - EFTPOS BILL PYMT **9994**\n\n#### Step 3 Branch — Transaction Recognition Outcome\n\n> **Conditional branch:** If the transaction is now recognized or customer no longer wishes to dispute, follow the left column. If the transaction is still unrecognized or customer wishes to initiate a dispute, proceed to [Step 4](#step-4--determine-if-the-transactions-can-be-disputed).\n\n| The transaction is now recognized, or the customer no longer wishes to dispute | The transaction is still unrecognized, or the customer wishes to initiate a dispute |\n|---|---|\n| Memo account with the details. Close by asking customer \"Were we able to address your concerns regarding the transaction, today?\" **END** | Go to [Step 4](#step-4--determine-if-the-transactions-can-be-disputed). |\n\n- Business Banking Department Cards may have multiple users. Card Program Administrator(s) are required to verify charge(s) with all users prior to proceeding with chargeback.\n- **Customers should always attempt to contact the merchant prior to disputing a transaction. Often a merchant can quickly resolve the issue.**",
       "result_requirement": "Return the route. For continuing disputes, preserve transaction_id, merchant, amount, date, status, system, type, recurring, credential-on-file, and MCC fields returned by search_transactions.",
       "policy_refs": [
         {
@@ -242,18 +321,64 @@
         },
         "recognized_or_withdrawn_end": {
           "description": "Memo and close because the transaction is recognized or the customer no longer disputes it.",
-          "next": []
+          "next": [
+            "step3_recognized_or_withdrawn_action"
+          ]
         },
         "debit_mastercard_fraud_transfer_end": {
           "description": "Transfer potential Debit Mastercard fraud to the applicable Banking team.",
-          "next": []
+          "next": [
+            "step3_debit_mastercard_fraud_transfer_action"
+          ]
         }
       }
+    },
+    "step3_recognized_or_withdrawn_action": {
+      "title": "Memo and Close Recognized or Withdrawn Transaction",
+      "category": "process",
+      "prompt": "Execute only the selected terminal policy action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nMemo account with the details. Close by asking customer \"Were we able to address your concerns regarding the transaction, today?\" **END**",
+      "result_requirement": "Complete the required policy action and end.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "segment_intake"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "step3_debit_mastercard_fraud_transfer_action": {
+      "title": "Transfer Debit Mastercard Fraud and End",
+      "category": "process",
+      "prompt": "Execute only the selected terminal policy action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nIf the call is for potential fraud transactions on a Debit Mastercard, transfer back to Everyday Banking or Business Banking based on product.",
+      "result_requirement": "Complete the required policy action and end.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "segment_intake"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
     },
     "step_4": {
       "title": "Determine Whether the Transaction Can Be Disputed",
       "category": "decide",
-      "prompt": "Select the graph route matching the Step 4 row; the child node executes that row?s action.\n\nPolicy text (apply verbatim):\n### Step 4 \u2014 Determine if the Transactions Can Be Disputed\n\nThe following table identifies transaction types that **cannot be disputed** or must be redirected, and the required action for each:\n\n| If | Then |\n|----|------|\n| **BMO Life Charge** \u2013 Assurant: 1-800-268-5962 | For MBI and CCBP Enhanced, refer to **PC0250 BMO Credit Card Balance Protection Enhanced/MasterCard Balance Insurance Enrolment Disputes**. This merchant has safeguards in place to ensure accurate billings \u2014 refer the customer directly to the merchant. **END** |\n| **AIMIA** \u2013 Credit Alert 1-800-548-2610; Home Advantage 1-866-806-1155; I Defense 1-855-695-5270; Credit Defense 1-855-695-5271; Card Assist 1-888-454-6364; Info Protector-Plus 1-866-514-6655; Care For Home 1-866-470-4889 | This merchant has safeguards in place to ensure accurate billings \u2014 refer the customer directly to the merchant. **END** |\n| **D&H (Davis and Henderson)** 1-800-667-2575 | **END** |\n| **PaySmart Installment plan fees** associated with PaySmart Installment Plans | Do not open disputes on an installment plan payments nor conversion fees. Advise customer that conversion fees and plan fees associated with the PaySmart Installment Lending plan cannot be disputed as they were consented when setting up the plan. A transaction can be disputed that is setup on a PaySmart Installment Plan using the original (full amount) transaction. Inform customer, the installment plan and plan fees for the disputed transaction will continue; if they would like to cancel the plan, advise customer to self-serve/sign-in to their OLB/Mobile Banking to cancel the Installment Plan(s). Refer to **Frequently Asked Questions (FAQ)(https://bmo.sharepoint.com/sites/classic-pandc-canada/CreditCards/Resources/FAQ%20-%20BMO%20PaySmart%20Frontline.pdf)**. **END** |\n| **OnGuard** \u2013 1 (866) 327-3078 | Do not open a dispute for an On Guard transaction; refer customer to OnGuard. **END** |\n| **Cash Advance - Partial/No Funds received** | Refer to **[Cash Advance Disputes/Partial or No Funds Received (CCE0004)](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/CCE0004.pdf)**. **END** |\n| **Funds transferred from Credit Card to Bank Account** | Transfer to Everyday Banking. **END** |\n| **Unrecognized cash advances** | Go to [Step 5](#step-5--determine-if-the-transaction-can-be-disputed-as-fraud-unauthorized-or-non-fraud). |\n| **Mastercard Identity Check Transactions** \u2013 These transactions can be identified by clicking the transactions on WFRD followed by pressing F9: In the 3DS IND fields, the value will indicate **KB**. | Probe with the customer about the Mastercard Identity Check Transaction: (a) \"Did you receive any authentication code during the transaction process, such as a One Time Password?\" (b) \"Were you instructed to provide the code to anyone or to take action once you received the code?\" (c) \"Did you enter a code in a website?\" If customer now recognizes the transactions, do not proceed further. If customer was instructed to or provided the code to anyone or took action once the code was received, warm transfer the call to Fraud Inbound Team (FIST) regarding a potential account take over. For unrecognized transactions, ensure to memo the account with any other pertinent information based on circumstances that may be relevant. If customer still does not recognize the transaction, go to [Step 5](#step-5--determine-if-the-transaction-can-be-disputed-as-fraud-unauthorized-or-non-fraud). |\n| **Airport Lounge (Mastercard Travel Pass/VISA Airport Companion)** \u2013 Transaction will be billed under \"DragonPass\" | This transaction cannot be disputed, refer the customer to Cards Customer Service. **END** |\n| **Transaction with a retail merchant name and a cash advance description** (TS2 - TRAN CODE 0102; NCCS \u2013 Tran Code CA10) \u2013 TS2: The reference number will end with **OLBCOR**. | The transaction was made through Online Banking using their credit card and is therefore considered as a cash advance. Refer customer to EDB/branch/OLB where the transaction was done. **END** |\n| **For EBT (Electronic Balance Transfers)** | Warm Transfer to FIST (Fraud Inbound) to contact the cardholder. |\n| **Cheques** \u2013 Note: Not applicable to BMO Visa products. | Refer to **[Web IR - Cheque Retrieval \u2013 CCE0075](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/CCE0075.pdf)**. **END** |\n| **Flash transaction** | These cannot be disputed, refer the customer to Everyday Banking. **END** |\n| **Reposted transaction** | Explain reason for reposting using information from TS2/NCCS, Customer Connect and Smart Disputes. **END** |\n| **Payment Unrecognized** | Canadian Consumer Retail - Refer to **[PC0260 - Misposted Payments](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/PC0260.pdf)** procedure. For all other products please follow appropriate payment investigation procedures. **END** |\n| **Any other transactions** | Go to [Step 5](#step-5--determine-if-the-transaction-can-be-disputed-as-fraud-unauthorized-or-non-fraud). |",
+      "prompt": "Select the graph route matching the Step 4 row; the child node executes that row?s action.\n\nPolicy text (apply verbatim):\n### Step 4 — Determine if the Transactions Can Be Disputed\n\nThe following table identifies transaction types that **cannot be disputed** or must be redirected, and the required action for each:\n\n| If | Then |\n|----|------|\n| **BMO Life Charge** – Assurant: 1-800-268-5962 | For MBI and CCBP Enhanced, refer to **PC0250 BMO Credit Card Balance Protection Enhanced/MasterCard Balance Insurance Enrolment Disputes**. This merchant has safeguards in place to ensure accurate billings — refer the customer directly to the merchant. **END** |\n| **AIMIA** – Credit Alert 1-800-548-2610; Home Advantage 1-866-806-1155; I Defense 1-855-695-5270; Credit Defense 1-855-695-5271; Card Assist 1-888-454-6364; Info Protector-Plus 1-866-514-6655; Care For Home 1-866-470-4889 | This merchant has safeguards in place to ensure accurate billings — refer the customer directly to the merchant. **END** |\n| **D&H (Davis and Henderson)** 1-800-667-2575 | **END** |\n| **PaySmart Installment plan fees** associated with PaySmart Installment Plans | Do not open disputes on an installment plan payments nor conversion fees. Advise customer that conversion fees and plan fees associated with the PaySmart Installment Lending plan cannot be disputed as they were consented when setting up the plan. A transaction can be disputed that is setup on a PaySmart Installment Plan using the original (full amount) transaction. Inform customer, the installment plan and plan fees for the disputed transaction will continue; if they would like to cancel the plan, advise customer to self-serve/sign-in to their OLB/Mobile Banking to cancel the Installment Plan(s). Refer to **Frequently Asked Questions (FAQ)(https://bmo.sharepoint.com/sites/classic-pandc-canada/CreditCards/Resources/FAQ%20-%20BMO%20PaySmart%20Frontline.pdf)**. **END** |\n| **OnGuard** – 1 (866) 327-3078 | Do not open a dispute for an On Guard transaction; refer customer to OnGuard. **END** |\n| **Cash Advance - Partial/No Funds received** | Refer to **[Cash Advance Disputes/Partial or No Funds Received (CCE0004)](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/CCE0004.pdf)**. **END** |\n| **Funds transferred from Credit Card to Bank Account** | Transfer to Everyday Banking. **END** |\n| **Unrecognized cash advances** | Go to [Step 5](#step-5--determine-if-the-transaction-can-be-disputed-as-fraud-unauthorized-or-non-fraud). |\n| **Mastercard Identity Check Transactions** – These transactions can be identified by clicking the transactions on WFRD followed by pressing F9: In the 3DS IND fields, the value will indicate **KB**. | Probe with the customer about the Mastercard Identity Check Transaction: (a) \"Did you receive any authentication code during the transaction process, such as a One Time Password?\" (b) \"Were you instructed to provide the code to anyone or to take action once you received the code?\" (c) \"Did you enter a code in a website?\" If customer now recognizes the transactions, do not proceed further. If customer was instructed to or provided the code to anyone or took action once the code was received, warm transfer the call to Fraud Inbound Team (FIST) regarding a potential account take over. For unrecognized transactions, ensure to memo the account with any other pertinent information based on circumstances that may be relevant. If customer still does not recognize the transaction, go to [Step 5](#step-5--determine-if-the-transaction-can-be-disputed-as-fraud-unauthorized-or-non-fraud). |\n| **Airport Lounge (Mastercard Travel Pass/VISA Airport Companion)** – Transaction will be billed under \"DragonPass\" | This transaction cannot be disputed, refer the customer to Cards Customer Service. **END** |\n| **Transaction with a retail merchant name and a cash advance description** (TS2 - TRAN CODE 0102; NCCS – Tran Code CA10) – TS2: The reference number will end with **OLBCOR**. | The transaction was made through Online Banking using their credit card and is therefore considered as a cash advance. Refer customer to EDB/branch/OLB where the transaction was done. **END** |\n| **For EBT (Electronic Balance Transfers)** | Warm Transfer to FIST (Fraud Inbound) to contact the cardholder. |\n| **Cheques** – Note: Not applicable to BMO Visa products. | Refer to **[Web IR - Cheque Retrieval – CCE0075](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/CCE0075.pdf)**. **END** |\n| **Flash transaction** | These cannot be disputed, refer the customer to Everyday Banking. **END** |\n| **Reposted transaction** | Explain reason for reposting using information from TS2/NCCS, Customer Connect and Smart Disputes. **END** |\n| **Payment Unrecognized** | Canadian Consumer Retail - Refer to **[PC0260 - Misposted Payments](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/PC0260.pdf)** procedure. For all other products please follow appropriate payment investigation procedures. **END** |\n| **Any other transactions** | Go to [Step 5](#step-5--determine-if-the-transaction-can-be-disputed-as-fraud-unauthorized-or-non-fraud). |",
       "result_requirement": "Return exactly one transaction-type route; do not claim its child action is complete.",
       "policy_refs": [
         {
@@ -377,7 +502,7 @@
     "step_5": {
       "title": "Classify Fraud or Non-Fraud",
       "category": "decide",
-      "prompt": "Apply Step 5. For non-fraud, graph edges insert applicable provincial-law and write-off checks before reaching Step 7.\n\nPolicy text (apply verbatim):\n### Step 5 \u2014 Determine if the Transaction Can Be Disputed as Fraud (Unauthorized) or Non-Fraud\n\nThe following table determines the fraud vs. non-fraud classification and required action:\n\n| If | Then |\n|----|------|\n| For **Canadian Consumer customers only**, when the transaction is not authorized by the customer: CHIP/PIN transactions, Pay pass, Online transactions; Customer has dealt with merchant in the past. **Note:** If credit card information was given to spouse, children, parents, acquaintance, non-family member or caregiver a fraud claim can be opened. In addition, if the customer was deceived or tricked in providing their credit card information, a fraud claim can be opened; refer to **[Bill C86: Canadian Consumers - JA0273](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0273.pdf)**. | Obtain details from the customer of the unauthorized transactions by asking a series of questions from **Probing questions for CHIP+PIN Transactions**. Ensure to capture as much information as possible to be included as part of the fraud claim for the investigation. Inform the customer, when transactions are unauthorized, an investigation will be required. Refer to the **Guidelines for Filing a Police Report for Potential Fraud Transactions** to determine if a police report is required and advise customer accordingly. Go to [Step 6](#step-6--advise-the-customer-fraud-card-block). |\n| For **all other customers** (Canadian Small Business, Corporate, all U.S. customers), when the transaction is not authorized by the customer \u2014 Including CHIP/PIN transactions, Pay pass, Online transactions | Using information obtained in previous steps, together with guidelines (i.e. whether customer knowingly, unknowingly compromised the confidentiality of either the card or PIN/password or whether they had no knowledge/control of compromising the card or PIN/password), determine liability. For CHIP and PIN transactions, review details of the lost/stolen card by asking a series of questions from **Probing questions for CHIP+PIN Transactions**. Advise customer of outcome. Close by asking customer if they have any questions. **END**. If customer did not compromise confidentiality of either card or PIN/Password, and agrees to co-operate fully with the investigation (which may include filing a police report), refer to the list of **[Lost, Stolen or Non-receipt of Card Procedures](#lost-stolen-or-non-receipt-of-card-procedures)** to refer unauthorized transactions for further investigation. Go to [Step 6](#step-6--advise-the-customer-fraud-card-block). |\n| **All other transactions (Non-fraud)** | Go to [Step 7](#step-7--determine-chargeback-reason-code). |",
+      "prompt": "Apply Step 5. For non-fraud, graph edges insert applicable provincial-law and write-off checks before reaching Step 7.\n\nPolicy text (apply verbatim):\n### Step 5 — Determine if the Transaction Can Be Disputed as Fraud (Unauthorized) or Non-Fraud\n\nThe following table determines the fraud vs. non-fraud classification and required action:\n\n| If | Then |\n|----|------|\n| For **Canadian Consumer customers only**, when the transaction is not authorized by the customer: CHIP/PIN transactions, Pay pass, Online transactions; Customer has dealt with merchant in the past. **Note:** If credit card information was given to spouse, children, parents, acquaintance, non-family member or caregiver a fraud claim can be opened. In addition, if the customer was deceived or tricked in providing their credit card information, a fraud claim can be opened; refer to **[Bill C86: Canadian Consumers - JA0273](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0273.pdf)**. | Obtain details from the customer of the unauthorized transactions by asking a series of questions from **Probing questions for CHIP+PIN Transactions**. Ensure to capture as much information as possible to be included as part of the fraud claim for the investigation. Inform the customer, when transactions are unauthorized, an investigation will be required. Refer to the **Guidelines for Filing a Police Report for Potential Fraud Transactions** to determine if a police report is required and advise customer accordingly. Go to [Step 6](#step-6--advise-the-customer-fraud-card-block). |\n| For **all other customers** (Canadian Small Business, Corporate, all U.S. customers), when the transaction is not authorized by the customer — Including CHIP/PIN transactions, Pay pass, Online transactions | Using information obtained in previous steps, together with guidelines (i.e. whether customer knowingly, unknowingly compromised the confidentiality of either the card or PIN/password or whether they had no knowledge/control of compromising the card or PIN/password), determine liability. For CHIP and PIN transactions, review details of the lost/stolen card by asking a series of questions from **Probing questions for CHIP+PIN Transactions**. Advise customer of outcome. Close by asking customer if they have any questions. **END**. If customer did not compromise confidentiality of either card or PIN/Password, and agrees to co-operate fully with the investigation (which may include filing a police report), refer to the list of **[Lost, Stolen or Non-receipt of Card Procedures](#lost-stolen-or-non-receipt-of-card-procedures)** to refer unauthorized transactions for further investigation. Go to [Step 6](#step-6--advise-the-customer-fraud-card-block). |\n| **All other transactions (Non-fraud)** | Go to [Step 7](#step-7--determine-chargeback-reason-code). |",
       "result_requirement": "Return the supported fraud/non-fraud route, including the terminal liability outcome when the policy requires ending, and preserve dispute_classification in state_updates for the reason-code and claim steps.",
       "policy_refs": [
         {
@@ -408,7 +533,9 @@
         },
         "other_customer_liability_end": {
           "description": "The liability review requires advising the customer and ending.",
-          "next": []
+          "next": [
+            "step5_other_customer_liability_action"
+          ]
         },
         "non_fraud": {
           "description": "The transaction is non-fraud and must be assessed under write-off guidelines before Step 7.",
@@ -418,10 +545,31 @@
         }
       }
     },
+    "step5_other_customer_liability_action": {
+      "title": "Advise Other-Customer Liability Outcome and End",
+      "category": "process",
+      "prompt": "Execute only the selected terminal policy action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nUsing information obtained in previous steps, together with guidelines (i.e. whether customer knowingly, unknowingly compromised the confidentiality of either the card or PIN/password or whether they had no knowledge/control of compromising the card or PIN/password), determine liability. For CHIP and PIN transactions, review details of the lost/stolen card by asking a series of questions from **Probing questions for CHIP+PIN Transactions**. Advise customer of outcome. Close by asking customer if they have any questions. **END**.",
+      "result_requirement": "Complete the required policy action and end.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "segment_classification"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
+    },
     "step_6": {
       "title": "Advise Customer and Block Fraud Card",
       "category": "process",
-      "prompt": "Provide the quoted fraud advice, apply Digital Wallet handling when applicable, and block the card using the quoted procedure mapping.\n\nPolicy text (apply verbatim):\n### Step 6 \u2014 Advise the Customer (Fraud / Card Block)\n\nAdvise the customer:\n\n- We can dispute the item, but we need to block your access and issue a new card number for our mutual protection (since they are indicating their transaction is fraudulent, we want to ensure no further fraudulent transactions are put through).\n- **US/CAN Small Business, US Consumer, Corporate, Diners:** For potential fraud/unauthorized transactions using Digital Wallet, ensure to delete/disable the Digital Wallet or token prior to replacing the card; refer to **[Digital Wallet \u2013 Managing Token Access \u2013 U.S./CAD Small Business \u2013 Managers Only or Disputes Specialists and/or Corporate BMO/Diners Card - MLB008](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/MLB008.pdf)**.\n- Block the card by referring to the list of **[Lost, Stolen or Non-receipt of Card Procedures](#lost-stolen-or-non-receipt-of-card-procedures)**.\n\n> **Conditional branch:** After completing Step 6, proceed to [Step 7](#step-7--determine-chargeback-reason-code).\n\n## Reference: Lost, Stolen or Non-Receipt of Card Procedures\n\nThe following table maps Line of Business to the applicable lost/stolen/non-receipt procedure:\n\n| Line of Business | Procedure |\n|---|---|\n| Canadian Consumer Credit Card | **[Lost, Stolen or Non-receipt of Card - PC0011](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/PC0011.pdf)** |\n| Canadian Small Business Credit Card (TSYS) | **[Lost, Stolen or Non-receipt of Card - PC0011](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/PC0011.pdf)** |\n| BMO US Consumer Credit Card | **[Lost, Stolen, Non-receipt of Card - PU0079](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/PU0079.pdf)** |\n| BMO US Small Business Credit Card | **[Lost, Stolen, Non-Receipt of Card \u2013 CPT0068](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/CPT0068.pdf)** |\n| Corporate Credit Cards (TSYS) | **[Lost, Stolen, Non-Receipt of Card or Cardless \u2013 Corporate TSYS - CCT0068](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/CCT0068.pdf)** |\n| All NCCS Products | **[Lost Stolen Non-Receipt of Card - GP0009](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/GP0009.pdf)** |",
+      "prompt": "Provide the quoted fraud advice, apply Digital Wallet handling when applicable, and block the card using the quoted procedure mapping.\n\nPolicy text (apply verbatim):\n### Step 6 — Advise the Customer (Fraud / Card Block)\n\nAdvise the customer:\n\n- We can dispute the item, but we need to block your access and issue a new card number for our mutual protection (since they are indicating their transaction is fraudulent, we want to ensure no further fraudulent transactions are put through).\n- **US/CAN Small Business, US Consumer, Corporate, Diners:** For potential fraud/unauthorized transactions using Digital Wallet, ensure to delete/disable the Digital Wallet or token prior to replacing the card; refer to **[Digital Wallet – Managing Token Access – U.S./CAD Small Business – Managers Only or Disputes Specialists and/or Corporate BMO/Diners Card - MLB008](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/MLB008.pdf)**.\n- Block the card by referring to the list of **[Lost, Stolen or Non-receipt of Card Procedures](#lost-stolen-or-non-receipt-of-card-procedures)**.\n\n> **Conditional branch:** After completing Step 6, proceed to [Step 7](#step-7--determine-chargeback-reason-code).\n\n## Reference: Lost, Stolen or Non-Receipt of Card Procedures\n\nThe following table maps Line of Business to the applicable lost/stolen/non-receipt procedure:\n\n| Line of Business | Procedure |\n|---|---|\n| Canadian Consumer Credit Card | **[Lost, Stolen or Non-receipt of Card - PC0011](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/PC0011.pdf)** |\n| Canadian Small Business Credit Card (TSYS) | **[Lost, Stolen or Non-receipt of Card - PC0011](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/PC0011.pdf)** |\n| BMO US Consumer Credit Card | **[Lost, Stolen, Non-receipt of Card - PU0079](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/PU0079.pdf)** |\n| BMO US Small Business Credit Card | **[Lost, Stolen, Non-Receipt of Card – CPT0068](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/CPT0068.pdf)** |\n| Corporate Credit Cards (TSYS) | **[Lost, Stolen, Non-Receipt of Card or Cardless – Corporate TSYS - CCT0068](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/CCT0068.pdf)** |\n| All NCCS Products | **[Lost Stolen Non-Receipt of Card - GP0009](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/GP0009.pdf)** |",
       "result_requirement": "Return a summary confirming the applicable advice, token action, and card block were completed.",
       "policy_refs": [
         {
@@ -444,7 +592,7 @@
     "writeoff_decision": {
       "title": "Determine Non-Fraud Write-off Handling",
       "category": "decide",
-      "prompt": "For non-fraud, apply the provincial-legislation note when applicable, then select exactly one write-off route.\n\nPolicy text (apply verbatim):\n- For **Canadian Consumer only:**\n  - If at any point on the call you identify that a non-fraud credit card dispute must be reviewed under provincial legislation, in addition to Mastercard Chargeback or Visa Dispute rules, follow **[Chargeback Requests Under Canadian Provincial Legislation (CCE0113)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/CCE0113.pdf)** in addition to following this procedure.\n  - To identify whether the customer wants to pursue a non-fraud credit card dispute under provincial legislation, in addition to Mastercard Chargeback or Visa Dispute rules, listen to what the customer is saying. You'll either hear that:\n    - The customer states they want their chargeback request reviewed or pursued under provincial legislation and/or;\n    - Uses any of the following key words: other rights; more rights; other laws; provincial rights; provincial law; consumer protection rights; consumer protection laws; local laws; local rights; references to specific section of code, regulation, or consumer protection acts; consumer rights; consumer laws\n\n  > **Note:** The customer may indicate their intent to exercise rights under provincial law at any point in the conversation. The customer may not start the conversation with an indication that they want to exercise their rights under provincial law.\n\n## Write-off Guidelines\n\n- For **non-fraud MasterCard and Visa** disputed transactions, if the transaction is less than **$50**, create a claim on Smart Disputes and complete the Qualify Dispute task as Smart Disputes will automatically write-off the transaction, after assessment. Non-fraud disputes that no longer appear on TSYS cannot be processed via Smart Dispute, refer to **[Misc. Write-Off (PC0104)](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/PC0104.pdf)** procedure to complete the write-off.\n\n  > **Exception:** Write-offs are not available for any re-occurring transactions regardless of amount; follow the procedure below as Smart Disputes will automatically proceed with the regular non-fraud MasterCard and Visa workflows.\n\n- For **non-fraud NCCS** transactions, if the transaction is less than **$50**, refer to **[Credit Adjustment (SB0005)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/SB0005.pdf)** and then proceed to [step 17](#step-17--mandatory-disclosures). Although the request is being written-off, disclosures must be provided to the customer.\n\n  > **Exception:** Write-offs are not available for any re-occurring transactions regardless of the amount; open a dispute claim.\n\n- For **non-fraud Debit MasterCard**, if the transaction is less than **$25** it should be written off by creating a Service Request in Customer Connect. When a write-off is warranted, follow the applicable **[BMO Debit Card \u2013 Disputed POS Transactions (PB890)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/PB890.pdf)**.\n\n  > **Exception:** Write-offs are not available for any re-occurring transactions regardless of the amount; follow the procedure below as Smart Disputes will automatically proceed with the non-fraud Mastercard dispute process.",
+      "prompt": "For non-fraud, apply the provincial-legislation note when applicable, then select exactly one write-off route.\n\nPolicy text (apply verbatim):\n- For **Canadian Consumer only:**\n  - If at any point on the call you identify that a non-fraud credit card dispute must be reviewed under provincial legislation, in addition to Mastercard Chargeback or Visa Dispute rules, follow **[Chargeback Requests Under Canadian Provincial Legislation (CCE0113)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/CCE0113.pdf)** in addition to following this procedure.\n  - To identify whether the customer wants to pursue a non-fraud credit card dispute under provincial legislation, in addition to Mastercard Chargeback or Visa Dispute rules, listen to what the customer is saying. You'll either hear that:\n    - The customer states they want their chargeback request reviewed or pursued under provincial legislation and/or;\n    - Uses any of the following key words: other rights; more rights; other laws; provincial rights; provincial law; consumer protection rights; consumer protection laws; local laws; local rights; references to specific section of code, regulation, or consumer protection acts; consumer rights; consumer laws\n\n  > **Note:** The customer may indicate their intent to exercise rights under provincial law at any point in the conversation. The customer may not start the conversation with an indication that they want to exercise their rights under provincial law.\n\n## Write-off Guidelines\n\n- For **non-fraud MasterCard and Visa** disputed transactions, if the transaction is less than **$50**, create a claim on Smart Disputes and complete the Qualify Dispute task as Smart Disputes will automatically write-off the transaction, after assessment. Non-fraud disputes that no longer appear on TSYS cannot be processed via Smart Dispute, refer to **[Misc. Write-Off (PC0104)](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/PC0104.pdf)** procedure to complete the write-off.\n\n  > **Exception:** Write-offs are not available for any re-occurring transactions regardless of amount; follow the procedure below as Smart Disputes will automatically proceed with the regular non-fraud MasterCard and Visa workflows.\n\n- For **non-fraud NCCS** transactions, if the transaction is less than **$50**, refer to **[Credit Adjustment (SB0005)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/SB0005.pdf)** and then proceed to [step 17](#step-17--mandatory-disclosures). Although the request is being written-off, disclosures must be provided to the customer.\n\n  > **Exception:** Write-offs are not available for any re-occurring transactions regardless of the amount; open a dispute claim.\n\n- For **non-fraud Debit MasterCard**, if the transaction is less than **$25** it should be written off by creating a Service Request in Customer Connect. When a write-off is warranted, follow the applicable **[BMO Debit Card – Disputed POS Transactions (PB890)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/PB890.pdf)**.\n\n  > **Exception:** Write-offs are not available for any re-occurring transactions regardless of the amount; follow the procedure below as Smart Disputes will automatically proceed with the non-fraud Mastercard dispute process.",
       "result_requirement": "Return exactly one supported route. Report the classification facts used to select it; do not claim that a downstream write-off action was already completed.",
       "policy_refs": [
         {
@@ -538,7 +686,7 @@
     "debit_mastercard_writeoff": {
       "title": "Complete Debit Mastercard Write-off",
       "category": "process",
-      "prompt": "Execute only the selected Debit Mastercard action; this graph node is terminal.\n\nPolicy text (apply verbatim):\n- For **non-fraud Debit MasterCard**, if the transaction is less than **$25** it should be written off by creating a Service Request in Customer Connect. When a write-off is warranted, follow the applicable **[BMO Debit Card \u2013 Disputed POS Transactions (PB890)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/PB890.pdf)**.",
+      "prompt": "Execute only the selected Debit Mastercard action; this graph node is terminal.\n\nPolicy text (apply verbatim):\n- For **non-fraud Debit MasterCard**, if the transaction is less than **$25** it should be written off by creating a Service Request in Customer Connect. When a write-off is warranted, follow the applicable **[BMO Debit Card – Disputed POS Transactions (PB890)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/PB890.pdf)**.",
       "result_requirement": "Confirm the Customer Connect Service Request and applicable PB890 action were completed.",
       "policy_refs": [
         {
@@ -580,9 +728,9 @@
       ]
     },
     "nccs_writeoff_step_17": {
-      "title": "Provide Mandatory Disclosure \u2014 NCCS Write-off",
+      "title": "Provide Mandatory Disclosure — NCCS Write-off",
       "category": "process",
-      "prompt": "Provide only the merchant-dispute disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 \u2014 Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Merchant Dispute Disclosures\n- Mastercard \u2013 Canadian Consumer and Small Business \u2013 90 days_English\n- Mastercard \u2013 Canadian Consumer and Small Business \u2013 120 days_English\n- Mastercard \u2013 Canadian Corporate \u2013 90 days_English\n- Mastercard \u2013 Canadian Corporate \u2013 120 days_English\n- Mastercard \u2013 US Consumer_English\n- Mastercard \u2013 US Corporate_English\n- Visa \u2013 Canadian Consumer \u2013 59 days_English\n- Visa \u2013 Canadian Consumer \u2013 90 days_English\n- Visa \u2013 Canadian Consumer \u2013 120 days_English\n- US Corporate Visa_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
+      "prompt": "Provide only the merchant-dispute disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 — Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Merchant Dispute Disclosures\n- Mastercard – Canadian Consumer and Small Business – 90 days_English\n- Mastercard – Canadian Consumer and Small Business – 120 days_English\n- Mastercard – Canadian Corporate – 90 days_English\n- Mastercard – Canadian Corporate – 120 days_English\n- Mastercard – US Consumer_English\n- Mastercard – US Corporate_English\n- Visa – Canadian Consumer – 59 days_English\n- Visa – Canadian Consumer – 90 days_English\n- Visa – Canadian Consumer – 120 days_English\n- US Corporate Visa_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
       "result_requirement": "Return the exact merchant disclosure and confirm it was heard.",
       "policy_refs": [
         {
@@ -603,9 +751,9 @@
       ]
     },
     "nccs_writeoff_step_18": {
-      "title": "Memo Account \u2014 NCCS Write-off",
+      "title": "Memo Account — NCCS Write-off",
       "category": "process",
-      "prompt": "Memo the account with every applicable quoted detail and then end.\n\nPolicy text (apply verbatim):\n### Step 18 \u2014 Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
+      "prompt": "Memo the account with every applicable quoted detail and then end.\n\nPolicy text (apply verbatim):\n### Step 18 — Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
       "result_requirement": "Return a summary confirming the applicable memo fields were recorded.",
       "policy_refs": [
         {
@@ -624,9 +772,9 @@
       "next": []
     },
     "fraud_step_7": {
-      "title": "Determine Chargeback Reason Code \u2014 Fraud",
+      "title": "Determine Chargeback Reason Code — Fraud",
       "category": "decide",
-      "prompt": "Execute Step 7 with only its applicable cross-cutting rules.\n\nPolicy text (apply verbatim):\n### Step 7 \u2014 Determine Chargeback Reason Code\n\nUsing the **[Chargeback Reference Guide (TSYS & NCCS) \u2013 JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**, determine if there is a Chargeback Reason Code that applies to the customer's situation and which documentation is required (if applicable).\n\nThe following table determines next action based on whether an applicable chargeback reason code exists:\n\n| Applicable chargeback reason code exists | Applicable chargeback reason code exists, and no documentation required | Applicable chargeback reason code does not exist |\n|---|---|---|\n| Tell customer: which documentation is required based on the appropriate chargeback reason code. Confirm that they can provide the necessary supporting documentation. **Note:** If the customer cannot provide the required supporting documentation, we will be unable to dispute the transaction. Go to [Step 8](#step-8--determine-dispute-timeframe). | Advise customer that no documentation is required. Go to [Step 8](#step-8--determine-dispute-timeframe). | Tell customer: We are unable to initiate a chargeback for this transaction. Provide details as to why we do not have chargeback recourse. Recommend they deal with the merchant directly (if applicable). Close by asking customer \"Were we able to address your concerns regarding the transaction, today?\" Memo **AAME/NAMD** or Customer Connect with details. **END** |\n\n- **Supporting documentation is not required** for the following chargeback reason codes:\n  - 4834, 4853, 12.6, 13.1 & 13.2\n  - For all other chargeback reason codes, supporting documentation is required.\n\n- If the customer has no chargeback rights / not resolved and/or wants to escalate; if compensation is being considered, refer to **[Credit Card Fee Reversal Guide \u2013 JA0623](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0623.pdf)** for guidance.",
+      "prompt": "Execute Step 7 with only its applicable cross-cutting rules.\n\nPolicy text (apply verbatim):\n### Step 7 — Determine Chargeback Reason Code\n\nUsing the **[Chargeback Reference Guide (TSYS & NCCS) – JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**, determine if there is a Chargeback Reason Code that applies to the customer's situation and which documentation is required (if applicable).\n\nThe following table determines next action based on whether an applicable chargeback reason code exists:\n\n| Applicable chargeback reason code exists | Applicable chargeback reason code exists, and no documentation required | Applicable chargeback reason code does not exist |\n|---|---|---|\n| Tell customer: which documentation is required based on the appropriate chargeback reason code. Confirm that they can provide the necessary supporting documentation. **Note:** If the customer cannot provide the required supporting documentation, we will be unable to dispute the transaction. Go to [Step 8](#step-8--determine-dispute-timeframe). | Advise customer that no documentation is required. Go to [Step 8](#step-8--determine-dispute-timeframe). | Tell customer: We are unable to initiate a chargeback for this transaction. Provide details as to why we do not have chargeback recourse. Recommend they deal with the merchant directly (if applicable). Close by asking customer \"Were we able to address your concerns regarding the transaction, today?\" Memo **AAME/NAMD** or Customer Connect with details. **END** |\n\n- **Supporting documentation is not required** for the following chargeback reason codes:\n  - 4834, 4853, 12.6, 13.1 & 13.2\n  - For all other chargeback reason codes, supporting documentation is required.\n\n- If the customer has no chargeback rights / not resolved and/or wants to escalate; if compensation is being considered, refer to **[Credit Card Fee Reversal Guide – JA0623](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0623.pdf)** for guidance.",
       "result_requirement": "Return the documentation route, perform quoted customer communication, and preserve chargeback_reason_code and supporting_documentation_required returned by lookup_chargeback_rule for later decisions.",
       "policy_refs": [
         {
@@ -657,14 +805,37 @@
         },
         "no_reason_code_end": {
           "description": "No applicable chargeback reason code exists; complete the quoted terminal actions.",
-          "next": []
+          "next": [
+            "fraud_step7_no_reason_code_action"
+          ]
         }
       }
     },
+    "fraud_step7_no_reason_code_action": {
+      "title": "Close Fraud Case Without Chargeback Recourse",
+      "category": "process",
+      "prompt": "Execute only the selected terminal policy action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nTell customer: We are unable to initiate a chargeback for this transaction. Provide details as to why we do not have chargeback recourse. Recommend they deal with the merchant directly (if applicable). Close by asking customer \"Were we able to address your concerns regarding the transaction, today?\" Memo **AAME/NAMD** or Customer Connect with details. **END**",
+      "result_requirement": "Complete the required policy action and end.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "segment_dispute"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
+    },
     "fraud_step_8": {
-      "title": "Determine Dispute Timeframe \u2014 Fraud",
+      "title": "Determine Dispute Timeframe — Fraud",
       "category": "decide",
-      "prompt": "Execute Step 8 and determine the exact timeframe route.\n\nPolicy text (apply verbatim):\n### Step 8 \u2014 Determine Dispute Timeframe\n\nBased on the dispute timeframes, determine how many days are left to work the claim; refer to **[Chargeback Reference Guide (TSYS & NCCS) \u2013 JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)** and **[Timeframe calculator](https://www.timeanddate.com/date/dateadd.html)**.\n\n| 21 days or greater | Between 5\u201320 days | 4 or less days |\n|---|---|---|\n| Go to [Step 9](#step-9--ask-for-best-contact-phone-number). | Tell customer, we must receive the Dispute Resolution Form/supporting documentation by [insert date \u2013 maximum timeframe for dispute reason, subtract 5 days i.e. 120\u20135=115] due to the date of the transaction, we have limited timeframe to dispute. For **Canadian customers**, obtain and note the customer's email address (or fax number) where we can email or fax the Dispute Resolution Form. Ensure the customer returns the Dispute Resolution Form/supporting documentation by email or fax due to time sensitivity. For **U.S. customers**, do not email or fax the e-forms to the customer as Dispute Resolution Forms must be mailed as per U.S. regulation. Proceed to mail the customer a Dispute Resolution Form and ask all the applicable Dispute Resolution Form questions from the customer and memo TSYS with the details so we can begin the dispute. Email **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** and cc your Manager and Assistant Manager with the following: Subject: **Rush [Case Number]**; Body: Time sensitive case and credit card number. If readily available, ensure to attach any applicable customer documentation or expedited letter to the case. **Notes:** If cardholder/CPA cannot provide an email address or fax number, dictate the contents of the applicable dispute letter to the cardholder over the phone and advise them to complete, sign and fax. Email should not contain any personal information (transactions are not personal) and customer should not email this back. Go to [Step 9](#step-9--ask-for-best-contact-phone-number). | Tell customer, we are unable to dispute the transaction on their behalf as the timeframe for us to intervene has elapsed. Recommend they deal directly with the merchant for resolution. Memo **AAME/NAMD** or Customer Connect with details of the call. **Note:** If customer expresses concern over the timeframe, advise them that they should contact us within the time frames stated on their statement. **END** |\n\n- To determine if customer is within dispute timeframe, refer to **[Timeframe Calculator](https://www.timeanddate.com/date/dateadd.html)**.",
+      "prompt": "Execute Step 8 and determine the exact timeframe route.\n\nPolicy text (apply verbatim):\n### Step 8 — Determine Dispute Timeframe\n\nBased on the dispute timeframes, determine how many days are left to work the claim; refer to **[Chargeback Reference Guide (TSYS & NCCS) – JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)** and **[Timeframe calculator](https://www.timeanddate.com/date/dateadd.html)**.\n\n| 21 days or greater | Between 5–20 days | 4 or less days |\n|---|---|---|\n| Go to [Step 9](#step-9--ask-for-best-contact-phone-number). | Tell customer, we must receive the Dispute Resolution Form/supporting documentation by [insert date – maximum timeframe for dispute reason, subtract 5 days i.e. 120–5=115] due to the date of the transaction, we have limited timeframe to dispute. For **Canadian customers**, obtain and note the customer's email address (or fax number) where we can email or fax the Dispute Resolution Form. Ensure the customer returns the Dispute Resolution Form/supporting documentation by email or fax due to time sensitivity. For **U.S. customers**, do not email or fax the e-forms to the customer as Dispute Resolution Forms must be mailed as per U.S. regulation. Proceed to mail the customer a Dispute Resolution Form and ask all the applicable Dispute Resolution Form questions from the customer and memo TSYS with the details so we can begin the dispute. Email **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** and cc your Manager and Assistant Manager with the following: Subject: **Rush [Case Number]**; Body: Time sensitive case and credit card number. If readily available, ensure to attach any applicable customer documentation or expedited letter to the case. **Notes:** If cardholder/CPA cannot provide an email address or fax number, dictate the contents of the applicable dispute letter to the cardholder over the phone and advise them to complete, sign and fax. Email should not contain any personal information (transactions are not personal) and customer should not email this back. Go to [Step 9](#step-9--ask-for-best-contact-phone-number). | Tell customer, we are unable to dispute the transaction on their behalf as the timeframe for us to intervene has elapsed. Recommend they deal directly with the merchant for resolution. Memo **AAME/NAMD** or Customer Connect with details of the call. **Note:** If customer expresses concern over the timeframe, advise them that they should contact us within the time frames stated on their statement. **END** |\n\n- To determine if customer is within dispute timeframe, refer to **[Timeframe Calculator](https://www.timeanddate.com/date/dateadd.html)**.",
       "result_requirement": "Return only the confirmed days remaining and exact timeframe outcome; preserve days_remaining for later rush handling. Later graph nodes own claim and form actions.",
       "policy_refs": [
         {
@@ -688,21 +859,44 @@
           ]
         },
         "five_to_twenty_days": {
-          "description": "Between 5\u201320 days remain; complete all quoted rush actions.",
+          "description": "Between 5–20 days remain; complete all quoted rush actions.",
           "next": [
             "fraud_step_9"
           ]
         },
         "four_days_or_less_end": {
           "description": "4 or fewer days remain; complete the quoted terminal actions.",
-          "next": []
+          "next": [
+            "fraud_step8_timeframe_expired_action"
+          ]
         }
       }
     },
-    "fraud_step_9": {
-      "title": "Obtain Best Contact Phone Number \u2014 Fraud",
+    "fraud_step8_timeframe_expired_action": {
+      "title": "Close Fraud Case After Timeframe Elapsed",
       "category": "process",
-      "prompt": "Obtain the best contact phone number and provide the quoted explanation.\n\nPolicy text (apply verbatim):\n### Step 9 \u2014 Ask for Best Contact Phone Number\n\nAsk the customer for the best contact phone number.\n- Tell customer, we may need to contact them during the investigation for additional information or to verify information received.\n\n> **Conditional branch:** Proceed to [Step 10](#step-10--create-claim-based-on-system).",
+      "prompt": "Execute only the selected terminal policy action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nTell customer, we are unable to dispute the transaction on their behalf as the timeframe for us to intervene has elapsed. Recommend they deal directly with the merchant for resolution. Memo **AAME/NAMD** or Customer Connect with details of the call. **Note:** If customer expresses concern over the timeframe, advise them that they should contact us within the time frames stated on their statement. **END**",
+      "result_requirement": "Complete the required policy action and end.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "segment_dispute"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "fraud_step_9": {
+      "title": "Obtain Best Contact Phone Number — Fraud",
+      "category": "process",
+      "prompt": "Obtain the best contact phone number and provide the quoted explanation.\n\nPolicy text (apply verbatim):\n### Step 9 — Ask for Best Contact Phone Number\n\nAsk the customer for the best contact phone number.\n- Tell customer, we may need to contact them during the investigation for additional information or to verify information received.\n\n> **Conditional branch:** Proceed to [Step 10](#step-10--create-claim-based-on-system).",
       "result_requirement": "Return a non-empty summary confirming the best contact number was obtained and the customer was advised; preserve best_contact_phone_number for claim and memo steps.",
       "policy_refs": [
         {
@@ -723,9 +917,9 @@
       ]
     },
     "fraud_step_10": {
-      "title": "Create Claim Based on System \u2014 Fraud",
+      "title": "Create Claim Based on System — Fraud",
       "category": "process",
-      "prompt": "Execute the applicable Step 10 system column. Apply stop-letter handling only when system evidence shows an Initiated letter; do not ask the customer for backend letter status.\n\nPolicy text (apply verbatim):\n### Step 10 \u2014 Create Claim Based on System\n\nBased on the system, complete the following:\n\n| TSYS | NCCS |\n|---|---|\n| Create a claim; refer to **[Create a Claim (CCE0010) / Fraud & Non-Fraud (TSYS)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/CCE0010.pdf)**. If the claim only has 15 days or less based on the time limit for the chargeback code (i.e. 90 or 120 days), send an email to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** with the following: Subject: **Rush [Claim Number]**; Body: Time sensitive claim and credit card number. Go to [Step 11](#step-11--determine-if-dispute-resolution-form-is-required). | For all disputes, submit the **MS Form**. For non-fraud disputes, on NSTL or NTXD selected transaction by putting a **R** in the C column \u2013 Press **F9**. On **NRRD** complete the following fields: Retrieval Reason Code; Chargeback Reason Code; Dispute letter Code; Action Code = **C**; Press Enter. If NRRD responds with \"Item will be sent to Issuer Chargeback for processing\" or \"Accepted\", go to next step. Memo **NAMD** with details of the dispute, refer to **[Chargeback Reference Guide (TSYS & NCCS)](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**. Send an email to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)**: Subject: **NCCS Non-Fraud Dispute [insert last 6 digits of credit card number]**; Body of email: Card number; Customer's first and last name; Customer's email address & phone number; Disputed transactions; Attach expedited letter, if applicable based on chargeback reference guide. For fraud disputes, refer to **[Lost/Stolen/Non-Receipt \u2013 Already Blocked S (GP0098)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/GP0098.pdf)**. Go to [Step 11](#step-11--determine-if-dispute-resolution-form-is-required). |\n\n- On-phone Dispute Consultants **cannot initiate a chargeback**; only claim creation.\n- For **non-fraud NCCS disputes**, do not issue provisional credits.\n\n- **Stop Letter Triggers (Smart Dispute):** Upon taking a specific action in the system, if a letter is generated to be sent out to the customer, the letter can be stopped from getting triggered.\n  - Click on the **Letters** tab on the Claim View screen.\n  - If the status of the letter shows as **Initiated**, the system will display a checkbox against such letters under the Correspondence field.\n  - Click on the respective checkbox(es) which needs a letter trigger to be stopped.\n  - Upon selecting the letters, the **Cancel request** button at the top right corner of the letter request table will be enabled.\n  - Click on the **Cancel request** button to stop the letter(s) from being sent out to the customers.\n\n  > **Note:** Cancellation request can be placed only until the daily cut-off time **10:30pm EST**.",
+      "prompt": "Execute the applicable Step 10 system column. Apply stop-letter handling only when system evidence shows an Initiated letter; do not ask the customer for backend letter status.\n\nPolicy text (apply verbatim):\n### Step 10 — Create Claim Based on System\n\nBased on the system, complete the following:\n\n| TSYS | NCCS |\n|---|---|\n| Create a claim; refer to **[Create a Claim (CCE0010) / Fraud & Non-Fraud (TSYS)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/CCE0010.pdf)**. If the claim only has 15 days or less based on the time limit for the chargeback code (i.e. 90 or 120 days), send an email to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** with the following: Subject: **Rush [Claim Number]**; Body: Time sensitive claim and credit card number. Go to [Step 11](#step-11--determine-if-dispute-resolution-form-is-required). | For all disputes, submit the **MS Form**. For non-fraud disputes, on NSTL or NTXD selected transaction by putting a **R** in the C column – Press **F9**. On **NRRD** complete the following fields: Retrieval Reason Code; Chargeback Reason Code; Dispute letter Code; Action Code = **C**; Press Enter. If NRRD responds with \"Item will be sent to Issuer Chargeback for processing\" or \"Accepted\", go to next step. Memo **NAMD** with details of the dispute, refer to **[Chargeback Reference Guide (TSYS & NCCS)](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**. Send an email to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)**: Subject: **NCCS Non-Fraud Dispute [insert last 6 digits of credit card number]**; Body of email: Card number; Customer's first and last name; Customer's email address & phone number; Disputed transactions; Attach expedited letter, if applicable based on chargeback reference guide. For fraud disputes, refer to **[Lost/Stolen/Non-Receipt – Already Blocked S (GP0098)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/GP0098.pdf)**. Go to [Step 11](#step-11--determine-if-dispute-resolution-form-is-required). |\n\n- On-phone Dispute Consultants **cannot initiate a chargeback**; only claim creation.\n- For **non-fraud NCCS disputes**, do not issue provisional credits.\n\n- **Stop Letter Triggers (Smart Dispute):** Upon taking a specific action in the system, if a letter is generated to be sent out to the customer, the letter can be stopped from getting triggered.\n  - Click on the **Letters** tab on the Claim View screen.\n  - If the status of the letter shows as **Initiated**, the system will display a checkbox against such letters under the Correspondence field.\n  - Click on the respective checkbox(es) which needs a letter trigger to be stopped.\n  - Upon selecting the letters, the **Cancel request** button at the top right corner of the letter request table will be enabled.\n  - Click on the **Cancel request** button to stop the letter(s) from being sent out to the customers.\n\n  > **Note:** Cancellation request can be placed only until the daily cut-off time **10:30pm EST**.",
       "result_requirement": "Return a summary of the system-specific claim creation actions and preserve the resulting claim_number and claim_system for form preparation and the final memo.",
       "policy_refs": [
         {
@@ -746,9 +940,9 @@
       ]
     },
     "fraud_step_11": {
-      "title": "Determine Whether a Dispute Resolution Form Is Required \u2014 Fraud",
+      "title": "Determine Whether a Dispute Resolution Form Is Required — Fraud",
       "category": "decide",
-      "prompt": "Determine whether a Dispute Resolution Form is required and route by customer jurisdiction and requirement.\n\nPolicy text (apply verbatim):\n### Step 11 \u2014 Determine if Dispute Resolution Form Is Required\n\nBased on the chargeback reason code, determine if the customer has to complete a Dispute Resolution Form; refer to **[Chargeback Reference Guide (TSYS & NCCS) \u2013 JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**.\n\n| Dispute Resolution Form required for Canadian customer | Dispute Resolution Form required for U.S. customer | Dispute Resolution Form not required |\n|---|---|---|\n| Go to [Step 12](#step-12--determine-delivery-method-for-dispute-resolution-form). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). **Note:** Dispute Resolution eForms cannot be emailed to U.S. customers (Consumer and Corporate) per US regulations, they must be mailed. Although we cannot email Dispute Resolution eForms, the customer can always email the completed dispute letter back to [disputeforms@bmo.com](mailto:disputeforms@bmo.com). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). |",
+      "prompt": "Determine whether a Dispute Resolution Form is required and route by customer jurisdiction and requirement.\n\nPolicy text (apply verbatim):\n### Step 11 — Determine if Dispute Resolution Form Is Required\n\nBased on the chargeback reason code, determine if the customer has to complete a Dispute Resolution Form; refer to **[Chargeback Reference Guide (TSYS & NCCS) – JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**.\n\n| Dispute Resolution Form required for Canadian customer | Dispute Resolution Form required for U.S. customer | Dispute Resolution Form not required |\n|---|---|---|\n| Go to [Step 12](#step-12--determine-delivery-method-for-dispute-resolution-form). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). **Note:** Dispute Resolution eForms cannot be emailed to U.S. customers (Consumer and Corporate) per US regulations, they must be mailed. Although we cannot email Dispute Resolution eForms, the customer can always email the completed dispute letter back to [disputeforms@bmo.com](mailto:disputeforms@bmo.com). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). |",
       "result_requirement": "Return the exact form-requirement outcome supported by the quoted policy. Preserve dispute_resolution_form_required and, when a form is required, the backend-returned document_type, form_id, customer_must_sign, allowed_delivery_methods, and completed_form_return_channel for later form steps.",
       "policy_refs": [
         {
@@ -786,9 +980,9 @@
       }
     },
     "fraud_step_12": {
-      "title": "Determine Form Delivery Method \u2014 Fraud",
+      "title": "Determine Form Delivery Method — Fraud",
       "category": "decide",
-      "prompt": "Use the customer's request to determine the delivery method and perform the quoted action.\n\nPolicy text (apply verbatim):\n### Step 12 \u2014 Determine Delivery Method for Dispute Resolution Form\n\nBased on the customer's request, determine the delivery method for the Dispute Resolution Form.\n\n> **Note:** Emailing the customer the Dispute Resolution e-Form is the preferred method of delivery.\n\n| Email | Mail |\n|---|---|\n| Ask customer to confirm their email address. Go to [Step 13](#step-13--open-applicable-dispute-resolution-eform). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). **Notes:** For **NCCS disputes only**, if the customer requests the dispute letter to be mailed to an alternate address, complete the following: Email the request to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** for the letter to be manually sent to the alternate address. |",
+      "prompt": "Use the customer's request to determine the delivery method and perform the quoted action.\n\nPolicy text (apply verbatim):\n### Step 12 — Determine Delivery Method for Dispute Resolution Form\n\nBased on the customer's request, determine the delivery method for the Dispute Resolution Form.\n\n> **Note:** Emailing the customer the Dispute Resolution e-Form is the preferred method of delivery.\n\n| Email | Mail |\n|---|---|\n| Ask customer to confirm their email address. Go to [Step 13](#step-13--open-applicable-dispute-resolution-eform). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). **Notes:** For **NCCS disputes only**, if the customer requests the dispute letter to be mailed to an alternate address, complete the following: Email the request to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** for the letter to be manually sent to the alternate address. |",
       "result_requirement": "Use the attached delivery-selection tool to record the customer's requested method before returning email or mail. Preserve the tool-returned delivery_method and apply the exact policy preference and NCCS alternate-address handling.",
       "policy_refs": [
         {
@@ -820,9 +1014,9 @@
       }
     },
     "fraud_step_13": {
-      "title": "Open Applicable Dispute Resolution eForm \u2014 Fraud",
+      "title": "Open Applicable Dispute Resolution eForm — Fraud",
       "category": "process",
-      "prompt": "Open the applicable form based on the chargeback reason code and follow the quoted error handling.\n\nPolicy text (apply verbatim):\n### Step 13 \u2014 Open Applicable Dispute Resolution eForm\n\nBased on the Chargeback Reason Code, open the applicable Dispute Resolution eForm.\n\n> When an error message appears indicating \"Please wait\", right click the screen and select \"Save As\" or \"Save\" and save a copy to your personal documents. Go to your personal documents folder and locate the saved e-form, right click and select Open With and select \"Adobe Acrobat Reader DC\" to open the eform.\n\nThe following forms are available:\n\n- **[Transaction Amount Differs or Paid By Other Means](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/TransactionAmountDiffers.pdf)** (MC \u2013 4834 & VI \u2013 12.5)\n- **[Goods Defective / Not as Described / Counterfeit Goods](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/GoodsDefective.pdf)** (MC - 4853 & VI - 13.3, 13.4 and 13.5)\n- **[Addendum Dispute](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/AddendumDispute.pdf)** (MC - 4853 & VI - Pre-Compliance Addendum Dispute)\n- **[Guaranteed Reservation](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/GuaranteedReservation.pdf)** (MC \u2013 4853 No-Show Hotel Charge & VI - 13.7 Cancelled Services / Merchandise)\n- **[Credit Not Processed / Credit Posted as a Debit / Incorrect Transaction Code](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/CreditNotProcessed.pdf)** (MC \u2013 4853 & VI \u2013 12.2, 13.6 or 13.7)",
+      "prompt": "Open the applicable form based on the chargeback reason code and follow the quoted error handling.\n\nPolicy text (apply verbatim):\n### Step 13 — Open Applicable Dispute Resolution eForm\n\nBased on the Chargeback Reason Code, open the applicable Dispute Resolution eForm.\n\n> When an error message appears indicating \"Please wait\", right click the screen and select \"Save As\" or \"Save\" and save a copy to your personal documents. Go to your personal documents folder and locate the saved e-form, right click and select Open With and select \"Adobe Acrobat Reader DC\" to open the eform.\n\nThe following forms are available:\n\n- **[Transaction Amount Differs or Paid By Other Means](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/TransactionAmountDiffers.pdf)** (MC – 4834 & VI – 12.5)\n- **[Goods Defective / Not as Described / Counterfeit Goods](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/GoodsDefective.pdf)** (MC - 4853 & VI - 13.3, 13.4 and 13.5)\n- **[Addendum Dispute](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/AddendumDispute.pdf)** (MC - 4853 & VI - Pre-Compliance Addendum Dispute)\n- **[Guaranteed Reservation](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/GuaranteedReservation.pdf)** (MC – 4853 No-Show Hotel Charge & VI - 13.7 Cancelled Services / Merchandise)\n- **[Credit Not Processed / Credit Posted as a Debit / Incorrect Transaction Code](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/CreditNotProcessed.pdf)** (MC – 4853 & VI – 12.2, 13.6 or 13.7)",
       "result_requirement": "Call the attached form-opening tool at this step, then return its opened, document_type, and form_id values in state_updates for later form steps.",
       "policy_refs": [
         {
@@ -843,9 +1037,9 @@
       ]
     },
     "fraud_step_14": {
-      "title": "Fill Dispute Resolution eForm Fields \u2014 Fraud",
+      "title": "Fill Dispute Resolution eForm Fields — Fraud",
       "category": "process",
-      "prompt": "Fill only the fields assigned by the quoted policy and leave the customer section to the customer.\n\nPolicy text (apply verbatim):\n### Step 14 \u2014 Fill Out Dispute Resolution e-Form Fields\n\nOn the Dispute Resolution e-Form, fill out the following fields/sections:\n- BMO Credit Card Number Ending In\n- Claim Number\n\n> **Important Note:** For claims created using the Microsoft Form, enter the manual claim number that was created in the Case Number field.\n\n- Transaction Details table\n\n> **Note:** The Required Information section is to be completed by the customer.",
+      "prompt": "Fill only the fields assigned by the quoted policy and leave the customer section to the customer.\n\nPolicy text (apply verbatim):\n### Step 14 — Fill Out Dispute Resolution e-Form Fields\n\nOn the Dispute Resolution e-Form, fill out the following fields/sections:\n- BMO Credit Card Number Ending In\n- Claim Number\n\n> **Important Note:** For claims created using the Microsoft Form, enter the manual claim number that was created in the Case Number field.\n\n- Transaction Details table\n\n> **Note:** The Required Information section is to be completed by the customer.",
       "result_requirement": "Return a summary confirming the listed fields and transaction details were populated.",
       "policy_refs": [
         {
@@ -866,9 +1060,9 @@
       ]
     },
     "fraud_step_15": {
-      "title": "Save and Email Dispute Resolution eForm \u2014 Fraud",
+      "title": "Save and Email Dispute Resolution eForm — Fraud",
       "category": "process",
-      "prompt": "Save and email the completed form using the exact sender, recipient, subject, and attachment rules.\n\nPolicy text (apply verbatim):\n### Step 15 \u2014 Save and Email Dispute Resolution e-Form to Customer\n\nSave the Dispute Resolution e-Form to 'My Documents' and email the completed Dispute Resolution e-Form to the customer by using the **email template**.\n\n- **From:** **[BMO.Chargeback@bmo.com](mailto:BMO.Chargeback@bmo.com)** (Ensure to send the email from this email address, do not send the email from your personal BMO email address)\n- **To:** [insert customer's email address]\n- **Subject:** Dispute Resolution e-Form \u2013 [insert claim number]\n- Attach the filled-out Dispute Resolution e-Form to the email",
+      "prompt": "Save and email the completed form using the exact sender, recipient, subject, and attachment rules.\n\nPolicy text (apply verbatim):\n### Step 15 — Save and Email Dispute Resolution e-Form to Customer\n\nSave the Dispute Resolution e-Form to 'My Documents' and email the completed Dispute Resolution e-Form to the customer by using the **email template**.\n\n- **From:** **[BMO.Chargeback@bmo.com](mailto:BMO.Chargeback@bmo.com)** (Ensure to send the email from this email address, do not send the email from your personal BMO email address)\n- **To:** [insert customer's email address]\n- **Subject:** Dispute Resolution e-Form – [insert claim number]\n- Attach the filled-out Dispute Resolution e-Form to the email",
       "result_requirement": "Return a summary confirming the quoted email requirements were followed.",
       "policy_refs": [
         {
@@ -889,9 +1083,9 @@
       ]
     },
     "fraud_step_16_direct": {
-      "title": "Tell Customer About Dispute Resolution Form \u2014 Fraud, No Email Path",
+      "title": "Tell Customer About Dispute Resolution Form — Fraud, No Email Path",
       "category": "process",
-      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 \u2014 Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
+      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 — Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
       "result_requirement": "Return a summary of the information provided and whether receipt was confirmed when applicable.",
       "policy_refs": [
         {
@@ -912,9 +1106,9 @@
       ]
     },
     "fraud_step_17_direct": {
-      "title": "Provide Mandatory Disclosure \u2014 Fraud, No Email Path",
+      "title": "Provide Mandatory Disclosure — Fraud, No Email Path",
       "category": "process",
-      "prompt": "Provide only the fraud disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 \u2014 Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Fraud Disclosure\n- Fraud Claim Disclosure_1_English\n- Fraud Claim Disclosure_2_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
+      "prompt": "Provide only the fraud disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 — Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Fraud Disclosure\n- Fraud Claim Disclosure_1_English\n- Fraud Claim Disclosure_2_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
       "result_requirement": "Return the exact fraud disclosure and confirm it was heard.",
       "policy_refs": [
         {
@@ -935,9 +1129,9 @@
       ]
     },
     "fraud_step_18_direct": {
-      "title": "Memo Account \u2014 Fraud, No Email Path",
+      "title": "Memo Account — Fraud, No Email Path",
       "category": "process",
-      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 \u2014 Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
+      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 — Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
       "result_requirement": "Return a summary confirming the applicable memo fields were recorded.",
       "policy_refs": [
         {
@@ -956,9 +1150,9 @@
       "next": []
     },
     "fraud_step_16_mail": {
-      "title": "Tell Customer About Dispute Resolution Form \u2014 Fraud, Mail Path",
+      "title": "Tell Customer About Dispute Resolution Form — Fraud, Mail Path",
       "category": "process",
-      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 \u2014 Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
+      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 — Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
       "result_requirement": "Return a summary of the information provided and whether receipt was confirmed when applicable.",
       "policy_refs": [
         {
@@ -979,9 +1173,9 @@
       ]
     },
     "fraud_step_17_mail": {
-      "title": "Provide Mandatory Disclosure \u2014 Fraud, Mail Path",
+      "title": "Provide Mandatory Disclosure — Fraud, Mail Path",
       "category": "process",
-      "prompt": "Provide only the fraud disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 \u2014 Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Fraud Disclosure\n- Fraud Claim Disclosure_1_English\n- Fraud Claim Disclosure_2_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
+      "prompt": "Provide only the fraud disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 — Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Fraud Disclosure\n- Fraud Claim Disclosure_1_English\n- Fraud Claim Disclosure_2_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
       "result_requirement": "Return the exact fraud disclosure and confirm it was heard.",
       "policy_refs": [
         {
@@ -1002,9 +1196,9 @@
       ]
     },
     "fraud_step_18_mail": {
-      "title": "Memo Account \u2014 Fraud, Mail Path",
+      "title": "Memo Account — Fraud, Mail Path",
       "category": "process",
-      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 \u2014 Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
+      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 — Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
       "result_requirement": "Return a summary confirming the applicable memo fields were recorded.",
       "policy_refs": [
         {
@@ -1023,9 +1217,9 @@
       "next": []
     },
     "fraud_step_16_email": {
-      "title": "Tell Customer About Dispute Resolution Form \u2014 Fraud, Email Path",
+      "title": "Tell Customer About Dispute Resolution Form — Fraud, Email Path",
       "category": "process",
-      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 \u2014 Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
+      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 — Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
       "result_requirement": "Return a summary of the information provided and whether receipt was confirmed when applicable.",
       "policy_refs": [
         {
@@ -1046,9 +1240,9 @@
       ]
     },
     "fraud_step_17_email": {
-      "title": "Provide Mandatory Disclosure \u2014 Fraud, Email Path",
+      "title": "Provide Mandatory Disclosure — Fraud, Email Path",
       "category": "process",
-      "prompt": "Provide only the fraud disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 \u2014 Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Fraud Disclosure\n- Fraud Claim Disclosure_1_English\n- Fraud Claim Disclosure_2_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
+      "prompt": "Provide only the fraud disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 — Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Fraud Disclosure\n- Fraud Claim Disclosure_1_English\n- Fraud Claim Disclosure_2_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
       "result_requirement": "Return the exact fraud disclosure and confirm it was heard.",
       "policy_refs": [
         {
@@ -1069,9 +1263,9 @@
       ]
     },
     "fraud_step_18_email": {
-      "title": "Memo Account \u2014 Fraud, Email Path",
+      "title": "Memo Account — Fraud, Email Path",
       "category": "process",
-      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 \u2014 Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
+      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 — Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
       "result_requirement": "Return a summary confirming the applicable memo fields were recorded.",
       "policy_refs": [
         {
@@ -1090,9 +1284,9 @@
       "next": []
     },
     "nonfraud_step_7": {
-      "title": "Determine Chargeback Reason Code \u2014 Non-Fraud",
+      "title": "Determine Chargeback Reason Code — Non-Fraud",
       "category": "decide",
-      "prompt": "Execute Step 7 with only its applicable cross-cutting rules.\n\nPolicy text (apply verbatim):\n### Step 7 \u2014 Determine Chargeback Reason Code\n\nUsing the **[Chargeback Reference Guide (TSYS & NCCS) \u2013 JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**, determine if there is a Chargeback Reason Code that applies to the customer's situation and which documentation is required (if applicable).\n\nThe following table determines next action based on whether an applicable chargeback reason code exists:\n\n| Applicable chargeback reason code exists | Applicable chargeback reason code exists, and no documentation required | Applicable chargeback reason code does not exist |\n|---|---|---|\n| Tell customer: which documentation is required based on the appropriate chargeback reason code. Confirm that they can provide the necessary supporting documentation. **Note:** If the customer cannot provide the required supporting documentation, we will be unable to dispute the transaction. Go to [Step 8](#step-8--determine-dispute-timeframe). | Advise customer that no documentation is required. Go to [Step 8](#step-8--determine-dispute-timeframe). | Tell customer: We are unable to initiate a chargeback for this transaction. Provide details as to why we do not have chargeback recourse. Recommend they deal with the merchant directly (if applicable). Close by asking customer \"Were we able to address your concerns regarding the transaction, today?\" Memo **AAME/NAMD** or Customer Connect with details. **END** |\n\n- **Supporting documentation is not required** for the following chargeback reason codes:\n  - 4834, 4853, 12.6, 13.1 & 13.2\n  - For all other chargeback reason codes, supporting documentation is required.\n\n- If the customer has no chargeback rights / not resolved and/or wants to escalate; if compensation is being considered, refer to **[Credit Card Fee Reversal Guide \u2013 JA0623](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0623.pdf)** for guidance.",
+      "prompt": "Execute Step 7 with only its applicable cross-cutting rules.\n\nPolicy text (apply verbatim):\n### Step 7 — Determine Chargeback Reason Code\n\nUsing the **[Chargeback Reference Guide (TSYS & NCCS) – JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**, determine if there is a Chargeback Reason Code that applies to the customer's situation and which documentation is required (if applicable).\n\nThe following table determines next action based on whether an applicable chargeback reason code exists:\n\n| Applicable chargeback reason code exists | Applicable chargeback reason code exists, and no documentation required | Applicable chargeback reason code does not exist |\n|---|---|---|\n| Tell customer: which documentation is required based on the appropriate chargeback reason code. Confirm that they can provide the necessary supporting documentation. **Note:** If the customer cannot provide the required supporting documentation, we will be unable to dispute the transaction. Go to [Step 8](#step-8--determine-dispute-timeframe). | Advise customer that no documentation is required. Go to [Step 8](#step-8--determine-dispute-timeframe). | Tell customer: We are unable to initiate a chargeback for this transaction. Provide details as to why we do not have chargeback recourse. Recommend they deal with the merchant directly (if applicable). Close by asking customer \"Were we able to address your concerns regarding the transaction, today?\" Memo **AAME/NAMD** or Customer Connect with details. **END** |\n\n- **Supporting documentation is not required** for the following chargeback reason codes:\n  - 4834, 4853, 12.6, 13.1 & 13.2\n  - For all other chargeback reason codes, supporting documentation is required.\n\n- If the customer has no chargeback rights / not resolved and/or wants to escalate; if compensation is being considered, refer to **[Credit Card Fee Reversal Guide – JA0623](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0623.pdf)** for guidance.",
       "result_requirement": "Return the documentation route, perform quoted customer communication, and preserve chargeback_reason_code and supporting_documentation_required returned by lookup_chargeback_rule for later decisions.",
       "policy_refs": [
         {
@@ -1123,14 +1317,37 @@
         },
         "no_reason_code_end": {
           "description": "No applicable chargeback reason code exists; complete the quoted terminal actions.",
-          "next": []
+          "next": [
+            "nonfraud_step7_no_reason_code_action"
+          ]
         }
       }
     },
+    "nonfraud_step7_no_reason_code_action": {
+      "title": "Close Non-Fraud Case Without Chargeback Recourse",
+      "category": "process",
+      "prompt": "Execute only the selected terminal policy action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nTell customer: We are unable to initiate a chargeback for this transaction. Provide details as to why we do not have chargeback recourse. Recommend they deal with the merchant directly (if applicable). Close by asking customer \"Were we able to address your concerns regarding the transaction, today?\" Memo **AAME/NAMD** or Customer Connect with details. **END**",
+      "result_requirement": "Complete the required policy action and end.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "segment_dispute"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
+    },
     "nonfraud_step_8": {
-      "title": "Determine Dispute Timeframe \u2014 Non-Fraud",
+      "title": "Determine Dispute Timeframe — Non-Fraud",
       "category": "decide",
-      "prompt": "Execute Step 8 and determine the exact timeframe route.\n\nPolicy text (apply verbatim):\n### Step 8 \u2014 Determine Dispute Timeframe\n\nBased on the dispute timeframes, determine how many days are left to work the claim; refer to **[Chargeback Reference Guide (TSYS & NCCS) \u2013 JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)** and **[Timeframe calculator](https://www.timeanddate.com/date/dateadd.html)**.\n\n| 21 days or greater | Between 5\u201320 days | 4 or less days |\n|---|---|---|\n| Go to [Step 9](#step-9--ask-for-best-contact-phone-number). | Tell customer, we must receive the Dispute Resolution Form/supporting documentation by [insert date \u2013 maximum timeframe for dispute reason, subtract 5 days i.e. 120\u20135=115] due to the date of the transaction, we have limited timeframe to dispute. For **Canadian customers**, obtain and note the customer's email address (or fax number) where we can email or fax the Dispute Resolution Form. Ensure the customer returns the Dispute Resolution Form/supporting documentation by email or fax due to time sensitivity. For **U.S. customers**, do not email or fax the e-forms to the customer as Dispute Resolution Forms must be mailed as per U.S. regulation. Proceed to mail the customer a Dispute Resolution Form and ask all the applicable Dispute Resolution Form questions from the customer and memo TSYS with the details so we can begin the dispute. Email **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** and cc your Manager and Assistant Manager with the following: Subject: **Rush [Case Number]**; Body: Time sensitive case and credit card number. If readily available, ensure to attach any applicable customer documentation or expedited letter to the case. **Notes:** If cardholder/CPA cannot provide an email address or fax number, dictate the contents of the applicable dispute letter to the cardholder over the phone and advise them to complete, sign and fax. Email should not contain any personal information (transactions are not personal) and customer should not email this back. Go to [Step 9](#step-9--ask-for-best-contact-phone-number). | Tell customer, we are unable to dispute the transaction on their behalf as the timeframe for us to intervene has elapsed. Recommend they deal directly with the merchant for resolution. Memo **AAME/NAMD** or Customer Connect with details of the call. **Note:** If customer expresses concern over the timeframe, advise them that they should contact us within the time frames stated on their statement. **END** |\n\n- To determine if customer is within dispute timeframe, refer to **[Timeframe Calculator](https://www.timeanddate.com/date/dateadd.html)**.",
+      "prompt": "Execute Step 8 and determine the exact timeframe route.\n\nPolicy text (apply verbatim):\n### Step 8 — Determine Dispute Timeframe\n\nBased on the dispute timeframes, determine how many days are left to work the claim; refer to **[Chargeback Reference Guide (TSYS & NCCS) – JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)** and **[Timeframe calculator](https://www.timeanddate.com/date/dateadd.html)**.\n\n| 21 days or greater | Between 5–20 days | 4 or less days |\n|---|---|---|\n| Go to [Step 9](#step-9--ask-for-best-contact-phone-number). | Tell customer, we must receive the Dispute Resolution Form/supporting documentation by [insert date – maximum timeframe for dispute reason, subtract 5 days i.e. 120–5=115] due to the date of the transaction, we have limited timeframe to dispute. For **Canadian customers**, obtain and note the customer's email address (or fax number) where we can email or fax the Dispute Resolution Form. Ensure the customer returns the Dispute Resolution Form/supporting documentation by email or fax due to time sensitivity. For **U.S. customers**, do not email or fax the e-forms to the customer as Dispute Resolution Forms must be mailed as per U.S. regulation. Proceed to mail the customer a Dispute Resolution Form and ask all the applicable Dispute Resolution Form questions from the customer and memo TSYS with the details so we can begin the dispute. Email **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** and cc your Manager and Assistant Manager with the following: Subject: **Rush [Case Number]**; Body: Time sensitive case and credit card number. If readily available, ensure to attach any applicable customer documentation or expedited letter to the case. **Notes:** If cardholder/CPA cannot provide an email address or fax number, dictate the contents of the applicable dispute letter to the cardholder over the phone and advise them to complete, sign and fax. Email should not contain any personal information (transactions are not personal) and customer should not email this back. Go to [Step 9](#step-9--ask-for-best-contact-phone-number). | Tell customer, we are unable to dispute the transaction on their behalf as the timeframe for us to intervene has elapsed. Recommend they deal directly with the merchant for resolution. Memo **AAME/NAMD** or Customer Connect with details of the call. **Note:** If customer expresses concern over the timeframe, advise them that they should contact us within the time frames stated on their statement. **END** |\n\n- To determine if customer is within dispute timeframe, refer to **[Timeframe Calculator](https://www.timeanddate.com/date/dateadd.html)**.",
       "result_requirement": "Return the exact timeframe bucket, preserve days_remaining for later rush handling, and complete any rush handling required by the quoted policy.",
       "policy_refs": [
         {
@@ -1154,21 +1371,44 @@
           ]
         },
         "five_to_twenty_days": {
-          "description": "Between 5\u201320 days remain; complete all quoted rush actions.",
+          "description": "Between 5–20 days remain; complete all quoted rush actions.",
           "next": [
             "nonfraud_step_9"
           ]
         },
         "four_days_or_less_end": {
           "description": "4 or fewer days remain; complete the quoted terminal actions.",
-          "next": []
+          "next": [
+            "nonfraud_step8_timeframe_expired_action"
+          ]
         }
       }
     },
-    "nonfraud_step_9": {
-      "title": "Obtain Best Contact Phone Number \u2014 Non-Fraud",
+    "nonfraud_step8_timeframe_expired_action": {
+      "title": "Close Non-Fraud Case After Timeframe Elapsed",
       "category": "process",
-      "prompt": "Obtain the best contact phone number and provide the quoted explanation.\n\nPolicy text (apply verbatim):\n### Step 9 \u2014 Ask for Best Contact Phone Number\n\nAsk the customer for the best contact phone number.\n- Tell customer, we may need to contact them during the investigation for additional information or to verify information received.\n\n> **Conditional branch:** Proceed to [Step 10](#step-10--create-claim-based-on-system).",
+      "prompt": "Execute only the selected terminal policy action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nTell customer, we are unable to dispute the transaction on their behalf as the timeframe for us to intervene has elapsed. Recommend they deal directly with the merchant for resolution. Memo **AAME/NAMD** or Customer Connect with details of the call. **Note:** If customer expresses concern over the timeframe, advise them that they should contact us within the time frames stated on their statement. **END**",
+      "result_requirement": "Complete the required policy action and end.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "segment_dispute"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "fail",
+        "on_invalid_output": "retry",
+        "on_error": "fail",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "nonfraud_step_9": {
+      "title": "Obtain Best Contact Phone Number — Non-Fraud",
+      "category": "process",
+      "prompt": "Obtain the best contact phone number and provide the quoted explanation.\n\nPolicy text (apply verbatim):\n### Step 9 — Ask for Best Contact Phone Number\n\nAsk the customer for the best contact phone number.\n- Tell customer, we may need to contact them during the investigation for additional information or to verify information received.\n\n> **Conditional branch:** Proceed to [Step 10](#step-10--create-claim-based-on-system).",
       "result_requirement": "Return a non-empty summary confirming the best contact number was obtained and the customer was advised; preserve best_contact_phone_number for claim and memo steps.",
       "policy_refs": [
         {
@@ -1189,9 +1429,9 @@
       ]
     },
     "nonfraud_step_10": {
-      "title": "Create Claim Based on System \u2014 Non-Fraud",
+      "title": "Create Claim Based on System — Non-Fraud",
       "category": "process",
-      "prompt": "Execute the applicable Step 10 system column. Apply stop-letter handling only when system evidence shows an Initiated letter; do not ask the customer for backend letter status.\n\nPolicy text (apply verbatim):\n### Step 10 \u2014 Create Claim Based on System\n\nBased on the system, complete the following:\n\n| TSYS | NCCS |\n|---|---|\n| Create a claim; refer to **[Create a Claim (CCE0010) / Fraud & Non-Fraud (TSYS)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/CCE0010.pdf)**. If the claim only has 15 days or less based on the time limit for the chargeback code (i.e. 90 or 120 days), send an email to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** with the following: Subject: **Rush [Claim Number]**; Body: Time sensitive claim and credit card number. Go to [Step 11](#step-11--determine-if-dispute-resolution-form-is-required). | For all disputes, submit the **MS Form**. For non-fraud disputes, on NSTL or NTXD selected transaction by putting a **R** in the C column \u2013 Press **F9**. On **NRRD** complete the following fields: Retrieval Reason Code; Chargeback Reason Code; Dispute letter Code; Action Code = **C**; Press Enter. If NRRD responds with \"Item will be sent to Issuer Chargeback for processing\" or \"Accepted\", go to next step. Memo **NAMD** with details of the dispute, refer to **[Chargeback Reference Guide (TSYS & NCCS)](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**. Send an email to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)**: Subject: **NCCS Non-Fraud Dispute [insert last 6 digits of credit card number]**; Body of email: Card number; Customer's first and last name; Customer's email address & phone number; Disputed transactions; Attach expedited letter, if applicable based on chargeback reference guide. For fraud disputes, refer to **[Lost/Stolen/Non-Receipt \u2013 Already Blocked S (GP0098)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/GP0098.pdf)**. Go to [Step 11](#step-11--determine-if-dispute-resolution-form-is-required). |\n\n- On-phone Dispute Consultants **cannot initiate a chargeback**; only claim creation.\n- For **non-fraud NCCS disputes**, do not issue provisional credits.\n\n- **Stop Letter Triggers (Smart Dispute):** Upon taking a specific action in the system, if a letter is generated to be sent out to the customer, the letter can be stopped from getting triggered.\n  - Click on the **Letters** tab on the Claim View screen.\n  - If the status of the letter shows as **Initiated**, the system will display a checkbox against such letters under the Correspondence field.\n  - Click on the respective checkbox(es) which needs a letter trigger to be stopped.\n  - Upon selecting the letters, the **Cancel request** button at the top right corner of the letter request table will be enabled.\n  - Click on the **Cancel request** button to stop the letter(s) from being sent out to the customers.\n\n  > **Note:** Cancellation request can be placed only until the daily cut-off time **10:30pm EST**.",
+      "prompt": "Execute the applicable Step 10 system column. Apply stop-letter handling only when system evidence shows an Initiated letter; do not ask the customer for backend letter status.\n\nPolicy text (apply verbatim):\n### Step 10 — Create Claim Based on System\n\nBased on the system, complete the following:\n\n| TSYS | NCCS |\n|---|---|\n| Create a claim; refer to **[Create a Claim (CCE0010) / Fraud & Non-Fraud (TSYS)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/CCE0010.pdf)**. If the claim only has 15 days or less based on the time limit for the chargeback code (i.e. 90 or 120 days), send an email to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** with the following: Subject: **Rush [Claim Number]**; Body: Time sensitive claim and credit card number. Go to [Step 11](#step-11--determine-if-dispute-resolution-form-is-required). | For all disputes, submit the **MS Form**. For non-fraud disputes, on NSTL or NTXD selected transaction by putting a **R** in the C column – Press **F9**. On **NRRD** complete the following fields: Retrieval Reason Code; Chargeback Reason Code; Dispute letter Code; Action Code = **C**; Press Enter. If NRRD responds with \"Item will be sent to Issuer Chargeback for processing\" or \"Accepted\", go to next step. Memo **NAMD** with details of the dispute, refer to **[Chargeback Reference Guide (TSYS & NCCS)](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**. Send an email to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)**: Subject: **NCCS Non-Fraud Dispute [insert last 6 digits of credit card number]**; Body of email: Card number; Customer's first and last name; Customer's email address & phone number; Disputed transactions; Attach expedited letter, if applicable based on chargeback reference guide. For fraud disputes, refer to **[Lost/Stolen/Non-Receipt – Already Blocked S (GP0098)](https://intranet.bmogc.net/ccc/portal/Procedures/ContentRepository/Procedures/GP0098.pdf)**. Go to [Step 11](#step-11--determine-if-dispute-resolution-form-is-required). |\n\n- On-phone Dispute Consultants **cannot initiate a chargeback**; only claim creation.\n- For **non-fraud NCCS disputes**, do not issue provisional credits.\n\n- **Stop Letter Triggers (Smart Dispute):** Upon taking a specific action in the system, if a letter is generated to be sent out to the customer, the letter can be stopped from getting triggered.\n  - Click on the **Letters** tab on the Claim View screen.\n  - If the status of the letter shows as **Initiated**, the system will display a checkbox against such letters under the Correspondence field.\n  - Click on the respective checkbox(es) which needs a letter trigger to be stopped.\n  - Upon selecting the letters, the **Cancel request** button at the top right corner of the letter request table will be enabled.\n  - Click on the **Cancel request** button to stop the letter(s) from being sent out to the customers.\n\n  > **Note:** Cancellation request can be placed only until the daily cut-off time **10:30pm EST**.",
       "result_requirement": "Return a summary of the system-specific claim creation actions and preserve the resulting claim_number and claim_system for form preparation and the final memo.",
       "policy_refs": [
         {
@@ -1212,9 +1452,9 @@
       ]
     },
     "nonfraud_step_11": {
-      "title": "Determine Whether a Dispute Resolution Form Is Required \u2014 Non-Fraud",
+      "title": "Determine Whether a Dispute Resolution Form Is Required — Non-Fraud",
       "category": "decide",
-      "prompt": "Determine whether a Dispute Resolution Form is required and route by customer jurisdiction and requirement.\n\nPolicy text (apply verbatim):\n### Step 11 \u2014 Determine if Dispute Resolution Form Is Required\n\nBased on the chargeback reason code, determine if the customer has to complete a Dispute Resolution Form; refer to **[Chargeback Reference Guide (TSYS & NCCS) \u2013 JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**.\n\n| Dispute Resolution Form required for Canadian customer | Dispute Resolution Form required for U.S. customer | Dispute Resolution Form not required |\n|---|---|---|\n| Go to [Step 12](#step-12--determine-delivery-method-for-dispute-resolution-form). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). **Note:** Dispute Resolution eForms cannot be emailed to U.S. customers (Consumer and Corporate) per US regulations, they must be mailed. Although we cannot email Dispute Resolution eForms, the customer can always email the completed dispute letter back to [disputeforms@bmo.com](mailto:disputeforms@bmo.com). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). |",
+      "prompt": "Determine whether a Dispute Resolution Form is required and route by customer jurisdiction and requirement.\n\nPolicy text (apply verbatim):\n### Step 11 — Determine if Dispute Resolution Form Is Required\n\nBased on the chargeback reason code, determine if the customer has to complete a Dispute Resolution Form; refer to **[Chargeback Reference Guide (TSYS & NCCS) – JA0111](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Jobaids/JA0111.pdf)**.\n\n| Dispute Resolution Form required for Canadian customer | Dispute Resolution Form required for U.S. customer | Dispute Resolution Form not required |\n|---|---|---|\n| Go to [Step 12](#step-12--determine-delivery-method-for-dispute-resolution-form). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). **Note:** Dispute Resolution eForms cannot be emailed to U.S. customers (Consumer and Corporate) per US regulations, they must be mailed. Although we cannot email Dispute Resolution eForms, the customer can always email the completed dispute letter back to [disputeforms@bmo.com](mailto:disputeforms@bmo.com). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). |",
       "result_requirement": "Return the exact form-requirement outcome supported by the quoted policy. Preserve dispute_resolution_form_required and, when a form is required, the backend-returned document_type, form_id, customer_must_sign, allowed_delivery_methods, and completed_form_return_channel for later form steps.",
       "policy_refs": [
         {
@@ -1252,9 +1492,9 @@
       }
     },
     "nonfraud_step_12": {
-      "title": "Determine Form Delivery Method \u2014 Non-Fraud",
+      "title": "Determine Form Delivery Method — Non-Fraud",
       "category": "decide",
-      "prompt": "Use the customer's request to determine the delivery method and perform the quoted action.\n\nPolicy text (apply verbatim):\n### Step 12 \u2014 Determine Delivery Method for Dispute Resolution Form\n\nBased on the customer's request, determine the delivery method for the Dispute Resolution Form.\n\n> **Note:** Emailing the customer the Dispute Resolution e-Form is the preferred method of delivery.\n\n| Email | Mail |\n|---|---|\n| Ask customer to confirm their email address. Go to [Step 13](#step-13--open-applicable-dispute-resolution-eform). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). **Notes:** For **NCCS disputes only**, if the customer requests the dispute letter to be mailed to an alternate address, complete the following: Email the request to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** for the letter to be manually sent to the alternate address. |",
+      "prompt": "Use the customer's request to determine the delivery method and perform the quoted action.\n\nPolicy text (apply verbatim):\n### Step 12 — Determine Delivery Method for Dispute Resolution Form\n\nBased on the customer's request, determine the delivery method for the Dispute Resolution Form.\n\n> **Note:** Emailing the customer the Dispute Resolution e-Form is the preferred method of delivery.\n\n| Email | Mail |\n|---|---|\n| Ask customer to confirm their email address. Go to [Step 13](#step-13--open-applicable-dispute-resolution-eform). | Go to [Step 16](#step-16--tell-customer-about-dispute-resolution-form). **Notes:** For **NCCS disputes only**, if the customer requests the dispute letter to be mailed to an alternate address, complete the following: Email the request to **[CCC.Chargeback@bmo.com](mailto:CCC.Chargeback@bmo.com)** for the letter to be manually sent to the alternate address. |",
       "result_requirement": "Use the attached delivery-selection tool to record the customer's requested method before returning email or mail. Preserve the tool-returned delivery_method and apply the exact policy preference and NCCS alternate-address handling.",
       "policy_refs": [
         {
@@ -1286,9 +1526,9 @@
       }
     },
     "nonfraud_step_13": {
-      "title": "Open Applicable Dispute Resolution eForm \u2014 Non-Fraud",
+      "title": "Open Applicable Dispute Resolution eForm — Non-Fraud",
       "category": "process",
-      "prompt": "Open the applicable form based on the chargeback reason code and follow the quoted error handling.\n\nPolicy text (apply verbatim):\n### Step 13 \u2014 Open Applicable Dispute Resolution eForm\n\nBased on the Chargeback Reason Code, open the applicable Dispute Resolution eForm.\n\n> When an error message appears indicating \"Please wait\", right click the screen and select \"Save As\" or \"Save\" and save a copy to your personal documents. Go to your personal documents folder and locate the saved e-form, right click and select Open With and select \"Adobe Acrobat Reader DC\" to open the eform.\n\nThe following forms are available:\n\n- **[Transaction Amount Differs or Paid By Other Means](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/TransactionAmountDiffers.pdf)** (MC \u2013 4834 & VI \u2013 12.5)\n- **[Goods Defective / Not as Described / Counterfeit Goods](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/GoodsDefective.pdf)** (MC - 4853 & VI - 13.3, 13.4 and 13.5)\n- **[Addendum Dispute](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/AddendumDispute.pdf)** (MC - 4853 & VI - Pre-Compliance Addendum Dispute)\n- **[Guaranteed Reservation](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/GuaranteedReservation.pdf)** (MC \u2013 4853 No-Show Hotel Charge & VI - 13.7 Cancelled Services / Merchandise)\n- **[Credit Not Processed / Credit Posted as a Debit / Incorrect Transaction Code](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/CreditNotProcessed.pdf)** (MC \u2013 4853 & VI \u2013 12.2, 13.6 or 13.7)",
+      "prompt": "Open the applicable form based on the chargeback reason code and follow the quoted error handling.\n\nPolicy text (apply verbatim):\n### Step 13 — Open Applicable Dispute Resolution eForm\n\nBased on the Chargeback Reason Code, open the applicable Dispute Resolution eForm.\n\n> When an error message appears indicating \"Please wait\", right click the screen and select \"Save As\" or \"Save\" and save a copy to your personal documents. Go to your personal documents folder and locate the saved e-form, right click and select Open With and select \"Adobe Acrobat Reader DC\" to open the eform.\n\nThe following forms are available:\n\n- **[Transaction Amount Differs or Paid By Other Means](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/TransactionAmountDiffers.pdf)** (MC – 4834 & VI – 12.5)\n- **[Goods Defective / Not as Described / Counterfeit Goods](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/GoodsDefective.pdf)** (MC - 4853 & VI - 13.3, 13.4 and 13.5)\n- **[Addendum Dispute](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/AddendumDispute.pdf)** (MC - 4853 & VI - Pre-Compliance Addendum Dispute)\n- **[Guaranteed Reservation](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/GuaranteedReservation.pdf)** (MC – 4853 No-Show Hotel Charge & VI - 13.7 Cancelled Services / Merchandise)\n- **[Credit Not Processed / Credit Posted as a Debit / Incorrect Transaction Code](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/CreditNotProcessed.pdf)** (MC – 4853 & VI – 12.2, 13.6 or 13.7)",
       "result_requirement": "Call the attached form-opening tool at this step, then return its opened, document_type, and form_id values in state_updates for later form steps.",
       "policy_refs": [
         {
@@ -1309,9 +1549,9 @@
       ]
     },
     "nonfraud_step_14": {
-      "title": "Fill Dispute Resolution eForm Fields \u2014 Non-Fraud",
+      "title": "Fill Dispute Resolution eForm Fields — Non-Fraud",
       "category": "process",
-      "prompt": "Fill only the fields assigned by the quoted policy and leave the customer section to the customer.\n\nPolicy text (apply verbatim):\n### Step 14 \u2014 Fill Out Dispute Resolution e-Form Fields\n\nOn the Dispute Resolution e-Form, fill out the following fields/sections:\n- BMO Credit Card Number Ending In\n- Claim Number\n\n> **Important Note:** For claims created using the Microsoft Form, enter the manual claim number that was created in the Case Number field.\n\n- Transaction Details table\n\n> **Note:** The Required Information section is to be completed by the customer.",
+      "prompt": "Fill only the fields assigned by the quoted policy and leave the customer section to the customer.\n\nPolicy text (apply verbatim):\n### Step 14 — Fill Out Dispute Resolution e-Form Fields\n\nOn the Dispute Resolution e-Form, fill out the following fields/sections:\n- BMO Credit Card Number Ending In\n- Claim Number\n\n> **Important Note:** For claims created using the Microsoft Form, enter the manual claim number that was created in the Case Number field.\n\n- Transaction Details table\n\n> **Note:** The Required Information section is to be completed by the customer.",
       "result_requirement": "Return a summary confirming the listed fields and transaction details were populated.",
       "policy_refs": [
         {
@@ -1332,9 +1572,9 @@
       ]
     },
     "nonfraud_step_15": {
-      "title": "Save and Email Dispute Resolution eForm \u2014 Non-Fraud",
+      "title": "Save and Email Dispute Resolution eForm — Non-Fraud",
       "category": "process",
-      "prompt": "Save and email the completed form using the exact sender, recipient, subject, and attachment rules.\n\nPolicy text (apply verbatim):\n### Step 15 \u2014 Save and Email Dispute Resolution e-Form to Customer\n\nSave the Dispute Resolution e-Form to 'My Documents' and email the completed Dispute Resolution e-Form to the customer by using the **email template**.\n\n- **From:** **[BMO.Chargeback@bmo.com](mailto:BMO.Chargeback@bmo.com)** (Ensure to send the email from this email address, do not send the email from your personal BMO email address)\n- **To:** [insert customer's email address]\n- **Subject:** Dispute Resolution e-Form \u2013 [insert claim number]\n- Attach the filled-out Dispute Resolution e-Form to the email",
+      "prompt": "Save and email the completed form using the exact sender, recipient, subject, and attachment rules.\n\nPolicy text (apply verbatim):\n### Step 15 — Save and Email Dispute Resolution e-Form to Customer\n\nSave the Dispute Resolution e-Form to 'My Documents' and email the completed Dispute Resolution e-Form to the customer by using the **email template**.\n\n- **From:** **[BMO.Chargeback@bmo.com](mailto:BMO.Chargeback@bmo.com)** (Ensure to send the email from this email address, do not send the email from your personal BMO email address)\n- **To:** [insert customer's email address]\n- **Subject:** Dispute Resolution e-Form – [insert claim number]\n- Attach the filled-out Dispute Resolution e-Form to the email",
       "result_requirement": "Return a summary confirming the quoted email requirements were followed.",
       "policy_refs": [
         {
@@ -1355,9 +1595,9 @@
       ]
     },
     "nonfraud_step_16_direct": {
-      "title": "Tell Customer About Dispute Resolution Form \u2014 Non-Fraud, No Email Path",
+      "title": "Tell Customer About Dispute Resolution Form — Non-Fraud, No Email Path",
       "category": "process",
-      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 \u2014 Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
+      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 — Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
       "result_requirement": "Return a summary of the information provided and whether receipt was confirmed when applicable.",
       "policy_refs": [
         {
@@ -1378,9 +1618,9 @@
       ]
     },
     "nonfraud_step_17_direct": {
-      "title": "Provide Mandatory Disclosure \u2014 Non-Fraud, No Email Path",
+      "title": "Provide Mandatory Disclosure — Non-Fraud, No Email Path",
       "category": "process",
-      "prompt": "Provide only the merchant-dispute disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 \u2014 Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Merchant Dispute Disclosures\n- Mastercard \u2013 Canadian Consumer and Small Business \u2013 90 days_English\n- Mastercard \u2013 Canadian Consumer and Small Business \u2013 120 days_English\n- Mastercard \u2013 Canadian Corporate \u2013 90 days_English\n- Mastercard \u2013 Canadian Corporate \u2013 120 days_English\n- Mastercard \u2013 US Consumer_English\n- Mastercard \u2013 US Corporate_English\n- Visa \u2013 Canadian Consumer \u2013 59 days_English\n- Visa \u2013 Canadian Consumer \u2013 90 days_English\n- Visa \u2013 Canadian Consumer \u2013 120 days_English\n- US Corporate Visa_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
+      "prompt": "Provide only the merchant-dispute disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 — Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Merchant Dispute Disclosures\n- Mastercard – Canadian Consumer and Small Business – 90 days_English\n- Mastercard – Canadian Consumer and Small Business – 120 days_English\n- Mastercard – Canadian Corporate – 90 days_English\n- Mastercard – Canadian Corporate – 120 days_English\n- Mastercard – US Consumer_English\n- Mastercard – US Corporate_English\n- Visa – Canadian Consumer – 59 days_English\n- Visa – Canadian Consumer – 90 days_English\n- Visa – Canadian Consumer – 120 days_English\n- US Corporate Visa_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
       "result_requirement": "Return the exact merchant disclosure and confirm it was heard.",
       "policy_refs": [
         {
@@ -1401,9 +1641,9 @@
       ]
     },
     "nonfraud_step_18_direct": {
-      "title": "Memo Account \u2014 Non-Fraud, No Email Path",
+      "title": "Memo Account — Non-Fraud, No Email Path",
       "category": "process",
-      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 \u2014 Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
+      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 — Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
       "result_requirement": "Return a summary confirming the applicable memo fields were recorded.",
       "policy_refs": [
         {
@@ -1422,9 +1662,9 @@
       "next": []
     },
     "nonfraud_step_16_mail": {
-      "title": "Tell Customer About Dispute Resolution Form \u2014 Non-Fraud, Mail Path",
+      "title": "Tell Customer About Dispute Resolution Form — Non-Fraud, Mail Path",
       "category": "process",
-      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 \u2014 Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
+      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 — Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
       "result_requirement": "Return a summary of the information provided and whether receipt was confirmed when applicable.",
       "policy_refs": [
         {
@@ -1445,9 +1685,9 @@
       ]
     },
     "nonfraud_step_17_mail": {
-      "title": "Provide Mandatory Disclosure \u2014 Non-Fraud, Mail Path",
+      "title": "Provide Mandatory Disclosure — Non-Fraud, Mail Path",
       "category": "process",
-      "prompt": "Provide only the merchant-dispute disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 \u2014 Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Merchant Dispute Disclosures\n- Mastercard \u2013 Canadian Consumer and Small Business \u2013 90 days_English\n- Mastercard \u2013 Canadian Consumer and Small Business \u2013 120 days_English\n- Mastercard \u2013 Canadian Corporate \u2013 90 days_English\n- Mastercard \u2013 Canadian Corporate \u2013 120 days_English\n- Mastercard \u2013 US Consumer_English\n- Mastercard \u2013 US Corporate_English\n- Visa \u2013 Canadian Consumer \u2013 59 days_English\n- Visa \u2013 Canadian Consumer \u2013 90 days_English\n- Visa \u2013 Canadian Consumer \u2013 120 days_English\n- US Corporate Visa_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
+      "prompt": "Provide only the merchant-dispute disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 — Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Merchant Dispute Disclosures\n- Mastercard – Canadian Consumer and Small Business – 90 days_English\n- Mastercard – Canadian Consumer and Small Business – 120 days_English\n- Mastercard – Canadian Corporate – 90 days_English\n- Mastercard – Canadian Corporate – 120 days_English\n- Mastercard – US Consumer_English\n- Mastercard – US Corporate_English\n- Visa – Canadian Consumer – 59 days_English\n- Visa – Canadian Consumer – 90 days_English\n- Visa – Canadian Consumer – 120 days_English\n- US Corporate Visa_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
       "result_requirement": "Return the exact merchant disclosure and confirm it was heard.",
       "policy_refs": [
         {
@@ -1468,9 +1708,9 @@
       ]
     },
     "nonfraud_step_18_mail": {
-      "title": "Memo Account \u2014 Non-Fraud, Mail Path",
+      "title": "Memo Account — Non-Fraud, Mail Path",
       "category": "process",
-      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 \u2014 Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
+      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 — Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
       "result_requirement": "Return a summary confirming the applicable memo fields were recorded.",
       "policy_refs": [
         {
@@ -1489,9 +1729,9 @@
       "next": []
     },
     "nonfraud_step_16_email": {
-      "title": "Tell Customer About Dispute Resolution Form \u2014 Non-Fraud, Email Path",
+      "title": "Tell Customer About Dispute Resolution Form — Non-Fraud, Email Path",
       "category": "process",
-      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 \u2014 Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
+      "prompt": "Tell the customer the applicable quoted form information. Apply conditional statements only when applicable to the selected route.\n\nPolicy text (apply verbatim):\n### Step 16 — Tell Customer About Dispute Resolution Form\n\nTell customer:\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly, the dispute form can only be opened using a Mac OS, or Windows operating systems. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **[disputeforms@bmo.com](mailto:disputeforms@bmo.com)** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\n> **Note:** If applicable, confirm with the customer they received the email with the attachment.\n\n> **Conditional branch:** Proceed to [Step 17](#step-17--mandatory-disclosures).",
       "result_requirement": "Return a summary of the information provided and whether receipt was confirmed when applicable.",
       "policy_refs": [
         {
@@ -1512,9 +1752,9 @@
       ]
     },
     "nonfraud_step_17_email": {
-      "title": "Provide Mandatory Disclosure \u2014 Non-Fraud, Email Path",
+      "title": "Provide Mandatory Disclosure — Non-Fraud, Email Path",
       "category": "process",
-      "prompt": "Provide only the merchant-dispute disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 \u2014 Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Merchant Dispute Disclosures\n- Mastercard \u2013 Canadian Consumer and Small Business \u2013 90 days_English\n- Mastercard \u2013 Canadian Consumer and Small Business \u2013 120 days_English\n- Mastercard \u2013 Canadian Corporate \u2013 90 days_English\n- Mastercard \u2013 Canadian Corporate \u2013 120 days_English\n- Mastercard \u2013 US Consumer_English\n- Mastercard \u2013 US Corporate_English\n- Visa \u2013 Canadian Consumer \u2013 59 days_English\n- Visa \u2013 Canadian Consumer \u2013 90 days_English\n- Visa \u2013 Canadian Consumer \u2013 120 days_English\n- US Corporate Visa_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
+      "prompt": "Provide only the merchant-dispute disclosure family; the next graph edge invokes Step 18.\n\nPolicy text (apply verbatim):\n### Step 17 — Mandatory Disclosures\n\nUsing **WWE**, transfer the customer into the applicable pre-recorded.\n\n- Tell customer: You will be conferencing the call to a pre-recorded disclosure.\n\n- On **WWE**, select the applicable pre-recorded disclosure:\n\n#### Merchant Dispute Disclosures\n- Mastercard – Canadian Consumer and Small Business – 90 days_English\n- Mastercard – Canadian Consumer and Small Business – 120 days_English\n- Mastercard – Canadian Corporate – 90 days_English\n- Mastercard – Canadian Corporate – 120 days_English\n- Mastercard – US Consumer_English\n- Mastercard – US Corporate_English\n- Visa – Canadian Consumer – 59 days_English\n- Visa – Canadian Consumer – 90 days_English\n- Visa – Canadian Consumer – 120 days_English\n- US Corporate Visa_English\n\n- Once they have heard the entire disclosure, they will return to you to complete their request.\n\n> **Notes:**\n> - To view the pre-recorded disclosures, refer to **[Chargeback Pre-Recorded Disclosures](https://bmo.sharepoint.com/sites/classic-ccc/procedures/nonsearchabledocuments/forms/allitems.aspx?id=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments%2FChargebackDisclosureEN%2Epdf&parent=%2Fsites%2Fclassic%2Dccc%2FProcedures%2FNonSearchableDocuments)**.\n> - If the call is disconnected during the disclosure, ensure to call back the customer.\n\n> **Conditional branch:** Proceed to [Step 18](#step-18--memo-account).\n\n---\n\n## Memo Account",
       "result_requirement": "Return the exact merchant disclosure and confirm it was heard.",
       "policy_refs": [
         {
@@ -1535,9 +1775,9 @@
       ]
     },
     "nonfraud_step_18_email": {
-      "title": "Memo Account \u2014 Non-Fraud, Email Path",
+      "title": "Memo Account — Non-Fraud, Email Path",
       "category": "process",
-      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 \u2014 Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
+      "prompt": "Memo the account with every applicable quoted detail and then end the workflow.\n\nPolicy text (apply verbatim):\n### Step 18 — Memo Account\n\nMemo account accordingly based on system.\n\n- Details of any credit(s) appear but do not resolve the dispute (if applicable).\n- Details of the documentation the customer has to support their claim (contract, invoice, receipt, email, etc.).\n- Details of where the dispute letter was sent (home address or email address).\n- Claim number\n\n**END**",
       "result_requirement": "Return a summary confirming the applicable memo fields were recorded.",
       "policy_refs": [
         {
@@ -1558,7 +1798,7 @@
     "step4_bmo_life_action": {
       "title": "Refer BMO Life Charge",
       "category": "process",
-      "prompt": "Execute the selected Step 4 action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nFor MBI and CCBP Enhanced, refer to **PC0250 BMO Credit Card Balance Protection Enhanced/MasterCard Balance Insurance Enrolment Disputes**. This merchant has safeguards in place to ensure accurate billings \u2014 refer the customer directly to the merchant. **END**",
+      "prompt": "Execute the selected Step 4 action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nFor MBI and CCBP Enhanced, refer to **PC0250 BMO Credit Card Balance Protection Enhanced/MasterCard Balance Insurance Enrolment Disputes**. This merchant has safeguards in place to ensure accurate billings — refer the customer directly to the merchant. **END**",
       "result_requirement": "Confirm the required action and end.",
       "policy_refs": [
         {
@@ -1579,7 +1819,7 @@
     "step4_aimia_action": {
       "title": "Refer AIMIA Charge",
       "category": "process",
-      "prompt": "Execute the selected Step 4 action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nThis merchant has safeguards in place to ensure accurate billings \u2014 refer the customer directly to the merchant. **END**",
+      "prompt": "Execute the selected Step 4 action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nThis merchant has safeguards in place to ensure accurate billings — refer the customer directly to the merchant. **END**",
       "result_requirement": "Confirm the required action and end.",
       "policy_refs": [
         {
@@ -1810,7 +2050,7 @@
     "step4_cheque_action": {
       "title": "Refer Cheque Transaction",
       "category": "process",
-      "prompt": "Execute the selected Step 4 action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nRefer to **[Web IR - Cheque Retrieval \u2013 CCE0075](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/CCE0075.pdf)**. **END**",
+      "prompt": "Execute the selected Step 4 action; this graph node is terminal.\n\nPolicy text (apply verbatim):\nRefer to **[Web IR - Cheque Retrieval – CCE0075](https://bmo.sharepoint.com/sites/classic-ccc/Procedures/ContentRepository/Procedures/CCE0075.pdf)**. **END**",
       "result_requirement": "Confirm the required action and end.",
       "policy_refs": [
         {

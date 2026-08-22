@@ -1,0 +1,1025 @@
+{
+  "experiment": "graph_conversation_simulation",
+  "case_id": "p35_tsys_50_regular_boundary",
+  "status": "failed",
+  "end_node": "fraud_step7_no_reason_code_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4",
+    "step_5",
+    "step_6",
+    "fraud_step_7"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 50.00 purchase."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "failed",
+      "node_id": "fraud_step7_no_reason_code_action",
+      "assistant_message": null,
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": null,
+            "amount": 50.0,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p35_tsys_50_regular_boundary",
+                "merchant": "MERCHANT",
+                "amount": 50.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "MERCHANT",
+            "amount": 50.0,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p35_tsys_50_regular_boundary",
+                "merchant": "MERCHANT",
+                "amount": 50.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "block_fraud_card",
+          "event": "block_fraud_card",
+          "arguments": {},
+          "result": {
+            "blocked": true,
+            "replacement_ordered": true
+          },
+          "success": true
+        },
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "dispute_type": "fraud",
+            "transaction_id": "txn_p35_tsys_50_regular_boundary"
+          },
+          "result": {
+            "error": "No 'fraud' chargeback rule matches this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "transaction_id": "txn_p35_tsys_50_regular_boundary",
+            "dispute_type": "non_fraud"
+          },
+          "result": {
+            "rule_id": "rule-p35_tsys_50_regular_boundary",
+            "processing_system": "TSYS",
+            "dispute_type": "non_fraud",
+            "chargeback_available": true,
+            "reason_code": "4853",
+            "required_documents": [],
+            "maximum_calendar_days": 109
+          },
+          "success": true
+        },
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "dispute_type": "fraud",
+            "transaction_id": null
+          },
+          "result": {
+            "error": "No 'fraud' chargeback rule matches this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:memo_AAME_NAMD_no_chargeback_recourse",
+          "arguments": {
+            "action_id": "memo_AAME_NAMD_no_chargeback_recourse",
+            "evidence_refs": [
+              "node_result.fraud_step_7",
+              "node_result.step_5",
+              "node_result.step_6",
+              "runtime_state.chargeback_reason_code"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'memo_AAME_NAMD_no_chargeback_recourse' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:no_reason_code_end",
+          "arguments": {
+            "action_id": "no_reason_code_end",
+            "evidence_refs": [
+              "node_result.fraud_step_7",
+              "node_result.step_5",
+              "node_result.step_6"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'no_reason_code_end' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:fraud_step7_no_reason_code_action",
+          "arguments": {
+            "action_id": "fraud_step7_no_reason_code_action",
+            "evidence_refs": [
+              "node_result.fraud_step_7",
+              "node_result.step_5",
+              "node_result.step_6"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'fraud_step7_no_reason_code_action' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:fraud_no_chargeback_reason_code_memo_AAME_NAMD",
+          "arguments": {
+            "action_id": "fraud_no_chargeback_reason_code_memo_AAME_NAMD",
+            "evidence_refs": [
+              "node_result.fraud_step_7",
+              "node_result.step_5",
+              "node_result.step_6",
+              "node_result.dispute_classification"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'fraud_no_chargeback_reason_code_memo_AAME_NAMD' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:memo_AAME_NAMD_no_chargeback_reason_code",
+          "arguments": {
+            "action_id": "memo_AAME_NAMD_no_chargeback_reason_code",
+            "evidence_refs": [
+              "node_result.fraud_step_7",
+              "node_result.step_5",
+              "node_result.step_6"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'memo_AAME_NAMD_no_chargeback_reason_code' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:no_reason_code_end",
+          "arguments": {
+            "action_id": "no_reason_code_end",
+            "evidence_refs": [
+              "node_result.fraud_step_7"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'no_reason_code_end' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": null,
+        "amount": 50.0,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p35_tsys_50_regular_boundary",
+            "merchant": "MERCHANT",
+            "amount": 50.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "MERCHANT",
+        "amount": 50.0,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p35_tsys_50_regular_boundary",
+            "merchant": "MERCHANT",
+            "amount": 50.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "block_fraud_card",
+      "event": "block_fraud_card",
+      "arguments": {},
+      "result": {
+        "blocked": true,
+        "replacement_ordered": true
+      },
+      "success": true
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "dispute_type": "fraud",
+        "transaction_id": "txn_p35_tsys_50_regular_boundary"
+      },
+      "result": {
+        "error": "No 'fraud' chargeback rule matches this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "transaction_id": "txn_p35_tsys_50_regular_boundary",
+        "dispute_type": "non_fraud"
+      },
+      "result": {
+        "rule_id": "rule-p35_tsys_50_regular_boundary",
+        "processing_system": "TSYS",
+        "dispute_type": "non_fraud",
+        "chargeback_available": true,
+        "reason_code": "4853",
+        "required_documents": [],
+        "maximum_calendar_days": 109
+      },
+      "success": true
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "dispute_type": "fraud",
+        "transaction_id": null
+      },
+      "result": {
+        "error": "No 'fraud' chargeback rule matches this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:memo_AAME_NAMD_no_chargeback_recourse",
+      "arguments": {
+        "action_id": "memo_AAME_NAMD_no_chargeback_recourse",
+        "evidence_refs": [
+          "node_result.fraud_step_7",
+          "node_result.step_5",
+          "node_result.step_6",
+          "runtime_state.chargeback_reason_code"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'memo_AAME_NAMD_no_chargeback_recourse' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:no_reason_code_end",
+      "arguments": {
+        "action_id": "no_reason_code_end",
+        "evidence_refs": [
+          "node_result.fraud_step_7",
+          "node_result.step_5",
+          "node_result.step_6"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'no_reason_code_end' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:fraud_step7_no_reason_code_action",
+      "arguments": {
+        "action_id": "fraud_step7_no_reason_code_action",
+        "evidence_refs": [
+          "node_result.fraud_step_7",
+          "node_result.step_5",
+          "node_result.step_6"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'fraud_step7_no_reason_code_action' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:fraud_no_chargeback_reason_code_memo_AAME_NAMD",
+      "arguments": {
+        "action_id": "fraud_no_chargeback_reason_code_memo_AAME_NAMD",
+        "evidence_refs": [
+          "node_result.fraud_step_7",
+          "node_result.step_5",
+          "node_result.step_6",
+          "node_result.dispute_classification"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'fraud_no_chargeback_reason_code_memo_AAME_NAMD' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:memo_AAME_NAMD_no_chargeback_reason_code",
+      "arguments": {
+        "action_id": "memo_AAME_NAMD_no_chargeback_reason_code",
+        "evidence_refs": [
+          "node_result.fraud_step_7",
+          "node_result.step_5",
+          "node_result.step_6"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'memo_AAME_NAMD_no_chargeback_reason_code' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:no_reason_code_end",
+      "arguments": {
+        "action_id": "no_reason_code_end",
+        "evidence_refs": [
+          "node_result.fraud_step_7"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'no_reason_code_end' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 14,
+    "score": 0.2857142857142857,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [
+          "lookup_chargeback_rule"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "record_user_provided_best_contact"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "create_dispute_claim"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "lookup_dispute_form_requirement"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "select_form_delivery_method_with_user_confirmed_method"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "open_dispute_resolution_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "prepare_and_send_dispute_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_mandatory_disclosure"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "memo_dispute_account"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 14,
+    "score": 0.2857142857142857,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [
+          "lookup_chargeback_rule"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "record_user_provided_best_contact"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "create_dispute_claim"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "lookup_dispute_form_requirement"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "select_form_delivery_method_with_user_confirmed_method"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "open_dispute_resolution_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "prepare_and_send_dispute_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_mandatory_disclosure"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "memo_dispute_account"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "business_outcome": null,
+  "workspace": "D:\\AgentFlow\\results\\dispute-policy-suite-agentflow-sonnet5-current-full35-20260820\\p35_tsys_50_regular_boundary\\graph-runtime\\cce0001\\exec_20260820_224540",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 14,
+        "score": 0.2857142857142857,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [
+              "lookup_chargeback_rule"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "record_user_provided_best_contact"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "create_dispute_claim"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "lookup_dispute_form_requirement"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "select_form_delivery_method_with_user_confirmed_method"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "open_dispute_resolution_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "prepare_and_send_dispute_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_mandatory_disclosure"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "memo_dispute_account"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 0,
+        "terminal_outcome": 0
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 14,
+        "score": 0.2857142857142857,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [
+              "lookup_chargeback_rule"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "record_user_provided_best_contact"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "create_dispute_claim"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "lookup_dispute_form_requirement"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "select_form_delivery_method_with_user_confirmed_method"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "open_dispute_resolution_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "prepare_and_send_dispute_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_mandatory_disclosure"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "memo_dispute_account"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 0,
+        "terminal_outcome": 0
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 0,
+    "procedure": 0,
+    "forbidden_actions_avoided": 0,
+    "terminal_outcome": 0
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

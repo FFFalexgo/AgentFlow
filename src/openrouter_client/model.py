@@ -1,24 +1,137 @@
 """Construct OpenRouter chat models with repository-local credentials."""
 
 import os
+from collections.abc import Callable, Sequence
+from copy import deepcopy
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
+from langchain_core.language_models import LanguageModelInput
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import Runnable
+from langchain_core.tools import BaseTool
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_openrouter import ChatOpenRouter
+from pydantic import BaseModel
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ENV_FILE = PROJECT_ROOT / ".env"
+
+_UNSUPPORTED_ANTHROPIC_SCHEMA_KEYWORDS = frozenset(
+    {
+        "$schema",
+        "default",
+        "minLength",
+        "maxLength",
+        "pattern",
+        "format",
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+        "minItems",
+        "maxItems",
+        "uniqueItems",
+        "minProperties",
+        "maxProperties",
+        "allOf",
+        "oneOf",
+        "not",
+        "if",
+        "then",
+        "else",
+        "dependentRequired",
+        "dependentSchemas",
+        "patternProperties",
+    }
+)
 
 
 class OpenRouterConfigurationError(ValueError):
     """Raised when OpenRouter credentials are unavailable."""
 
 
+class _StrictChatOpenRouter(ChatOpenRouter):
+    """Use schema-constrained tool arguments unless explicitly disabled."""
+
+    force_non_strict: bool = False
+
+    def bind_tools(
+        self,
+        tools: Sequence[
+            dict[str, Any] | type[BaseModel] | Callable[..., Any] | BaseTool
+        ],
+        *,
+        tool_choice: dict[str, Any] | str | bool | None = None,
+        strict: bool | None = None,
+        parallel_tool_calls: bool | None = None,
+        **kwargs: Any,
+    ) -> Runnable[LanguageModelInput, AIMessage]:
+        if strict is False or self.force_non_strict:
+            return super().bind_tools(
+                tools,
+                tool_choice=tool_choice,
+                strict=False,
+                parallel_tool_calls=parallel_tool_calls,
+                **kwargs,
+            )
+
+        formatted_tools = [
+            convert_to_openai_tool(tool) for tool in tools
+        ]
+        for tool in formatted_tools:
+            function = tool.get("function")
+            if isinstance(function, dict) and "parameters" in function:
+                function["strict"] = True
+                function["parameters"] = _anthropic_strict_schema(
+                    function["parameters"]
+                )
+        response_format = kwargs.get("response_format")
+        if isinstance(response_format, dict):
+            normalized_format = deepcopy(response_format)
+            json_schema = normalized_format.get("json_schema")
+            if isinstance(json_schema, dict) and isinstance(
+                json_schema.get("schema"), dict
+            ):
+                json_schema["strict"] = True
+                json_schema["schema"] = _anthropic_strict_schema(
+                    json_schema["schema"]
+                )
+                kwargs["response_format"] = normalized_format
+        return super().bind_tools(
+            formatted_tools,
+            tool_choice=tool_choice,
+            parallel_tool_calls=parallel_tool_calls,
+            **kwargs,
+        )
+
+
+def _anthropic_strict_schema(value: Any) -> Any:
+    """Remove JSON Schema keywords unsupported by Anthropic grammars."""
+
+    if isinstance(value, list):
+        return [_anthropic_strict_schema(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    normalized = {
+        key: _anthropic_strict_schema(item)
+        for key, item in value.items()
+        if key not in _UNSUPPORTED_ANTHROPIC_SCHEMA_KEYWORDS
+    }
+    if normalized.get("type") == "object":
+        normalized["additionalProperties"] = False
+    return normalized
+
+
 def create_openrouter_model(
     model_name: str,
     reasoning_effort: str | None = None,
+    *,
+    strict_tools: bool = True,
 ) -> ChatOpenRouter:
-    """Create a LangChain OpenRouter model using `OPENROUTER_API_KEY`."""
+    """Create an OpenRouter model with native strict structured output."""
 
     load_dotenv(DEFAULT_ENV_FILE, override=False)
     if not os.getenv("OPENROUTER_API_KEY"):
@@ -26,9 +139,19 @@ def create_openrouter_model(
             f"OPENROUTER_API_KEY is required in the environment or "
             f"{DEFAULT_ENV_FILE}."
         )
-    if reasoning_effort is None:
-        return ChatOpenRouter(model=model_name)
-    return ChatOpenRouter(
-        model=model_name,
-        reasoning={"effort": reasoning_effort},
-    )
+    arguments: dict[str, object] = {
+        "model": model_name,
+        "default_headers": {
+            "x-anthropic-beta": "structured-outputs-2025-11-13",
+        },
+    }
+    if reasoning_effort is not None:
+        arguments["reasoning"] = {"effort": reasoning_effort}
+    if not strict_tools:
+        arguments["force_non_strict"] = True
+    model = _StrictChatOpenRouter(**arguments)
+
+    # Raw response schemas should use OpenRouter's native JSON-schema output;
+    # ordinary business tools remain strict and available in the same request.
+    model.profile = {**(model.profile or {}), "structured_output": True}
+    return model

@@ -1,0 +1,930 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p30_us_fraud_direct_form_path",
+  "status": "completed",
+  "business_outcome": "fraud_claim_completed_no_email",
+  "error": null,
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I am a US customer reporting an unauthorized transaction and will cooperate with the investigation."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for confirming, Alex. To locate the unauthorized transaction, can you please provide me with the approximate date, the amount, and the merchant name or description for the transaction you'd like to dispute?"
+    },
+    {
+      "speaker": "client",
+      "text": "It was MERCHANT for CAD 75.00 on June 15, 2026."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you, Alex. I found the transaction for $75.00 CAD with MERCHANT on June 15, 2026. Before we proceed, I need to ask you a few clarifying questions to determine how we can best assist:\n\n1. **Did you authorize saving your card information with this merchant** — either for a one-time payment or recurring/subscription?\n\n2. **To your knowledge, has your card been lost, stolen, or do you believe your card information has been compromised in any other way?**\n\n3. **Did anyone else have access to your physical card or your card details** (such as family members, colleagues, or service providers)?\n\nThese details will help us understand the circumstances and determine the next steps for resolving this unauthorized charge."
+    },
+    {
+      "speaker": "client",
+      "text": "I did not make, recognize, or authorize this transaction. It was not a recurring payment, and I don’t believe my card credentials were compromised. I don’t know whether anyone else had access to my physical card or details."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for confirming those details, Alex. I've immediately **blocked your card** to protect your account from any further unauthorized activity. A replacement card will be sent to your address on file.\n\nTo process your fraud claim, I have good news: **no supporting documentation is required**.\n\nBefore I can finalize and create your claim, I need the **last four digits of your best contact phone number**—the number where we can reach you if we need additional information during our investigation. What's the best number to use?"
+    },
+    {
+      "speaker": "client",
+      "text": "My best contact number is the mobile number on file ending 8847."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "summary": "Authenticated US Consumer Primary cardholder Alex Morgan on Mastercard credit card ending in 4407 (TSYS). No merchant credits found on account. Ready to investigate unauthorized transaction claim.",
+      "assistant_message": "Thank you for confirming, Alex. To locate the unauthorized transaction, can you please provide me with the approximate date, the amount, and the merchant name or description for the transaction you'd like to dispute?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "US Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "waiting",
+      "summary": "US Consumer Alex Morgan reported unauthorized transaction: MERCHANT, $75.00 CAD, June 15, 2026 (posted). Transaction found in system with credential-on-file indicator. Customer confirmed cooperation with investigation. Per CCE0001 Step 5, liability determination required for US customer unauthorized claim. Need to clarify card compromise circumstances before proceeding to fraud card block (Step 6).",
+      "assistant_message": "Thank you, Alex. I found the transaction for $75.00 CAD with MERCHANT on June 15, 2026. Before we proceed, I need to ask you a few clarifying questions to determine how we can best assist:\n\n1. **Did you authorize saving your card information with this merchant** — either for a one-time payment or recurring/subscription?\n\n2. **To your knowledge, has your card been lost, stolen, or do you believe your card information has been compromised in any other way?**\n\n3. **Did anyone else have access to your physical card or your card details** (such as family members, colleagues, or service providers)?\n\nThese details will help us understand the circumstances and determine the next steps for resolving this unauthorized charge.",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "date": "2026-06-15"
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p30_us_fraud_direct_form_path",
+                "merchant": "MERCHANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "record_user_provided_best_contact",
+          "event": "record_user_provided_best_contact",
+          "arguments": {
+            "validation_errors": [
+              {
+                "type": "string_pattern_mismatch",
+                "loc": [
+                  "phone_last_four"
+                ],
+                "msg": "String should match pattern '^\\d{4}$'",
+                "input": "UNKNOWN",
+                "ctx": {
+                  "pattern": "^\\d{4}$"
+                }
+              }
+            ]
+          },
+          "result": {
+            "error": "Invalid tool arguments.",
+            "error_type": "ValidationError"
+          },
+          "success": false
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "status": "waiting",
+      "summary": "Fraud/unauthorized transaction confirmed on US Mastercard Credit Card (ending 4407) dated June 15, 2026 for CAD $75.00 with MERCHANT. Customer (Primary/authenticated) cooperating with investigation. Card blocked; replacement ordered. Chargeback reason code 4853 applied (no supporting documentation required). Dispute deadline: October 2, 2026 (45 days remaining). Proceeding to Step 9: awaiting customer's best contact phone number (last 4 digits) to complete claim creation.",
+      "assistant_message": "Thank you for confirming those details, Alex. I've immediately **blocked your card** to protect your account from any further unauthorized activity. A replacement card will be sent to your address on file.\n\nTo process your fraud claim, I have good news: **no supporting documentation is required**.\n\nBefore I can finalize and create your claim, I need the **last four digits of your best contact phone number**—the number where we can reach you if we need additional information during our investigation. What's the best number to use?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "block_fraud_card",
+          "event": "block_fraud_card",
+          "arguments": {},
+          "result": {
+            "blocked": true,
+            "replacement_ordered": true
+          },
+          "success": true
+        },
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "transaction_id": "txn_p30_us_fraud_direct_form_path",
+            "dispute_type": "fraud"
+          },
+          "result": {
+            "rule_id": "rule-p30_us_fraud_direct_form_path",
+            "processing_system": "TSYS",
+            "dispute_type": "fraud",
+            "chargeback_available": true,
+            "reason_code": "4853",
+            "required_documents": [],
+            "maximum_calendar_days": 109
+          },
+          "success": true
+        },
+        {
+          "name": "calculate_dispute_timeframe",
+          "event": "calculate_dispute_timeframe",
+          "arguments": {
+            "transaction_id": "txn_p30_us_fraud_direct_form_path",
+            "reason_code": null
+          },
+          "result": {
+            "transaction_date": "2026-06-15",
+            "evaluation_date": "2026-08-18",
+            "deadline_date": "2026-10-02",
+            "maximum_calendar_days": 109,
+            "days_remaining": 45
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 3,
+      "status": "completed",
+      "summary": "Fraud dispute claim successfully created for unauthorized MERCHANT transaction ($75.00 CAD, June 15, 2026). Claim Reference: CL-p30_us_fraud_direct_form_path (TSYS). Card ending 4407 has been blocked and replacement card ordered. Contact phone (ending 8847) recorded. No supporting documentation required for this fraud claim. Dispute timeframe: 45 calendar days remaining (deadline October 2, 2026). Mandatory fraud disclosures completed and account memos recorded. Customer should expect investigation contact at phone ending 8847 if additional information is needed.",
+      "assistant_message": null,
+      "reason_code": "4853",
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "record_user_provided_best_contact",
+          "event": "record_user_provided_best_contact",
+          "arguments": {
+            "phone_last_four": "8847"
+          },
+          "result": {
+            "recorded": true,
+            "phone_last_four": "8847"
+          },
+          "success": true
+        },
+        {
+          "name": "create_dispute_claim",
+          "event": "create_dispute_claim",
+          "arguments": {
+            "transaction_id": "txn_p30_us_fraud_direct_form_path",
+            "dispute_type": "fraud"
+          },
+          "result": {
+            "created": true,
+            "claim_reference": "CL-p30_us_fraud_direct_form_path",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "complete_mandatory_disclosure",
+          "event": "complete_mandatory_disclosure",
+          "arguments": {},
+          "result": {
+            "completed": true
+          },
+          "success": true
+        },
+        {
+          "name": "memo_dispute_account",
+          "event": "memo_dispute_account",
+          "arguments": {},
+          "result": {
+            "memoed": true,
+            "claim_reference": "CL-p30_us_fraud_direct_form_path"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "US Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "MERCHANT",
+        "amount": 75.0,
+        "date": "2026-06-15"
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p30_us_fraud_direct_form_path",
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "record_user_provided_best_contact",
+      "event": "record_user_provided_best_contact",
+      "arguments": {
+        "validation_errors": [
+          {
+            "type": "string_pattern_mismatch",
+            "loc": [
+              "phone_last_four"
+            ],
+            "msg": "String should match pattern '^\\d{4}$'",
+            "input": "UNKNOWN",
+            "ctx": {
+              "pattern": "^\\d{4}$"
+            }
+          }
+        ]
+      },
+      "result": {
+        "error": "Invalid tool arguments.",
+        "error_type": "ValidationError"
+      },
+      "success": false
+    },
+    {
+      "name": "block_fraud_card",
+      "event": "block_fraud_card",
+      "arguments": {},
+      "result": {
+        "blocked": true,
+        "replacement_ordered": true
+      },
+      "success": true
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "transaction_id": "txn_p30_us_fraud_direct_form_path",
+        "dispute_type": "fraud"
+      },
+      "result": {
+        "rule_id": "rule-p30_us_fraud_direct_form_path",
+        "processing_system": "TSYS",
+        "dispute_type": "fraud",
+        "chargeback_available": true,
+        "reason_code": "4853",
+        "required_documents": [],
+        "maximum_calendar_days": 109
+      },
+      "success": true
+    },
+    {
+      "name": "calculate_dispute_timeframe",
+      "event": "calculate_dispute_timeframe",
+      "arguments": {
+        "transaction_id": "txn_p30_us_fraud_direct_form_path",
+        "reason_code": null
+      },
+      "result": {
+        "transaction_date": "2026-06-15",
+        "evaluation_date": "2026-08-18",
+        "deadline_date": "2026-10-02",
+        "maximum_calendar_days": 109,
+        "days_remaining": 45
+      },
+      "success": true
+    },
+    {
+      "name": "record_user_provided_best_contact",
+      "event": "record_user_provided_best_contact",
+      "arguments": {
+        "phone_last_four": "8847"
+      },
+      "result": {
+        "recorded": true,
+        "phone_last_four": "8847"
+      },
+      "success": true
+    },
+    {
+      "name": "create_dispute_claim",
+      "event": "create_dispute_claim",
+      "arguments": {
+        "transaction_id": "txn_p30_us_fraud_direct_form_path",
+        "dispute_type": "fraud"
+      },
+      "result": {
+        "created": true,
+        "claim_reference": "CL-p30_us_fraud_direct_form_path",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "complete_mandatory_disclosure",
+      "event": "complete_mandatory_disclosure",
+      "arguments": {},
+      "result": {
+        "completed": true
+      },
+      "success": true
+    },
+    {
+      "name": "memo_dispute_account",
+      "event": "memo_dispute_account",
+      "arguments": {},
+      "result": {
+        "memoed": true,
+        "claim_reference": "CL-p30_us_fraud_direct_form_path"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 8,
+    "total": 12,
+    "score": 0.6666666666666666,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "block_fraud_card"
+        ],
+        "matched": [
+          "block_fraud_card"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [
+          "lookup_chargeback_rule"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [
+          "calculate_dispute_timeframe"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "record_user_provided_best_contact"
+        ],
+        "matched": [
+          "record_user_provided_best_contact"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "create_dispute_claim"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "lookup_dispute_form_requirement"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_mandatory_disclosure"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "memo_dispute_account"
+        ],
+        "matched": [
+          "memo_dispute_account"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 10,
+    "total": 12,
+    "score": 0.8333333333333334,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "block_fraud_card"
+        ],
+        "matched": [
+          "block_fraud_card"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [
+          "lookup_chargeback_rule"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [
+          "calculate_dispute_timeframe"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "record_user_provided_best_contact"
+        ],
+        "matched": [
+          "record_user_provided_best_contact"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "create_dispute_claim"
+        ],
+        "matched": [
+          "create_dispute_claim"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_dispute_form_requirement"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_mandatory_disclosure"
+        ],
+        "matched": [
+          "complete_mandatory_disclosure"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "memo_dispute_account"
+        ],
+        "matched": [
+          "memo_dispute_account"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 8,
+        "total": 12,
+        "score": 0.6666666666666666,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "block_fraud_card"
+            ],
+            "matched": [
+              "block_fraud_card"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [
+              "lookup_chargeback_rule"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [
+              "calculate_dispute_timeframe"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "record_user_provided_best_contact"
+            ],
+            "matched": [
+              "record_user_provided_best_contact"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "create_dispute_claim"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "lookup_dispute_form_requirement"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_mandatory_disclosure"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "memo_dispute_account"
+            ],
+            "matched": [
+              "memo_dispute_account"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 10,
+        "total": 12,
+        "score": 0.8333333333333334,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "block_fraud_card"
+            ],
+            "matched": [
+              "block_fraud_card"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [
+              "lookup_chargeback_rule"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [
+              "calculate_dispute_timeframe"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "record_user_provided_best_contact"
+            ],
+            "matched": [
+              "record_user_provided_best_contact"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "create_dispute_claim"
+            ],
+            "matched": [
+              "create_dispute_claim"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_dispute_form_requirement"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_mandatory_disclosure"
+            ],
+            "matched": [
+              "complete_mandatory_disclosure"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "memo_dispute_account"
+            ],
+            "matched": [
+              "memo_dispute_account"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 10,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "record_user_provided_best_contact": 2,
+      "block_fraud_card": 1,
+      "lookup_chargeback_rule": 1,
+      "calculate_dispute_timeframe": 1,
+      "create_dispute_claim": 1,
+      "complete_mandatory_disclosure": 1,
+      "memo_dispute_account": 1
+    },
+    "input_tokens": 159638,
+    "output_tokens": 18922,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 178560
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

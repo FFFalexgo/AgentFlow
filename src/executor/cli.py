@@ -373,10 +373,11 @@ def _coordinator(
                 reasoning_effort=reasoning_effort,
             )
             models[key] = model
-        elif selected_provider == "openrouter":
+        elif selected_provider in {"openrouter", "openrouter-haiku"}:
             model = create_openrouter_model(
                 model_name,
                 reasoning_effort,
+                strict_tools=selected_provider != "openrouter-haiku",
             )
             models[key] = model
         else:
@@ -393,6 +394,8 @@ def _coordinator(
             profile_key = "codex-app-server"
         elif selected_provider == "openrouter":
             profile_key = "openrouter"
+        elif selected_provider == "openrouter-haiku":
+            profile_key = "openrouter-haiku"
         else:
             profile_key = "amazon_bedrock"
         return model, model_id, profile_key

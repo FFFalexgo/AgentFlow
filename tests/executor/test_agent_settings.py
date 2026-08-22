@@ -17,22 +17,32 @@ def test_checked_in_configuration_selects_codex_globally() -> None:
         "codex": "gpt-5.6-luna",
         "aws": "global.anthropic.claude-sonnet-5",
         "openrouter": "deepseek/deepseek-v4-flash",
+        "openrouter-haiku": "anthropic/claude-haiku-4.5",
     }
     hook_models = {
         "codex": "gpt-5.6-sol",
         "aws": "global.anthropic.claude-sonnet-5",
         "openrouter": "anthropic/claude-sonnet-5",
+        "openrouter-haiku": "anthropic/claude-haiku-4.5",
     }
     assert settings == ModelConfiguration(
         provider="codex",
         agents={
             "executor": AgentModelSettings(
                 models=executor_models,
-                reasoning={"codex": "medium", "openrouter": "high"},
+                reasoning={
+                    "codex": "medium",
+                    "openrouter": "high",
+                    "openrouter-haiku": "medium",
+                },
             ),
             "hook": AgentModelSettings(
                 models=hook_models,
-                reasoning={"codex": "medium", "openrouter": "high"},
+                reasoning={
+                    "codex": "medium",
+                    "openrouter": "high",
+                    "openrouter-haiku": "medium",
+                },
             ),
         },
     )

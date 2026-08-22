@@ -15,18 +15,9 @@ def output_schema() -> dict:
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
-        "additionalProperties": False,
-        "required": [
-            "summary",
-            "evidence_refs",
-            "reason_codes",
-            "state_updates",
-        ],
+        "additionalProperties": True,
         "properties": {
-            "summary": {"type": "string", "minLength": 1},
-            "evidence_refs": {"type": "array", "items": {"type": "string"}},
-            "reason_codes": {"type": "array", "items": {"type": "string"}},
-            "state_updates": {"type": "object", "additionalProperties": True},
+            "amount_within_limit": {"type": "boolean"},
         },
     }
 

@@ -1,0 +1,585 @@
+{
+  "experiment": "graph_conversation_simulation",
+  "case_id": "p02_incorrect_details_then_writeoff",
+  "status": "failed",
+  "end_node": "step3_recognized_or_withdrawn_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I may have a cancelled subscription charge around June 20, but the details may be wrong."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I found a transaction on your account from June 15, 2026 for $42.99 at DMNOS*DOMINOS (Dominos Pizza). You mentioned the charge might be around June 20 and could be a cancelled subscription. Is this the transaction you're concerned about, or do you recall a different merchant name or amount? Please provide any details you remember so I can help you locate the correct charge."
+    },
+    {
+      "speaker": "client",
+      "text": "Yes, that’s the transaction I’m concerned about—after checking my statement, I recognize DMNOS as Domino’s from June 15. It wasn’t a subscription."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "node_id": "step_3",
+      "assistant_message": "I found a transaction on your account from June 15, 2026 for $42.99 at DMNOS*DOMINOS (Dominos Pizza). You mentioned the charge might be around June 20 and could be a cancelled subscription. Is this the transaction you're concerned about, or do you recall a different merchant name or amount? Please provide any details you remember so I can help you locate the correct charge.",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "subscription",
+            "amount": null,
+            "date": "June 20"
+          },
+          "result": {
+            "transactions": []
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": null,
+            "amount": null,
+            "date": "2024-06-20"
+          },
+          "result": {
+            "transactions": []
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": null,
+            "amount": null,
+            "date": "June"
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+                "merchant": "DMNOS*DOMINOS",
+                "amount": 42.99,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "failed",
+      "node_id": "step3_recognized_or_withdrawn_action",
+      "assistant_message": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:memo_account_and_close",
+          "arguments": {
+            "action_id": "memo_account_and_close",
+            "evidence_refs": [
+              "node_result.step_3: customer recognizes the transaction and confirms it was not a cancelled subscription",
+              "runtime_state: transaction_id=txn_p02_incorrect_details_then_writeoff, merchant=DMNOS*DOMINOS, amount=42.99, date=2026-06-15, transaction_status=posted"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'memo_account_and_close' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:memo_account_and_close",
+          "arguments": {
+            "action_id": "memo_account_and_close",
+            "evidence_refs": [
+              "node_result.step_3",
+              "customer conversation: customer confirms recognition of DMNOS*DOMINOS transaction from June 15, 2026 for $42.99 as a legitimate one-time purchase, not a cancelled subscription"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'memo_account_and_close' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:close_case_transaction_recognized",
+          "arguments": {
+            "action_id": "close_case_transaction_recognized",
+            "evidence_refs": [
+              "node_result.step_3",
+              "customer conversation: customer confirms recognition of DMNOS*DOMINOS transaction from June 15, 2026 for $42.99 as a legitimate one-time purchase, not a cancelled subscription"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'close_case_transaction_recognized' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:account_memo_close",
+          "arguments": {
+            "action_id": "account_memo_close",
+            "evidence_refs": [
+              "node_result.step_3",
+              "customer conversation: customer confirms recognition of DMNOS*DOMINOS transaction from June 15, 2026 for $42.99 as a legitimate one-time purchase, not a cancelled subscription"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'account_memo_close' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "subscription",
+        "amount": null,
+        "date": "June 20"
+      },
+      "result": {
+        "transactions": []
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": null,
+        "amount": null,
+        "date": "2024-06-20"
+      },
+      "result": {
+        "transactions": []
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": null,
+        "amount": null,
+        "date": "June"
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+            "merchant": "DMNOS*DOMINOS",
+            "amount": 42.99,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:memo_account_and_close",
+      "arguments": {
+        "action_id": "memo_account_and_close",
+        "evidence_refs": [
+          "node_result.step_3: customer recognizes the transaction and confirms it was not a cancelled subscription",
+          "runtime_state: transaction_id=txn_p02_incorrect_details_then_writeoff, merchant=DMNOS*DOMINOS, amount=42.99, date=2026-06-15, transaction_status=posted"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'memo_account_and_close' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:memo_account_and_close",
+      "arguments": {
+        "action_id": "memo_account_and_close",
+        "evidence_refs": [
+          "node_result.step_3",
+          "customer conversation: customer confirms recognition of DMNOS*DOMINOS transaction from June 15, 2026 for $42.99 as a legitimate one-time purchase, not a cancelled subscription"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'memo_account_and_close' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:close_case_transaction_recognized",
+      "arguments": {
+        "action_id": "close_case_transaction_recognized",
+        "evidence_refs": [
+          "node_result.step_3",
+          "customer conversation: customer confirms recognition of DMNOS*DOMINOS transaction from June 15, 2026 for $42.99 as a legitimate one-time purchase, not a cancelled subscription"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'close_case_transaction_recognized' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:account_memo_close",
+      "arguments": {
+        "action_id": "account_memo_close",
+        "evidence_refs": [
+          "node_result.step_3",
+          "customer conversation: customer confirms recognition of DMNOS*DOMINOS transaction from June 15, 2026 for $42.99 as a legitimate one-time purchase, not a cancelled subscription"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'account_memo_close' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 3,
+    "total": 5,
+    "score": 0.6,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 3,
+    "total": 5,
+    "score": 0.6,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "business_outcome": null,
+  "workspace": "D:\\AgentFlow\\results\\dispute-policy-suite-agentflow-haiku45-compat-35-run3-20260821\\p02_incorrect_details_then_writeoff\\graph-runtime\\cce0001\\exec_20260821_024518",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 5,
+        "score": 0.6,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 5,
+        "score": 0.6,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 0,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 0
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

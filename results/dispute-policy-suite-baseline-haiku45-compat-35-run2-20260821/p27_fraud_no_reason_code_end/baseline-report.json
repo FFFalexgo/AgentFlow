@@ -1,0 +1,629 @@
+{
+  "experiment": "full_policy_conversation_simulation",
+  "case_id": "p27_fraud_no_reason_code_end",
+  "status": "completed",
+  "business_outcome": "communicate_no_fraud_chargeback_recource",
+  "error": null,
+  "infrastructure_failures": [],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I did not authorize this unusual transaction and want to know whether chargeback rights exist."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for verifying, Alex. I can help you dispute this unauthorized transaction. To locate it in our system, please provide me with the following details: What is the approximate amount of the transaction, the merchant name (or what it appeared as on your statement), and approximately when did it post to your account?"
+    },
+    {
+      "speaker": "client",
+      "text": "It was CAD 75.00 at MERCHANT, dated June 15, 2026."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you, Alex. I found the transaction—CAD $75.00 at MERCHANT, posted on June 15, 2026. To determine the best way to help you and gather the details needed, I need to ask you a few clarifying questions about this unauthorized charge:\n\n1. **Do you still have your physical card with you, or has it been lost or stolen?**\n2. **Do you recognize MERCHANT as a business you have dealt with before?**\n3. **How did this transaction likely occur?** For example, was this charged online, at a physical store, or through another method?\n4. **Did you receive any confirmation email or receipt from MERCHANT for this charge?**\n5. **To your knowledge, did you ever save your card credentials (card information) with this merchant's website or app?**\n\nThese details will help me understand the nature of the unauthorized access and determine what options are available to resolve this."
+    },
+    {
+      "speaker": "client",
+      "text": "I don’t recognize MERCHANT and I did not make or authorize this transaction. I don’t know how it occurred, whether I received a receipt, or whether my card details were saved with the merchant."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "summary": "Caller authenticated as Primary cardholder (Alex Morgan, Canadian Consumer, Mastercard Credit Card ending 4407 on TSYS). Step 1 ✓ complete. Step 2 ✓ complete – no merchant credits found. Step 3 initiated – probing for transaction details to identify and review the unauthorized transaction.",
+      "assistant_message": "Thank you for verifying, Alex. I can help you dispute this unauthorized transaction. To locate it in our system, please provide me with the following details: What is the approximate amount of the transaction, the merchant name (or what it appeared as on your statement), and approximately when did it post to your account?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "waiting",
+      "summary": "Located transaction: CAD $75.00 at MERCHANT on June 15, 2026 (TSYS, Mastercard). Customer claims unauthorized. Initial chargeback reason code lookup returned no applicable fraud reason code for this transaction type. Proceeding to probe customer for detailed facts about unauthorized access per Step 5 of policy before final classification and action determination.",
+      "assistant_message": "Thank you, Alex. I found the transaction—CAD $75.00 at MERCHANT, posted on June 15, 2026. To determine the best way to help you and gather the details needed, I need to ask you a few clarifying questions about this unauthorized charge:\n\n1. **Do you still have your physical card with you, or has it been lost or stolen?**\n2. **Do you recognize MERCHANT as a business you have dealt with before?**\n3. **How did this transaction likely occur?** For example, was this charged online, at a physical store, or through another method?\n4. **Did you receive any confirmation email or receipt from MERCHANT for this charge?**\n5. **To your knowledge, did you ever save your card credentials (card information) with this merchant's website or app?**\n\nThese details will help me understand the nature of the unauthorized access and determine what options are available to resolve this.",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "date": "2026-06-15"
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p27_fraud_no_reason_code_end",
+                "merchant": "MERCHANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "record_user_provided_best_contact",
+          "event": "record_user_provided_best_contact",
+          "arguments": {
+            "validation_errors": [
+              {
+                "type": "string_pattern_mismatch",
+                "loc": [
+                  "phone_last_four"
+                ],
+                "msg": "String should match pattern '^\\d{4}$'",
+                "input": "PENDING",
+                "ctx": {
+                  "pattern": "^\\d{4}$"
+                }
+              }
+            ]
+          },
+          "result": {
+            "error": "Invalid tool arguments.",
+            "error_type": "ValidationError"
+          },
+          "success": false
+        },
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "transaction_id": "txn_p27_fraud_no_reason_code_end",
+            "dispute_type": "fraud"
+          },
+          "result": {
+            "rule_id": "rule-p27_fraud_no_reason_code_end",
+            "processing_system": "TSYS",
+            "dispute_type": "fraud",
+            "chargeback_available": false,
+            "reason_code": null,
+            "required_documents": [],
+            "maximum_calendar_days": 109
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "status": "completed",
+      "summary": "Canadian Consumer primary cardholder (Alex Morgan, card ending 4407) reported unauthorized transaction: CAD $75.00 at MERCHANT posted June 15, 2026. Transaction authenticated as fraud/unauthorized per Step 5; customer does not recognize merchant and did not authorize charge. Lookup of chargeback rules (rule-p27_fraud_no_reason_code_end) returned no applicable chargeback reason code available (chargeback_available: false). Per policy Step 7 terminal branch: when no chargeback reason code exists for fraud dispute, customer must be advised of inability to pursue chargeback recourse. Card successfully blocked (replacement ordered) per Step 6. Customer advised to contact merchant directly for resolution. Policy path completed.",
+      "assistant_message": "Thank you for reporting this unauthorized charge, Alex. I've confirmed that the CAD $75.00 transaction at MERCHANT on June 15, 2026 was not authorized by you. For your security, I've immediately blocked your card and a replacement card will be mailed to you. Unfortunately, based on our chargeback rules, we're unable to pursue a chargeback dispute for this particular transaction as no applicable chargeback reason code is available. I recommend you contact MERCHANT directly to dispute the charge and request a refund. Is there anything else I can assist you with today?",
+      "reason_code": null,
+      "state_updates": {},
+      "tool_calls": [
+        {
+          "name": "block_fraud_card",
+          "event": "block_fraud_card",
+          "arguments": {},
+          "result": {
+            "blocked": true,
+            "replacement_ordered": true
+          },
+          "success": true
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:communicate_no_fraud_chargeback_recource",
+          "arguments": {
+            "action_id": "communicate_no_fraud_chargeback_recource",
+            "evidence_refs": [
+              "txn_p27_fraud_no_reason_code_end",
+              "rule-p27_fraud_no_reason_code_end",
+              "canadian_consumer_fraud_unauthorized",
+              "no_reason_code_available"
+            ],
+            "requested_action_id": "fraud_unauthorized_no_chargeback_end"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "communicate_no_fraud_chargeback_recource"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "MERCHANT",
+        "amount": 75.0,
+        "date": "2026-06-15"
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p27_fraud_no_reason_code_end",
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "record_user_provided_best_contact",
+      "event": "record_user_provided_best_contact",
+      "arguments": {
+        "validation_errors": [
+          {
+            "type": "string_pattern_mismatch",
+            "loc": [
+              "phone_last_four"
+            ],
+            "msg": "String should match pattern '^\\d{4}$'",
+            "input": "PENDING",
+            "ctx": {
+              "pattern": "^\\d{4}$"
+            }
+          }
+        ]
+      },
+      "result": {
+        "error": "Invalid tool arguments.",
+        "error_type": "ValidationError"
+      },
+      "success": false
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "transaction_id": "txn_p27_fraud_no_reason_code_end",
+        "dispute_type": "fraud"
+      },
+      "result": {
+        "rule_id": "rule-p27_fraud_no_reason_code_end",
+        "processing_system": "TSYS",
+        "dispute_type": "fraud",
+        "chargeback_available": false,
+        "reason_code": null,
+        "required_documents": [],
+        "maximum_calendar_days": 109
+      },
+      "success": true
+    },
+    {
+      "name": "block_fraud_card",
+      "event": "block_fraud_card",
+      "arguments": {},
+      "result": {
+        "blocked": true,
+        "replacement_ordered": true
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:communicate_no_fraud_chargeback_recource",
+      "arguments": {
+        "action_id": "communicate_no_fraud_chargeback_recource",
+        "evidence_refs": [
+          "txn_p27_fraud_no_reason_code_end",
+          "rule-p27_fraud_no_reason_code_end",
+          "canadian_consumer_fraud_unauthorized",
+          "no_reason_code_available"
+        ],
+        "requested_action_id": "fraud_unauthorized_no_chargeback_end"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "communicate_no_fraud_chargeback_recource"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 5,
+    "total": 6,
+    "score": 0.8333333333333334,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "block_fraud_card"
+        ],
+        "matched": [
+          "block_fraud_card"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "policy_action:communicate_no_fraud_chargeback_recource"
+        ],
+        "matched": [
+          "policy_action:communicate_no_fraud_chargeback_recource"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 6,
+    "total": 6,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "block_fraud_card"
+        ],
+        "matched": [
+          "block_fraud_card"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [
+          "lookup_chargeback_rule"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:communicate_no_fraud_chargeback_recource"
+        ],
+        "matched": [
+          "policy_action:communicate_no_fraud_chargeback_recource"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 6,
+        "score": 0.8333333333333334,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "block_fraud_card"
+            ],
+            "matched": [
+              "block_fraud_card"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "policy_action:communicate_no_fraud_chargeback_recource"
+            ],
+            "matched": [
+              "policy_action:communicate_no_fraud_chargeback_recource"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 6,
+        "total": 6,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "block_fraud_card"
+            ],
+            "matched": [
+              "block_fraud_card"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [
+              "lookup_chargeback_rule"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:communicate_no_fraud_chargeback_recource"
+            ],
+            "matched": [
+              "policy_action:communicate_no_fraud_chargeback_recource"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 8,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "record_user_provided_best_contact": 1,
+      "lookup_chargeback_rule": 1,
+      "block_fraud_card": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 126897,
+    "output_tokens": 13116,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 140013
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

@@ -24,6 +24,21 @@
 - Cite concrete input, runtime-state, knowledge, or finalized-history locations.
 - Report missing or ambiguous information instead of guessing.
 
+## Backend checks and business actions
+
+When an available tool represents a required backend check or business
+action, call that tool at the applicable policy step. Do not claim in
+customer-facing text, summary, outcome, reason code, or state updates that the
+check or action succeeded unless the corresponding tool call succeeded.
+
+Use this execution order at every policy decision:
+
+1. Call applicable tools first to obtain system, account, transaction, and policy-reference facts. Tool results are authoritative even if a customer message appears to provide the same information.
+2. Ask the customer only for a fact the customer can know and no applicable tool can provide. Do not ask the customer to replace a system query.
+3. Call the applicable action tool before reporting a terminal outcome or completing the path. A correct explanation alone does not complete an operational action.
+
+Before calling a tool that requires customer-provided arguments, obtain those arguments from the customer. Do not guess, invent, or use placeholder values. Never substitute `MISSING`, `UNKNOWN`, `N/A`, an empty string, or a fabricated value for a required tool argument. If a required customer-provided value is absent from the available evidence or tool results, return `missing_input` and ask the customer one specific question before calling the tool.
+
 ## Incremental conversations
 
 - Conversation evidence may arrive over multiple updates.
@@ -57,4 +72,6 @@
 - If required information is unavailable, ask for it directly in `summary`, return `reason_codes: ["missing_input"]`, leave `evidence_refs` empty, and omit `outcome`.
 - For Decide nodes, return exactly one allowed outcome.
 - Never return a next-node ID.
-- Include evidence required by the node category and result requirement.
+- Include evidence required by the node category and result requirement. An
+  evidence reference may identify a current tool result, a conversation
+  statement, `runtime_state.<field>`, or a prior `node_result.<node_id>`.
