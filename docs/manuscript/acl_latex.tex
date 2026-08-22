@@ -113,20 +113,69 @@ Policy-governed agents must interpret case evidence while following an authorize
 \section{Introduction}
 \label{sec:introduction}
 
-Large language models (LLMs) are increasingly deployed as agents that do more than generate text: they interleave reasoning with actions, coordinate with users, and update external state across multi-turn tasks. Recent work addresses tool use, workflow orchestration, and reliable task completion \citep{erdogan2025planandact,chen2025shieldagent}. These capabilities are necessary but not sufficient for production. In regulated and operational settings, an agent is not free to reach a correct outcome by any convenient path. Its behavior is governed by heterogeneous instructions, such as policies, standard operating procedures (SOPs), and manuals, which may be long and stateful. The agent must gather the evidence required by each decision and invoke skills and tools only at the steps where they are permitted. The challenge is thus not only whether the agent can reason, but whether it can remain on the authorized procedure while the amount of governing context grows.
+Large language models (LLMs) can interpret natural-language instructions,
+interact with users, and invoke external tools, bringing end-to-end
+automation of policy-bound workflows increasingly within reach. Agents are
+already used in customer service, case review, document auditing, and other
+operational settings where actions must follow organizational rules.
+However, many real-world policies are not flat collections of instructions.
+They define complex procedures with long dependency chains, conditional
+branches, jumps between subprocedures, and distinct steps for information
+gathering, decision making, and action execution.
 
-Consider credit-card dispute handling, where decisions may depend on a lengthy dispute policy, chargeback guidance, product-specific procedures, and cross-references. As a case unfolds, the agent must connect changing information about caller authority, transaction circumstances, and available documentation to fraud classifications, chargeback reason codes, time limits, and exceptions across documents while preserving prior decisions. Without stable structure, it reconstructs the governing rule and procedural state at each turn. As context grows, relevant requirements compete with other instructions and observations \citep{liu2024lost}. Steps may be omitted, misrouted, or completed without sufficient evidence, and unvalidated judgments may propagate. Governing documents are therefore not merely prompt content. They define an executable task comprising decisions, evidence obligations, state dependencies, and permitted capabilities.
+Such procedural complexity creates a fundamental reliability challenge.
+The correct next action depends not only on the latest user message, but
+also on which branch is active, which prerequisites have been satisfied,
+what information remains missing, and which actions have already been
+performed. An agent may therefore choose an action that is locally
+reasonable but procedurally invalid: it may skip a required check, invoke a
+later-stage tool too early, enter the wrong branch, or become stuck in a
+repeated tool-use loop.
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{mortgage_process_comparison.png}
-\caption{Credit-card dispute execution under a monolithic agent and STAGE. The monolithic agent jointly interprets policy, case evidence, and tools, leaving procedural state and evidence checks implicit (left). STAGE constructs and freezes a human-reviewed execution graph offline, then uses policy-scoped nodes to validate evidence, constrain capabilities, route decisions, and record execution online (right). This schematic illustrates the architecture rather than an evaluated deployment.}
-\label{fig:mortgage-production-comparison}
-\end{figure*}
+Most general-purpose agents execute these workflows monolithically. The
+complete policy, interaction history, and available tools are placed in the
+model context, leaving the LLM responsible for both semantic reasoning and
+global workflow control. As procedures become longer and more conditional,
+the model must repeatedly reconstruct the current state from text, allowing
+routing errors to accumulate across steps. Adding more instructions to a
+flat prompt provides little control, while action gates can reject some
+invalid calls but do not determine which procedure is active or which step
+should occur next.
 
-This setting raises a central design question: which parts of policy execution require model judgment, and which should be controlled by the system? An LLM is useful for interpreting rules and assessing case evidence. However, the current procedural stage, permitted capabilities, and completion requirements can be defined explicitly. When both responsibilities are placed inside one agent loop, the model must reason about the case while also deciding how the procedure should advance. We instead separate local semantic reasoning from execution control through \emph{graph-structured execution}, as illustrated in Figure~\ref{fig:mortgage-production-comparison}. The governing instructions are represented as a executable contract. Each node defines a bounded task. The model reasons within the node and a deterministic coordinator validates the result and controls routing. In short, \textit{the LLM owns local meaning while code owns control}. By encoding task focus, procedural state, permitted capabilities, and compliance requirements at each node, the executable graph supports reliable policy execution as complexity grows.
+We introduce \textsc{Stage}, a graph-structured framework for reliable
+execution of complex policies. \textsc{Stage} represents a policy as
+explicit action and decision nodes connected by valid transitions. Each
+node receives only the context, state, and tools required for its local
+responsibility. Decision nodes produce structured routing outputs, while
+action nodes expose only operations valid at the current step. A
+deterministic coordinator maintains global procedural state, enforces
+prerequisites, and selects the next node.
 
-Accordingly, we make three contributions. First, we introduce STAGE, an executable-graph framework that combines source-grounded, policy-scoped node contracts with deterministic control. Second, we implement a compliance-carrying runtime that validates typed local judgments before execution advances. Third, we evaluate STAGE against monolithic full-policy execution and use fixed-graph ablations to isolate the effects of policy scoping and authored node instructions.
+The graph is therefore more than a collection of gates: it is an executable
+representation of the policy's control structure. Long procedures are
+decomposed into bounded local tasks, branches and non-local jumps become
+explicit transitions, and decision making is separated from action
+execution. This division leaves semantic interpretation to the LLM while
+moving global routing and transition validity outside the model. As a
+result, \textsc{Stage} is particularly designed for long, branching, and
+state-dependent workflows in which procedural correctness cannot be
+reduced to a single final decision.
+
+Our contributions are threefold. First, we identify procedural complexity,
+including long dependencies, conditional branching, non-local transitions,
+and mixed decision and action steps, as a central source of unreliability
+in policy-following agents. Second, we introduce \textsc{Stage}, which
+externalizes policy control into an executable graph with locally scoped
+nodes and deterministic coordination. Third, its structured traces localize
+failures to explicit nodes and transitions, making complex workflows easier
+to inspect, diagnose, and improve.
+
+We deploy and evaluate \textsc{Stage} on Smart Dispute, an internal
+industrial workflow, and on three public policy-following benchmarks.
+\textsc{Stage} consistently improves execution reliability, with the
+largest gains on deeper and more conditional workflows; the same trend is
+reproduced on the public benchmarks, supporting generalization beyond our
+deployment.
 
 \section{Problem Formulation}
 \label{sec:problem}
@@ -228,6 +277,155 @@ For RQ1, we report benchmark-native task success, control conformance, and repea
 
 % TODO: report per-domain task counts, trial counts, sampling parameters,
 % turn and attempt budgets, and the confidence-interval procedure once frozen.
+
+\section{Results}
+\label{sec:results}
+
+We report single-run success (\(\mathrm{Pass}^1\)), three-run reliability (\(\mathrm{Pass}^3\)), and average token consumption. \(\mathrm{Pass}^3\) requires the same case to be completed successfully in all three runs and therefore measures reliability beyond average task accuracy. Table~\ref{tab:success-reliability} reports the success and reliability results.
+
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}llrrr|rrr@{}}
+\hline
+& & \multicolumn{3}{c|}{\(\mathbf{Pass^1}\) (\%)}
+& \multicolumn{3}{c}{\(\mathbf{Pass^3}\) (\%)} \\
+\textbf{Benchmark} & \textbf{Model}
+& \textbf{Base} & \textbf{STAGE} & \(\mathbf{\Delta}\)
+& \textbf{Base} & \textbf{STAGE} & \(\mathbf{\Delta}\) \\
+\hline
+Referral Abuse
+& GPT-5.6 Luna
+& 94.0 & \textbf{98.0} & +4.0
+& 88.0 & \textbf{95.5} & +7.5 \\
+& Claude Haiku 4.5
+& 91.0 & \textbf{98.0} & +7.0
+& 79.0 & \textbf{88.5} & +9.5 \\
+& Claude Sonnet 5
+& \textbf{100.0} & 99.5 & \(-0.5\)
+& \textbf{99.0} & \textbf{99.0} & 0.0 \\
+& DeepSeek V4 Flash
+& 98.5 & \textbf{99.0} & +0.5
+& 95.5 & \textbf{97.0} & +1.5 \\
+\hline
+\(\tau^2\)-bench Telecom
+& GPT-5.6 Luna
+& 47.5 & \textbf{90.0} & +42.5
+& 32.5 & \textbf{87.5} & +55.0 \\
+& Claude Haiku 4.5
+& 55.0 & \textbf{72.5} & +17.5
+& 25.0 & \textbf{50.0} & +25.0 \\
+& Claude Sonnet 5
+& 80.0 & \textbf{95.0} & +15.0
+& 70.0 & \textbf{80.0} & +10.0 \\
+& DeepSeek V4 Flash
+& 67.5 & \textbf{82.5} & +15.0
+& 45.0 & \textbf{52.5} & +7.5 \\
+\hline
+\(\tau^2\)-bench Retail
+& Claude Haiku 4.5
+& 52.5 & \textbf{60.0} & +7.5
+& 27.5 & \textbf{45.0} & +17.5 \\
+& Claude Sonnet 5
+& 55.7 & \textbf{65.0} & +9.3
+& 47.5 & \textbf{62.5} & +15.0 \\
+\hline
+Smart Dispute
+& Claude Haiku 4.5
+& 14.3 & \textbf{74.3} & +60.0
+& 11.4 & \textbf{68.6} & +57.2 \\
+& Claude Sonnet 5
+& 42.9 & \textbf{88.6} & +45.7
+& 14.3 & \textbf{80.0} & +65.7 \\
+\hline
+\end{tabular}
+\caption{Single-run task success and repeated-run reliability. \(\mathrm{Pass}^1\) denotes single-run success, while \(\mathrm{Pass}^3\) requires successful completion in all three runs. \(\Delta\) is the absolute percentage-point difference between STAGE and the baseline. Retail includes only models with complete results under both conditions.}
+\label{tab:success-reliability}
+\end{table*}
+
+\subsection{Task Success and Repeated-Run Reliability}
+\label{sec:success-results}
+
+\paragraph{Smart Dispute.}
+Smart Dispute provides the most demanding evaluation, with 26 nodes, nine decisions, and execution paths of up to 15 steps. STAGE produces large gains for both models. With Haiku, \(\mathrm{Pass}^1\) increases from 14.3\% to 74.3\%, while \(\mathrm{Pass}^3\) rises from 11.4\% to 68.6\%. With Sonnet, \(\mathrm{Pass}^1\) increases from 42.9\% to 88.6\%, and \(\mathrm{Pass}^3\) from 14.3\% to 80.0\%. The particularly large improvement in \(\mathrm{Pass}^3\) shows that graph-structured execution improves not only isolated task completion but also repeated-run reliability on long policy-governed workflows.
+
+\paragraph{Public benchmarks.}
+The public benchmarks show how this benefit changes with procedural complexity. Referral Abuse follows a relatively constrained six-stage sequence, and its stronger baselines are already close to ceiling. STAGE therefore provides its clearest gains for the weaker models: Luna's \(\mathrm{Pass}^3\) increases from 88.0\% to 95.5\%, while Haiku improves from 79.0\% to 88.5\%. Sonnet and DeepSeek remain near saturation under both conditions, leaving little headroom for further improvement.
+
+Retail contains only five nodes and one decision and consequently shows more moderate gains. With Haiku, \(\mathrm{Pass}^1\) increases from 52.5\% to 60.0\%, while \(\mathrm{Pass}^3\) rises from 27.5\% to 45.0\%. With Sonnet, \(\mathrm{Pass}^3\) increases from 47.5\% to 62.5\%. Thus, even on a shallow graph, explicit procedural state makes successful execution more reproducible.
+
+The advantage becomes substantially larger on Telecom, whose 13-node graph requires deeper routing and coordination between agent and user actions. Luna's \(\mathrm{Pass}^1\) increases from 47.5\% to 90.0\%, while \(\mathrm{Pass}^3\) rises from 32.5\% to 87.5\%. Haiku improves from 55.0\% to 72.5\% on \(\mathrm{Pass}^1\) and from 25.0\% to 50.0\% on \(\mathrm{Pass}^3\). Gains remain visible for Sonnet and DeepSeek. Across the benchmarks, the strongest improvements therefore occur on Telecom and Smart Dispute, where longer paths and conditional routing create more opportunities for a monolithic agent to lose procedural state.
+
+\subsection{Effect of Execution-Chain Length}
+\label{sec:chain-length-results}
+
+The Smart Dispute chain-length analysis further isolates the effect of procedural depth. With Sonnet, STAGE raises accuracy from 47\% to 98\% on short chains, from 40\% to 100\% on medium chains, and from 19\% to 59\% on long chains. The error decomposition shows that STAGE nearly eliminates failures occurring during workflow traversal. The remaining errors on long chains are concentrated at the terminal stage, indicating that deterministic coordination prevents most error accumulation but cannot by itself guarantee a correct final judgment.
+
+These results support the separation between semantic reasoning and procedural control. As paths grow longer, the baseline must repeatedly reconstruct both the current policy judgment and its position in the procedure. STAGE instead preserves the execution state explicitly, allowing the model to focus on the bounded judgment at the current node.
+
+\subsection{Post-Generation Optimization}
+\label{sec:post-generation-optimization}
+
+The Smart Dispute graph used for the main results was evaluated exactly as generated, without post-generation manual adjustment. In a separate diagnostic experiment, we used its node-localized execution traces and error messages to perform one targeted revision round, after which task accuracy increased to 94\%. This refined result is not included in the main results, but it illustrates an additional benefit of the structured design: failures are attached to explicit nodes, transitions, and typed outputs, making them easier to diagnose and correct than failures embedded in a monolithic trajectory.
+
+\subsection{Token Consumption}
+\label{sec:token-results}
+
+Table~\ref{tab:token-consumption} reports average input and output token consumption. The reliability gains involve a model- and workflow-dependent token trade-off. STAGE executes multiple node-scoped calls, which generally increases output-token consumption, while accumulated input consumption depends on path length, model behavior, and context reuse. The increase is substantial in several public-model settings, showing that the current implementation should be understood primarily as a reliability and control mechanism rather than a token-reduction method.
+
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}llrr|rr@{}}
+\hline
+& & \multicolumn{2}{c|}{\textbf{Output tokens}}
+& \multicolumn{2}{c}{\textbf{Input tokens}} \\
+\textbf{Benchmark} & \textbf{Model}
+& \textbf{Base} & \textbf{STAGE}
+& \textbf{Base} & \textbf{STAGE} \\
+\hline
+Referral Abuse
+& GPT-5.6 Luna
+& 0.68 & 2.70 & 35.39 & 152.21 \\
+& Claude Haiku 4.5
+& 1.61 & 15.99 & 9.86 & 81.92 \\
+& Claude Sonnet 5
+& 1.78 & 3.74 & 14.07 & 70.48 \\
+& DeepSeek V4 Flash
+& 2.68 & 11.29 & 14.15 & 97.36 \\
+\hline
+\(\tau^2\)-bench Telecom
+& GPT-5.6 Luna
+& 2.40 & 5.57 & 253.15 & \textbf{209.47} \\
+& Claude Haiku 4.5
+& 2.89 & 10.53 & 254.78 & 1173.36 \\
+& Claude Sonnet 5
+& 1.85 & 5.52 & 283.09 & 377.26 \\
+& DeepSeek V4 Flash
+& 3.29 & 10.51 & 193.94 & 1344.41 \\
+\hline
+\(\tau^2\)-bench Retail
+& Claude Haiku 4.5
+& 1.90 & 3.58 & 130.72 & 311.15 \\
+& Claude Sonnet 5
+& 1.58 & 3.22 & 146.80 & 216.67 \\
+\hline
+Smart Dispute
+& Claude Haiku 4.5
+& 3.61 & 3.67 & 68.73 & 78.91 \\
+& Claude Sonnet 5
+& 1.81 & 4.65 & 153.23 & \textbf{96.76} \\
+\hline
+\end{tabular}
+\caption{Average input and output tokens per case, reported in thousands of tokens. Bold input-token values identify settings in which STAGE consumes fewer input tokens than the corresponding baseline. Token consumption is reported as a runtime characteristic rather than the primary optimization objective.}
+\label{tab:token-consumption}
+\end{table*}
+
+The trade-off is not universal. On Telecom, Luna's average input consumption decreases by 17.3\%, from 253.15K to 209.47K tokens per case, while its \(\mathrm{Pass}^3\) increases by 55 percentage points. On Smart Dispute with Sonnet, input consumption decreases by 36.9\%, from 153.23K to 96.76K, alongside an increase in \(\mathrm{Pass}^3\) from 14.3\% to 80.0\%. These cases show that node-scoped context can offset coordination overhead when it prevents long or repeated reasoning over the full policy. Improving cache reuse and consolidating simple nodes remain opportunities for further efficiency gains.
 
 \section{Related Work}
 \label{sec:related-work}
