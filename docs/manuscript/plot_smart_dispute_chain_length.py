@@ -73,36 +73,19 @@ def dashed_line(
 
 def main() -> None:
     """Render the Smart Dispute outcome-composition figure."""
-    width, height = 2048, 1024
+    width, height = 2048, 800
     image = Image.new("RGB", (width, height), "white")
     draw = ImageDraw.Draw(image)
 
     foreground = "#161616"
-    secondary = "#53627A"
     grid = "#B8C1CD"
     axis = "#333333"
-    title_font = font(42, bold=True)
-    subtitle_font = font(24)
     panel_font = font(27)
     axis_font = font(20)
     value_font = font(20, bold=True)
     legend_font = font(22)
-    note_font = font(18)
 
-    draw.text(
-        (108, 20),
-        "Mean accuracy and error composition by model, method, and chain length",
-        font=title_font,
-        fill=foreground,
-    )
-    draw.text(
-        (108, 72),
-        "Aggregate of three runs per model–method combination.",
-        font=subtitle_font,
-        fill=secondary,
-    )
-
-    plot_top, plot_bottom = 205, 760
+    plot_top, plot_bottom = 82, 580
     panel_lefts = (108, 775, 1442)
     panel_width = 590
     bar_width = 105
@@ -112,11 +95,11 @@ def main() -> None:
     for panel_index, (title, cases_per_run, rows) in enumerate(PANELS):
         panel_left = panel_lefts[panel_index]
         panel_right = panel_left + panel_width
-        centered(draw, panel_left + panel_width / 2, 132, title, panel_font, foreground)
+        centered(draw, panel_left + panel_width / 2, 14, title, panel_font, foreground)
         centered(
             draw,
             panel_left + panel_width / 2,
-            164,
+            46,
             f"n={cases_per_run} cases per run",
             panel_font,
             foreground,
@@ -154,7 +137,7 @@ def main() -> None:
                         (x1, round(y1), x2, round(current_bottom)),
                         fill=color,
                         outline="#8C4A3C" if color != COLORS[0] else "#285B91",
-                        width=2,
+                        width=1,
                     )
                     if percentage >= 5:
                         label = f"{percentage:.0f}%"
@@ -170,25 +153,37 @@ def main() -> None:
                         )
                 current_bottom = y1
 
-            centered(draw, x1 + bar_width / 2, 780, model, axis_font, foreground)
-            centered(draw, x1 + bar_width / 2, 806, method, axis_font, foreground)
+            method_label = "STAGE" if method == "AgentFlow" else "Baseline"
+            centered(draw, x1 + bar_width / 2, 594, method_label, axis_font, foreground)
+
+        pair_centers = (
+            panel_left + (bar_offsets[0] + bar_offsets[1] + bar_width) / 2,
+            panel_left + (bar_offsets[2] + bar_offsets[3] + bar_width) / 2,
+        )
+        pair_bounds = (
+            (panel_left + bar_offsets[0], panel_left + bar_offsets[1] + bar_width),
+            (panel_left + bar_offsets[2], panel_left + bar_offsets[3] + bar_width),
+        )
+        for pair_center, (pair_left, pair_right), model in zip(
+            pair_centers,
+            pair_bounds,
+            ("Haiku 4.5", "Sonnet 5"),
+        ):
+            draw.line((pair_left, 625, pair_right, 625), fill="#9A9A9A", width=1)
+            centered(draw, pair_center, 632, model, axis_font, foreground)
 
     vertical_label = Image.new("RGBA", (430, 46), (255, 255, 255, 0))
     vertical_draw = ImageDraw.Draw(vertical_label)
     vertical_draw.text((0, 6), "Percentage of outcomes", font=axis_font, fill=foreground)
     rotated_label = vertical_label.rotate(90, expand=True)
-    image.paste(rotated_label, (15, 360), rotated_label)
+    label_y = round((plot_top + plot_bottom - rotated_label.height) / 2)
+    image.paste(rotated_label, (15, label_y), rotated_label)
 
-    legend_y = 872
+    legend_y = 724
     for start, label, color in zip((650, 900, 1210), LEGEND_LABELS, COLORS):
         draw.rectangle((start, legend_y, start + 40, legend_y + 18), fill=color)
         draw.text((start + 56, legend_y - 5), label, font=legend_font, fill=foreground)
 
-    note = (
-        "Path error = run finished but required path/order failed; it takes priority over terminal correctness. "
-        "Execution/end error = no finish/process failure, or wrong terminal without a path error."
-    )
-    centered(draw, width / 2, 960, note, note_font, secondary)
     image.save(OUTPUT_PATH, dpi=(180, 180))
 
 
