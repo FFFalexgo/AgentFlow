@@ -107,128 +107,45 @@
 % ============================================================================
 
 \begin{abstract}
-Policy-governed agents must interpret case evidence while following an authorized procedure. We present STAGE, an executable-graph framework that confines model judgment to policy-scoped nodes while placing procedural control in deterministic code. At each node, the model receives task-relevant policy context and returns a typed result, while the coordinator enforces the reviewed execution contract. We evaluate STAGE on SOP-Bench Referral Abuse, two \(\tau^2\)-bench domains, and a proprietary banking benchmark. Compared with monolithic full-policy execution, STAGE improves task success and repeated-run reliability across workflows of varying procedural complexity. A fixed-graph comparison further shows that node-scoped policy context improves success while reducing the total context processed relative to full-policy exposure. Chain-length analysis shows that the gains persist on the longest workflows and are accompanied by a sharp reduction in path-following errors. Together, these results show that policy-scoped context and deterministic procedural control improve the reliability of policy execution.
+
+Policy-governed agents must interpret case evidence while following an authorized procedure. We present \textsc{Stage}, an executable-graph framework that confines model judgment to policy-scoped nodes while placing procedural control in deterministic code. At each node, the model receives task-relevant policy context and returns a typed result, while the coordinator enforces the reviewed execution contract. We evaluate \textsc{Stage} on SOP-Bench Referral Abuse, two $\tau^2$-bench domains, and Smart Dispute, a proprietary banking benchmark. Compared with monolithic full-policy execution, \textsc{Stage} generally improves task success and repeated-run reliability across workflows of varying procedural complexity. The largest gains occur on the deeper Telecom and Smart Dispute workflows, where $\mathrm{Pass}^3$ increases by 7.5--55.0 and 57.2--65.7 percentage points, respectively, depending on the model. These results show that combining policy-scoped context with deterministic procedural control can improve the reliability of policy execution.
+
 \end{abstract}
 
 \section{Introduction}
 \label{sec:introduction}
 
-Large language models (LLMs) can interpret natural-language instructions,
-interact with users, and invoke external tools, bringing end-to-end
-automation of policy-bound workflows increasingly within reach. Agents are
-already used in customer service, case review, document auditing, and other
-operational settings where actions must follow organizational rules.
-However, many real-world policies are not flat collections of instructions.
-They define complex procedures with long dependency chains, conditional
-branches, jumps between subprocedures, and distinct steps for information
-gathering, decision making, and action execution.
+Large language models (LLMs) are increasingly deployed as agents that do more than generate text: they interleave reasoning with actions, coordinate with users, and automate multi-turn tasks. Recent work addresses tool use, workflow orchestration, and reliable task completion \citep{erdogan2025planandact,chen2025shieldagent}. However, these capabilities are necessary but not sufficient for production use.
 
-Such procedural complexity creates a fundamental reliability challenge.
-The correct next action depends not only on the latest user message, but
-also on which branch is active, which prerequisites have been satisfied,
-what information remains missing, and which actions have already been
-performed. An agent may therefore choose an action that is locally
-reasonable but procedurally invalid: it may skip a required check, invoke a
-later-stage tool too early, enter the wrong branch, or become stuck in a
-repeated tool-use loop.
+In regulated and operational settings, agents must follow heterogeneous instructions, such as policies, rules, and manuals. Real-world policies often defines long, branching, and multi-stage procedures. A monolithic agent must handle both semantic reasoning and workflow control while tracking relevant rules and procedural state. As context grows, requirements compete with other instructions and observations \citep{liu2024lost}, increasing the risk of omitted or misrouted steps, and propagation of unvalidated judgments. The challenge is therefore not only to reason correctly, but to reliably follow the authorized procedure as context and complexity grow.
 
-Most general-purpose agents execute these workflows monolithically. The
-complete policy, interaction history, and available tools are placed in the
-model context, leaving the LLM responsible for both semantic reasoning and
-global workflow control. As procedures become longer and more conditional,
-the model must repeatedly reconstruct the current state from text, allowing
-routing errors to accumulate across steps. Adding more instructions to a
-flat prompt provides little control, while action gates can reject some
-invalid calls but do not determine which procedure is active or which step
-should occur next.
+We introduce \textsc{Stage}, a graph-structured framework for the reliable execution of complex policies. \textsc{Stage} separates local semantic reasoning from execution control through \emph{graph-structured execution}, as illustrated in Figure~\ref{fig:dispute-comparison}. It represents a policy as explicit action and decision nodes connected by valid transitions. Each node receives only the context, state, and tools required for its local responsibility. In short, \textit{the LLM owns local meaning, while code owns control}. By encoding task focus, procedural state, permitted capabilities, and compliance requirements at each node, the executable graph supports reliable policy execution as context and complexity grow. As a result, \textsc{Stage} is specifically designed for long, branching, and state-dependent workflows in which procedural correctness cannot be reduced to a single final decision.
 
-We introduce \textsc{Stage}, a graph-structured framework for reliable
-execution of complex policies. \textsc{Stage} represents a policy as
-explicit action and decision nodes connected by valid transitions. Each
-node receives only the context, state, and tools required for its local
-responsibility. Decision nodes produce structured routing outputs, while
-action nodes expose only operations valid at the current step. A
-deterministic coordinator maintains global procedural state, enforces
-prerequisites, and selects the next node.
+Our contributions are threefold. First, we identify procedural complexity, including long dependencies, conditional branching, non-local transitions, and mixed decision and action steps, as a central source of unreliability in policy-following agents. Second, we introduce \textsc{Stage}, which externalizes policy control into an executable graph with locally scoped nodes and deterministic coordination. Third, we evaluate \textsc{Stage} against a monolithic full-policy execution baseline and use fixed-graph ablations to isolate the effects of policy scoping and authored node instructions. Our evaluation includes Smart Dispute, an internal industrial workflow in which \textsc{Stage} is deployed, and three public policy-following benchmarks. \textsc{Stage} consistently improves execution reliability, with the largest gains on deeper and more conditional workflows. The same trend appears on the public benchmarks, supporting generalization beyond our deployment.
 
-The graph is therefore more than a collection of gates: it is an executable
-representation of the policy's control structure. Long procedures are
-decomposed into bounded local tasks, branches and non-local jumps become
-explicit transitions, and decision making is separated from action
-execution. This division leaves semantic interpretation to the LLM while
-moving global routing and transition validity outside the model. As a
-result, \textsc{Stage} is particularly designed for long, branching, and
-state-dependent workflows in which procedural correctness cannot be
-reduced to a single final decision.
-
-Our contributions are threefold. First, we identify procedural complexity,
-including long dependencies, conditional branching, non-local transitions,
-and mixed decision and action steps, as a central source of unreliability
-in policy-following agents. Second, we introduce \textsc{Stage}, which
-externalizes policy control into an executable graph with locally scoped
-nodes and deterministic coordination. Third, its structured traces localize
-failures to explicit nodes and transitions, making complex workflows easier
-to inspect, diagnose, and improve.
-
-We deploy and evaluate \textsc{Stage} on Smart Dispute, an internal
-industrial workflow, and on three public policy-following benchmarks.
-\textsc{Stage} consistently improves execution reliability, with the
-largest gains on deeper and more conditional workflows; the same trend is
-reproduced on the public benchmarks, supporting generalization beyond our
-deployment.
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{STAGE.png}
+\caption{STAGE illustration: STAGE constructs and freezes a human-reviewed execution graph offline (left), then uses policy-scoped nodes to validate evidence, constrain capabilities, and route decisions online (right). }
+\label{fig:dispute-comparison}
+\end{figure}
 
 \section{Problem Formulation}
 \label{sec:problem}
 
-Policy-governed execution requires both correct interpretation and adherence to an authorized procedure. A monolithic agent handles policy reasoning and procedural control in the same loop. We separate these responsibilities, creating two evaluation targets:
-\begin{list}{\textbullet}{
-\setlength{\leftmargin}{1.2em}
-\setlength{\labelwidth}{0.7em}
-\setlength{\labelsep}{0.5em}
-\setlength{\itemsep}{0pt}
-\setlength{\parsep}{0pt}
-\setlength{\topsep}{2pt}
-}
-\item Semantic correctness: whether the model interprets the policy and case evidence correctly.
-\item Control conformance: whether execution follows the reviewed outcomes, transitions, attempt limits, and termination rules.
-\end{list}
-These targets motivate an end-to-end system comparison, a fixed-graph comparison of policy localization, and an analysis of robustness as execution chains become longer.
-
 \subsection{Experimental Conditions}
 
-Using the reviewed and frozen graph described later in Section~\ref{sec:typed-graph}, we compare the three conditions in Table~\ref{tab:execution-conditions}.
+Using the reviewed and frozen graph described in Section~\ref{sec:typed-graph}, we compare three execution conditions. In the \textbf{baseline}, one agent receives the complete policy and controls both semantic reasoning and procedural progression. In \textbf{graph with full policy}, the reviewed graph controls execution, but every node receives the complete policy. In \textbf{node-scoped STAGE}, the same graph is used, but each node receives only the task-relevant policy context grounded in its mapped source passages. The two graph conditions use the same topology, node objectives, case evidence, capabilities, result interfaces, routing rules, and attempt budgets.
 
-\begin{table}[t]
-\centering
-\small
-\renewcommand{\arraystretch}{1.15}
-\begin{tabular}{@{}p{0.31\columnwidth}p{0.62\columnwidth}@{}}
-\hline
-\textbf{Condition} & \textbf{Execution setting} \\
-\hline
-\textbf{Baseline} & One agent receives the complete policy and controls both semantic reasoning and procedural progression. \\
-\textbf{Graph with full policy} & The graph controls execution, while every node receives the complete policy. \\
-\textbf{Node-scoped STAGE} & The same graph is used, while each node receives task-relevant policy context grounded in its mapped source passages. \\
-\hline
-\end{tabular}
-\caption{Experimental conditions. The two graph conditions share the same topology, node objectives, case evidence, capabilities, result interfaces, routing, and attempt budgets.}
-\label{tab:execution-conditions}
-\end{table}
-
-The comparison between the monolithic baseline and node-scoped STAGE measures the end-to-end effect of the proposed system, including bounded node execution, coordinator-owned procedural control, and localized policy context. The fixed-graph comparison holds the topology and execution interface constant while varying whether every node receives the complete policy or only its task-relevant policy context.
-
-The central empirical question is whether graph-owned control and policy-scoped context improve reliable execution without restricting access to information needed for correct judgment. We also examine whether these gains persist as realized execution chains become longer.
+Comparing the baseline with node-scoped STAGE measures the combined effect of bounded node execution, coordinator-owned control, and localized policy context. Comparing the two graph conditions keeps the control structure fixed and isolates the effect of policy localization. Together, these comparisons test whether graph-owned control and policy-scoped context improve reliable execution without withholding information needed for correct judgment. We also examine whether these gains persist as execution chains become longer.
 
 \subsection{Research Questions}
 
-\paragraph{RQ1: Graph-structured execution.}
-How does STAGE affect task success and repeated-run reliability relative to monolithic full-policy execution?
+\paragraph{RQ1: Graph-structured execution.} How does STAGE affect task success and repeated-run reliability relative to monolithic full-policy execution?
 
-\paragraph{RQ2: Policy localization under fixed control.}
-Holding the graph fixed, how does node-scoped policy context affect task success, repeated-run reliability, and token consumption relative to presenting the complete policy at every node?
+\paragraph{RQ2: Policy localization under fixed control.} Holding the graph fixed, how does node-scoped policy context affect task success, repeated-run reliability, and token consumption relative to presenting the complete policy at every node?
 
-\paragraph{RQ3: Robustness to procedural complexity.}
-How do STAGE's performance advantage and error composition vary with execution-chain length?
+\paragraph{RQ3: Robustness to procedural complexity.} How do STAGE's performance advantage and error composition vary with execution-chain length?
 
 \section{STAGE}
 \label{sec:framework}
@@ -236,16 +153,14 @@ How do STAGE's performance advantage and error composition vary with execution-c
 \subsection{Executable Policy Graph}
 \label{sec:typed-graph}
 
-We construct the execution graph offline from an authoritative policy. An LLM-assisted procedure decomposes the policy into bounded tasks, maps exact source passages to each task, and authors the corresponding nodes and transitions. Deterministic checks validate source coverage, references, schemas, and supported topology. The candidate graph is then reviewed and frozen before evaluation. The construction procedure is described in Appendix~\ref{sec:policy2graph-construction}.
+We construct the execution graph offline from an authoritative policy. An LLM-assisted procedure decomposes the policy into bounded tasks, maps exact source passages to each task, and authors the corresponding nodes and transitions. The candidate graph is then validated, reviewed and frozen before evaluation. The construction procedure is described in Appendix~\ref{sec:policy2graph-construction}.
 
 \subsection{Compliance-Carrying Execution Nodes}
 \label{sec:node-execution}
 
-Each node is an executable contract for one bounded policy judgment. It specifies the local task, visible case state and evidence, permitted skills and tools, admissible outcomes, result schema, and failure behavior. These constraints define both the model's scope and the results that the runtime may accept.
+Each node is an executable contract for one bounded policy judgment. It specifies the local task, permitted skills and tools, result validation, and failure behavior. These constraints define both the model's scope and the results that the runtime may accept.
 
-At runtime, the coordinator resolves the current node and presents its contract together with the available case information, shared memory, and selected policy view. The model returns a typed result containing its judgment, references to supporting case evidence, optional reason codes, and an outcome when required. The source-grounded node contract supplies the policy basis for that judgment. The coordinator validates the typed result before routing, retry, termination, and finalization into the auditable runtime record.
-
-For the fixed-graph comparison, the node contract and execution interface remain unchanged. Only the policy-bearing text varies: every node receives either the complete policy or task-relevant policy context grounded in its mapped source passages. This separation isolates policy representation from graph structure and runtime control. Appendix~\ref{sec:policy-view-construction} describes the controlled prompt construction.
+At runtime, the coordinator resolves the current node and presents its contract together with the available case information, shared memory, and selected policy view. The model returns a typed result containing its judgment, references to supporting case evidence, and an outcome when required. The source-grounded node contract supplies the policy basis for that judgment. The coordinator validates the typed result before routing, retry, termination, and finalization into the auditable runtime record.
 
 \subsection{Coordinator-Owned Control}
 \label{sec:coordination}
@@ -255,30 +170,26 @@ After each attempt, the coordinator validates the result against the current nod
 \section{Evaluation}
 \label{sec:evaluation}
 
-\subsection{Experimental Setup}
+\subsection{Benchmarks and Models}
 \label{sec:setup}
 
-We use three benchmarks selected for complementary procedural demands. \textbf{SOP-Bench Referral Abuse} tests policy-guided investigation and decision-making with executable tools \citep{nandi2025sopbench}. The \textbf{Retail} domain from \(\tau^2\)-bench evaluates policy execution over shallower and simpler graphs. \textbf{Telecom} provides deeper procedural paths with more complex coordination between agent and user actions \citep{barres2025tau2bench}. \textbf{Smart Dispute} is derived from a real-world production banking policy and provides the deepest and most demanding workflows in our evaluation. The reconstructed graphs for SOP-Bench Referral Abuse, Retail, Telecom, and Smart Dispute are shown in Appendix~\ref{sec:benchmark-graphs}. We evaluate the public benchmarks with GPT-5.6 Luna, DeepSeek V4 Flash, Claude Haiku, and Claude Sonnet 5. Because Smart Dispute contains proprietary banking knowledge, internal controls restrict its evaluation to Claude Haiku and Claude Sonnet 5 in the approved environment.
+We evaluate STAGE on four workflows with different levels of procedural complexity. SOP-Bench Referral Abuse tests policy-guided investigation and decision-making with executable tools \citep{nandi2025sopbench}. Retail and Telecom from \(\tau^2\)-bench represent shallower and deeper workflows, respectively \citep{barres2025tau2bench}. Smart Dispute is based on a production banking policy and provides the deepest workflow. The reconstructed graphs are shown in Appendix~\ref{sec:benchmark-graphs}.
 
-\subsection{Evaluation Conditions}
-\label{sec:evaluation-conditions}
-
-RQ1 compares the \textbf{full-policy baseline} with \textbf{node-scoped STAGE}. In the baseline, DeepAgent receives the original policy Markdown and user request and controls reasoning, tool use, procedural progression, and completion. In STAGE, the same DeepAgent scaffold executes node-scoped instructions, while the reviewed graph and coordinator control progression. RQ2 compares the fixed-graph full-policy and node-scoped conditions, isolating the effect of policy localization under the same control structure. RQ3 stratifies Smart Dispute outcomes by realized execution-chain length and decomposes failures into chain and end/other errors.
+We evaluate the public workflows with GPT-5.6 Luna, DeepSeek V4 Flash, Claude Haiku 4.5, and Sonnet 5. Because Smart Dispute contains proprietary banking knowledge, we evaluate it only with Claude Haiku 4.5 and Sonnet 5 in the approved internal environment.
 
 \subsection{Protocol and Measures}
 \label{sec:protocol-measures}
 
-For each benchmark policy or domain, we construct the graph once, review its nodes, routing, and source mapping, and freeze it before evaluation. Each comparison uses the same model, task input, benchmark environment, and evaluator. Public tasks retain their benchmark-provided tools and success criteria. Smart Dispute uses its approved internal evaluation specification.
+We construct, review, and freeze one graph for each workflow before evaluation. Within each comparison, we use the same model, task input, environment, and evaluator. Public workflows retain their benchmark tools and success criteria, while Smart Dispute uses its approved internal evaluation specification.
 
-For RQ1, we report benchmark-native single-run task success and the proportion of cases completed successfully in all three runs. RQ2 reports \(\mathrm{Pass}^1\), \(\mathrm{Pass}^3\), and average input, output, and total tokens under the two fixed-graph policy views. RQ3 reports accuracy and error composition within short-, medium-, and long-chain groups. We assign each run exactly one outcome using the following priority: a correct completed result is counted as accurate; otherwise, a completed run that skips required steps or follows an incorrect order is counted as a chain error, even when its terminal result is also wrong; all remaining unsuccessful runs, including non-completion and process or tool failures, are counted as execution/end errors.
+All conditions use the same DeepAgent scaffold. RQ1 compares the full-policy baseline with node-scoped STAGE. RQ2 holds the graph fixed and changes only the policy context supplied to each node. RQ3 groups Smart Dispute outcomes by realized execution-chain length.
 
-% TODO: report per-domain task counts, trial counts, sampling parameters,
-% turn and attempt budgets, and the confidence-interval procedure once frozen.
+We report single-run success as \(\mathrm{Pass}^1\) and the proportion of cases completed successfully in all three trials as \(\mathrm{Pass}^3\). For RQ2, we also report input, output, and total token consumption. For RQ3, we classify each run as accurate, a chain error, or an execution/end error. Correct completions are accurate. A completed run that skips or misorders a required step is a chain error, even when its final result is also wrong. All other unsuccessful runs, including non-completion and process or tool failures, are execution/end errors.
 
 \section{Results}
 \label{sec:results}
 
-We report single-run success (\(\mathrm{Pass}^1\)), three-run reliability (\(\mathrm{Pass}^3\)), and average token consumption. \(\mathrm{Pass}^3\) requires the same case to be completed successfully in all three runs and therefore measures reliability across repeated trials. Table~\ref{tab:success-reliability} reports the success and reliability results.
+Table~\ref{tab:success-reliability} reports single-run success and repeated-run reliability across workflows and models.
 
 \subsection{RQ1: Overall Effectiveness}
 \label{sec:success-results}
@@ -351,20 +262,18 @@ Smart Dispute
 \label{tab:success-reliability}
 \end{table*}
 
-\paragraph{Public benchmarks.}
-Referral Abuse follows a relatively constrained six-stage sequence, and its stronger baselines are already close to ceiling. STAGE therefore provides its clearest gains for the weaker models: Luna's \(\mathrm{Pass}^3\) increases from 88.0\% to 95.5\%, while Haiku improves from 79.0\% to 88.5\%. Sonnet and DeepSeek remain near saturation under both conditions, leaving little headroom for further improvement.
+\paragraph{Public benchmarks.} Referral Abuse follows a relatively constrained six-stage sequence, and its stronger baselines are already close to ceiling. STAGE therefore provides its clearest gains for the weaker models: Luna's \(\mathrm{Pass}^3\) increases from 88.0\% to 95.5\%, while Haiku improves from 79.0\% to 88.5\%. Sonnet and DeepSeek remain near saturation under both conditions, leaving little headroom for further improvement.
 
 Retail contains only five nodes and one decision, yet STAGE improves both \(\mathrm{Pass}^1\) and \(\mathrm{Pass}^3\) across all four models. The largest gain occurs with DeepSeek, whose \(\mathrm{Pass}^1\) increases by 32.5 percentage points, while \(\mathrm{Pass}^3\) gains range from 15.0 to 25.0 points across models. Thus, even on a shallow graph, explicit procedural state makes successful execution more reproducible across model families.
 
 The advantage is more pronounced on Telecom, whose 13-node graph requires deeper routing and coordination between agent and user actions. STAGE improves both measures across all four models, with the largest gains among models with lower baseline performance: Luna's \(\mathrm{Pass}^1\) increases from 47.5\% to 90.0\%, while \(\mathrm{Pass}^3\) rises from 32.5\% to 87.5\%. Haiku improves from 55.0\% to 72.5\% on \(\mathrm{Pass}^1\) and from 25.0\% to 50.0\% on \(\mathrm{Pass}^3\). Gains remain visible for Sonnet and DeepSeek.
 
-\paragraph{Smart Dispute.}
-Smart Dispute provides the most demanding evaluation, with 26 nodes, nine decisions, and execution paths of up to 15 steps. STAGE produces large gains for both models. With Haiku, \(\mathrm{Pass}^1\) increases from 14.3\% to 74.3\%, while \(\mathrm{Pass}^3\) rises from 11.4\% to 68.6\%. With Sonnet, \(\mathrm{Pass}^1\) increases from 42.9\% to 88.6\%, and \(\mathrm{Pass}^3\) from 14.3\% to 80.0\%. These results show that graph-structured execution improves not only isolated task completion but also repeated-run reliability on long policy-governed workflows. RQ3 returns to Smart Dispute to analyze this behavior by execution-chain length.
+\paragraph{Smart Dispute.} Smart Dispute provides the most demanding evaluation, with 26 nodes, nine decisions, and execution paths of up to 15 steps. STAGE produces large gains for both models. With Haiku, \(\mathrm{Pass}^1\) increases from 14.3\% to 74.3\%, while \(\mathrm{Pass}^3\) rises from 11.4\% to 68.6\%. With Sonnet, \(\mathrm{Pass}^1\) increases from 42.9\% to 88.6\%, and \(\mathrm{Pass}^3\) from 14.3\% to 80.0\%. These results show that graph-structured execution improves not only isolated task completion but also repeated-run reliability on long policy-governed workflows. RQ3 returns to Smart Dispute to analyze this behavior by execution-chain length.
 
 \subsection{RQ2: Effect of Policy Localization}
 \label{sec:policy-localization-results}
 
-RQ2 isolates policy localization using the same reviewed Telecom graph and execution configuration; only the policy context supplied to each node differs.
+RQ2 isolates policy localization using the same reviewed Telecom graph and execution configuration. Only the policy context supplied to each node differs.
 
 \begin{table*}[t]
 \centering
@@ -399,7 +308,7 @@ Claude Sonnet 5
 & \textbf{5.52} & \textbf{377.26} & \textbf{382.78} \\
 \hline
 \end{tabular}
-\caption{Fixed-graph policy-view comparison on the 40 Telecom cases. Both conditions use the same execution graph and coordinator; only the policy context supplied at each node changes. Average total tokens are the sum of average input and output tokens.}
+\caption{Fixed-graph policy-view comparison on the 40 Telecom cases. Both conditions use the same execution graph and coordinator. Only the policy context supplied to each node changes. Average total tokens are the sum of average input and output tokens.}
 \label{tab:policy-localization}
 \end{table*}
 
@@ -524,7 +433,7 @@ Figures~\ref{fig:sop-bench-referral-graph} and~\ref{fig:benchmark-graphs-combine
 
 \begin{figure}[ht]
 \centering
-\includegraphics[width=0.42\columnwidth]{sop-bench-referral-abuse.pdf}
+\includegraphics[width=0.42\columnwidth]{sop-bench-referral-abuse.png}
 \caption{Reconstructed SOP-Bench Referral Abuse execution graph.}
 \label{fig:sop-bench-referral-graph}
 \end{figure}
@@ -555,13 +464,6 @@ Figures~\ref{fig:sop-bench-referral-graph} and~\ref{fig:benchmark-graphs-combine
 \label{fig:benchmark-graphs-combined}
 \end{figure*}
 
-\section{Controlled Policy-View Construction}
-\label{sec:policy-view-construction}
-
-For the controlled policy-view experiment, the harness separates each node's invariant execution interface from its variable policy representation. The invariant interface contains the node objective, input and result interfaces, permitted outcomes, evidence requirements, and capability instructions. The harness deterministically combines this interface and the current node-visible case information with the policy representation assigned to the experimental condition.
-
-For the full-policy condition, the harness supplies the complete governing policy at every node. For the node-scoped condition, it supplies the policy-bearing instruction grounded in the source units mapped to the current node. The invariant interface remains identical across the two conditions, so only the policy representation changes.
-
 % ============================================================================
 % DISABLED ACL TEMPLATE FORMATTING GUIDANCE
 % The original template body is retained below for reference but excluded from
@@ -569,31 +471,18 @@ For the full-policy condition, the harness supplies the complete governing polic
 % ============================================================================
 \iffalse
 \begin{abstract}
-This document is a supplement to the general instructions for *ACL authors. It contains instructions for using the \LaTeX{} style files for ACL conferences.
-The document itself conforms to its own specifications, and is therefore an example of what your manuscript should look like.
-These instructions should be used both for papers submitted for review and for final versions of accepted papers.
+This document is a supplement to the general instructions for *ACL authors. It contains instructions for using the \LaTeX{} style files for ACL conferences. The document itself conforms to its own specifications, and is therefore an example of what your manuscript should look like. These instructions should be used both for papers submitted for review and for final versions of accepted papers.
 \end{abstract}
 
 \section{Introduction}
 
 These instructions are for authors submitting papers to *ACL conferences using \LaTeX. They are not self-contained. All authors must follow the general instructions for *ACL proceedings,\footnote{\url{http://acl-org.github.io/ACLPUB/formatting.html}} and this document contains additional instructions for the \LaTeX{} style files.
 
-The templates include the \LaTeX{} source of this document (\texttt{acl\_latex.tex}),
-the \LaTeX{} style file used to format it (\texttt{acl.sty}),
-an ACL bibliography style (\texttt{acl\_natbib.bst}),
-an example bibliography (\texttt{custom.bib}),
-and the bibliography for the ACL Anthology (\texttt{anthology.bib}).
+The templates include the \LaTeX{} source of this document (\texttt{acl\_latex.tex}), the \LaTeX{} style file used to format it (\texttt{acl.sty}), an ACL bibliography style (\texttt{acl\_natbib.bst}), an example bibliography (\texttt{custom.bib}), and the bibliography for the ACL Anthology (\texttt{anthology.bib}).
 
 \section{Engines}
 
-To produce a PDF file, pdf\LaTeX{} is strongly recommended (over original \LaTeX{} plus dvips+ps2pdf or dvipdf).
-The style file \texttt{acl.sty} can also be used with
-lua\LaTeX{} and
-Xe\LaTeX{}, which are especially suitable for text in non-Latin scripts.
-The file \texttt{acl\_lualatex.tex} in this repository provides
-an example of how to use \texttt{acl.sty} with either
-lua\LaTeX{} or
-Xe\LaTeX{}.
+To produce a PDF file, pdf\LaTeX{} is strongly recommended (over original \LaTeX{} plus dvips+ps2pdf or dvipdf). The style file \texttt{acl.sty} can also be used with lua\LaTeX{} and Xe\LaTeX{}, which are especially suitable for text in non-Latin scripts. The file \texttt{acl\_lualatex.tex} in this repository provides an example of how to use \texttt{acl.sty} with either lua\LaTeX{} or Xe\LaTeX{}.
 
 \section{Preamble}
 
@@ -645,8 +534,7 @@ Footnotes are inserted with the \verb|\footnote| command.\footnote{This is a foo
 
 \subsection{Tables and figures}
 
-See Table~\ref{tab:accents} for an example of a table and its caption.
-\textbf{Do not override the default caption sizes.}
+See Table~\ref{tab:accents} for an example of a table and its caption. \textbf{Do not override the default caption sizes.}
 
 \begin{table}
   \centering
@@ -679,16 +567,9 @@ See Table~\ref{tab:accents} for an example of a table and its caption.
   \label{tab:accents}
 \end{table}
 
-As much as possible, fonts in figures should conform
-to the document fonts. See Figure~\ref{fig:experiments} for an example of a figure and its caption.
+As much as possible, fonts in figures should conform to the document fonts. See Figure~\ref{fig:experiments} for an example of a figure and its caption.
 
-Using the \verb|graphicx| package graphics files can be included within figure
-environment at an appropriate point within the text.
-The \verb|graphicx| package supports various optional arguments to control the
-appearance of the figure.
-You must include it explicitly in the \LaTeX{} preamble (after the
-\verb|\documentclass| declaration and before \verb|\begin{document}|) using
-\verb|\usepackage{graphicx}|.
+Using the \verb|graphicx| package graphics files can be included within figure environment at an appropriate point within the text. The \verb|graphicx| package supports various optional arguments to control the appearance of the figure. You must include it explicitly in the \LaTeX{} preamble (after the \verb|\documentclass| declaration and before \verb|\begin{document}|) using \verb|\usepackage{graphicx}|.
 
 \begin{figure}[t]
   \includegraphics[width=\columnwidth]{example-image-golden}
@@ -735,30 +616,22 @@ This happens when pdf\LaTeX{} is used and a citation splits across a page bounda
   }
 \end{table*}
 
-Table~\ref{citation-guide} shows the syntax supported by the style files.
-We encourage you to use the natbib styles.
-You can use the command \verb|\citet| (cite in text) to get ``author (year)'' citations, like this citation to a paper by \citet{Gusfield:97}.
-You can use the command \verb|\citep| (cite in parentheses) to get ``(author, year)'' citations \citep{Gusfield:97}.
-You can use the command \verb|\citealp| (alternative cite without parentheses) to get ``author, year'' citations, which is useful for using citations within parentheses (e.g. \citealp{Gusfield:97}).
+Table~\ref{citation-guide} shows the syntax supported by the style files. We encourage you to use the natbib styles. You can use the command \verb|\citet| (cite in text) to get ``author (year)'' citations, like this citation to a paper by \citet{Gusfield:97}. You can use the command \verb|\citep| (cite in parentheses) to get ``(author, year)'' citations \citep{Gusfield:97}. You can use the command \verb|\citealp| (alternative cite without parentheses) to get ``author, year'' citations, which is useful for using citations within parentheses (e.g. \citealp{Gusfield:97}).
 
-A possessive citation can be made with the command \verb|\citeposs|.
-This is not a standard natbib command, so it is generally not compatible
-with other style files.
+A possessive citation can be made with the command \verb|\citeposs|. This is not a standard natbib command, so it is generally not compatible with other style files.
 
 \subsection{References}
 
 \nocite{Ando2005,andrew2007scalable,rasooli-tetrault-2015}
 
-The \LaTeX{} and Bib\TeX{} style files provided roughly follow the American Psychological Association format.
-If your own bib file is named \texttt{custom.bib}, then placing the following before any appendices in your \LaTeX{} file will generate the references section for you:
+The \LaTeX{} and Bib\TeX{} style files provided roughly follow the American Psychological Association format. If your own bib file is named \texttt{custom.bib}, then placing the following before any appendices in your \LaTeX{} file will generate the references section for you:
 \begin{quote}
 \begin{verbatim}
 \bibliography{custom}
 \end{verbatim}
 \end{quote}
 
-You can obtain the complete ACL Anthology as a Bib\TeX{} file from \url{https://aclweb.org/anthology/anthology.bib.gz}.
-To include both the Anthology and your own .bib file, use the following instead of the above.
+You can obtain the complete ACL Anthology as a Bib\TeX{} file from \url{https://aclweb.org/anthology/anthology.bib.gz}. To include both the Anthology and your own .bib file, use the following instead of the above.
 \begin{quote}
 \begin{verbatim}
 \bibliography{anthology,custom}
@@ -775,9 +648,7 @@ An example equation is shown below:
   A = \pi r^2
 \end{equation}
 
-Labels for equation numbers, sections, subsections, figures and tables
-are all defined with the \verb|\label{label}| command and cross references
-to them are made with the \verb|\ref{label}| command.
+Labels for equation numbers, sections, subsections, figures and tables are all defined with the \verb|\label{label}| command and cross references to them are made with the \verb|\ref{label}| command.
 
 This an example cross-reference to Equation~\ref{eq:example}.
 
@@ -790,38 +661,15 @@ Use \verb|\appendix| before any appendix section to switch the section numbering
 
 Unicode cannot be used in Bib\TeX{} entries, and some ways of typing special characters can disrupt Bib\TeX's alphabetization. The recommended way of typing special characters is shown in Table~\ref{tab:accents}.
 
-Please ensure that Bib\TeX{} records contain DOIs or URLs when possible, and for all the ACL materials that you reference.
-Use the \verb|doi| field for DOIs and the \verb|url| field for URLs.
-If a Bib\TeX{} entry has a URL or DOI field, the paper title in the references section will appear as a hyperlink to the paper, using the hyperref \LaTeX{} package.
+Please ensure that Bib\TeX{} records contain DOIs or URLs when possible, and for all the ACL materials that you reference. Use the \verb|doi| field for DOIs and the \verb|url| field for URLs. If a Bib\TeX{} entry has a URL or DOI field, the paper title in the references section will appear as a hyperlink to the paper, using the hyperref \LaTeX{} package.
 
 \section*{Limitations}
 
-This document does not cover the content requirements for ACL or any
-other specific venue.  Check the author instructions for
-information on
-maximum page lengths, the required ``Limitations'' section,
-and so on.
+This document does not cover the content requirements for ACL or any other specific venue.  Check the author instructions for information on maximum page lengths, the required ``Limitations'' section, and so on.
 
 \section*{Acknowledgments}
 
-This document has been adapted
-by Steven Bethard, Ryan Cotterell and Rui Yan
-from the instructions for earlier ACL and NAACL proceedings, including those for
-ACL 2019 by Douwe Kiela and Ivan Vuli\'{c},
-NAACL 2019 by Stephanie Lukin and Alla Roskovskaya,
-ACL 2018 by Shay Cohen, Kevin Gimpel, and Wei Lu,
-NAACL 2018 by Margaret Mitchell and Stephanie Lukin,
-Bib\TeX{} suggestions for (NA)ACL 2017/2018 from Jason Eisner,
-ACL 2017 by Dan Gildea and Min-Yen Kan,
-NAACL 2017 by Margaret Mitchell,
-ACL 2012 by Maggie Li and Michael White,
-ACL 2010 by Jing-Shin Chang and Philipp Koehn,
-ACL 2008 by Johanna D. Moore, Simone Teufel, James Allan, and Sadaoki Furui,
-ACL 2005 by Hwee Tou Ng and Kemal Oflazer,
-ACL 2002 by Eugene Charniak and Dekang Lin,
-and earlier ACL and EACL formats written by several people, including
-John Chen, Henry S. Thompson and Donald Walker.
-Additional elements were taken from the formatting instructions of the \emph{International Joint Conference on Artificial Intelligence} and the \emph{Conference on Computer Vision and Pattern Recognition}.
+This document has been adapted by Steven Bethard, Ryan Cotterell and Rui Yan from the instructions for earlier ACL and NAACL proceedings, including those for ACL 2019 by Douwe Kiela and Ivan Vuli\'{c}, NAACL 2019 by Stephanie Lukin and Alla Roskovskaya, ACL 2018 by Shay Cohen, Kevin Gimpel, and Wei Lu, NAACL 2018 by Margaret Mitchell and Stephanie Lukin, Bib\TeX{} suggestions for (NA)ACL 2017/2018 from Jason Eisner, ACL 2017 by Dan Gildea and Min-Yen Kan, NAACL 2017 by Margaret Mitchell, ACL 2012 by Maggie Li and Michael White, ACL 2010 by Jing-Shin Chang and Philipp Koehn, ACL 2008 by Johanna D. Moore, Simone Teufel, James Allan, and Sadaoki Furui, ACL 2005 by Hwee Tou Ng and Kemal Oflazer, ACL 2002 by Eugene Charniak and Dekang Lin, and earlier ACL and EACL formats written by several people, including John Chen, Henry S. Thompson and Donald Walker. Additional elements were taken from the formatting instructions of the \emph{International Joint Conference on Artificial Intelligence} and the \emph{Conference on Computer Vision and Pattern Recognition}.
 
 % Bibliography entries for the entire Anthology, followed by custom entries
 %\bibliography{custom,anthology-overleaf-1,anthology-overleaf-2}
