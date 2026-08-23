@@ -1,0 +1,196 @@
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+
+OUTPUT_PATH = Path(__file__).with_name("smart_dispute_chain_length.png")
+COLORS = ("#3773B8", "#FF8C0A", "#D8423F")
+LEGEND_LABELS = ("Accuracy", "Path / chain error", "End / execution error")
+PANELS = [
+    (
+        "Short (2–4)",
+        20,
+        [
+            ("Haiku 4.5", "Baseline", 60, (12, 10, 38)),
+            ("Haiku 4.5", "AgentFlow", 60, (49, 4, 7)),
+            ("Sonnet 5", "Baseline", 60, (33, 15, 12)),
+            ("Sonnet 5", "AgentFlow", 60, (59, 1, 0)),
+        ],
+    ),
+    (
+        "Medium (5–7)",
+        5,
+        [
+            ("Haiku 4.5", "Baseline", 15, (1, 2, 12)),
+            ("Haiku 4.5", "AgentFlow", 15, (12, 0, 3)),
+            ("Sonnet 5", "Baseline", 15, (5, 4, 6)),
+            ("Sonnet 5", "AgentFlow", 15, (15, 0, 0)),
+        ],
+    ),
+    (
+        "Long (11–15)",
+        10,
+        [
+            ("Haiku 4.5", "Baseline", 30, (0, 5, 25)),
+            ("Haiku 4.5", "AgentFlow", 30, (13, 0, 17)),
+            ("Sonnet 5", "Baseline", 30, (4, 14, 12)),
+            ("Sonnet 5", "AgentFlow", 30, (18, 1, 11)),
+        ],
+    ),
+]
+
+
+def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
+    """Load a standard Windows font."""
+    name = "arialbd.ttf" if bold else "arial.ttf"
+    return ImageFont.truetype(str(Path("C:/Windows/Fonts") / name), size)
+
+
+def centered(
+    draw: ImageDraw.ImageDraw,
+    x: float,
+    y: float,
+    text: str,
+    text_font: ImageFont.FreeTypeFont,
+    fill: str,
+) -> None:
+    """Draw text centered on x."""
+    box = draw.textbbox((0, 0), text, font=text_font)
+    draw.text((x - (box[2] - box[0]) / 2, y), text, font=text_font, fill=fill)
+
+
+def dashed_line(
+    draw: ImageDraw.ImageDraw,
+    x1: int,
+    x2: int,
+    y: int,
+    fill: str,
+) -> None:
+    """Draw a horizontal dashed line."""
+    for x in range(x1, x2, 14):
+        draw.line((x, y, min(x + 7, x2), y), fill=fill, width=2)
+
+
+def main() -> None:
+    """Render the Smart Dispute outcome-composition figure."""
+    width, height = 2048, 1024
+    image = Image.new("RGB", (width, height), "white")
+    draw = ImageDraw.Draw(image)
+
+    foreground = "#161616"
+    secondary = "#53627A"
+    grid = "#B8C1CD"
+    axis = "#333333"
+    title_font = font(42, bold=True)
+    subtitle_font = font(24)
+    panel_font = font(27)
+    axis_font = font(20)
+    value_font = font(20, bold=True)
+    legend_font = font(22)
+    note_font = font(18)
+
+    draw.text(
+        (108, 20),
+        "Mean accuracy and error composition by model, method, and chain length",
+        font=title_font,
+        fill=foreground,
+    )
+    draw.text(
+        (108, 72),
+        "Aggregate of three runs per model–method combination.",
+        font=subtitle_font,
+        fill=secondary,
+    )
+
+    plot_top, plot_bottom = 205, 760
+    panel_lefts = (108, 775, 1442)
+    panel_width = 590
+    bar_width = 105
+    # Baseline and AgentFlow form tight pairs; the gap separates the two models.
+    bar_offsets = (40, 157, 330, 447)
+
+    for panel_index, (title, cases_per_run, rows) in enumerate(PANELS):
+        panel_left = panel_lefts[panel_index]
+        panel_right = panel_left + panel_width
+        centered(draw, panel_left + panel_width / 2, 132, title, panel_font, foreground)
+        centered(
+            draw,
+            panel_left + panel_width / 2,
+            164,
+            f"n={cases_per_run} cases per run",
+            panel_font,
+            foreground,
+        )
+
+        for tick in range(0, 101, 20):
+            y = round(plot_bottom - tick / 100 * (plot_bottom - plot_top))
+            dashed_line(draw, panel_left, panel_right, y, grid)
+            if panel_index == 0:
+                label = f"{tick}%"
+                box = draw.textbbox((0, 0), label, font=axis_font)
+                draw.text(
+                    (panel_left - (box[2] - box[0]) - 14, y - 11),
+                    label,
+                    font=axis_font,
+                    fill=axis,
+                )
+
+        draw.line((panel_left, plot_top, panel_left, plot_bottom), fill=axis, width=2)
+        draw.line((panel_left, plot_bottom, panel_right, plot_bottom), fill=axis, width=2)
+
+        for offset, (model, method, total, counts) in zip(bar_offsets, rows):
+            if sum(counts) != total:
+                raise ValueError(f"Counts do not sum to total for {model} / {method}")
+            x1 = panel_left + offset
+            x2 = x1 + bar_width
+            current_bottom = plot_bottom
+
+            for color, count in zip(COLORS, counts):
+                percentage = count / total * 100
+                segment_height = percentage / 100 * (plot_bottom - plot_top)
+                y1 = current_bottom - segment_height
+                if count:
+                    draw.rectangle(
+                        (x1, round(y1), x2, round(current_bottom)),
+                        fill=color,
+                        outline="#8C4A3C" if color != COLORS[0] else "#285B91",
+                        width=2,
+                    )
+                    if percentage >= 5:
+                        label = f"{percentage:.0f}%"
+                        box = draw.textbbox((0, 0), label, font=value_font)
+                        draw.text(
+                            (
+                                x1 + (bar_width - (box[2] - box[0])) / 2,
+                                y1 + segment_height / 2 - (box[3] - box[1]) / 2,
+                            ),
+                            label,
+                            font=value_font,
+                            fill="white",
+                        )
+                current_bottom = y1
+
+            centered(draw, x1 + bar_width / 2, 780, model, axis_font, foreground)
+            centered(draw, x1 + bar_width / 2, 806, method, axis_font, foreground)
+
+    vertical_label = Image.new("RGBA", (430, 46), (255, 255, 255, 0))
+    vertical_draw = ImageDraw.Draw(vertical_label)
+    vertical_draw.text((0, 6), "Percentage of outcomes", font=axis_font, fill=foreground)
+    rotated_label = vertical_label.rotate(90, expand=True)
+    image.paste(rotated_label, (15, 360), rotated_label)
+
+    legend_y = 872
+    for start, label, color in zip((650, 900, 1210), LEGEND_LABELS, COLORS):
+        draw.rectangle((start, legend_y, start + 40, legend_y + 18), fill=color)
+        draw.text((start + 56, legend_y - 5), label, font=legend_font, fill=foreground)
+
+    note = (
+        "Path error = run finished but required path/order failed; it takes priority over terminal correctness. "
+        "Execution/end error = no finish/process failure, or wrong terminal without a path error."
+    )
+    centered(draw, width / 2, 960, note, note_font, secondary)
+    image.save(OUTPUT_PATH, dpi=(180, 180))
+
+
+if __name__ == "__main__":
+    main()

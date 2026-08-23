@@ -270,7 +270,7 @@ RQ1 compares the \textbf{full-policy baseline} with \textbf{node-scoped STAGE}. 
 
 For each benchmark policy or domain, we construct the graph once, review its nodes, routing, and source mapping, and freeze it before evaluation. Each comparison uses the same model, task input, benchmark environment, and evaluator. Public tasks retain their benchmark-provided tools and success criteria. Smart Dispute uses its approved internal evaluation specification.
 
-For RQ1, we report benchmark-native single-run task success and the proportion of cases completed successfully in all three runs. RQ2 reports accuracy, repeated-run success, and average input, output, and total tokens under the two fixed-graph policy views. RQ3 reports accuracy and error composition within short-, medium-, and long-chain groups. We assign each run exactly one outcome using the following priority: a correct completed result is counted as accurate; otherwise, a completed run that skips required steps or follows an incorrect order is counted as a chain error, even when its terminal result is also wrong; all remaining unsuccessful runs, including non-completion and process or tool failures, are counted as execution/end errors.
+For RQ1, we report benchmark-native single-run task success and the proportion of cases completed successfully in all three runs. RQ2 reports \(\mathrm{Pass}^1\), \(\mathrm{Pass}^3\), and average input, output, and total tokens under the two fixed-graph policy views. RQ3 reports accuracy and error composition within short-, medium-, and long-chain groups. We assign each run exactly one outcome using the following priority: a correct completed result is counted as accurate; otherwise, a completed run that skips required steps or follows an incorrect order is counted as a chain error, even when its terminal result is also wrong; all remaining unsuccessful runs, including non-completion and process or tool failures, are counted as execution/end errors.
 
 % TODO: report per-domain task counts, trial counts, sampling parameters,
 % turn and attempt budgets, and the confidence-interval procedure once frozen.
@@ -278,7 +278,7 @@ For RQ1, we report benchmark-native single-run task success and the proportion o
 \section{Results}
 \label{sec:results}
 
-We report single-run success (\(\mathrm{Pass}^1\)), three-run reliability (\(\mathrm{Pass}^3\)), and average token consumption. \(\mathrm{Pass}^3\) requires the same case to be completed successfully in all three runs and therefore measures reliability beyond average task accuracy. Table~\ref{tab:success-reliability} reports the success and reliability results.
+We report single-run success (\(\mathrm{Pass}^1\)), three-run reliability (\(\mathrm{Pass}^3\)), and average token consumption. \(\mathrm{Pass}^3\) requires the same case to be completed successfully in all three runs and therefore measures reliability across repeated trials. Table~\ref{tab:success-reliability} reports the success and reliability results.
 
 \subsection{RQ1: Overall Effectiveness}
 \label{sec:success-results}
@@ -325,12 +325,18 @@ Referral Abuse
 & 45.0 & \textbf{52.5} & +7.5 \\
 \hline
 \(\tau^2\)-bench Retail
+& GPT-5.6 Luna
+& 57.5 & \textbf{70.0} & +12.5
+& 37.5 & \textbf{60.0} & +22.5 \\
 & Claude Haiku 4.5
 & 52.5 & \textbf{60.0} & +7.5
 & 27.5 & \textbf{45.0} & +17.5 \\
 & Claude Sonnet 5
 & 55.7 & \textbf{65.0} & +9.3
 & 47.5 & \textbf{62.5} & +15.0 \\
+& DeepSeek V4 Flash
+& 40.0 & \textbf{72.5} & +32.5
+& 10.0 & \textbf{35.0} & +25.0 \\
 \hline
 Smart Dispute
 & Claude Haiku 4.5
@@ -341,16 +347,16 @@ Smart Dispute
 & 14.3 & \textbf{80.0} & +65.7 \\
 \hline
 \end{tabular}
-\caption{Single-run task success and repeated-run reliability. \(\mathrm{Pass}^1\) denotes single-run success, while \(\mathrm{Pass}^3\) requires successful completion in all three runs. \(\Delta\) is the absolute percentage-point difference between STAGE and the baseline. Retail includes only models with complete results under both conditions.}
+\caption{Single-run task success and repeated-run reliability. \(\mathrm{Pass}^1\) denotes single-run success, while \(\mathrm{Pass}^3\) requires successful completion in all three runs. \(\Delta\) is the absolute percentage-point difference between STAGE and the baseline.}
 \label{tab:success-reliability}
 \end{table*}
 
 \paragraph{Public benchmarks.}
 Referral Abuse follows a relatively constrained six-stage sequence, and its stronger baselines are already close to ceiling. STAGE therefore provides its clearest gains for the weaker models: Luna's \(\mathrm{Pass}^3\) increases from 88.0\% to 95.5\%, while Haiku improves from 79.0\% to 88.5\%. Sonnet and DeepSeek remain near saturation under both conditions, leaving little headroom for further improvement.
 
-Retail contains only five nodes and one decision and consequently shows more moderate gains. With Haiku, \(\mathrm{Pass}^1\) increases from 52.5\% to 60.0\%, while \(\mathrm{Pass}^3\) rises from 27.5\% to 45.0\%. With Sonnet, \(\mathrm{Pass}^3\) increases from 47.5\% to 62.5\%. Thus, even on a shallow graph, explicit procedural state makes successful execution more reproducible.
+Retail contains only five nodes and one decision, yet STAGE improves both \(\mathrm{Pass}^1\) and \(\mathrm{Pass}^3\) across all four models. The largest gain occurs with DeepSeek, whose \(\mathrm{Pass}^1\) increases by 32.5 percentage points, while \(\mathrm{Pass}^3\) gains range from 15.0 to 25.0 points across models. Thus, even on a shallow graph, explicit procedural state makes successful execution more reproducible across model families.
 
-The advantage becomes substantially larger on Telecom, whose 13-node graph requires deeper routing and coordination between agent and user actions. Luna's \(\mathrm{Pass}^1\) increases from 47.5\% to 90.0\%, while \(\mathrm{Pass}^3\) rises from 32.5\% to 87.5\%. Haiku improves from 55.0\% to 72.5\% on \(\mathrm{Pass}^1\) and from 25.0\% to 50.0\% on \(\mathrm{Pass}^3\). Gains remain visible for Sonnet and DeepSeek.
+The advantage is more pronounced on Telecom, whose 13-node graph requires deeper routing and coordination between agent and user actions. STAGE improves both measures across all four models, with the largest gains among models with lower baseline performance: Luna's \(\mathrm{Pass}^1\) increases from 47.5\% to 90.0\%, while \(\mathrm{Pass}^3\) rises from 32.5\% to 87.5\%. Haiku improves from 55.0\% to 72.5\% on \(\mathrm{Pass}^1\) and from 25.0\% to 50.0\% on \(\mathrm{Pass}^3\). Gains remain visible for Sonnet and DeepSeek.
 
 \paragraph{Smart Dispute.}
 Smart Dispute provides the most demanding evaluation, with 26 nodes, nine decisions, and execution paths of up to 15 steps. STAGE produces large gains for both models. With Haiku, \(\mathrm{Pass}^1\) increases from 14.3\% to 74.3\%, while \(\mathrm{Pass}^3\) rises from 11.4\% to 68.6\%. With Sonnet, \(\mathrm{Pass}^1\) increases from 42.9\% to 88.6\%, and \(\mathrm{Pass}^3\) from 14.3\% to 80.0\%. These results show that graph-structured execution improves not only isolated task completion but also repeated-run reliability on long policy-governed workflows. RQ3 returns to Smart Dispute to analyze this behavior by execution-chain length.
@@ -358,39 +364,38 @@ Smart Dispute provides the most demanding evaluation, with 26 nodes, nine decisi
 \subsection{RQ2: Effect of Policy Localization}
 \label{sec:policy-localization-results}
 
-RQ2 examines whether graph execution alone is sufficient, or whether the policy context presented within the graph must also be localized. We compare two conditions using the same reviewed Telecom graph, coordinator, node objectives, tools, result interfaces, routing rules, and attempt budgets. In the full-policy condition, every node receives the complete policy. In the node-scoped condition, each node receives only its mapped policy context. Thus, the policy view is the only experimental variable. Table~\ref{tab:policy-localization} reports the comparison.
+RQ2 isolates policy localization using the same reviewed Telecom graph and execution configuration; only the policy context supplied to each node differs.
 
 \begin{table*}[t]
 \centering
 \small
 \setlength{\tabcolsep}{5pt}
 \renewcommand{\arraystretch}{1.08}
-\begin{tabular}{@{}llrrrrrr@{}}
+\begin{tabular}{@{}llrrrrr@{}}
 \hline
 \textbf{Model} & \textbf{Graph condition}
-& \textbf{Avg. acc.}
 & \(\mathbf{Pass^1}\)
 & \(\mathbf{Pass^3}\)
 & \textbf{Avg. output}
 & \textbf{Avg. input}
 & \textbf{Avg. total} \\
-& & \textbf{(\%)} & \textbf{(\%)} & \textbf{(\%)}
+& & \textbf{(\%)} & \textbf{(\%)}
 & \multicolumn{3}{c}{\textbf{(K tokens/case)}} \\
 \hline
 Claude Haiku 4.5
 & Full policy
-& 55.00 & 87.50 & 22.50
+& 87.50 & 22.50
 & 11.44 & 1890.39 & 1901.83 \\
 & Node-scoped STAGE
-& \textbf{71.67} & \textbf{92.50} & \textbf{50.00}
+& \textbf{92.50} & \textbf{50.00}
 & \textbf{10.53} & \textbf{1173.36} & \textbf{1183.89} \\
 \hline
 Claude Sonnet 5
 & Full policy
-& 80.00 & 95.00 & 57.50
+& 95.00 & 57.50
 & 5.81 & 881.08 & 886.89 \\
 & Node-scoped STAGE
-& \textbf{91.67} & \textbf{100.00} & \textbf{80.00}
+& \textbf{100.00} & \textbf{80.00}
 & \textbf{5.52} & \textbf{377.26} & \textbf{382.78} \\
 \hline
 \end{tabular}
@@ -398,9 +403,7 @@ Claude Sonnet 5
 \label{tab:policy-localization}
 \end{table*}
 
-Policy localization improves both task success and repeated-run reliability. With Haiku, average accuracy increases from 55.0\% under full-policy graph execution to 71.7\% with node-scoped context, while \(\mathrm{Pass}^3\) more than doubles from 22.5\% to 50.0\%. Sonnet shows the same pattern: average accuracy rises from 80.0\% to 91.7\%, and \(\mathrm{Pass}^3\) increases from 57.5\% to 80.0\%. The improvement across both models shows that deterministic graph control is not by itself sufficient; the policy representation exposed at each node also affects reliable execution.
-
-Localization simultaneously reduces the governing-context payload. For Haiku, average total token consumption falls from 1901.83K to 1183.89K tokens per case, a reduction of 37.8\%. For Sonnet, it falls from 886.89K to 382.78K, a reduction of 56.8\%. These reductions come almost entirely from input tokens, while output consumption remains similar. The result indicates that repeatedly supplying the complete policy creates substantial context overhead without improving performance.
+Node-scoped context improves both measures for both models. \(\mathrm{Pass}^1\) increases by 5.0 percentage points for Haiku and Sonnet, while \(\mathrm{Pass}^3\) improves by 27.5 and 22.5 points, respectively. Average total token consumption simultaneously falls by 37.8\% for Haiku and 56.8\% for Sonnet, primarily through lower input consumption.
 
 Taken together, the accuracy and token results support policy localization as a component distinct from graph control. Restricting each node to task-relevant policy context reduces competition from unrelated instructions, improves repeated-run reliability, and substantially lowers the amount of policy text processed during execution.
 
@@ -414,9 +417,7 @@ Taken together, the accuracy and token results support policy localization as a 
 \label{fig:rq3-chain-length}
 \end{figure*}
 
-STAGE improves accuracy for both models across every chain-length group (Figure~\ref{fig:rq3-chain-length}). The largest gains occur on medium chains: Haiku increases from 6.7\% to 80.0\%, while Sonnet increases from 33.3\% to 100.0\%. Improvements remain substantial on long chains, where Haiku rises from 0.0\% to 43.3\% and Sonnet from 13.3\% to 60.0\%. Thus, structured execution remains beneficial as procedural depth increases, although the longest workflows remain the most difficult.
-
-The error decomposition shows that STAGE's gains are accompanied by a sharp reduction in procedural failures. Across the three chain groups, Haiku's chain-error rate falls from 13.3--50.0\% under the baseline to at most 6.7\% with STAGE; Sonnet's falls from 26.7--46.7\% to at most 3.3\%. The remaining failures on long chains are primarily execution/end errors, reaching 56.7\% for Haiku and 36.7\% for Sonnet. Explicit state and coordinator-owned routing therefore remove most path-following errors, while long-horizon completion and terminal judgment remain the principal bottlenecks.
+To answer RQ3, we stratify Smart Dispute outcomes by realized execution-chain length (Figure~\ref{fig:rq3-chain-length}). STAGE outperforms the baseline for both models in every group, with gains peaking on medium chains (\(+73.3\) percentage points for Haiku and \(+66.7\) for Sonnet) and remaining substantial on long chains (\(+43.3\) and \(+46.7\) points, respectively). Accuracy nevertheless declines on long chains, and the error composition clarifies this pattern: STAGE reduces chain-error rates to at most 6.7\% for Haiku and 3.3\% for Sonnet, leaving execution/end errors as the main source of remaining failures. Within Smart Dispute, these results indicate that explicit state and coordinator-owned routing improve robustness to procedural depth, although long-horizon completion remains challenging.
 
 \subsection{Additional Analysis}
 \label{sec:additional-analysis}
@@ -459,10 +460,14 @@ Referral Abuse
 & 3.29 & 10.51 & 193.94 & 1344.41 \\
 \hline
 \(\tau^2\)-bench Retail
+& GPT-5.6 Luna
+& 2.03 & 7.64 & 85.74 & 202.27 \\
 & Claude Haiku 4.5
 & 1.90 & 3.58 & 130.72 & 311.15 \\
 & Claude Sonnet 5
 & 1.58 & 3.22 & 146.80 & 216.67 \\
+& DeepSeek V4 Flash
+& 2.61 & 6.11 & 127.19 & 407.07 \\
 \hline
 Smart Dispute
 & Claude Haiku 4.5
