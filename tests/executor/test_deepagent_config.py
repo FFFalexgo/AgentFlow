@@ -27,7 +27,9 @@ from executor.agent.deepagent import (
     MAX_TOOL_CALLS_PER_NODE_ATTEMPT,
     MappedToolsOnlyMiddleware,
     NodeExecutor,
+    POLICY_TEXT_MARKER,
     _response_format,
+    _node_with_full_policy,
 )
 from executor.graph import PolicyGraph
 from executor.node import (
@@ -102,6 +104,41 @@ def runtime(
         tool_call_id=tool_call_id,
         store=None,
     )
+
+
+def test_full_policy_replaces_local_policy_without_mutating_node() -> None:
+    node = {
+        "prompt": (
+            "Execute Step 8 and determine the exact timeframe route."
+            f"{POLICY_TEXT_MARKER}Local Step 8 policy."
+        ),
+        "category": "process",
+    }
+
+    replaced = _node_with_full_policy(
+        "step_8",
+        node,
+        "# Complete policy\n\nAll governing rules.\n",
+    )
+
+    assert replaced["prompt"] == (
+        "Execute Step 8 and determine the exact timeframe route."
+        f"{POLICY_TEXT_MARKER}# Complete policy\n\nAll governing rules."
+    )
+    assert "Local Step 8 policy." not in replaced["prompt"]
+    assert node["prompt"].endswith("Local Step 8 policy.")
+
+
+def test_full_policy_requires_explicit_policy_marker() -> None:
+    with pytest.raises(
+        DeepAgentConfigurationError,
+        match="does not contain the policy text marker",
+    ):
+        _node_with_full_policy(
+            "unseparated_node",
+            {"prompt": "A combined node prompt."},
+            "Complete policy.",
+        )
 
 
 def capture_attempt(

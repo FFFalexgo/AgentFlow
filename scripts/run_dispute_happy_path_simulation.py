@@ -47,13 +47,15 @@ def main() -> None:
     parser.add_argument("--customer-model", default="gpt-5.6-terra")
     parser.add_argument(
         "--agent-provider",
-        choices=("codex", "openrouter", "openrouter-haiku"),
+        choices=("aws", "codex", "openrouter", "openrouter-haiku"),
         default="codex",
         help="Provider used by the tested graph or baseline agent.",
     )
     parser.add_argument("--reasoning-effort", default="medium")
     parser.add_argument("--customer-reasoning-effort", default="medium")
     arguments = parser.parse_args()
+    if arguments.agent_provider == "aws" and arguments.arm != "graph":
+        parser.error("The AWS dispute runner currently supports --arm graph only.")
 
     scenario = json.loads(arguments.scenario.read_text(encoding="utf-8"))
     arguments.output_dir.mkdir(parents=True, exist_ok=True)

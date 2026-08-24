@@ -140,6 +140,9 @@ def run_graph_simulation(
         executor_model=model,
         executor_reasoning_effort=reasoning_effort,
         record_model_calls=True,
+        full_policy=(graph.package_root / "policy.md").read_text(
+            encoding="utf-8"
+        ),
         tools=backend.tools(),
         tool_names_by_node=cce0001_tool_names_by_node(graph.node_ids),
     )
@@ -216,7 +219,8 @@ def run_graph_simulation(
         business_outcome=backend.business_outcome(),
     )
     report = {
-        "experiment": "graph_conversation_simulation",
+        "experiment": "graph_full_policy_conversation_simulation",
+        "policy_view": "full_policy",
         "case_id": scenario["case_id"],
         "status": final.status,
         "end_node": final.node_id,

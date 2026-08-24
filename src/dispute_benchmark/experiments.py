@@ -103,6 +103,9 @@ def run_graph_online(
         tool_names_by_node=cce0001_tool_names_by_node(graph.node_ids),
         executor_model=model,
         executor_reasoning_effort=reasoning_effort,
+        full_policy=(graph.package_root / "policy.md").read_text(
+            encoding="utf-8"
+        ),
     )
     checkpoint_results: list[dict[str, Any]] = []
     consumed = 0
@@ -136,7 +139,8 @@ def run_graph_online(
     ]
     calls = _call_records(backend)
     report = {
-        "experiment": "graph_online",
+        "experiment": "graph_full_policy_online",
+        "policy_view": "full_policy",
         "case_id": scenario["case_id"],
         "status": final.status,
         "end_node": final.node_id,

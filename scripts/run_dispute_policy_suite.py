@@ -35,7 +35,7 @@ def main() -> None:
     parser.add_argument("--customer-model", default="gpt-5.6-terra")
     parser.add_argument(
         "--agent-provider",
-        choices=("codex", "openrouter", "openrouter-haiku"),
+        choices=("aws", "codex", "openrouter", "openrouter-haiku"),
         default="codex",
         help="Provider used by the tested graph or baseline agent.",
     )

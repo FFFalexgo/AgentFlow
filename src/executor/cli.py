@@ -323,6 +323,7 @@ def _coordinator(
     tool_names_by_node: Mapping[str, Sequence[str]] | None = None,
     executor_model: str | None = None,
     executor_reasoning_effort: str | None = None,
+    full_policy: str | None = None,
 ) -> ExecutionCoordinator:
     if provider is not None and provider not in SUPPORTED_MODEL_PROVIDERS:
         raise ValueError(f"Unsupported model provider: {provider!r}.")
@@ -420,6 +421,7 @@ def _coordinator(
         checkpointer=checkpointer,
         reasoning_effort=executor_settings.reasoning_for(selected_provider),
         record_model_calls=record_model_calls,
+        full_policy=full_policy,
         tools=tools,
         tool_names_by_node=tool_names_by_node,
     )

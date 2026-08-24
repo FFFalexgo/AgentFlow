@@ -52,6 +52,7 @@ from model_errors import (
 )
 
 MAX_TOOL_CALLS_PER_NODE_ATTEMPT = 3
+POLICY_TEXT_MARKER = "\n\nPolicy text (apply verbatim):\n"
 
 
 class DeepAgentConfigurationError(ValueError):
@@ -245,6 +246,7 @@ class NodeExecutor:
         model_id: str | None = None,
         reasoning_effort: str | None = None,
         record_model_calls: bool = False,
+        full_policy: str | None = None,
         tools: Sequence[BaseTool] = (),
         tool_names_by_node: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
@@ -273,6 +275,7 @@ class NodeExecutor:
         self.provider = profile_key
         self.reasoning_effort = reasoning_effort or "unspecified"
         self.record_model_calls = record_model_calls
+        self.full_policy = full_policy.rstrip() if full_policy else None
         self.tools = list(tools)
         tools_by_name = {tool.name: tool for tool in self.tools}
         if len(tools_by_name) != len(self.tools):
@@ -346,13 +349,20 @@ class NodeExecutor:
         if attempt < 1:
             raise DeepAgentConfigurationError("attempt must be at least 1")
         self.workspace.require_request_documents()
+        node_data = node.node
+        if self.full_policy is not None:
+            node_data = _node_with_full_policy(
+                node.node_id,
+                node.node,
+                self.full_policy,
+            )
         node_instruction = assemble_node_instruction(
             node_id=node.node_id,
             attempt=attempt,
-            node=node.node,
+            node=node_data,
             graph_guidance=node.graph_guidance,
             node_guidance=node.node_guidance,
-            output_schema=node_result_output_schema(node.node, node.output_schema),
+            output_schema=node_result_output_schema(node_data, node.output_schema),
             retry_error=self._previous_attempt_error(node.node_id, attempt),
         )
         system_prompt = (
@@ -578,3 +588,22 @@ class NodeExecutor:
         )
         self._node_resources[node.node_id] = resources
         return resources
+
+
+def _node_with_full_policy(
+    node_id: str,
+    node: Mapping[str, Any],
+    full_policy: str,
+) -> dict[str, Any]:
+    """Replace one node's local policy block with the complete policy."""
+
+    prompt_prefix, marker, _ = node["prompt"].partition(POLICY_TEXT_MARKER)
+    if not marker:
+        raise DeepAgentConfigurationError(
+            f"Node {node_id!r} does not contain the policy text marker."
+        )
+    node_data = deepcopy(dict(node))
+    node_data["prompt"] = (
+        f"{prompt_prefix}{POLICY_TEXT_MARKER}{full_policy.rstrip()}"
+    )
+    return node_data
