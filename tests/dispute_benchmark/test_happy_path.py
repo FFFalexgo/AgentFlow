@@ -9,7 +9,11 @@ from dispute_benchmark.experiments import run_full_policy_online
 from dispute_benchmark.fixture import load_checkpoints
 from dispute_benchmark.mock_tools import MockDisputeBackend
 from dispute_benchmark.scoring import score_ordered_tool_chain
-from dispute_benchmark.simulation import run_full_policy_simulation
+from dispute_benchmark.simulation import (
+    run_full_policy_simulation,
+    run_llm_router_simulation,
+)
+from executor.graph import PolicyGraph
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SCENARIO_PATH = PROJECT_ROOT / "fixtures" / "dispute_happy_path_mock.json"
@@ -382,3 +386,77 @@ def test_minimal_baseline_simulation_asks_customer_until_complete() -> None:
     assert (
         report["evaluation_matrix"]["unordered_tools"]["final_reward"] == 0
     )
+
+
+def test_llm_router_receives_graph_current_prompt_and_persistent_history() -> None:
+    scenario = _scenario()
+    graph = PolicyGraph.load(
+        PROJECT_ROOT / "graph" / "cce0001" / "package"
+    )
+    compiled = Mock()
+
+    def invoke(payload: dict, _: object = None) -> dict:
+        first_step = compiled.invoke.call_count == 1
+        structured_response = (
+            {
+                "status": "advance",
+                "summary": "Continue to step 2.",
+                "assistant_message": "I will continue reviewing the case.",
+                "next_node_id": "step_2",
+            }
+            if first_step
+            else {
+                "status": "completed",
+                "summary": "Stopped for the unit test.",
+                "assistant_message": "The test is complete.",
+            }
+        )
+        return {
+            "messages": [
+                *payload["messages"],
+                {
+                    "role": "assistant",
+                    "content": structured_response["summary"],
+                },
+            ],
+            "structured_response": structured_response,
+        }
+
+    compiled.invoke.side_effect = invoke
+
+    class Customer:
+        def respond(self, assistant_message: str, transcript: object) -> str:
+            raise AssertionError("This scripted router never waits.")
+
+    with patch(
+        "dispute_benchmark.simulation.create_deep_agent",
+        return_value=compiled,
+    ) as create:
+        report = run_llm_router_simulation(
+            graph=graph,
+            scenario=scenario,
+            customer=Customer(),
+            model=FakeListChatModel(responses=["unused"]),
+        )
+
+    prompt = create.call_args.kwargs["system_prompt"]
+    assert '"entry_nodes"' in prompt
+    assert '"step_2"' in prompt
+    assert graph.node("step_2")["prompt"] not in prompt
+    first_messages = compiled.invoke.call_args_list[0].args[0]["messages"]
+    second_messages = compiled.invoke.call_args_list[1].args[0]["messages"]
+    first_node_input = json.loads(first_messages[-1]["content"])
+    second_node_input = json.loads(second_messages[-1]["content"])
+    assert first_node_input["node_prompt"] == graph.node("step_1")["prompt"]
+    assert second_node_input["node_prompt"] == graph.node("step_2")["prompt"]
+    assert first_messages[-1] in second_messages
+    assert report["status"] == "completed"
+    assert report["route"] == ["step_1", "step_2"]
+    assert {
+        "speaker": "dispute_agent",
+        "text": "I will continue reviewing the case.",
+    } in report["transcript"]
+    assert report["transcript"][-1] == {
+        "speaker": "dispute_agent",
+        "text": "The test is complete.",
+    }

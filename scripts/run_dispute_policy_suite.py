@@ -28,7 +28,7 @@ def main() -> None:
     parser.add_argument("--limit", type=int)
     parser.add_argument(
         "--arm",
-        choices=("graph", "baseline", "both"),
+        choices=("graph", "llm-router", "baseline", "both", "all"),
         default="both",
     )
     parser.add_argument("--model", default="gpt-5.6-terra")
@@ -37,7 +37,7 @@ def main() -> None:
         "--agent-provider",
         choices=("codex", "openrouter", "openrouter-haiku"),
         default="codex",
-        help="Provider used by the tested graph or baseline agent.",
+        help="Provider used by the tested graph, router, or baseline agent.",
     )
     parser.add_argument("--reasoning-effort", default="medium")
     parser.add_argument("--customer-reasoning-effort", default="medium")
@@ -45,7 +45,7 @@ def main() -> None:
         "--package",
         type=Path,
         default=PROJECT_ROOT / "graph" / "cce0001" / "package",
-        help="Graph package used by the graph arm.",
+        help="Graph package used by the graph and LLM-router arms.",
     )
     parser.add_argument(
         "--workers",
@@ -125,7 +125,7 @@ def main() -> None:
             "case_id": scenario_path.stem,
             "process_exit_code": completed.returncode,
         }
-        for arm in ("graph", "baseline"):
+        for arm in ("graph", "llm-router", "baseline"):
             report_path = case_output / f"{arm}-report.json"
             if report_path.exists():
                 report = json.loads(report_path.read_text(encoding="utf-8"))

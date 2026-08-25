@@ -96,6 +96,22 @@ Run one case:
   --arm both
 ```
 
+Run the minimal LLM-routing ablation:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\run_dispute_policy_suite.py `
+  --case p36_tsys_over_50_regular `
+  --arm llm-router
+```
+
+This arm creates one persistent Deep Agent. Its system prompt contains the
+complete graph routing skeleton but no non-current node policy prompts. Each
+step supplies only the current node prompt and new customer messages. The
+agent retains its message and tool history, returns `next_node_id`, and may
+select any existing graph node; the harness rejects unknown IDs but does not
+correct the selected route. Use `--arm all` to run graph, LLM-router, and
+raw-policy arms. The existing `--arm both` remains graph plus raw policy.
+
 Run a small smoke subset:
 
 ```powershell

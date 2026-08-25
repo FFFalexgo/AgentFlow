@@ -13,6 +13,7 @@ from dispute_benchmark.simulation import (
     LLMCustomerSimulator,
     run_full_policy_simulation,
     run_graph_simulation,
+    run_llm_router_simulation,
 )
 from executor.graph import PolicyGraph
 from executor.usage import UsageCallback
@@ -21,7 +22,7 @@ from openrouter_client import create_openrouter_model
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Run graph and raw-policy conversation simulations."
+        description="Run graph, LLM-router, and raw-policy simulations."
     )
     parser.add_argument(
         "--scenario",
@@ -40,7 +41,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--arm",
-        choices=("graph", "baseline", "both"),
+        choices=("graph", "llm-router", "baseline", "both", "all"),
         default="both",
     )
     parser.add_argument("--model", default="gpt-5.6-terra")
@@ -49,7 +50,7 @@ def main() -> None:
         "--agent-provider",
         choices=("codex", "openrouter", "openrouter-haiku"),
         default="codex",
-        help="Provider used by the tested graph or baseline agent.",
+        help="Provider used by the tested graph, router, or baseline agent.",
     )
     parser.add_argument("--reasoning-effort", default="medium")
     parser.add_argument("--customer-reasoning-effort", default="medium")
@@ -59,7 +60,7 @@ def main() -> None:
     arguments.output_dir.mkdir(parents=True, exist_ok=True)
     reports: dict[str, object] = {}
 
-    if arguments.arm in {"graph", "both"}:
+    if arguments.arm in {"graph", "both", "all"}:
         customer_model = CodexAppServerChatModel(
             model=arguments.customer_model,
             reasoning_effort=arguments.customer_reasoning_effort,
@@ -83,20 +84,58 @@ def main() -> None:
             customer_model.close()
         _write_report(arguments.output_dir / "graph-report.json", reports["graph"])
 
-    if arguments.arm in {"baseline", "both"}:
-        usage_callback = None
-        if arguments.agent_provider == "codex":
-            baseline_model = CodexAppServerChatModel(
-                model=arguments.model,
-                reasoning_effort=arguments.reasoning_effort,
+    if arguments.arm in {"llm-router", "all"}:
+        router_model, usage_callback = _direct_model(arguments)
+        customer_model = CodexAppServerChatModel(
+            model=arguments.customer_model,
+            reasoning_effort=arguments.customer_reasoning_effort,
+        )
+        try:
+            customer = LLMCustomerSimulator(
+                customer_model,
+                scenario["simulation"]["customer_facts"],
             )
-        else:
-            baseline_model = create_openrouter_model(
-                arguments.model,
-                arguments.reasoning_effort,
-                strict_tools=arguments.agent_provider != "openrouter-haiku",
-            )
-            usage_callback = UsageCallback()
+            task_key = scenario["case_id"]
+            if arguments.agent_provider == "codex":
+                with router_model.track_task(task_key):
+                    reports["llm-router"] = run_llm_router_simulation(
+                        graph=PolicyGraph.load(arguments.package),
+                        scenario=scenario,
+                        customer=customer,
+                        model=router_model,
+                        haiku_compat=False,
+                    )
+                model_usage = router_model.benchmark_task_metrics()[task_key]
+            else:
+                reports["llm-router"] = run_llm_router_simulation(
+                    graph=PolicyGraph.load(arguments.package),
+                    scenario=scenario,
+                    customer=customer,
+                    model=router_model,
+                    haiku_compat=(
+                        arguments.agent_provider == "openrouter-haiku"
+                    ),
+                    model_callbacks=[usage_callback],
+                )
+                model_usage = usage_callback.snapshot() or {}
+                model_usage["total_tokens"] = (
+                    int(model_usage.get("input_tokens", 0))
+                    + int(model_usage.get("output_tokens", 0))
+                )
+            reports["llm-router"]["model_usage"] = model_usage
+            reports["llm-router"]["models"] = _model_provenance(arguments)
+        finally:
+            close = getattr(router_model, "close", None)
+            if callable(close):
+                close()
+            customer_model.close()
+        _write_report(
+            arguments.output_dir / "llm-router-report.json",
+            reports["llm-router"],
+        )
+
+    if arguments.arm in {"baseline", "both", "all"}:
+        baseline_model, usage_callback = _direct_model(arguments)
         customer_model = CodexAppServerChatModel(
             model=arguments.customer_model,
             reasoning_effort=arguments.customer_reasoning_effort,
@@ -153,6 +192,27 @@ def _write_report(path: Path, report: object) -> None:
     path.write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
+    )
+
+
+def _direct_model(arguments: argparse.Namespace) -> tuple[object, UsageCallback | None]:
+    """Build a model used directly by a non-executor benchmark arm."""
+
+    if arguments.agent_provider == "codex":
+        return (
+            CodexAppServerChatModel(
+                model=arguments.model,
+                reasoning_effort=arguments.reasoning_effort,
+            ),
+            None,
+        )
+    return (
+        create_openrouter_model(
+            arguments.model,
+            arguments.reasoning_effort,
+            strict_tools=arguments.agent_provider != "openrouter-haiku",
+        ),
+        UsageCallback(),
     )
 
 

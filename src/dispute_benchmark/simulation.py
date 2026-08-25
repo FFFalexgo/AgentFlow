@@ -4,12 +4,12 @@ import json
 import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from deepagents import create_deep_agent
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from dispute_benchmark.experiments import (
     BaselineCheckpointResult,
@@ -43,6 +43,31 @@ class SimulatedCustomerResponse(BaseModel):
     """One bounded customer response."""
 
     message: str
+
+
+class LLMRouterStepResult(BaseModel):
+    """One node execution and routing decision from the persistent agent."""
+
+    status: Literal["waiting", "advance", "completed", "blocked"]
+    summary: str
+    assistant_message: str | None = None
+    next_node_id: str | None = None
+
+    @model_validator(mode="after")
+    def validate_transition(self) -> "LLMRouterStepResult":
+        """Require exactly the fields needed by the selected status."""
+
+        if self.status == "waiting":
+            if not self.assistant_message:
+                raise ValueError("waiting requires assistant_message")
+            if self.next_node_id is not None:
+                raise ValueError("waiting must not select a next node")
+        elif self.status == "advance":
+            if not self.next_node_id:
+                raise ValueError("advance requires next_node_id")
+        elif self.next_node_id is not None:
+            raise ValueError("completed and blocked must not select a next node")
+        return self
 
 
 class LLMCustomerSimulator:
@@ -242,6 +267,240 @@ def run_graph_simulation(
     }
     report.update(dependency_reward)
     return report
+
+
+def run_llm_router_simulation(
+    *,
+    graph: PolicyGraph,
+    scenario: dict[str, Any],
+    customer: CustomerSimulator,
+    model: BaseChatModel,
+    haiku_compat: bool = False,
+    model_callbacks: Sequence[Any] | None = None,
+) -> dict[str, Any]:
+    """Let one persistent Deep Agent execute and route the compiled graph."""
+
+    backend = MockDisputeBackend(scenario)
+    tools = backend.tools()
+    agent = create_deep_agent(
+        model=model,
+        tools=tools,
+        system_prompt=_llm_router_prompt(graph),
+        middleware=[_MockToolsOnly({tool.name for tool in tools})],
+        subagents=[],
+        memory=None,
+        skills=None,
+        response_format=(
+            ToolStrategy(LLMRouterStepResult)
+            if haiku_compat
+            else LLMRouterStepResult
+        ),
+    )
+    simulation = scenario["simulation"]
+    transcript = [
+        {"speaker": "client", "text": simulation["initial_message"]}
+    ]
+    messages: list[Any] = []
+    conversation_updates: list[dict[str, str]] = [transcript[0]]
+    current_node_id = graph.entry_nodes[0]
+    route: list[str] = []
+    steps: list[dict[str, Any]] = []
+    status = "waiting"
+    error: str | None = None
+    customer_turns = 0
+    max_node_steps = len(graph.node_ids) * 2
+
+    for step_index in range(max_node_steps):
+        node = graph.node(current_node_id)
+        messages.append(
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "current_node_id": current_node_id,
+                        "node_prompt": node["prompt"],
+                        "result_requirement": node["result_requirement"],
+                        "conversation_updates": conversation_updates,
+                    },
+                    ensure_ascii=False,
+                ),
+            }
+        )
+        conversation_updates = []
+        call_start = len(backend.calls)
+        try:
+            raw = agent.invoke(
+                {"messages": messages},
+                (
+                    {"callbacks": list(model_callbacks)}
+                    if model_callbacks is not None
+                    else None
+                ),
+            )
+            result = LLMRouterStepResult.model_validate(
+                raw["structured_response"]
+            )
+        except Exception as exception:
+            status = "failed"
+            error = f"{type(exception).__name__}: {exception}"
+            break
+
+        returned_messages = raw.get("messages")
+        if isinstance(returned_messages, list):
+            messages = list(returned_messages)
+        steps.append(
+            {
+                "step": step_index,
+                "node_id": current_node_id,
+                **result.model_dump(),
+                "tool_calls": _call_records(backend, call_start),
+            }
+        )
+
+        if result.status == "waiting":
+            if customer_turns >= simulation["max_turns"]:
+                status = "failed"
+                error = "maximum customer turns reached"
+                break
+            assistant_message = result.assistant_message
+            if assistant_message is None:
+                raise AssertionError("validated waiting result has no message")
+            transcript.append(
+                {
+                    "speaker": "dispute_agent",
+                    "text": assistant_message,
+                }
+            )
+            reply = customer.respond(assistant_message, transcript)
+            customer_message = {"speaker": "client", "text": reply}
+            transcript.append(customer_message)
+            conversation_updates = [customer_message]
+            customer_turns += 1
+            continue
+
+        route.append(current_node_id)
+        if result.assistant_message:
+            transcript.append(
+                {
+                    "speaker": "dispute_agent",
+                    "text": result.assistant_message,
+                }
+            )
+        if result.status in {"completed", "blocked"}:
+            status = result.status
+            break
+
+        next_node_id = result.next_node_id
+        if next_node_id not in graph.node_ids:
+            status = "failed"
+            error = f"unknown next_node_id: {next_node_id!r}"
+            break
+        current_node_id = next_node_id
+    else:
+        status = "failed"
+        error = f"maximum node steps reached: {max_node_steps}"
+
+    calls = _call_records(backend)
+    coverage = score_ordered_tool_chain(
+        calls,
+        _business_chain(scenario["expected"]),
+        dependencies=_business_dependencies(scenario["expected"]),
+    ).as_dict()
+    unordered_coverage = score_ordered_tool_chain(
+        calls,
+        _business_chain(scenario["expected"]),
+        dependencies=[],
+    ).as_dict()
+    dependency_reward = _binary_reward(
+        status=status,
+        calls=calls,
+        expected=scenario["expected"],
+        procedure_reward=coverage["reward"],
+        business_outcome=backend.business_outcome(),
+    )
+    unordered_reward = _binary_reward(
+        status=status,
+        calls=calls,
+        expected=scenario["expected"],
+        procedure_reward=unordered_coverage["reward"],
+        business_outcome=backend.business_outcome(),
+    )
+    report = {
+        "experiment": "llm_router_conversation_simulation",
+        "case_id": scenario["case_id"],
+        "status": status,
+        "end_node": route[-1] if route else current_node_id,
+        "error": error,
+        "route": route,
+        "transcript": transcript,
+        "steps": steps,
+        "tool_calls": calls,
+        "ordered_tool_coverage": coverage,
+        "unordered_tool_coverage": unordered_coverage,
+        "business_outcome": backend.business_outcome(),
+        "evaluation_matrix": {
+            "policy_dependencies": {
+                "tool_coverage": coverage,
+                **dependency_reward,
+            },
+            "unordered_tools": {
+                "tool_coverage": unordered_coverage,
+                **unordered_reward,
+            },
+        },
+    }
+    report.update(dependency_reward)
+    return report
+
+
+def _llm_router_prompt(graph: PolicyGraph) -> str:
+    """Return graph logic without exposing non-current node policy prompts."""
+
+    nodes: dict[str, dict[str, Any]] = {}
+    for node_id in graph.node_ids:
+        node = graph.node(node_id)
+        logic: dict[str, Any] = {
+            "title": node["title"],
+            "category": node["category"],
+        }
+        if node["category"] == "decide":
+            logic["branches"] = {
+                name: {
+                    "description": branch["description"],
+                    "next": branch["next"],
+                }
+                for name, branch in node["branches"].items()
+            }
+        else:
+            logic["next"] = node["next"]
+        nodes[node_id] = logic
+
+    graph_logic = {
+        "entry_nodes": list(graph.entry_nodes),
+        "nodes": nodes,
+    }
+    return f"""You execute and route one compiled policy graph.
+
+You receive one current node at a time. Execute only that node's supplied
+policy prompt. Use the conversation and tool history already present in this
+single agent session. Do not invent policy text or facts.
+
+After completing a non-terminal node, return status `advance` and select the
+next node yourself in `next_node_id`. Select an ID from the graph below. The
+harness checks only that the ID exists; it does not correct your route. Return
+status `waiting` with one specific `assistant_message` when customer input is
+required. Return `completed` only after all required policy actions and tool
+side effects have succeeded. Return `blocked` only when policy requires it.
+
+The graph contains routing logic, titles, and IDs, but not the policy prompts
+for other nodes. The current node policy prompt arrives in each user message.
+
+## Graph logic
+
+```json
+{json.dumps(graph_logic, ensure_ascii=False, indent=2)}
+```
+"""
 
 
 def run_full_policy_simulation(
