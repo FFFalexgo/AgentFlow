@@ -1,0 +1,264 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p06_us_authorized_user_end",
+  "status": "completed",
+  "end_node": "step1_authorized_user_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step1_authorized_user_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I am an authorized user calling about a charge on the primary cardholder's account."
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Caller authenticated as US Consumer Authorized User requesting chargeback on a transaction on the primary cardholder's account. Per policy, an authorized user on a US Consumer account cannot initiate a chargeback request; the Primary or Co-borrower must make the request. Routing to step1_authorized_user_action to advise the customer of this requirement and end the call.",
+      "assistant_message": null,
+      "next_node_id": "step1_authorized_user_action",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "US Consumer Authorized User",
+            "authenticated": true,
+            "jurisdiction": "US Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step1_authorized_user_action",
+      "status": "completed",
+      "summary": "Policy action executed: Customer (authorized user) advised that we need to speak with the Primary or Co-borrower to process the chargeback request. Call ended per policy requirement for US Consumer Authorized Users.",
+      "assistant_message": null,
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:advise_primary_or_coborrower_required",
+          "arguments": {
+            "action_id": "advise_primary_or_coborrower_required",
+            "evidence_refs": [
+              "caller_type:US_Consumer_Authorized_User",
+              "authentication:verified"
+            ],
+            "requested_action_id": "step1_authorized_user_action"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "advise_primary_or_coborrower_required"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "US Consumer Authorized User",
+        "authenticated": true,
+        "jurisdiction": "US Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:advise_primary_or_coborrower_required",
+      "arguments": {
+        "action_id": "advise_primary_or_coborrower_required",
+        "evidence_refs": [
+          "caller_type:US_Consumer_Authorized_User",
+          "authentication:verified"
+        ],
+        "requested_action_id": "step1_authorized_user_action"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "advise_primary_or_coborrower_required"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 2,
+    "total": 2,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:advise_primary_or_coborrower_required"
+        ],
+        "matched": [
+          "policy_action:advise_primary_or_coborrower_required"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 2,
+    "total": 2,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:advise_primary_or_coborrower_required"
+        ],
+        "matched": [
+          "policy_action:advise_primary_or_coborrower_required"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "advise_primary_or_coborrower_required",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 2,
+        "total": 2,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:advise_primary_or_coborrower_required"
+            ],
+            "matched": [
+              "policy_action:advise_primary_or_coborrower_required"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 2,
+        "total": 2,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:advise_primary_or_coborrower_required"
+            ],
+            "matched": [
+              "policy_action:advise_primary_or_coborrower_required"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 4,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 42086,
+    "output_tokens": 381,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 42467
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

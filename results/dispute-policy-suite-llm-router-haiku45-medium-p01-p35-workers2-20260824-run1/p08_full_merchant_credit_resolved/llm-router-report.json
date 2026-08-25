@@ -1,0 +1,347 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p08_full_merchant_credit_resolved",
+  "status": "completed",
+  "end_node": "step_2",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "A merchant charge looked unresolved, but I want you to check whether the refund arrived."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for your patience, Alex. I've reviewed your account and I can confirm that a full refund credit from the merchant has been posted to your account. This resolves the charge you were concerned about.\\n\\nBefore we wrap up, I'd like to ask: **Were we able to address your concerns regarding the transaction today?**"
+    },
+    {
+      "speaker": "client",
+      "text": "Yes, thank you—my concerns have been addressed."
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "**Step 1 Complete: Caller Authenticated**\n\n- **Caller Type:** Primary\n- **Authentication Status:** Authenticated ✓\n- **Jurisdiction:** Canadian Consumer\n- **Card Network:** Mastercard\n- **Card Product:** Credit Card\n- **Card Last Four:** 4407\n- **Processing System:** TSYS\n\n**Caller Routing:** Primary caller is authenticated and authorized to proceed. Customer stated a merchant charge appeared unresolved but wants confirmation whether a refund has arrived. This is a legitimate inquiry that warrants transition to Step 2 (account review for merchant credits).\n\n**State Preserved:**\n- caller_type: Primary\n- caller_authenticated: true\n- jurisdiction: Canadian Consumer\n- card_network: Mastercard\n- card_product: Credit Card\n- card_last_four: 4407\n- processing_system: TSYS",
+      "assistant_message": null,
+      "next_node_id": "step_2",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step_2",
+      "status": "waiting",
+      "summary": "**Step 2 Complete: Merchant Credit Review**\n\n**Credit Review Results:**\n- **Full Credit Found:** Yes ✓\n- **Partial Credit Found:** No\n- **Situation Resolved:** Yes ✓\n- **Systems Reviewed:** IACT, IAPS\n\nA full merchant credit has been applied to the account and resolves the customer's concern regarding the unresolved charge. The refund the customer inquired about has arrived.\n\n**Next Action:** Confirmation question required before closing.",
+      "assistant_message": "Thank you for your patience, Alex. I've reviewed your account and I can confirm that a full refund credit from the merchant has been posted to your account. This resolves the charge you were concerned about.\\n\\nBefore we wrap up, I'd like to ask: **Were we able to address your concerns regarding the transaction today?**",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": true,
+            "partial_credit_found": false,
+            "situation_resolved": true,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "node_id": "step_2",
+      "status": "completed",
+      "summary": "**Step 2 Terminal Action Executed: Resolved Merchant Credit Case Closed**\n\n**Resolution Summary:**\n- **Customer:** Alex Morgan (Primary, Mastercard Credit Card ending 4407)\n- **Situation:** Customer reported an unresolved merchant charge\n- **Finding:** Full merchant credit was located on account via IACT/IAPS review\n- **Outcome:** Customer confirmed concerns have been addressed\n- **Action Taken:** Resolved merchant credit case closed per policy\n\n**Policy Process:** Complete — No further dispute investigation required. Customer satisfaction confirmed.",
+      "assistant_message": null,
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:close_resolved_credit_case",
+          "arguments": {
+            "action_id": "close_resolved_credit_case",
+            "evidence_refs": [
+              "merchant_credit_full_resolved"
+            ],
+            "requested_action_id": "step2_resolved_credit_action"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "close_resolved_credit_case"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": true,
+        "partial_credit_found": false,
+        "situation_resolved": true,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:close_resolved_credit_case",
+      "arguments": {
+        "action_id": "close_resolved_credit_case",
+        "evidence_refs": [
+          "merchant_credit_full_resolved"
+        ],
+        "requested_action_id": "step2_resolved_credit_action"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "close_resolved_credit_case"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 3,
+    "total": 3,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:close_resolved_credit_case"
+        ],
+        "matched": [
+          "policy_action:close_resolved_credit_case"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 3,
+    "total": 3,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:close_resolved_credit_case"
+        ],
+        "matched": [
+          "policy_action:close_resolved_credit_case"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "close_resolved_credit_case",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 3,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:close_resolved_credit_case"
+            ],
+            "matched": [
+              "policy_action:close_resolved_credit_case"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 3,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:close_resolved_credit_case"
+            ],
+            "matched": [
+              "policy_action:close_resolved_credit_case"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 6,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 66959,
+    "output_tokens": 843,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 67802
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

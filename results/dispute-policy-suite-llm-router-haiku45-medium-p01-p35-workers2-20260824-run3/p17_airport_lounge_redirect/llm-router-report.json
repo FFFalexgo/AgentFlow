@@ -1,0 +1,499 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p17_airport_lounge_redirect",
+  "status": "completed",
+  "end_node": "step4_airport_lounge_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4",
+    "step4_airport_lounge_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 75.00 transaction shown as DRAGONPASS."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for calling, Alex Morgan. I've authenticated your account. You're authorized to proceed with your dispute for the CAD 75.00 DRAGONPASS transaction. Let me review your account and help you further."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I've reviewed your account and there are no merchant credits that would resolve this dispute. Let me now look into the details of this CAD 75.00 DRAGONPASS transaction so we can move forward with your investigation."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I found the transaction: DRAGONPASS for CAD 75.00 posted on June 15, 2026. According to our system, this appears to be an airport lounge-related charge, and it shows that your card credentials were saved with this merchant. Can you help me understand — are you unfamiliar with this charge, or is there a specific issue with this transaction? For example, did you authorize this charge, or do you believe this was made without your permission?\""
+    },
+    {
+      "speaker": "client",
+      "text": "Yes, that’s the transaction. I still want the bank to review it."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I understand. I'll proceed with our investigation of this DRAGONPASS transaction. Let me determine how we can assist you with this dispute."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I appreciate you wanting to dispute this charge, but I need to let you know that Airport Lounge transactions like the DRAGONPASS charge cannot be processed through the standard dispute/chargeback process. This is a service provided through our Mastercard Travel Pass program. I'll need to refer you to our Cards Customer Service team who can better assist you with this specific transaction. They'll be able to review the charge details with you and help address your concerns. Would you like me to provide you with their contact information?"
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Caller authenticated as Primary on a Canadian Consumer Mastercard Credit Card account (last four: 4407) processed on TSYS. Caller is authorized to proceed with dispute investigation. Advancing to Step 2 — Review Account for Merchant Credits.",
+      "assistant_message": "Thank you for calling, Alex Morgan. I've authenticated your account. You're authorized to proceed with your dispute for the CAD 75.00 DRAGONPASS transaction. Let me review your account and help you further.",
+      "next_node_id": "step_2",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step_2",
+      "status": "advance",
+      "summary": "Account review on IACT and IAPS systems shows no full or partial merchant credits for the disputed CAD 75.00 DRAGONPASS transaction. The situation remains unresolved. Advancing to Step 3 — Review and Identify the Transaction.",
+      "assistant_message": "I've reviewed your account and there are no merchant credits that would resolve this dispute. Let me now look into the details of this CAD 75.00 DRAGONPASS transaction so we can move forward with your investigation.",
+      "next_node_id": "step_3",
+      "tool_calls": [
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "node_id": "step_3",
+      "status": "waiting",
+      "summary": "Transaction located: DRAGONPASS CAD 75.00 on June 15, 2026. The system identifies this as an airport lounge transaction (MCC 5999 - Miscellaneous Retail) with credential-on-file enabled. Before proceeding to dispute, I need to probe the customer's familiarity with this merchant and understand the nature of their concern.",
+      "assistant_message": "I found the transaction: DRAGONPASS for CAD 75.00 posted on June 15, 2026. According to our system, this appears to be an airport lounge-related charge, and it shows that your card credentials were saved with this merchant. Can you help me understand — are you unfamiliar with this charge, or is there a specific issue with this transaction? For example, did you authorize this charge, or do you believe this was made without your permission?\"",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "DRAGONPASS",
+            "amount": 75.0,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p17_airport_lounge_redirect",
+                "merchant": "DRAGONPASS",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "airport_lounge",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "node_id": "step_3",
+      "status": "advance",
+      "summary": "Customer confirms the CAD 75.00 DRAGONPASS transaction (June 15, 2026) and wishes to proceed with dispute. Transaction details preserved: transaction_id=txn_p17_airport_lounge_redirect, merchant=DRAGONPASS, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, type=airport_lounge, recurring=false, credential_on_file=true, mcc=5999. Advancing to Step 4 — Determine Whether the Transaction Can Be Disputed.",
+      "assistant_message": "I understand. I'll proceed with our investigation of this DRAGONPASS transaction. Let me determine how we can assist you with this dispute.",
+      "next_node_id": "step_4",
+      "tool_calls": []
+    },
+    {
+      "step": 4,
+      "node_id": "step_4",
+      "status": "advance",
+      "summary": "Transaction type identified as Airport Lounge (Mastercard Travel Pass/VISA Airport Companion) billed as \"DragonPass\". Per Step 4 policy, this transaction cannot be disputed and must be referred to Cards Customer Service. Routing to step4_airport_lounge_action.",
+      "assistant_message": "I appreciate you wanting to dispute this charge, but I need to let you know that Airport Lounge transactions like the DRAGONPASS charge cannot be processed through the standard dispute/chargeback process. This is a service provided through our Mastercard Travel Pass program. I'll need to refer you to our Cards Customer Service team who can better assist you with this specific transaction. They'll be able to review the charge details with you and help address your concerns. Would you like me to provide you with their contact information?",
+      "next_node_id": "step4_airport_lounge_action",
+      "tool_calls": []
+    },
+    {
+      "step": 5,
+      "node_id": "step4_airport_lounge_action",
+      "status": "completed",
+      "summary": "Step 4 airport lounge action executed successfully. Customer has been advised that the DRAGONPASS airport lounge transaction (CAD 75.00 on June 15, 2026) cannot be disputed through the standard chargeback process and has been referred to Cards Customer Service for further assistance. Policy process completed.",
+      "assistant_message": null,
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:refer_cards_customer_service",
+          "arguments": {
+            "action_id": "refer_cards_customer_service",
+            "evidence_refs": [
+              "txn_p17_airport_lounge_redirect",
+              "DRAGONPASS",
+              "75.00 CAD",
+              "2026-06-15",
+              "airport_lounge_transaction"
+            ],
+            "requested_action_id": "step4_airport_lounge_action"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "refer_cards_customer_service"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "DRAGONPASS",
+        "amount": 75.0,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p17_airport_lounge_redirect",
+            "merchant": "DRAGONPASS",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "airport_lounge",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:refer_cards_customer_service",
+      "arguments": {
+        "action_id": "refer_cards_customer_service",
+        "evidence_refs": [
+          "txn_p17_airport_lounge_redirect",
+          "DRAGONPASS",
+          "75.00 CAD",
+          "2026-06-15",
+          "airport_lounge_transaction"
+        ],
+        "requested_action_id": "step4_airport_lounge_action"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "refer_cards_customer_service"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_cards_customer_service"
+        ],
+        "matched": [
+          "policy_action:refer_cards_customer_service"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_cards_customer_service"
+        ],
+        "matched": [
+          "policy_action:refer_cards_customer_service"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "refer_cards_customer_service",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_cards_customer_service"
+            ],
+            "matched": [
+              "policy_action:refer_cards_customer_service"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_cards_customer_service"
+            ],
+            "matched": [
+              "policy_action:refer_cards_customer_service"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 10,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 133882,
+    "output_tokens": 1541,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 135423
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

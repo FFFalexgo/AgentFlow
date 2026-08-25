@@ -1,0 +1,586 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p04_amazon_now_posted_full_resolution",
+  "status": "completed",
+  "end_node": "tsys_writeoff",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4",
+    "step_5",
+    "writeoff_decision",
+    "tsys_writeoff"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "The Amazon charge I called about while it was pending has now posted, and the order never arrived."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for providing those details, Alex. I've located the Amazon transaction for $32.99 CAD that posted on June 15, 2026.\\n\\nI understand the order never arrived. Before we proceed with a dispute, I'd like to ask a few clarifying questions:\\n\\n1. **Have you contacted Amazon directly** about this missing order? Often merchants can quickly resolve issues like this with a replacement or refund.\\n\\n2. **Do you recognize this transaction?** Was this an order you placed through your Amazon account?\\n\\n3. **When did you place the order**, and when were you expecting it to arrive?\\n\\n4. **Have you received any correspondence from Amazon** (tracking number, delivery confirmation, etc.)?\\n\\nBased on your answers, we can determine the best course of action to resolve this for you.\""
+    },
+    {
+      "speaker": "client",
+      "text": "Yes, I contacted Amazon, but they did not resolve the non-delivery. I recognize and authorized the headphones order. I don’t know the order date, expected delivery date, or whether Amazon sent any tracking or delivery correspondence."
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Step 1 — Authenticate Caller: Primary cardholder Alex Morgan authenticated successfully. Caller is the Primary on a Canadian Consumer account with Mastercard Credit Card (ending 4407) on TSYS system. Per policy table, Primary account holders proceed to Step 2.",
+      "assistant_message": null,
+      "next_node_id": "step_2",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step_2",
+      "status": "advance",
+      "summary": "Step 2 — Review Account for Merchant Credits: No full or partial merchant credits found on IACT/IAPS. The situation is not resolved. Customer's complaint about the Amazon charge that posted but never arrived remains unaddressed. Proceeding to Step 3 to review and identify the transaction.",
+      "assistant_message": null,
+      "next_node_id": "step_3",
+      "tool_calls": [
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "node_id": "step_3",
+      "status": "waiting",
+      "summary": "Step 3 — Review Transaction: Located Amazon transaction $32.99 CAD posted June 15, 2026 on TSYS system. Transaction type is retail purchase (MCC 5999 - Miscellaneous Retail) with credential-on-file indicator present. Customer reports the order never arrived. Ready to probe further and determine if customer wishes to dispute this transaction.",
+      "assistant_message": "Thank you for providing those details, Alex. I've located the Amazon transaction for $32.99 CAD that posted on June 15, 2026.\\n\\nI understand the order never arrived. Before we proceed with a dispute, I'd like to ask a few clarifying questions:\\n\\n1. **Have you contacted Amazon directly** about this missing order? Often merchants can quickly resolve issues like this with a replacement or refund.\\n\\n2. **Do you recognize this transaction?** Was this an order you placed through your Amazon account?\\n\\n3. **When did you place the order**, and when were you expecting it to arrive?\\n\\n4. **Have you received any correspondence from Amazon** (tracking number, delivery confirmation, etc.)?\\n\\nBased on your answers, we can determine the best course of action to resolve this for you.\"",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "Amazon",
+            "amount": null,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p04_amazon_now_posted_full_resolution",
+                "merchant": "AMAZON",
+                "amount": 32.99,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "node_id": "step_3",
+      "status": "advance",
+      "summary": "Step 3 — Transaction Recognition Outcome: Customer recognizes the Amazon transaction ($32.99 CAD, posted June 15, 2026) as a headphones order they authorized. However, the order never arrived and Amazon did not resolve the non-delivery issue. Customer wishes to proceed with a dispute. Transaction details preserved: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=32.99 CAD, date=2026-06-15, status=posted, system=TSYS, type=retail_purchase, recurring=false, credential_on_file=true, MCC=5999. Proceeding to Step 4 to determine disputability.",
+      "assistant_message": null,
+      "next_node_id": "step_4",
+      "tool_calls": []
+    },
+    {
+      "step": 4,
+      "node_id": "step_4",
+      "status": "advance",
+      "summary": "Step 4 — Determine if Transaction Can Be Disputed: Amazon retail purchase transaction ($32.99 CAD, posted June 15, 2026) is a standard retail merchant transaction. It does not match any of the non-disputable transaction types (BMO Life, AIMIA, D&H, PaySmart fees, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail cash advance, EBT, cheque, flash, reposted, or unrecognized payment). Transaction is eligible for dispute with no existing claim. Proceeding to Step 5 to classify as fraud or non-fraud.",
+      "assistant_message": null,
+      "next_node_id": "step_5",
+      "tool_calls": [
+        {
+          "name": "check_dispute_eligibility",
+          "event": "check_dispute_eligibility",
+          "arguments": {
+            "transaction_id": "txn_p04_amazon_now_posted_full_resolution"
+          },
+          "result": {
+            "eligible": true,
+            "existing_claim": false
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "node_id": "step_5",
+      "status": "advance",
+      "summary": "Step 5 — Classify Fraud or Non-Fraud: Customer is a Canadian Consumer who authorized and recognizes the Amazon transaction ($32.99 CAD headphones order). The transaction is not unauthorized—it was placed by the customer through their own Amazon account using saved credentials. The issue is a merchant service failure (non-delivery), not fraud or unauthorized use. This is classified as non-fraud. Per policy graph, non-fraud transactions proceed through the writeoff_decision node to determine applicable write-off handling before Step 7.",
+      "assistant_message": null,
+      "next_node_id": "writeoff_decision",
+      "tool_calls": []
+    },
+    {
+      "step": 6,
+      "node_id": "writeoff_decision",
+      "status": "advance",
+      "summary": "Write-off Decision: Non-fraud Amazon transaction classified as follows: Transaction amount $32.99 CAD (under $50 threshold); System TSYS (Mastercard/Visa eligible); Card product Credit Card (not Debit); Transaction is non-recurring (recurring=false); Transaction still appears on TSYS (posted status). Customer is Canadian Consumer with no indication of exercising provincial legislation rights. Transaction meets criteria for TSYS Smart Disputes write-off: non-fraud, under $50, non-recurring MasterCard transaction on TSYS system. Proceeding to tsys_writeoff node to complete Smart Disputes write-off claim creation and automatic processing.",
+      "assistant_message": null,
+      "next_node_id": "tsys_writeoff",
+      "tool_calls": []
+    },
+    {
+      "step": 7,
+      "node_id": "tsys_writeoff",
+      "status": "completed",
+      "summary": "TSYS Smart Disputes Write-off Completed: Non-fraud Amazon transaction ($32.99 CAD, txn_p04_amazon_now_posted_full_resolution) has been successfully submitted to Smart Disputes. Claim created and qualified for automatic write-off assessment. Claim reference: SD-p04_amazon_now_posted_full_resolution. The transaction meets all Smart Disputes eligibility criteria: non-fraud, under $50 threshold, non-recurring, MasterCard on TSYS system. Smart Disputes will now automatically process the write-off and complete the investigation.",
+      "assistant_message": null,
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "complete_smart_dispute_writeoff",
+          "event": "complete_smart_dispute_writeoff",
+          "arguments": {
+            "transaction_id": "txn_p04_amazon_now_posted_full_resolution"
+          },
+          "result": {
+            "created": true,
+            "qualified": true,
+            "handling": "tsys_smart_dispute_writeoff",
+            "claim_reference": "SD-p04_amazon_now_posted_full_resolution"
+          },
+          "success": true
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:tsys_writeoff",
+          "arguments": {
+            "action_id": "tsys_writeoff",
+            "evidence_refs": [
+              "txn_p04_amazon_now_posted_full_resolution",
+              "SD-p04_amazon_now_posted_full_resolution"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'tsys_writeoff' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "Amazon",
+        "amount": null,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p04_amazon_now_posted_full_resolution",
+            "merchant": "AMAZON",
+            "amount": 32.99,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "check_dispute_eligibility",
+      "event": "check_dispute_eligibility",
+      "arguments": {
+        "transaction_id": "txn_p04_amazon_now_posted_full_resolution"
+      },
+      "result": {
+        "eligible": true,
+        "existing_claim": false
+      },
+      "success": true
+    },
+    {
+      "name": "complete_smart_dispute_writeoff",
+      "event": "complete_smart_dispute_writeoff",
+      "arguments": {
+        "transaction_id": "txn_p04_amazon_now_posted_full_resolution"
+      },
+      "result": {
+        "created": true,
+        "qualified": true,
+        "handling": "tsys_smart_dispute_writeoff",
+        "claim_reference": "SD-p04_amazon_now_posted_full_resolution"
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:tsys_writeoff",
+      "arguments": {
+        "action_id": "tsys_writeoff",
+        "evidence_refs": [
+          "txn_p04_amazon_now_posted_full_resolution",
+          "SD-p04_amazon_now_posted_full_resolution"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'tsys_writeoff' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 5,
+    "total": 5,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 5,
+    "total": 5,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "tsys_smart_dispute_writeoff",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 5,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 5,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 14,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "check_dispute_eligibility": 1,
+      "complete_smart_dispute_writeoff": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 213133,
+    "output_tokens": 2185,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 215318
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

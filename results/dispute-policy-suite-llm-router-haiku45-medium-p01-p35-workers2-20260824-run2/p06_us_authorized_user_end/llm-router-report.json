@@ -1,0 +1,268 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p06_us_authorized_user_end",
+  "status": "completed",
+  "end_node": "step1_authorized_user_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step1_authorized_user_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I am an authorized user calling about a charge on the primary cardholder's account."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for calling. I understand you're an authorized user on this account and are calling about a charge on the primary cardholder's account. I appreciate you reaching out, but I'm unable to process dispute requests for a primary cardholder's transactions unless I'm speaking directly with the Primary cardholder or Co-borrower. For this chargeback investigation, please have the Primary or Co-borrower contact us directly. They can reach our team at the number on the back of the card. We're here to help once we connect with the account owner."
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Authenticated caller: US Consumer Authorized User (Alex Morgan). Per policy JA0628 Authentication Process Matrix, an Authorized User on a US Consumer account calling about a charge on the primary cardholder's account requires escalation. The customer must be advised that the Primary or Co-borrower is required for chargeback requests, and the call must end per the policy branch \"authorized_user_end\".",
+      "assistant_message": "Thank you for calling. I understand you're an authorized user on this account and are calling about a charge on the primary cardholder's account. I appreciate you reaching out, but I'm unable to process dispute requests for a primary cardholder's transactions unless I'm speaking directly with the Primary cardholder or Co-borrower. For this chargeback investigation, please have the Primary or Co-borrower contact us directly. They can reach our team at the number on the back of the card. We're here to help once we connect with the account owner.",
+      "next_node_id": "step1_authorized_user_action",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "US Consumer Authorized User",
+            "authenticated": true,
+            "jurisdiction": "US Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step1_authorized_user_action",
+      "status": "completed",
+      "summary": "Terminal action executed: Advised U.S. Consumer Authorized User that the Primary cardholder or Co-borrower is required to process chargeback requests. Per policy Step 1, the call has ended as required for this caller type on a US Consumer account.",
+      "assistant_message": null,
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:advise_primary_or_coborrower_required",
+          "arguments": {
+            "action_id": "advise_primary_or_coborrower_required",
+            "evidence_refs": [
+              "authenticated_caller_type_us_consumer_authorized_user",
+              "policy_jA0628_authorization_matrix"
+            ],
+            "requested_action_id": "authorized_user_end"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "advise_primary_or_coborrower_required"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "US Consumer Authorized User",
+        "authenticated": true,
+        "jurisdiction": "US Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:advise_primary_or_coborrower_required",
+      "arguments": {
+        "action_id": "advise_primary_or_coborrower_required",
+        "evidence_refs": [
+          "authenticated_caller_type_us_consumer_authorized_user",
+          "policy_jA0628_authorization_matrix"
+        ],
+        "requested_action_id": "authorized_user_end"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "advise_primary_or_coborrower_required"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 2,
+    "total": 2,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:advise_primary_or_coborrower_required"
+        ],
+        "matched": [
+          "policy_action:advise_primary_or_coborrower_required"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 2,
+    "total": 2,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:advise_primary_or_coborrower_required"
+        ],
+        "matched": [
+          "policy_action:advise_primary_or_coborrower_required"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "advise_primary_or_coborrower_required",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 2,
+        "total": 2,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:advise_primary_or_coborrower_required"
+            ],
+            "matched": [
+              "policy_action:advise_primary_or_coborrower_required"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 2,
+        "total": 2,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:advise_primary_or_coborrower_required"
+            ],
+            "matched": [
+              "policy_action:advise_primary_or_coborrower_required"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 4,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 42617,
+    "output_tokens": 539,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 43156
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

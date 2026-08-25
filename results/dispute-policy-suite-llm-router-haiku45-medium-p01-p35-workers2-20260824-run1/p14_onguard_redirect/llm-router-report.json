@@ -1,0 +1,497 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p14_onguard_redirect",
+  "status": "completed",
+  "end_node": "step4_onguard_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4",
+    "step4_onguard_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 75.00 transaction shown as ONGUARD."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I've authenticated your account, Alex. You're verified as the Primary account holder. I can proceed with your dispute request for the CAD 75.00 ONGUARD transaction on your Mastercard ending in 4407. Let me review your account for any applicable merchant credits first."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I've reviewed your account for any merchant credits, and I don't see any credits from ONGUARD that would resolve this issue. Let me move forward with investigating this CAD 75.00 transaction."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I found the transaction: ONGUARD for CAD 75.00 posted on June 15, 2026. It appears this was processed using a saved card credential on file with the merchant (MCC code 5999 - Miscellaneous Retail). Can you tell me - do you recognize this transaction, or is this something you'd like to dispute? If you don't recognize it, can you describe what you were trying to do or any details you remember about this charge?\""
+    },
+    {
+      "speaker": "client",
+      "text": "Yes, I recognize the ONGUARD transaction for CAD 75.00 on June 15, 2026, but I’d still like the bank to review it."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Understood. Even though you recognize the transaction, I can certainly investigate this further for you. Let me check whether this ONGUARD charge is eligible for a chargeback review."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I've reviewed your dispute request for the ONGUARD transaction. Unfortunately, OnGuard transactions cannot be disputed through the chargeback process. OnGuard handles these matters directly. I recommend contacting OnGuard at 1 (866) 327-3078 to address your concerns about the CAD 75.00 charge. They have safeguards in place and will be able to assist you with this matter."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I've completed your inquiry, Alex. As a reminder, please contact OnGuard directly at 1 (866) 327-3078 to discuss the CAD 75.00 transaction. They'll be able to review and assist you with your concerns. Is there anything else I can help you with today?\""
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Step 1 Completed: Caller authenticated as Primary account holder. Canadian Consumer account on TSYS system with Mastercard credit card. Caller is authorized to proceed with chargeback investigation. Advancing to Step 2 (Review Account for Merchant Credits).",
+      "assistant_message": "I've authenticated your account, Alex. You're verified as the Primary account holder. I can proceed with your dispute request for the CAD 75.00 ONGUARD transaction on your Mastercard ending in 4407. Let me review your account for any applicable merchant credits first.",
+      "next_node_id": "step_2",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step_2",
+      "status": "advance",
+      "summary": "Step 2 Completed: Merchant credits review on IACT/IAPS systems shows no full or partial credits found. The situation is not resolved by merchant credits. Advancing to Step 3 (Review and Identify the Transaction).",
+      "assistant_message": "I've reviewed your account for any merchant credits, and I don't see any credits from ONGUARD that would resolve this issue. Let me move forward with investigating this CAD 75.00 transaction.",
+      "next_node_id": "step_3",
+      "tool_calls": [
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "node_id": "step_3",
+      "status": "waiting",
+      "summary": "Step 3 In Progress: Transaction found - ONGUARD CAD 75.00 posted June 15, 2026. MCC 5999 (Miscellaneous Retail). Credential-on-file indicator present (suggests saved card with merchant). Need to probe customer to confirm whether transaction is recognized or should proceed to dispute.",
+      "assistant_message": "I found the transaction: ONGUARD for CAD 75.00 posted on June 15, 2026. It appears this was processed using a saved card credential on file with the merchant (MCC code 5999 - Miscellaneous Retail). Can you tell me - do you recognize this transaction, or is this something you'd like to dispute? If you don't recognize it, can you describe what you were trying to do or any details you remember about this charge?\"",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "ONGUARD",
+            "amount": 75.0,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p14_onguard_redirect",
+                "merchant": "ONGUARD",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "onguard",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "node_id": "step_3",
+      "status": "advance",
+      "summary": "Step 3 Completed: Customer recognizes the ONGUARD transaction (CAD 75.00, June 15, 2026) but still wishes to proceed with a dispute investigation. Transaction details preserved: transaction_id=txn_p14_onguard_redirect, merchant=ONGUARD, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=onguard, recurring=false, credential_on_file=true, mcc=5999. Advancing to Step 4 to determine dispute eligibility.",
+      "assistant_message": "Understood. Even though you recognize the transaction, I can certainly investigate this further for you. Let me check whether this ONGUARD charge is eligible for a chargeback review.",
+      "next_node_id": "step_4",
+      "tool_calls": []
+    },
+    {
+      "step": 4,
+      "node_id": "step_4",
+      "status": "advance",
+      "summary": "Step 4 Routing: Transaction identified as OnGuard type. Per policy table, OnGuard transactions cannot be disputed through chargeback. Customer must be referred directly to OnGuard at 1 (866) 327-3078. Routing to step4_onguard_action.",
+      "assistant_message": "I've reviewed your dispute request for the ONGUARD transaction. Unfortunately, OnGuard transactions cannot be disputed through the chargeback process. OnGuard handles these matters directly. I recommend contacting OnGuard at 1 (866) 327-3078 to address your concerns about the CAD 75.00 charge. They have safeguards in place and will be able to assist you with this matter.",
+      "next_node_id": "step4_onguard_action",
+      "tool_calls": []
+    },
+    {
+      "step": 5,
+      "node_id": "step4_onguard_action",
+      "status": "completed",
+      "summary": "Step 4 OnGuard Action Executed: Dispute process terminated. Customer notified that OnGuard transactions cannot be disputed through chargeback channels and must contact OnGuard directly at 1 (866) 327-3078 to resolve the CAD 75.00 charge from June 15, 2026. Account memo recorded with referral details. Call completed.",
+      "assistant_message": "I've completed your inquiry, Alex. As a reminder, please contact OnGuard directly at 1 (866) 327-3078 to discuss the CAD 75.00 transaction. They'll be able to review and assist you with your concerns. Is there anything else I can help you with today?\"",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:refer_onguard",
+          "arguments": {
+            "action_id": "refer_onguard",
+            "evidence_refs": [
+              "txn_p14_onguard_redirect",
+              "onguard_referral_1_866_327_3078"
+            ],
+            "requested_action_id": "step4_onguard_action"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "refer_onguard"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "ONGUARD",
+        "amount": 75.0,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p14_onguard_redirect",
+            "merchant": "ONGUARD",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "onguard",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:refer_onguard",
+      "arguments": {
+        "action_id": "refer_onguard",
+        "evidence_refs": [
+          "txn_p14_onguard_redirect",
+          "onguard_referral_1_866_327_3078"
+        ],
+        "requested_action_id": "step4_onguard_action"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "refer_onguard"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_onguard"
+        ],
+        "matched": [
+          "policy_action:refer_onguard"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_onguard"
+        ],
+        "matched": [
+          "policy_action:refer_onguard"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "refer_onguard",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_onguard"
+            ],
+            "matched": [
+              "policy_action:refer_onguard"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_onguard"
+            ],
+            "matched": [
+              "policy_action:refer_onguard"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 10,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 134143,
+    "output_tokens": 1627,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 135770
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

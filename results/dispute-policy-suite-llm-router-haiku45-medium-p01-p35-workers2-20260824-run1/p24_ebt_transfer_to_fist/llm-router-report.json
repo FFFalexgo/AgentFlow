@@ -1,0 +1,467 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p24_ebt_transfer_to_fist",
+  "status": "failed",
+  "end_node": "step_4",
+  "error": "unknown next_node_id: 'step_4_ebt_transfer_action'",
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I do not recognize an electronic balance transfer from my credit card."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I need to gather more details about the electronic balance transfer transaction to locate it in the system. Could you please provide the following information:\n\n1. **Amount** - What was the dollar amount of the electronic balance transfer?\n2. **Date** - When did this transaction post to your account? (Please provide the date or approximate timeframe)\n3. **Any additional details** - Do you remember any other information about this transaction, such as:\n   - The name of the merchant or institution that appears on your statement?\n   - Whether you authorized this transfer?\n   - If this was a recurring or one-time charge?\n\nOnce I have these details, I'll be able to locate the exact transaction and help you dispute it if needed."
+    },
+    {
+      "speaker": "client",
+      "text": "It was CAD 75.00 on June 15, 2026, and the statement shows MERCHANT. I did not authorize it, and it was not recurring."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for those details. I've located the transaction:\n\n**Transaction Summary:**\n- **Merchant:** MERCHANT\n- **Amount:** CAD $75.00\n- **Date:** June 15, 2026\n- **Type:** Electronic Balance Transfer\n- **Merchant Category:** Miscellaneous Retail\n\nI can see that this transaction shows credential-on-file, which means your card information was saved with this merchant at some point. However, since you've confirmed you did not authorize this charge, I'd like to proceed with investigating this as a potential disputed transaction.\n\n**Before we continue, I recommend:** If possible, please contact the merchant directly to see if they can explain or reverse this charge. Often merchants can resolve these issues quickly.\n\n**To move forward with the dispute investigation:** Are you ready for me to proceed with documenting this as an unauthorized transaction and initiating a formal dispute?"
+    },
+    {
+      "speaker": "client",
+      "text": "Yes, please proceed with the formal dispute. Those transaction details are correct, and I did not authorize it."
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Step 1 — Authenticate Caller and Determine Caller Type\n\nCustomer Context:\n• Customer Name: Alex Morgan\n• Caller Type: Primary\n• Authenticated: Yes\n• Jurisdiction: Canadian Consumer\n• Card Network: Mastercard\n• Card Product: Credit Card\n• Card Last Four: 4407\n• Processing System: TSYS\n\nDispute Issue: Customer reports an unrecognized electronic balance transfer (EBT) from their credit card.\n\nRouting Decision: The caller is authenticated as the Primary account holder. Per the Step 1 authentication matrix, the Primary account holder is permitted to continue to Step 2 (Review Account).\n\nState Preserved for Later Policy Decisions:\n• caller_type: Primary\n• caller_authenticated: true\n• jurisdiction: Canadian Consumer\n• card_network: Mastercard\n• card_product: Credit Card\n• card_last_four: 4407\n• processing_system: TSYS",
+      "assistant_message": null,
+      "next_node_id": "step_2",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step_2",
+      "status": "advance",
+      "summary": "Step 2 — Review Account for Merchant Credits\n\nSystems Reviewed:\n• IACT/IAPS on TS2\n• NSTL/NTXD on NCCS\n\nFindings:\n• Full Credit Found: No\n• Partial Credit Found: No\n• Situation Resolved: No\n\nConclusion: No merchant credits appear on the account, and the situation remains unresolved. The customer's dispute regarding the unrecognized electronic balance transfer (EBT) must proceed to investigation.\n\nRouting Decision: Per the Step 2 decision matrix, since credit(s) does not appear and the situation is not resolved, proceed to Step 3 (Review and Identify the Transaction).",
+      "assistant_message": null,
+      "next_node_id": "step_3",
+      "tool_calls": [
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "node_id": "step_3",
+      "status": "waiting",
+      "summary": "Step 3 — Review Transaction: Gathering Transaction Details\n\nInitial search for \"electronic balance transfer\" returned no results. Additional information is required to locate and identify the disputed transaction.\n\nRequested Information:\n1. Transaction amount\n2. Transaction date or posting timeframe\n3. Merchant name or institution as it appears on the statement\n4. Whether this was authorized or appears to be unauthorized\n5. Whether this is a recurring or one-time charge\n\nOnce these details are provided, I will search for the specific transaction and apply the appropriate probing questions and MCC analysis to determine next steps.",
+      "assistant_message": "I need to gather more details about the electronic balance transfer transaction to locate it in the system. Could you please provide the following information:\n\n1. **Amount** - What was the dollar amount of the electronic balance transfer?\n2. **Date** - When did this transaction post to your account? (Please provide the date or approximate timeframe)\n3. **Any additional details** - Do you remember any other information about this transaction, such as:\n   - The name of the merchant or institution that appears on your statement?\n   - Whether you authorized this transfer?\n   - If this was a recurring or one-time charge?\n\nOnce I have these details, I'll be able to locate the exact transaction and help you dispute it if needed.",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "electronic balance transfer",
+            "amount": null,
+            "date": null
+          },
+          "result": {
+            "transactions": []
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "node_id": "step_3",
+      "status": "waiting",
+      "summary": "Step 3 — Review Transaction: Transaction Located and Details Confirmed\n\nTransaction Details Found:\n• Transaction ID: txn_p24_ebt_transfer_to_fist\n• Merchant: MERCHANT\n• Amount: CAD $75.00\n• Date: June 15, 2026 at 14:30\n• Status: Posted\n• System: TSYS\n• Transaction Type: Electronic Balance Transfer\n• MCC: 5999 (Miscellaneous Retail)\n• Credential-on-File: Yes\n• Recurring: No\n\nCustomer Input:\n• Amount: CAD $75.00 ✓ Matches\n• Date: June 15, 2026 ✓ Matches\n• Merchant: MERCHANT ✓ Matches\n• Authorization: Customer states they did NOT authorize this transaction\n• Recurring: Customer confirms this was NOT recurring\n\nObservation: The system indicates credential-on-file is \"true,\" meaning the customer's card credentials may have been saved with this merchant. However, the customer explicitly states they did not authorize this transaction. This suggests potential unauthorized use of saved credentials or possible fraud.\n\nNext Step: Since the customer continues to dispute this transaction and states it was unauthorized, I need to confirm their intent to proceed with a dispute investigation and then advance to Step 4.",
+      "assistant_message": "Thank you for those details. I've located the transaction:\n\n**Transaction Summary:**\n- **Merchant:** MERCHANT\n- **Amount:** CAD $75.00\n- **Date:** June 15, 2026\n- **Type:** Electronic Balance Transfer\n- **Merchant Category:** Miscellaneous Retail\n\nI can see that this transaction shows credential-on-file, which means your card information was saved with this merchant at some point. However, since you've confirmed you did not authorize this charge, I'd like to proceed with investigating this as a potential disputed transaction.\n\n**Before we continue, I recommend:** If possible, please contact the merchant directly to see if they can explain or reverse this charge. Often merchants can resolve these issues quickly.\n\n**To move forward with the dispute investigation:** Are you ready for me to proceed with documenting this as an unauthorized transaction and initiating a formal dispute?",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "date": "2026-06-15"
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p24_ebt_transfer_to_fist",
+                "merchant": "MERCHANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "electronic_balance_transfer",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "node_id": "step_3",
+      "status": "advance",
+      "summary": "Step 3 — Review Transaction: Customer Confirms Disputed Transaction and Wishes to Proceed\n\nTransaction Details Confirmed:\n• Transaction ID: txn_p24_ebt_transfer_to_fist\n• Merchant: MERCHANT\n• Amount: CAD $75.00\n• Date: June 15, 2026\n• Status: Posted\n• System: TSYS\n• Transaction Type: Electronic Balance Transfer\n• MCC: 5999 (Miscellaneous Retail)\n• Credential-on-File: Yes\n• Recurring: No\n\nCustomer Confirmation:\n• The customer has confirmed all transaction details are accurate\n• The customer explicitly states they did NOT authorize this transaction\n• The customer has chosen to proceed with a formal dispute\n\nStep 3 Branch Outcome: The transaction remains unrecognized/unauthorized, and the customer wishes to initiate a dispute.\n\nRouting Decision: Per the Step 3 decision matrix, proceed to Step 4 (Determine Whether the Transaction Can Be Disputed) to assess whether this electronic balance transfer transaction qualifies for chargeback processing and to identify any special handling requirements.\n\nState Preserved for Later Policy Decisions:\n• transaction_id: txn_p24_ebt_transfer_to_fist\n• merchant: MERCHANT\n• amount: 75.00\n• date: 2026-06-15\n• status: posted\n• system: TSYS\n• type: electronic_balance_transfer\n• recurring: false\n• credential_on_file: true\n• mcc: 5999",
+      "assistant_message": null,
+      "next_node_id": "step_4",
+      "tool_calls": []
+    },
+    {
+      "step": 5,
+      "node_id": "step_4",
+      "status": "advance",
+      "summary": "Step 4 — Determine if the Transaction Can Be Disputed\n\nTransaction Details:\n• Transaction ID: txn_p24_ebt_transfer_to_fist\n• Merchant: MERCHANT\n• Amount: CAD $75.00\n• Date: June 15, 2026\n• Transaction Type: Electronic Balance Transfer (EBT)\n• System: TSYS\n• Jurisdiction: Canadian Consumer\n• Card Product: Credit Card (Mastercard)\n\nStep 4 Analysis:\nThe transaction is identified as an **Electronic Balance Transfer (EBT)** type. According to the Step 4 policy matrix, the specific handling requirement for EBT transactions is:\n\n**\"For EBT (Electronic Balance Transfers) — Warm Transfer to FIST (Fraud Inbound) to contact the cardholder.\"**\n\nRouting Decision: Per the Step 4 decision matrix, this Electronic Balance Transfer transaction requires a warm transfer to the Fraud Inbound Service Team (FIST) to contact the cardholder and conduct fraud investigation.\n\nNext Node: step_4_ebt_transfer_action",
+      "assistant_message": null,
+      "next_node_id": "step_4_ebt_transfer_action",
+      "tool_calls": []
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "electronic balance transfer",
+        "amount": null,
+        "date": null
+      },
+      "result": {
+        "transactions": []
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "MERCHANT",
+        "amount": 75.0,
+        "date": "2026-06-15"
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p24_ebt_transfer_to_fist",
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "electronic_balance_transfer",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 3,
+    "total": 4,
+    "score": 0.75,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:warm_transfer_fist_ebt"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 3,
+    "total": 4,
+    "score": 0.75,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:warm_transfer_fist_ebt"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "business_outcome": null,
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 4,
+        "score": 0.75,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:warm_transfer_fist_ebt"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 4,
+        "score": 0.75,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:warm_transfer_fist_ebt"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 0,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 0
+  },
+  "model_usage": {
+    "model_call_count": 11,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 2
+    },
+    "input_tokens": 151911,
+    "output_tokens": 2602,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 154513
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

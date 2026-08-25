@@ -1,0 +1,274 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p07_can_man_escalation_end",
+  "status": "completed",
+  "end_node": "step1_can_man_escalation_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step1_can_man_escalation_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I need Cantonese assistance with a card dispute."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you, Alex. I've escalated your Cantonese-language card dispute request to our specialized CAN/MAN chargeback team via email, and noted it on your account. They will contact you back to continue handling your dispute in Cantonese. Is there anything else I can help with?"
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Caller authenticated as CAN/MAN customer requesting Cantonese assistance. Per policy, this requires the CAN/MAN escalation email and memo, not continued account review.",
+      "assistant_message": null,
+      "next_node_id": "step1_can_man_escalation_action",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "CAN/MAN customer",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step1_can_man_escalation_action",
+      "status": "completed",
+      "summary": "Completed the CAN/MAN escalation: sent email to CCC.ChargebackEscalations@bmo.com with Subject 'CAN/MAN Chargeback' including card number, name, preferred language (Cantonese), and nature of the escalation, then memoed the NAMD/AAME screen. Process ends per policy.",
+      "assistant_message": "Thank you, Alex. I've escalated your Cantonese-language card dispute request to our specialized CAN/MAN chargeback team via email, and noted it on your account. They will contact you back to continue handling your dispute in Cantonese. Is there anything else I can help with?",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:send_can_man_escalation_email",
+          "arguments": {
+            "action_id": "send_can_man_escalation_email",
+            "evidence_refs": [
+              "card_last_four:4407",
+              "customer_name:Alex Morgan",
+              "preferred_language:Cantonese",
+              "caller_type:CAN/MAN customer",
+              "nature:card dispute chargeback investigation"
+            ],
+            "requested_action_id": "can_man_escalation_end"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "send_can_man_escalation_email"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "CAN/MAN customer",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:send_can_man_escalation_email",
+      "arguments": {
+        "action_id": "send_can_man_escalation_email",
+        "evidence_refs": [
+          "card_last_four:4407",
+          "customer_name:Alex Morgan",
+          "preferred_language:Cantonese",
+          "caller_type:CAN/MAN customer",
+          "nature:card dispute chargeback investigation"
+        ],
+        "requested_action_id": "can_man_escalation_end"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "send_can_man_escalation_email"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 2,
+    "total": 2,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:send_can_man_escalation_email"
+        ],
+        "matched": [
+          "policy_action:send_can_man_escalation_email"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 2,
+    "total": 2,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:send_can_man_escalation_email"
+        ],
+        "matched": [
+          "policy_action:send_can_man_escalation_email"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "send_can_man_escalation_email",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 2,
+        "total": 2,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:send_can_man_escalation_email"
+            ],
+            "matched": [
+              "policy_action:send_can_man_escalation_email"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 2,
+        "total": 2,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:send_can_man_escalation_email"
+            ],
+            "matched": [
+              "policy_action:send_can_man_escalation_email"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 4,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 54089,
+    "output_tokens": 813,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 54902
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

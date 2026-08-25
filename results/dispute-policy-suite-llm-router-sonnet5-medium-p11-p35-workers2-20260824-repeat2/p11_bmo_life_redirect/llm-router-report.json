@@ -1,0 +1,462 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p11_bmo_life_redirect",
+  "status": "completed",
+  "end_node": "step4_bmo_life_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4",
+    "step4_bmo_life_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 75.00 transaction shown as BMO LIFE ASSURANT."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I understand you're disputing the BMO Life Assurant charge of $75.00 CAD on your account. This particular merchant has dedicated safeguards in place to ensure billing accuracy, so I'm unable to open a chargeback dispute for this transaction. Please contact BMO Life Assurant directly at 1-800-268-5962 to resolve this matter. If this relates to a Balance Protection Enhanced or MasterCard Balance Insurance enrollment, they can also assist you under the applicable enrollment dispute process. Is there anything else I can help you with today?"
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Caller authenticated as Primary, Canadian Consumer, TSYS Mastercard Credit Card ending 4407. Proceed to Step 2 account review.",
+      "assistant_message": null,
+      "next_node_id": "step_2",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step_2",
+      "status": "advance",
+      "summary": "No merchant credits found; situation unresolved. Proceeding to Step 3 transaction review.",
+      "assistant_message": null,
+      "next_node_id": "step_3",
+      "tool_calls": [
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "node_id": "step_3",
+      "status": "advance",
+      "summary": "Customer still disputes the BMO LIFE ASSURANT transaction (unrecognized/wishes to dispute). Proceeding to Step 4 to determine disputability; transaction is a BMO Life Charge type.",
+      "assistant_message": null,
+      "next_node_id": "step_4",
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "BMO LIFE ASSURANT",
+            "amount": 75.0,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p11_bmo_life_redirect",
+                "merchant": "BMO LIFE ASSURANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "bmo_life",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "node_id": "step_4",
+      "status": "advance",
+      "summary": "Transaction is BMO LIFE ASSURANT charge type; route to BMO Life referral action.",
+      "assistant_message": null,
+      "next_node_id": "step4_bmo_life_action",
+      "tool_calls": []
+    },
+    {
+      "step": 4,
+      "node_id": "step4_bmo_life_action",
+      "status": "completed",
+      "summary": "Referred customer to BMO Life Assurant merchant directly (1-800-268-5962) per policy for BMO Life charges; for MBI/CCBP Enhanced, PC0250 applies. This merchant has safeguards for accurate billing, so no chargeback dispute is opened. Case ended.",
+      "assistant_message": "I understand you're disputing the BMO Life Assurant charge of $75.00 CAD on your account. This particular merchant has dedicated safeguards in place to ensure billing accuracy, so I'm unable to open a chargeback dispute for this transaction. Please contact BMO Life Assurant directly at 1-800-268-5962 to resolve this matter. If this relates to a Balance Protection Enhanced or MasterCard Balance Insurance enrollment, they can also assist you under the applicable enrollment dispute process. Is there anything else I can help you with today?",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:refer_bmo_life",
+          "arguments": {
+            "action_id": "refer_bmo_life",
+            "evidence_refs": [
+              "txn_p11_bmo_life_redirect"
+            ],
+            "requested_action_id": "step4_bmo_life_action"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "refer_bmo_life"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "BMO LIFE ASSURANT",
+        "amount": 75.0,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p11_bmo_life_redirect",
+            "merchant": "BMO LIFE ASSURANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "bmo_life",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:refer_bmo_life",
+      "arguments": {
+        "action_id": "refer_bmo_life",
+        "evidence_refs": [
+          "txn_p11_bmo_life_redirect"
+        ],
+        "requested_action_id": "step4_bmo_life_action"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "refer_bmo_life"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_bmo_life"
+        ],
+        "matched": [
+          "policy_action:refer_bmo_life"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:refer_bmo_life"
+        ],
+        "matched": [
+          "policy_action:refer_bmo_life"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "refer_bmo_life",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_bmo_life"
+            ],
+            "matched": [
+              "policy_action:refer_bmo_life"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:refer_bmo_life"
+            ],
+            "matched": [
+              "policy_action:refer_bmo_life"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 9,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 140651,
+    "output_tokens": 952,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 141603
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

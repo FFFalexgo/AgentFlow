@@ -1,0 +1,556 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p34_tsys_49_99_writeoff",
+  "status": "completed",
+  "end_node": "tsys_writeoff",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4",
+    "step_5",
+    "writeoff_decision",
+    "tsys_writeoff"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 49.99 purchase."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "To move forward, can you confirm: did you authorize this $49.99 charge yourself (for example, did you make the purchase, share your card details with someone, or otherwise knowingly use your card for this), or is this a transaction you did not authorize at all?"
+    },
+    {
+      "speaker": "client",
+      "text": "I authorized the purchase myself, but I have a problem with the merchant’s service."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I've filed a Smart Disputes claim for your $49.99 charge (reference SD-p34_tsys_49_99_writeoff). Since it's under $50 and non-recurring, Smart Disputes will automatically assess and write off the transaction for you. You don't need to do anything further at this time — you'll see the credit applied once the assessment completes. Is there anything else I can help with?"
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Caller authenticated as Primary, Canadian Consumer, Mastercard Credit Card, TSYS, card ending 4407. Per authentication matrix, Primary caller routes to Step 2 (Review Account).",
+      "assistant_message": null,
+      "next_node_id": "step_2",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step_2",
+      "status": "advance",
+      "summary": "No merchant credits found; situation not resolved. Proceeding to Step 3 to review the transaction.",
+      "assistant_message": null,
+      "next_node_id": "step_3",
+      "tool_calls": [
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "node_id": "step_3",
+      "status": "advance",
+      "summary": "Customer still wishes to dispute the $49.99 MERCHANT transaction (unrecognized/disputed). Transaction is a TSYS credit card retail purchase, MCC 5999, not recurring, COF true, posted 2026-06-15. Proceeding to Step 4 disputability review.",
+      "assistant_message": null,
+      "next_node_id": "step_4",
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": null,
+            "amount": 49.99,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p34_tsys_49_99_writeoff",
+                "merchant": "MERCHANT",
+                "amount": 49.99,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "node_id": "step_4",
+      "status": "advance",
+      "summary": "Transaction is a Miscellaneous Retail (MCC 5999) purchase with none of the special exception categories (not BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, EBT, cheque, flash, reposted, payment unrecognized, or identity check). Routes to Step 5 for fraud/non-fraud classification.",
+      "assistant_message": null,
+      "next_node_id": "step_5",
+      "tool_calls": []
+    },
+    {
+      "step": 4,
+      "node_id": "step_5",
+      "status": "waiting",
+      "summary": "Need to determine whether the $49.99 MERCHANT transaction was unauthorized (fraud) or a recognized transaction being disputed for another reason (non-fraud) before classifying.",
+      "assistant_message": "To move forward, can you confirm: did you authorize this $49.99 charge yourself (for example, did you make the purchase, share your card details with someone, or otherwise knowingly use your card for this), or is this a transaction you did not authorize at all?",
+      "next_node_id": null,
+      "tool_calls": []
+    },
+    {
+      "step": 5,
+      "node_id": "step_5",
+      "status": "advance",
+      "summary": "Customer confirmed they authorized the transaction themselves; dispute is a merchant service issue, classifying this as Non-Fraud. Per policy, non-fraud transactions must be assessed under write-off guidelines before Step 7.",
+      "assistant_message": null,
+      "next_node_id": "writeoff_decision",
+      "tool_calls": []
+    },
+    {
+      "step": 6,
+      "node_id": "writeoff_decision",
+      "status": "advance",
+      "summary": "Transaction is a non-fraud Mastercard credit card purchase on TSYS, $49.99 (under $50), non-recurring, and still appears on TSYS. This qualifies for the TSYS Smart Disputes write-off route.",
+      "assistant_message": null,
+      "next_node_id": "tsys_writeoff",
+      "tool_calls": []
+    },
+    {
+      "step": 7,
+      "node_id": "tsys_writeoff",
+      "status": "completed",
+      "summary": "Created and qualified a TSYS Smart Disputes claim (SD-p34_tsys_49_99_writeoff) for the non-fraud $49.99 Mastercard transaction. Smart Disputes will automatically write off the transaction after assessment. This completes the terminal write-off action.",
+      "assistant_message": "I've filed a Smart Disputes claim for your $49.99 charge (reference SD-p34_tsys_49_99_writeoff). Since it's under $50 and non-recurring, Smart Disputes will automatically assess and write off the transaction for you. You don't need to do anything further at this time — you'll see the credit applied once the assessment completes. Is there anything else I can help with?",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "check_dispute_eligibility",
+          "event": "check_dispute_eligibility",
+          "arguments": {
+            "transaction_id": "txn_p34_tsys_49_99_writeoff"
+          },
+          "result": {
+            "eligible": true,
+            "existing_claim": false
+          },
+          "success": true
+        },
+        {
+          "name": "complete_smart_dispute_writeoff",
+          "event": "complete_smart_dispute_writeoff",
+          "arguments": {
+            "transaction_id": "txn_p34_tsys_49_99_writeoff"
+          },
+          "result": {
+            "created": true,
+            "qualified": true,
+            "handling": "tsys_smart_dispute_writeoff",
+            "claim_reference": "SD-p34_tsys_49_99_writeoff"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": null,
+        "amount": 49.99,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p34_tsys_49_99_writeoff",
+            "merchant": "MERCHANT",
+            "amount": 49.99,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "check_dispute_eligibility",
+      "event": "check_dispute_eligibility",
+      "arguments": {
+        "transaction_id": "txn_p34_tsys_49_99_writeoff"
+      },
+      "result": {
+        "eligible": true,
+        "existing_claim": false
+      },
+      "success": true
+    },
+    {
+      "name": "complete_smart_dispute_writeoff",
+      "event": "complete_smart_dispute_writeoff",
+      "arguments": {
+        "transaction_id": "txn_p34_tsys_49_99_writeoff"
+      },
+      "result": {
+        "created": true,
+        "qualified": true,
+        "handling": "tsys_smart_dispute_writeoff",
+        "claim_reference": "SD-p34_tsys_49_99_writeoff"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 5,
+    "total": 5,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 5,
+    "total": 5,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "tsys_smart_dispute_writeoff",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 5,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 5,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 13,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "check_dispute_eligibility": 1,
+      "complete_smart_dispute_writeoff": 1
+    },
+    "input_tokens": 235022,
+    "output_tokens": 1699,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 236721
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

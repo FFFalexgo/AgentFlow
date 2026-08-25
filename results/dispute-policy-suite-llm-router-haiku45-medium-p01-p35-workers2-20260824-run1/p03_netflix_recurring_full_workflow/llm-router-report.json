@@ -1,0 +1,813 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p03_netflix_recurring_full_workflow",
+  "status": "failed",
+  "end_node": "nonfraud_step_7",
+  "error": "unknown next_node_id: 'nonfrau_step_8'",
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4",
+    "step_5",
+    "writeoff_decision",
+    "nonfraud_step_7"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "Netflix charged me after I cancelled my monthly subscription."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for reporting this Netflix charge. I found a transaction for $15.99 on June 15, 2026. I can see this was set up as a recurring payment with your saved card information.\\n\\nTo help me better understand the situation:\\n\\n1. **When did you cancel your Netflix subscription?** (Please provide the specific date if possible)\\n2. **Did you receive any confirmation from Netflix that your subscription was cancelled?**\\n3. **Have you attempted to contact Netflix directly about this charge?**\\n4. After hearing about this, do you still wish to proceed with a dispute on this transaction, or would you like to try resolving it directly with Netflix first?\\n\\nThese details will help me determine the best way to assist you.\""
+    },
+    {
+      "speaker": "client",
+      "text": "I cancelled on May 30. I contacted Netflix, but they did not resolve the charge. I’d like to proceed with a dispute."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Good news—I've reviewed your situation and there is a chargeback reason code that applies to your Netflix dispute. The good news is that no supporting documentation is required from you to proceed. We can move forward with the dispute right away."
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Customer authenticated as Primary cardholder. Caller context verified: Canadian Consumer jurisdiction, TSYS processing system, Mastercard Credit Card (ends in 4407). Customer reports unauthorized Netflix charge after subscription cancellation. Proceeding to merchant credit and account review.",
+      "assistant_message": null,
+      "next_node_id": "step_2",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step_2",
+      "status": "advance",
+      "summary": "Merchant credit review completed across IACT/IAPS systems. No full or partial credits found on the account. Situation remains unresolved. Proceeding to Step 3 for transaction identification and dispute review.",
+      "assistant_message": null,
+      "next_node_id": "step_3",
+      "tool_calls": [
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "node_id": "step_3",
+      "status": "waiting",
+      "summary": "Netflix recurring transaction found: $15.99 CAD on June 15, 2026, with credential-on-file enabled. Transaction type is recurring purchase (MCC 5999 - Miscellaneous Retail). Now conducting Step 3 probing to determine if customer recognizes this transaction and whether they wish to proceed with dispute.",
+      "assistant_message": "Thank you for reporting this Netflix charge. I found a transaction for $15.99 on June 15, 2026. I can see this was set up as a recurring payment with your saved card information.\\n\\nTo help me better understand the situation:\\n\\n1. **When did you cancel your Netflix subscription?** (Please provide the specific date if possible)\\n2. **Did you receive any confirmation from Netflix that your subscription was cancelled?**\\n3. **Have you attempted to contact Netflix directly about this charge?**\\n4. After hearing about this, do you still wish to proceed with a dispute on this transaction, or would you like to try resolving it directly with Netflix first?\\n\\nThese details will help me determine the best way to assist you.\"",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "Netflix",
+            "amount": null,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+                "merchant": "NETFLIX",
+                "amount": 15.99,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "recurring_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": true
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "node_id": "step_3",
+      "status": "advance",
+      "summary": "Customer confirmed: cancelled Netflix on May 30, contacted Netflix directly without resolution, and explicitly wishes to proceed with dispute. Transaction remains unrecognized/unresolved and customer is initiating chargeback request. Proceeding to Step 4 for disputability review.\\n\\nPreserved transaction details:\\n- transaction_id: txn_p03_netflix_recurring_full_workflow\\n- merchant: NETFLIX\\n- amount: 15.99 CAD\\n- date: 2026-06-15\\n- status: posted\\n- system: TSYS\\n- type: recurring_purchase\\n- recurring: true\\n- credential_on_file: true\\n- mcc: 5999",
+      "assistant_message": null,
+      "next_node_id": "step_4",
+      "tool_calls": []
+    },
+    {
+      "step": 4,
+      "node_id": "step_4",
+      "status": "advance",
+      "summary": "Netflix recurring transaction (txn_p03_netflix_recurring_full_workflow) verified as eligible for dispute with no existing claim. Transaction is not in any excluded category (BMO Life, AIMIA, D&H, PaySmart fees, OnGuard, cash advance partial/missing, card-to-bank transfer, Identity Check, airport lounge, retail cash advance, EBT, cheque, flash, reposted, or unrecognized payment). Proceeding to Step 5 for fraud/non-fraud classification.",
+      "assistant_message": null,
+      "next_node_id": "step_5",
+      "tool_calls": [
+        {
+          "name": "check_dispute_eligibility",
+          "event": "check_dispute_eligibility",
+          "arguments": {
+            "transaction_id": "txn_p03_netflix_recurring_full_workflow"
+          },
+          "result": {
+            "eligible": true,
+            "existing_claim": false
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "node_id": "step_5",
+      "status": "advance",
+      "summary": "Transaction classification: Netflix recurring charge of $15.99 CAD on June 15, 2026, is classified as NON-FRAUD. \\n\\nRationale: Customer authorized the initial Netflix subscription and saved their card credentials with the merchant (credential-on-file = true). The transaction posted as a recurring charge based on that authorization. Although the customer cancelled the subscription on May 30 and contacted Netflix without resolution, this is a billing dispute rather than an unauthorized/fraudulent transaction. The customer knowingly provided their credentials to Netflix and the charge resulted from the recurring payment arrangement they had established.\\n\\nThis non-fraud classification routes to the write-off decision logic to determine applicable handling (TSYS Smart Disputes, TSYS Missing, NCCS, or regular dispute).\\n\\nPreserved state:\\n- dispute_classification: non_fraud\\n- transaction_id: txn_p03_netflix_recurring_full_workflow\\n- merchant: NETFLIX\\n- amount: 15.99 CAD\\n- date: 2026-06-15\\n- recurring: true\\n- credential_on_file: true",
+      "assistant_message": null,
+      "next_node_id": "writeoff_decision",
+      "tool_calls": []
+    },
+    {
+      "step": 6,
+      "node_id": "writeoff_decision",
+      "status": "advance",
+      "summary": "Write-off decision analysis for non-fraud Netflix transaction:\\n\\nTransaction details:\\n- Amount: $15.99 CAD (< $50 threshold)\\n- System: TSYS\\n- Card Product: Mastercard Credit Card\\n- Recurring: YES (this is the critical factor)\\n- Jurisdiction: Canadian Consumer\\n\\nDecision logic:\\nThe transaction qualifies as a non-fraud TSYS Mastercard under $50, which would normally route to TSYS Smart Disputes write-off. HOWEVER, the critical exception applies: this is a RECURRING transaction. Per policy: \\\"Write-offs are not available for any re-occurring transactions regardless of amount; follow the procedure below as Smart Disputes will automatically proceed with the regular non-fraud MasterCard and Visa workflows.\\\"\\n\\nTherefore, this recurring dispute cannot be written off and must proceed as a REGULAR DISPUTE following the standard non-fraud Mastercard/Visa chargeback workflow (Step 7 onward).\\n\\nNo provincial-legislation indicators were noted in the customer conversation.\\n\\nRoute selected: regular_dispute (proceed to nonfraud_step_7 for reason code determination)",
+      "assistant_message": null,
+      "next_node_id": "nonfraud_step_7",
+      "tool_calls": []
+    },
+    {
+      "step": 7,
+      "node_id": "nonfraud_step_7",
+      "status": "advance",
+      "summary": "Chargeback reason code determined for Netflix non-fraud recurring dispute:\\n\\nReason Code: 4853 (Not as Described or Defective Merchandise/Services)\\nApplicable chargeback reason code: YES\\nSupporting documentation required: NO\\n\\nReason code 4853 is in the list of codes requiring no supporting documentation (4834, 4853, 12.6, 13.1 & 13.2).\\n\\nCustomer advised: No documentation is required for this dispute.\\n\\nPreserved state:\\n- chargeback_reason_code: 4853\\n- supporting_documentation_required: false\\n- maximum_calendar_days: 109\\n\\nProceeding to Step 8 for dispute timeframe determination.",
+      "assistant_message": "Good news—I've reviewed your situation and there is a chargeback reason code that applies to your Netflix dispute. The good news is that no supporting documentation is required from you to proceed. We can move forward with the dispute right away.",
+      "next_node_id": "nonfrau_step_8",
+      "tool_calls": [
+        {
+          "name": "lookup_chargeback_rule",
+          "event": "lookup_chargeback_rule",
+          "arguments": {
+            "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+            "dispute_type": "non_fraud"
+          },
+          "result": {
+            "rule_id": "rule-p03_netflix_recurring_full_workflow",
+            "processing_system": "TSYS",
+            "dispute_type": "non_fraud",
+            "chargeback_available": true,
+            "reason_code": "4853",
+            "required_documents": [],
+            "maximum_calendar_days": 109
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "Netflix",
+        "amount": null,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+            "merchant": "NETFLIX",
+            "amount": 15.99,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "recurring_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": true
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "check_dispute_eligibility",
+      "event": "check_dispute_eligibility",
+      "arguments": {
+        "transaction_id": "txn_p03_netflix_recurring_full_workflow"
+      },
+      "result": {
+        "eligible": true,
+        "existing_claim": false
+      },
+      "success": true
+    },
+    {
+      "name": "lookup_chargeback_rule",
+      "event": "lookup_chargeback_rule",
+      "arguments": {
+        "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+        "dispute_type": "non_fraud"
+      },
+      "result": {
+        "rule_id": "rule-p03_netflix_recurring_full_workflow",
+        "processing_system": "TSYS",
+        "dispute_type": "non_fraud",
+        "chargeback_available": true,
+        "reason_code": "4853",
+        "required_documents": [],
+        "maximum_calendar_days": 109
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 14,
+    "score": 0.2857142857142857,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [
+          "lookup_chargeback_rule"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "record_user_provided_best_contact"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "create_dispute_claim"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "lookup_dispute_form_requirement"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "select_form_delivery_method_with_user_confirmed_method"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "open_dispute_resolution_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "prepare_and_send_dispute_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_mandatory_disclosure"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "memo_dispute_account"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 5,
+    "total": 14,
+    "score": 0.35714285714285715,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [
+          "lookup_chargeback_rule"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "record_user_provided_best_contact"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [
+          "check_dispute_eligibility"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "create_dispute_claim"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "lookup_dispute_form_requirement"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "select_form_delivery_method_with_user_confirmed_method"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "open_dispute_resolution_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "prepare_and_send_dispute_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_mandatory_disclosure"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "memo_dispute_account"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "business_outcome": null,
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 14,
+        "score": 0.2857142857142857,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [
+              "lookup_chargeback_rule"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "record_user_provided_best_contact"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "create_dispute_claim"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "lookup_dispute_form_requirement"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "select_form_delivery_method_with_user_confirmed_method"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "open_dispute_resolution_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "prepare_and_send_dispute_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_mandatory_disclosure"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "memo_dispute_account"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 5,
+        "total": 14,
+        "score": 0.35714285714285715,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [
+              "lookup_chargeback_rule"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "record_user_provided_best_contact"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [
+              "check_dispute_eligibility"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "create_dispute_claim"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "lookup_dispute_form_requirement"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "select_form_delivery_method_with_user_confirmed_method"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "open_dispute_resolution_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "prepare_and_send_dispute_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_mandatory_disclosure"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "memo_dispute_account"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 0,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 0
+  },
+  "model_usage": {
+    "model_call_count": 13,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "check_dispute_eligibility": 1,
+      "lookup_chargeback_rule": 1
+    },
+    "input_tokens": 193711,
+    "output_tokens": 2375,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 196086
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

@@ -1,0 +1,472 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p25_us_customer_fraud_liability_end",
+  "status": "completed",
+  "end_node": "step5_other_customer_liability_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4",
+    "step_5",
+    "step5_other_customer_liability_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I am a US cardholder disputing a purchase that used card details I knowingly shared."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Since you knowingly shared your card details with the merchant, this means the confidentiality of your card was compromised on your end, and per our policy that places liability for this transaction with you rather than qualifying it as unauthorized/fraud. I'm unable to open a fraud dispute for this charge as a result. Do you have any other questions about this transaction or anything else I can help with?"
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Caller authenticated as Primary US Consumer cardholder on TSYS Mastercard credit card ending 4407. Primary/Co-borrower/POA routes directly to Step 2 account review.",
+      "assistant_message": null,
+      "next_node_id": "step_2",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "US Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step_2",
+      "status": "advance",
+      "summary": "No merchant credits found and situation is not resolved; proceeding to Step 3 to review the transaction.",
+      "assistant_message": null,
+      "next_node_id": "step_3",
+      "tool_calls": [
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "node_id": "step_3",
+      "status": "advance",
+      "summary": "Customer wishes to dispute transaction (knowingly shared card details with merchant, but disputing the charge) - transaction still unresolved/disputed. Proceeding to Step 4 disputability review with transaction details preserved: txn_p25_us_customer_fraud_liability_end, MERCHANT, $75.00 CAD, June 15 2026, posted, TSYS, retail_purchase, MCC 5999 Misc Retail, COF true, non-recurring.",
+      "assistant_message": null,
+      "next_node_id": "step_4",
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": null,
+            "amount": null,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p25_us_customer_fraud_liability_end",
+                "merchant": "MERCHANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "node_id": "step_4",
+      "status": "advance",
+      "summary": "Transaction is a standard retail purchase (MCC 5999, Miscellaneous Retail) not matching any special category (not BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail cash advance, EBT, cheque, flash, reposted, or unrecognized payment). Routes to 'any other transactions' -> Step 5.",
+      "assistant_message": null,
+      "next_node_id": "step_5",
+      "tool_calls": []
+    },
+    {
+      "step": 4,
+      "node_id": "step_5",
+      "status": "advance",
+      "summary": "Customer is a US Consumer (all other customers category) and explicitly stated they knowingly shared their card details with the merchant, thereby compromising confidentiality. Per policy, this determines liability rests with the customer; advise customer of outcome and close by asking if they have questions. This is the terminal liability outcome (other_customer_liability_end), not proceeding to Step 6.",
+      "assistant_message": null,
+      "next_node_id": "step5_other_customer_liability_action",
+      "tool_calls": []
+    },
+    {
+      "step": 5,
+      "node_id": "step5_other_customer_liability_action",
+      "status": "completed",
+      "summary": "Determined that since the customer knowingly shared their card details with the merchant, they compromised the confidentiality of the card, placing liability on the customer for this transaction. Advised the customer of this outcome and closed by asking if they had any further questions. This is a terminal END per policy for the other-customer (US Consumer) liability outcome at Step 5.",
+      "assistant_message": "Since you knowingly shared your card details with the merchant, this means the confidentiality of your card was compromised on your end, and per our policy that places liability for this transaction with you rather than qualifying it as unauthorized/fraud. I'm unable to open a fraud dispute for this charge as a result. Do you have any other questions about this transaction or anything else I can help with?",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:communicate_other_customer_liability",
+          "arguments": {
+            "action_id": "communicate_other_customer_liability",
+            "evidence_refs": [
+              "txn_p25_us_customer_fraud_liability_end"
+            ],
+            "requested_action_id": "step5_other_customer_liability_action"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "communicate_other_customer_liability"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "US Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": null,
+        "amount": null,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p25_us_customer_fraud_liability_end",
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:communicate_other_customer_liability",
+      "arguments": {
+        "action_id": "communicate_other_customer_liability",
+        "evidence_refs": [
+          "txn_p25_us_customer_fraud_liability_end"
+        ],
+        "requested_action_id": "step5_other_customer_liability_action"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "communicate_other_customer_liability"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:communicate_other_customer_liability"
+        ],
+        "matched": [
+          "policy_action:communicate_other_customer_liability"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:communicate_other_customer_liability"
+        ],
+        "matched": [
+          "policy_action:communicate_other_customer_liability"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "communicate_other_customer_liability",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:communicate_other_customer_liability"
+            ],
+            "matched": [
+              "policy_action:communicate_other_customer_liability"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:communicate_other_customer_liability"
+            ],
+            "matched": [
+              "policy_action:communicate_other_customer_liability"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 10,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 164974,
+    "output_tokens": 1854,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 166828
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

@@ -1,0 +1,462 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p13_paysmart_fee_redirect",
+  "status": "completed",
+  "end_node": "step4_paysmart_fee_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step_4",
+    "step4_paysmart_fee_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 75.00 transaction shown as PAYSMART PLAN FEE."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I checked the $75.00 CAD PAYSMART PLAN FEE charge from June 15, 2026. Unfortunately, plan fees and conversion fees tied to a PaySmart Installment Plan can't be disputed, since these were agreed to when you set up the plan. What can be disputed is the original full-amount transaction that the installment plan is based on, if there's an issue with that purchase itself. Please note that if we proceeded with a dispute on the original transaction, the installment plan and its associated fees would continue as scheduled. If you'd like to stop the plan fees going forward, you can self-serve and cancel the Installment Plan directly through Online Banking or the Mobile Banking app. I can also point you to our PaySmart FAQ for more details if that's helpful. Is there anything else I can help you with today?"
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Caller authenticated as Primary account holder (Canadian Consumer, Mastercard credit card, TSYS, card ending 4407). Per Step 1 table, Primary route proceeds to Step 2 account review.",
+      "assistant_message": null,
+      "next_node_id": "step_2",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step_2",
+      "status": "advance",
+      "summary": "No merchant credits found; situation not resolved. Proceeding to Step 3 transaction review.",
+      "assistant_message": null,
+      "next_node_id": "step_3",
+      "tool_calls": [
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "node_id": "step_3",
+      "status": "advance",
+      "summary": "Customer still wishes to dispute the PAYSMART PLAN FEE transaction ($75 CAD, June 15 2026, TSYS, recurring=false, COF=true, MCC 5999). Not recognized/withdrawn, so proceed to Step 4 disputability review.",
+      "assistant_message": null,
+      "next_node_id": "step_4",
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "PAYSMART",
+            "amount": 75.0,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p13_paysmart_fee_redirect",
+                "merchant": "PAYSMART PLAN FEE",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "paysmart_fee",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "node_id": "step_4",
+      "status": "advance",
+      "summary": "Transaction is PAYSMART PLAN FEE - matches PaySmart Installment plan fees row; must advise customer these fees cannot be disputed and route to paysmart_fee action.",
+      "assistant_message": null,
+      "next_node_id": "step4_paysmart_fee_action",
+      "tool_calls": []
+    },
+    {
+      "step": 4,
+      "node_id": "step4_paysmart_fee_action",
+      "status": "completed",
+      "summary": "Advised the customer that the $75 CAD PaySmart Plan Fee cannot be disputed, as plan/conversion fees associated with a PaySmart Installment Plan were consented to at plan setup. Explained that only the original full-amount transaction could be disputed, that the installment plan and its fees will continue unless the customer cancels via OLB/Mobile Banking self-serve, and referred to the PaySmart FAQ. Policy action executed and process ended per Step 4 PaySmart fee row.",
+      "assistant_message": "I checked the $75.00 CAD PAYSMART PLAN FEE charge from June 15, 2026. Unfortunately, plan fees and conversion fees tied to a PaySmart Installment Plan can't be disputed, since these were agreed to when you set up the plan. What can be disputed is the original full-amount transaction that the installment plan is based on, if there's an issue with that purchase itself. Please note that if we proceeded with a dispute on the original transaction, the installment plan and its associated fees would continue as scheduled. If you'd like to stop the plan fees going forward, you can self-serve and cancel the Installment Plan directly through Online Banking or the Mobile Banking app. I can also point you to our PaySmart FAQ for more details if that's helpful. Is there anything else I can help you with today?",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:explain_paysmart_fee",
+          "arguments": {
+            "action_id": "explain_paysmart_fee",
+            "evidence_refs": [
+              "txn_p13_paysmart_fee_redirect"
+            ],
+            "requested_action_id": "step4_paysmart_fee_action"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "explain_paysmart_fee"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "PAYSMART",
+        "amount": 75.0,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p13_paysmart_fee_redirect",
+            "merchant": "PAYSMART PLAN FEE",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "paysmart_fee",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:explain_paysmart_fee",
+      "arguments": {
+        "action_id": "explain_paysmart_fee",
+        "evidence_refs": [
+          "txn_p13_paysmart_fee_redirect"
+        ],
+        "requested_action_id": "step4_paysmart_fee_action"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "explain_paysmart_fee"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:explain_paysmart_fee"
+        ],
+        "matched": [
+          "policy_action:explain_paysmart_fee"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:explain_paysmart_fee"
+        ],
+        "matched": [
+          "policy_action:explain_paysmart_fee"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "explain_paysmart_fee",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:explain_paysmart_fee"
+            ],
+            "matched": [
+              "policy_action:explain_paysmart_fee"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:explain_paysmart_fee"
+            ],
+            "matched": [
+              "policy_action:explain_paysmart_fee"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "model_usage": {
+    "model_call_count": 9,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "end_with_execute_policy_action": 1
+    },
+    "input_tokens": 141409,
+    "output_tokens": 1198,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 142607
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

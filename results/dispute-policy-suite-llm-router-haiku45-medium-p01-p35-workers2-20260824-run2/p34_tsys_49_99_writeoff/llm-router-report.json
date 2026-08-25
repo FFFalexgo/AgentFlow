@@ -1,0 +1,464 @@
+{
+  "experiment": "llm_router_conversation_simulation",
+  "case_id": "p34_tsys_49_99_writeoff",
+  "status": "failed",
+  "end_node": "step_3",
+  "error": "ToolException: Complete the mandatory disclosure first.",
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a CAD 49.99 purchase."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for contacting us, Alex. I've authenticated your account and I'm ready to help you dispute the CAD 49.99 purchase. Let me proceed with reviewing your account for any merchant credits related to this transaction."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I've reviewed your account for any merchant credits on the CAD 49.99 transaction, and no credits appear to have been applied. Let me now locate and review the specific transaction details to proceed with your dispute."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "I found a transaction on your account for CAD 49.99 posted on June 15, 2026 at a Miscellaneous Retail merchant. \n\nTo help me better understand your concern, I have a few questions:\n- Do you recognize this transaction or the merchant name?\n- If you don't recognize it, do you recall making any purchases around that date?\n- Is this a transaction you initiated, or are you stating it was made without your authorization?\n\nThis will help me determine how to proceed with your dispute."
+    },
+    {
+      "speaker": "client",
+      "text": "Yes, I recognize the merchant and I made the CAD 49.99 purchase on June 15. It was authorized by me."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Thank you for clarifying that, Alex. Since you've confirmed that you recognized and authorized this transaction, I'll note this on your account. Were we able to address your concerns regarding the transaction today?"
+    }
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "step_1",
+      "status": "advance",
+      "summary": "Authenticated caller type: Primary on Canadian Consumer Mastercard Credit Card ending in 4407 (TSYS system). Caller is authorized to proceed with dispute request for CAD 49.99 transaction. Routing to Step 2 — Account Review per policy.",
+      "assistant_message": "Thank you for contacting us, Alex. I've authenticated your account and I'm ready to help you dispute the CAD 49.99 purchase. Let me proceed with reviewing your account for any merchant credits related to this transaction.",
+      "next_node_id": "step_2",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 1,
+      "node_id": "step_2",
+      "status": "advance",
+      "summary": "Merchant credit review completed on IACT/IAPS systems. No full or partial credits found on account. Situation is not resolved. Per policy, proceeding to Step 3 to review and identify the transaction.",
+      "assistant_message": "I've reviewed your account for any merchant credits on the CAD 49.99 transaction, and no credits appear to have been applied. Let me now locate and review the specific transaction details to proceed with your dispute.",
+      "next_node_id": "step_3",
+      "tool_calls": [
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "node_id": "step_3",
+      "status": "waiting",
+      "summary": "Transaction located: CAD 49.99 retail purchase (MCC 5999 - Miscellaneous Retail) posted on June 15, 2026 on TSYS system. Credential-on-file indicator present. Now probing customer to determine transaction recognition and dispute intent.",
+      "assistant_message": "I found a transaction on your account for CAD 49.99 posted on June 15, 2026 at a Miscellaneous Retail merchant. \n\nTo help me better understand your concern, I have a few questions:\n- Do you recognize this transaction or the merchant name?\n- If you don't recognize it, do you recall making any purchases around that date?\n- Is this a transaction you initiated, or are you stating it was made without your authorization?\n\nThis will help me determine how to proceed with your dispute.",
+      "next_node_id": null,
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": null,
+            "amount": 49.99,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p34_tsys_49_99_writeoff",
+                "merchant": "MERCHANT",
+                "amount": 49.99,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "node_id": "step_3",
+      "status": "advance",
+      "summary": "Customer has recognized the transaction and confirmed they authorized the CAD 49.99 purchase on June 15, 2026. Transaction is now recognized. Per policy Step 3, routing to terminal action to memo account and close with confirmation question.",
+      "assistant_message": "Thank you for clarifying that, Alex. Since you've confirmed that you recognized and authorized this transaction, I'll note this on your account. Were we able to address your concerns regarding the transaction today?",
+      "next_node_id": "step3_recognized_or_withdrawn_action",
+      "tool_calls": []
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": null,
+        "amount": 49.99,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p34_tsys_49_99_writeoff",
+            "merchant": "MERCHANT",
+            "amount": 49.99,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "memo_dispute_account",
+      "event": "memo_dispute_account",
+      "arguments": {},
+      "result": {
+        "error": "Complete the mandatory disclosure first.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 3,
+    "total": 5,
+    "score": 0.6,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 3,
+    "total": 5,
+    "score": 0.6,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_smart_dispute_writeoff"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "business_outcome": null,
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 5,
+        "score": 0.6,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 5,
+        "score": 0.6,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_smart_dispute_writeoff"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 0,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 0
+  },
+  "model_usage": {
+    "model_call_count": 8,
+    "tool_call_counts": {
+      "get_customer_context": 1,
+      "check_merchant_credits": 1,
+      "search_transactions": 1,
+      "memo_dispute_account": 1
+    },
+    "input_tokens": 97554,
+    "output_tokens": 955,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+    "model_latency_ms": 0,
+    "total_tokens": 98509
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}
