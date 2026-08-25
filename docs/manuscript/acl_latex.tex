@@ -31,6 +31,7 @@
 %Including images in your LaTeX document requires adding
 %additional package(s)
 \usepackage{graphicx}
+\usepackage{booktabs}
 
 % If the title and author information does not fit in the area allocated, uncomment the following
 %
@@ -135,7 +136,7 @@ In regulated and operational settings, agents must follow heterogeneous instruct
 
 We introduce \textsc{Stage}, a graph-structured framework for the reliable execution of complex policies. \textsc{Stage} separates local semantic reasoning from execution control through \emph{graph-structured execution}, as illustrated in Figure~\ref{fig:dispute-comparison}. It represents a policy as explicit action and decision nodes connected by valid transitions. Each node receives only the context, state, and tools required for its local responsibility. In short, \textit{the LLM owns local meaning, while code owns control}. By encoding task focus, procedural state, permitted capabilities, and compliance requirements at each node, the executable graph supports reliable policy execution as context and complexity grow. As a result, \textsc{Stage} is specifically designed for long, branching, and state-dependent workflows in which procedural correctness cannot be reduced to a single final decision.
 
-Our contributions are threefold. First, we identify procedural complexity, including long dependencies, conditional branching, non-local transitions, and mixed decision and action steps, as a central source of unreliability in policy-following agents. Second, we introduce \textsc{Stage}, which externalizes policy control into an executable graph with locally scoped nodes and deterministic coordination. Third, we evaluate \textsc{Stage} against a monolithic full-policy execution baseline and use fixed-graph ablations to isolate the effects of policy scoping and authored node instructions. Our evaluation includes Smart Dispute, an internal industrial workflow in which \textsc{Stage} is deployed, and three public policy-following benchmarks. \textsc{Stage} consistently improves execution reliability, with the largest gains on deeper and more conditional workflows. The same trend appears on the public benchmarks, supporting generalization beyond our deployment.
+Our contributions are threefold. First, we identify procedural complexity, including long dependencies, conditional branching, non-local transitions, and mixed decision and action steps, as a central source of unreliability in policy-following agents. Second, we introduce \textsc{Stage}, which externalizes policy control into an executable graph with locally scoped nodes and deterministic coordination. Third, we evaluate \textsc{Stage} against monolithic full-policy execution and use fixed-graph ablations to isolate the effects of policy localization and routing ownership. Our evaluation includes Smart Dispute, an internal industrial workflow in which \textsc{Stage} is deployed, and three public policy-following benchmarks. \textsc{Stage} consistently improves execution reliability, with the largest gains on deeper and more conditional workflows. The same trend appears on the public benchmarks, supporting generalization beyond our deployment.
 
 \begin{figure}[t]
 \centering
@@ -151,13 +152,15 @@ Our contributions are threefold. First, we identify procedural complexity, inclu
 
 Using the reviewed and frozen graph described in Section~\ref{sec:typed-graph}, we compare three execution conditions. In the \textbf{baseline}, one agent receives the complete policy and controls both semantic reasoning and procedural progression. In \textbf{graph with full policy}, the reviewed graph controls execution, but every node receives the complete policy. In \textbf{node-scoped STAGE}, the same graph is used, but each node receives only the task-relevant policy context grounded in its mapped source passages. The two graph conditions use the same topology, node objectives, case evidence, capabilities, result interfaces, routing rules, and attempt budgets.
 
-Comparing the baseline with node-scoped STAGE measures the combined effect of bounded node execution, coordinator-owned control, and localized policy context. Comparing the two graph conditions keeps the control structure fixed and isolates the effect of policy localization. Together, these comparisons test whether graph-owned control and policy-scoped context improve execution reliability without withholding information needed for correct judgment. We also examine whether these gains persist as execution chains become longer.
+We additionally evaluate an \textbf{LLM-routing ablation} on Telecom and Smart Dispute. This condition retains the reviewed graph, node-scoped policy context, node objectives, permitted capabilities, result interfaces, and attempt budgets, but delegates successor selection to the model. The model receives the frozen graph structure and directly returns any next-node ID from that graph rather than returning only a node-local semantic outcome for deterministic mapping by the coordinator. The runtime verifies that the returned ID names a node in the frozen graph, but does not require it to be a declared outgoing successor of the current node. This comparison isolates routing ownership while holding the remaining execution structure fixed.
+
+Comparing the baseline with node-scoped STAGE measures the combined effect of bounded node execution, coordinator-owned control, and localized policy context. The fixed-graph ablations independently change policy scope or routing ownership. Together, these comparisons test whether graph-owned control and policy-scoped context improve execution reliability without withholding information needed for correct judgment. We also examine whether these gains persist as execution chains become longer.
 
 \subsection{Research Questions}
 
 \paragraph{RQ1: Graph-structured execution.} How does STAGE affect task success and repeated-run reliability relative to monolithic full-policy execution?
 
-\paragraph{RQ2: Policy localization under fixed control.} Holding the graph fixed, how does node-scoped policy context affect task success, repeated-run reliability, and token consumption relative to presenting the complete policy at every node?
+\paragraph{RQ2: Fixed-graph component ablations.} Holding the reviewed graph, node objectives, capabilities, result interfaces, and evaluation fixed, how do coordinator-owned routing and node-scoped policy context independently affect execution reliability?
 
 \paragraph{RQ3: Robustness to procedural complexity.} How do STAGE's performance advantage and error composition vary with execution-chain length?
 
@@ -196,9 +199,9 @@ We evaluate the public workflows with GPT-5.6 Luna, DeepSeek V4 Flash, Claude Ha
 
 We construct, review, and freeze one graph for each workflow before evaluation. Within each comparison, we use the same model, task input, environment, and evaluator. Public workflows retain their benchmark tools and success criteria, while Smart Dispute uses its approved internal evaluation specification.
 
-All conditions use the same DeepAgent scaffold. RQ1 compares the full-policy baseline with node-scoped STAGE. RQ2 holds the graph fixed and changes only the policy context supplied to each node. RQ3 groups Smart Dispute outcomes by realized execution-chain length.
+All conditions use the same DeepAgent scaffold. RQ1 compares the monolithic full-policy baseline with node-scoped STAGE. RQ2 uses fixed-graph one-factor ablations. The full-policy-node condition changes only the policy context supplied to each node, whereas the LLM-routing condition changes only who selects the successor node. RQ3 groups Smart Dispute outcomes by realized execution-chain length.
 
-We report single-run success as \(\mathrm{Pass}^1\) and the proportion of cases completed successfully in all three trials as \(\mathrm{Pass}^3\). For RQ2, we also report input, output, and total token consumption. For RQ3, we classify each run as accurate, a chain error, or an execution/end error. Correct completions are accurate. A completed run that skips or misorders a required step is a chain error, even when its final result is also wrong. All other unsuccessful runs, including non-completion and process or tool failures, are execution/end errors.
+We report single-run success as \(\mathrm{Pass}^1\) and the proportion of cases completed successfully in all three trials as \(\mathrm{Pass}^3\). For the routing ablation, we report repeated-run reliability (\(\mathrm{Pass}^3\)); for the policy-view comparison, we additionally report single-run success and token consumption. For RQ3, we classify each run as accurate, a chain error, or an execution/end error. Correct completions are accurate. A completed run that skips or misorders a required step is a chain error, even when its final result is also wrong. All other unsuccessful runs, including non-completion and process or tool failures, are execution/end errors.
 
 \section{Results}
 \label{sec:results}
@@ -223,52 +226,52 @@ Table~\ref{tab:success-reliability} reports single-run success and repeated-run 
 \hline
 Referral Abuse
 & GPT-5.6 Luna
-& 94.0 & \textbf{98.0} & +4.0
+& 94.3 & \textbf{97.8} & +3.5
 & 88.0 & \textbf{95.5} & +7.5 \\
 & Claude Haiku 4.5
-& 91.0 & \textbf{98.0} & +7.0
+& 90.7 & \textbf{96.0} & +5.3
 & 79.0 & \textbf{88.5} & +9.5 \\
 & Claude Sonnet 5
-& \textbf{100.0} & 99.5 & \(-0.5\)
+& \textbf{99.7} & 99.5 & \(-0.2\)
 & \textbf{99.0} & \textbf{99.0} & 0.0 \\
 & DeepSeek V4 Flash
-& 98.5 & \textbf{99.0} & +0.5
+& 98.2 & \textbf{99.0} & +0.8
 & 95.5 & \textbf{97.0} & +1.5 \\
 \hline
 \(\tau^2\)-bench Telecom
 & GPT-5.6 Luna
-& 47.5 & \textbf{90.0} & +42.5
+& 45.8 & \textbf{92.5} & +46.7
 & 32.5 & \textbf{87.5} & +55.0 \\
 & Claude Haiku 4.5
-& 55.0 & \textbf{72.5} & +17.5
+& 50.0 & \textbf{71.7} & +21.7
 & 25.0 & \textbf{50.0} & +25.0 \\
 & Claude Sonnet 5
-& 80.0 & \textbf{95.0} & +15.0
+& 80.0 & \textbf{91.7} & +11.7
 & 70.0 & \textbf{80.0} & +10.0 \\
 & DeepSeek V4 Flash
-& 67.5 & \textbf{82.5} & +15.0
+& 70.0 & \textbf{81.7} & +11.7
 & 45.0 & \textbf{52.5} & +7.5 \\
 \hline
 \(\tau^2\)-bench Retail
 & GPT-5.6 Luna
-& 57.5 & \textbf{70.0} & +12.5
+& 55.8 & \textbf{68.3} & +12.5
 & 37.5 & \textbf{60.0} & +22.5 \\
 & Claude Haiku 4.5
-& 52.5 & \textbf{60.0} & +7.5
+& 51.3 & \textbf{57.5} & +6.3
 & 27.5 & \textbf{45.0} & +17.5 \\
 & Claude Sonnet 5
-& 55.7 & \textbf{65.0} & +9.3
+& 62.5 & \textbf{67.5} & +5.0
 & 47.5 & \textbf{62.5} & +15.0 \\
 & DeepSeek V4 Flash
-& 40.0 & \textbf{72.5} & +32.5
+& 37.5 & \textbf{52.5} & +15.0
 & 10.0 & \textbf{35.0} & +25.0 \\
 \hline
 Smart Dispute
 & Claude Haiku 4.5
-& 14.3 & \textbf{74.3} & +60.0
+& 12.4 & \textbf{70.5} & +58.1
 & 11.4 & \textbf{68.6} & +57.2 \\
 & Claude Sonnet 5
-& 42.9 & \textbf{88.6} & +45.7
+& 39.0 & \textbf{88.6} & +49.6
 & 14.3 & \textbf{80.0} & +65.7 \\
 \hline
 \end{tabular}
@@ -278,57 +281,58 @@ Smart Dispute
 
 \paragraph{Public benchmarks.} Referral Abuse follows a relatively constrained six-stage sequence, and its stronger baselines are already close to ceiling. STAGE therefore provides its clearest gains for the weaker models: Luna's \(\mathrm{Pass}^3\) increases from 88.0\% to 95.5\%, while Haiku improves from 79.0\% to 88.5\%. Sonnet and DeepSeek remain near saturation under both conditions, leaving little headroom for further improvement.
 
-Retail contains only five nodes and one decision, yet STAGE improves both \(\mathrm{Pass}^1\) and \(\mathrm{Pass}^3\) across all four models. The largest gain occurs with DeepSeek, whose \(\mathrm{Pass}^1\) increases by 32.5 percentage points, while \(\mathrm{Pass}^3\) gains range from 15.0 to 25.0 points across models. Thus, even on a shallow graph, explicit procedural state makes successful execution more reproducible across model families.
+Retail contains only five nodes and one decision, yet STAGE improves both \(\mathrm{Pass}^1\) and \(\mathrm{Pass}^3\) across all four models. The largest \(\mathrm{Pass}^1\) gain occurs with DeepSeek, whose score increases by 15.0 percentage points, while \(\mathrm{Pass}^3\) gains range from 15.0 to 25.0 points across models. Thus, even on a shallow graph, explicit procedural state makes successful execution more reproducible across model families.
 
-The advantage is more pronounced on Telecom, whose 13-node graph requires deeper routing and coordination between agent and user actions. STAGE improves both measures across all four models, with the largest gains among models with lower baseline performance: Luna's \(\mathrm{Pass}^1\) increases from 47.5\% to 90.0\%, while \(\mathrm{Pass}^3\) rises from 32.5\% to 87.5\%. Haiku improves from 55.0\% to 72.5\% on \(\mathrm{Pass}^1\) and from 25.0\% to 50.0\% on \(\mathrm{Pass}^3\). Gains remain visible for Sonnet and DeepSeek.
+The advantage is more pronounced on Telecom, whose 13-node graph requires deeper routing and coordination between agent and user actions. STAGE improves both measures across all four models, with the largest gains among models with lower baseline performance: Luna's \(\mathrm{Pass}^1\) increases from 45.8\% to 92.5\%, while \(\mathrm{Pass}^3\) rises from 32.5\% to 87.5\%. Haiku improves from 50.0\% to 71.7\% on \(\mathrm{Pass}^1\) and from 25.0\% to 50.0\% on \(\mathrm{Pass}^3\). Gains remain visible for Sonnet and DeepSeek.
 
-\paragraph{Smart Dispute.} Smart Dispute provides the most demanding evaluation, with 26 nodes, nine decisions, and execution paths of up to 15 steps. STAGE produces large gains for both models. With Haiku, \(\mathrm{Pass}^1\) increases from 14.3\% to 74.3\%, while \(\mathrm{Pass}^3\) rises from 11.4\% to 68.6\%. With Sonnet, \(\mathrm{Pass}^1\) increases from 42.9\% to 88.6\%, and \(\mathrm{Pass}^3\) from 14.3\% to 80.0\%. These results show that graph-structured execution improves not only isolated task completion but also repeated-run reliability on long policy-governed workflows. RQ3 returns to Smart Dispute to analyze this behavior by execution-chain length.
+\paragraph{Smart Dispute.} Smart Dispute provides the most demanding evaluation, with 26 nodes, nine decisions, and execution paths of up to 15 steps. STAGE produces large gains for both models. With Haiku, \(\mathrm{Pass}^1\) increases from 12.4\% to 70.5\%, while \(\mathrm{Pass}^3\) rises from 11.4\% to 68.6\%. With Sonnet, \(\mathrm{Pass}^1\) increases from 39.0\% to 88.6\%, and \(\mathrm{Pass}^3\) from 14.3\% to 80.0\%. These results show that graph-structured execution improves not only isolated task completion but also repeated-run reliability on long policy-governed workflows. RQ3 returns to Smart Dispute to analyze this behavior by execution-chain length.
 
-\subsection{RQ2: Effect of Policy Localization}
-\label{sec:policy-localization-results}
+\subsection{RQ2: Fixed-Graph Component Ablations}
+\label{sec:fixed-graph-ablation-results}
 
-RQ2 isolates policy localization using the same reviewed Telecom graph and execution configuration. Only the policy context supplied to each node differs.
-
-\begin{table*}[t]
+\begin{table}[t]
 \centering
-\small
-\setlength{\tabcolsep}{5pt}
+\caption{Fixed-graph component ablations on repeated-run reliability (\(\mathrm{Pass}^{3}\), \%). Parentheses show the percentage-point change from STAGE.}
+\label{tab:fixed_graph_ablation}
+\scriptsize
+\setlength{\tabcolsep}{3.4pt}
 \renewcommand{\arraystretch}{1.08}
-\begin{tabular}{@{}llrrrrr@{}}
-\hline
-\textbf{Model} & \textbf{Graph condition}
-& \(\mathbf{Pass^1}\)
-& \(\mathbf{Pass^3}\)
-& \textbf{Avg. output}
-& \textbf{Avg. input}
-& \textbf{Avg. total} \\
-& & \textbf{(\%)} & \textbf{(\%)}
-& \multicolumn{3}{c}{\textbf{(K tokens/case)}} \\
-\hline
-Claude Haiku 4.5
-& Full policy
-& 87.50 & 22.50
-& 11.44 & 1890.39 & 1901.83 \\
-& Node-scoped STAGE
-& \textbf{92.50} & \textbf{50.00}
-& \textbf{10.53} & \textbf{1173.36} & \textbf{1183.89} \\
-\hline
-Claude Sonnet 5
-& Full policy
-& 95.00 & 57.50
-& 5.81 & 881.08 & 886.89 \\
-& Node-scoped STAGE
-& \textbf{100.00} & \textbf{80.00}
-& \textbf{5.52} & \textbf{377.26} & \textbf{382.78} \\
-\hline
-\end{tabular}
-\caption{Fixed-graph policy-view comparison on the 40 Telecom cases. Both conditions use the same execution graph and coordinator. Only the policy context supplied to each node changes. Average total tokens are the sum of average input and output tokens.}
-\label{tab:policy-localization}
-\end{table*}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llccc@{}}
+\toprule
+\textbf{Workflow}
+& \textbf{Model}
+& \shortstack{\textbf{Full-policy}\\\textbf{nodes}}
+& \shortstack{\textbf{LLM}\\\textbf{routing}}
+& \textbf{STAGE} \\
+\midrule
+Telecom
+& Haiku 4.5
+& \shortstack{22.5\\(-27.5)}
+& \shortstack{32.5\\(-17.5)}
+& \textbf{50.0} \\
+& Sonnet 5
+& \shortstack{57.5\\(-22.5)}
+& \shortstack{77.5\\(-2.5)}
+& \textbf{80.0} \\
+\midrule
+Smart Dispute
+& Haiku 4.5
+& \shortstack{34.3\\(-34.3)}
+& \shortstack{51.4\\(-17.2)}
+& \textbf{68.6} \\
+& Sonnet 5
+& \shortstack{74.3\\(-5.7)}
+& \shortstack{65.7\\(-14.3)}
+& \textbf{80.0} \\
+\bottomrule
+\end{tabular*}
+\end{table}
 
-Node-scoped context improves both measures for both models. \(\mathrm{Pass}^1\) increases by 5.0 percentage points for Haiku and Sonnet, while \(\mathrm{Pass}^3\) improves by 27.5 and 22.5 points, respectively. Average total token consumption simultaneously falls by 37.8\% for Haiku and 56.8\% for Sonnet, primarily through lower input consumption.
+\paragraph{Routing ownership.}
+Table~\ref{tab:fixed_graph_ablation} compares STAGE with a fixed-graph condition in which the model directly selects the successor node. With Haiku, LLM routing reduces \(\mathrm{Pass}^{3}\) by 17.5 percentage points on Telecom and 17.2 points on Smart Dispute. With Sonnet, LLM routing trails STAGE by only one Telecom case (77.5\% versus 80.0\%), but falls 14.3 points on Smart Dispute. Thus, a strong model can approach coordinator-owned routing on a moderately deep workflow, whereas delegating progression becomes less reliable on the more complex Smart Dispute procedure. Coordinator-owned routing improves reliability in all four model--workflow settings, with larger margins for the weaker model and on the deepest workflow.
 
-Taken together, the accuracy and token results support policy localization as a component distinct from graph control. Restricting each node to task-relevant policy context reduces competition from unrelated instructions, improves repeated-run reliability, and substantially lowers the amount of policy text processed during execution.
+\paragraph{Policy localization.}
+Replacing node-scoped context with the complete policy reduces \(\mathrm{Pass}^{3}\) in all four model--workflow settings, with losses ranging from 5.7 to 34.3 percentage points. The degradation is particularly large for Haiku, indicating that policy localization becomes more important when the model is less capable of separating the active rule from unrelated policy content. Detailed success and token-consumption results are reported in Table~\ref{tab:policy_view_detail}. Relative to full-policy nodes, STAGE reduces average total token consumption by 37.8\% and 56.8\% on Telecom and by 58.1\% and 69.1\% on Smart Dispute for Haiku and Sonnet, respectively.
 
 \subsection{RQ3: Robustness to Procedural Complexity}
 \label{sec:rq3-complexity}
@@ -439,6 +443,47 @@ Figure~\ref{fig:policy2graph-construction} summarizes the offline construction w
 \caption{Offline policy-to-graph construction. Semantic authoring produces a source-grounded procedural plan, while topology checks, compilation, and validation constrain the plan before human review.}
 \label{fig:policy2graph-construction}
 \end{figure}
+
+\section{Policy-Localization Detail}
+\label{sec:policy-view-detail}
+
+\begin{table*}[t]
+\centering
+\caption{Fixed-graph policy-localization results. Both conditions use the same reviewed graph and coordinator; only the policy context supplied to each node changes. Token counts are averages per case in thousands, and total tokens are the sum of input and output tokens.}
+\label{tab:policy_view_detail}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}lllrrrrr@{}}
+\toprule
+\textbf{Workflow} & \textbf{Model} & \textbf{Graph condition}
+& \(\mathbf{Pass^1}\) & \(\mathbf{Pass^3}\)
+& \textbf{Avg. output} & \textbf{Avg. input} & \textbf{Avg. total} \\
+& & & \multicolumn{2}{c}{\textbf{(\%)}}
+& \multicolumn{3}{c}{\textbf{(K tokens/case)}} \\
+\midrule
+Telecom
+& Haiku 4.5 & Full-policy nodes
+& 55.0 & 22.5 & 11.44 & 1890.39 & 1901.83 \\
+& & STAGE
+& \textbf{71.7} & \textbf{50.0} & \textbf{10.53} & \textbf{1173.36} & \textbf{1183.89} \\
+& Sonnet 5 & Full-policy nodes
+& 80.0 & 57.5 & 5.81 & 881.08 & 886.89 \\
+& & STAGE
+& \textbf{91.7} & \textbf{80.0} & \textbf{5.52} & \textbf{377.26} & \textbf{382.78} \\
+\midrule
+Smart Dispute
+& Haiku 4.5 & Full-policy nodes
+& 54.3 & 34.3 & 3.85 & 193.44 & 197.29 \\
+& & STAGE
+& \textbf{70.5} & \textbf{68.6} & \textbf{3.67} & \textbf{78.91} & \textbf{82.58} \\
+& Sonnet 5 & Full-policy nodes
+& 86.7 & 74.3 & \textbf{4.28} & 323.70 & 327.98 \\
+& & STAGE
+& \textbf{88.6} & \textbf{80.0} & 4.65 & \textbf{96.76} & \textbf{101.42} \\
+\bottomrule
+\end{tabular}
+\end{table*}
 
 \section{Reconstructed Benchmark Graphs}
 \label{sec:benchmark-graphs}
