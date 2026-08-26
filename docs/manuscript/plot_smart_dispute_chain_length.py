@@ -172,14 +172,22 @@ def main() -> None:
             draw.line((pair_left, 625, pair_right, 625), fill="#9A9A9A", width=1)
             centered(draw, pair_center, 632, model, axis_font, foreground)
 
-    vertical_label = Image.new("RGBA", (430, 46), (255, 255, 255, 0))
+    label_text = "Percentage of outcomes"
+    label_box = draw.textbbox((0, 0), label_text, font=axis_font)
+    label_size = (label_box[2] - label_box[0], label_box[3] - label_box[1])
+    vertical_label = Image.new("RGBA", label_size, (255, 255, 255, 0))
     vertical_draw = ImageDraw.Draw(vertical_label)
-    vertical_draw.text((0, 6), "Percentage of outcomes", font=axis_font, fill=foreground)
+    vertical_draw.text(
+        (-label_box[0], -label_box[1]),
+        label_text,
+        font=axis_font,
+        fill=foreground,
+    )
     rotated_label = vertical_label.rotate(90, expand=True)
     label_y = round((plot_top + plot_bottom - rotated_label.height) / 2)
     image.paste(rotated_label, (15, label_y), rotated_label)
 
-    legend_y = 724
+    legend_y = 690
     for start, label, color in zip((650, 900, 1210), LEGEND_LABELS, COLORS):
         draw.rectangle((start, legend_y, start + 40, legend_y + 18), fill=color)
         draw.text((start + 56, legend_y - 5), label, font=legend_font, fill=foreground)
