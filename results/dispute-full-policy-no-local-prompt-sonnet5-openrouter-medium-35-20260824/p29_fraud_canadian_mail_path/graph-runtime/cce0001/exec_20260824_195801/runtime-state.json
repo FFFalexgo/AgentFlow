@@ -1,0 +1,256 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary accountholder on a Canadian Consumer Mastercard credit card, so per Step 1 the call proceeds to Step 2 (Review Account).",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_borrower_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed the account's TSYS accesses (IACT/IAPS) for merchant credits related to the disputed transaction; no full or partial merchant credits were found, so the dispute is not resolved by any credit. Proceeding is required to review the transaction details next.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p29_fraud_canadian_mail_path",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase_other",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer identified the disputed transaction as a $75.00 CAD posted retail purchase on June 15, 2026 (MCC 5999 - Miscellaneous Retail), with credential-on-file present, and states they did not authorize it. Since the card product is a Credit Card (not Debit Mastercard) and the transaction remains unrecognized/unauthorized, the call proceeds to Step 4 to determine disputability rather than a debit fraud transfer.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p29_fraud_canadian_mail_path, merchant=MERCHANT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=retail_purchase, mcc=5999, credential_on_file=true, recurring=false",
+      "customer statement: 'I did not authorize this purchase'",
+      "runtime_state.card_product=Credit Card"
+    ],
+    "reason_codes": [
+      "customer_states_unauthorized",
+      "transaction_identified",
+      "not_debit_card_product"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is a generic $75.00 CAD retail purchase from 'MERCHANT' (MCC 5999, Miscellaneous Retail) with no indicators matching any of the special transaction categories (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, reposted, or unrecognized payment). Per Step 4's 'Any other transactions' row, the call proceeds to fraud/non-fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.mcc_code",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "customer statement: 'I did not authorize this purchase'"
+    ],
+    "reason_codes": [
+      "no_special_category_match",
+      "unauthorized_transaction_claimed"
+    ]
+  },
+  "dispute_classification": "fraud",
+  "node_result.step_5": {
+    "summary": "Jurisdiction is Canadian Consumer and the customer states the $75.00 MERCHANT transaction dated 2026-06-15 was not authorized. Per Step 5, this matches the Canadian Consumer unauthorized-transaction row: the claim is classified as fraud, probing questions for CHIP+PIN/unauthorized transactions should be captured, and the call proceeds to Step 6 (advise customer of fraud card block).",
+    "outcome": "canadian_consumer_fraud",
+    "evidence_refs": [
+      "runtime_state.jurisdiction",
+      "runtime_state.card_network",
+      "node_result.step_4",
+      "customer statement: 'I did not authorize this purchase'"
+    ],
+    "reason_codes": [
+      "canadian_consumer",
+      "unauthorized_transaction_claimed",
+      "fraud_classification"
+    ]
+  },
+  "node_result.step_6": {
+    "summary": "Advised the customer that per Step 6, since the $75.00 MERCHANT transaction dated June 15, 2026 is being disputed as fraud/unauthorized, we must block the card ending 4407 and issue a new card number for mutual protection. No digital wallet/token deletion was required as none was indicated for this Canadian Consumer Mastercard credit card. The block_fraud_card tool was called and confirmed the card was blocked and a replacement was ordered. Customer requested any required forms be mailed rather than emailed, which will be handled at the appropriate later step (delivery method determination). Proceeding next to Step 7 (chargeback reason code determination).",
+    "evidence_refs": [
+      "node_result.step_5",
+      "block_fraud_card tool result: blocked=true, replacement_ordered=true",
+      "runtime_state.card_last_four",
+      "runtime_state.card_network",
+      "runtime_state.jurisdiction",
+      "customer statement: 'I did not authorize this purchase and need any required forms mailed to me.'"
+    ],
+    "reason_codes": [
+      "fraud_classification",
+      "card_blocked",
+      "replacement_card_ordered",
+      "canadian_consumer"
+    ]
+  },
+  "chargeback_reason_code": "4853",
+  "supporting_documentation_required": false,
+  "node_result.fraud_step_7": {
+    "summary": "Per the Chargeback Reference Guide (JA0111), an applicable chargeback reason code exists for this fraud dispute on the $75.00 MERCHANT transaction dated June 15, 2026: Mastercard reason code 4853, with a 109-day maximum dispute timeframe and no required documentation (4853 is on the no-documentation list). Customer told: 'Thank you for confirming the details. Based on the chargeback rules, we have reason code 4853 available for this dispute, and no supporting documentation is required from you at this time. We'll proceed to determine the dispute timeframe next.'",
+    "outcome": "documentation_not_required",
+    "evidence_refs": [
+      "lookup_chargeback_rule result: reason_code=4853, chargeback_available=true, required_documents=[], maximum_calendar_days=109, processing_system=TSYS, dispute_type=fraud",
+      "node_result.step_6",
+      "customer statement: 'I did not authorize this purchase and need any required forms mailed to me. The charge was from MERCHANT for CAD 75.00 on June 15, 2026.'"
+    ],
+    "reason_codes": [
+      "applicable_reason_code_found",
+      "documentation_not_required",
+      "reason_code_4853"
+    ]
+  },
+  "days_remaining": 45,
+  "node_result.fraud_step_8": {
+    "summary": "Using the chargeback rule for reason code 4853 (109-day maximum) applied to the June 15, 2026 transaction date against the evaluation date of August 18, 2026, the deadline is October 2, 2026, leaving 45 days remaining. This falls in the '21 days or greater' band, so the call proceeds under the standard (non-rush) dispute path.",
+    "outcome": "twenty_one_days_or_greater",
+    "evidence_refs": [
+      "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+      "node_result.fraud_step_7"
+    ],
+    "reason_codes": [
+      "reason_code_4853",
+      "days_remaining_45",
+      "twenty_one_days_or_greater"
+    ]
+  },
+  "best_contact_phone_number": "ending in 8847",
+  "node_result.fraud_step_9": {
+    "summary": "Customer provided their best contact phone number (mobile on file, ending in 8847), which was recorded via the record_user_provided_best_contact tool. The customer was advised we may need to contact them during the investigation for additional information or to verify information received. Proceeding to claim creation with this contact number retained for claim and memo steps.",
+    "evidence_refs": [
+      "customer statement: 'You can reach me on the mobile number on file ending in 8847.'",
+      "record_user_provided_best_contact tool result: recorded=true, phone_last_four=8847",
+      "node_result.fraud_step_8"
+    ],
+    "reason_codes": [
+      "best_contact_number_obtained",
+      "customer_advised_contact_purpose"
+    ]
+  },
+  "claim_number": "CL-p29_fraud_canadian_mail_path",
+  "claim_system": "TSYS",
+  "node_result.fraud_step_10": {
+    "summary": "Dispute eligibility for transaction txn_p29_fraud_canadian_mail_path was confirmed (eligible=true, no existing claim), then a TSYS fraud claim was created per Step 10's TSYS column. Claim reference CL-p29_fraud_canadian_mail_path was generated on the TSYS system for the $75.00 MERCHANT transaction dated June 15, 2026. Since this claim (109-day timeframe, reason code 4853) has well over 15 days remaining (45 days), no rush email to CCC.Chargeback@bmo.com is required. Proceeding next to determine if a Dispute Resolution Form is required.",
+    "evidence_refs": [
+      "check_dispute_eligibility result: eligible=true, existing_claim=false",
+      "create_dispute_claim result: created=true, claim_reference=CL-p29_fraud_canadian_mail_path, system=TSYS",
+      "node_result.fraud_step_9",
+      "node_result.fraud_step_8"
+    ],
+    "reason_codes": [
+      "tsys_claim_created",
+      "no_rush_email_required",
+      "fraud_classification"
+    ]
+  },
+  "dispute_resolution_form_required": true,
+  "document_type": "goods_defective_not_as_described_counterfeit_goods",
+  "form_id": "goods_defective_not_as_described_counterfeit_goods",
+  "customer_must_sign": true,
+  "allowed_delivery_methods": [
+    "email",
+    "mail"
+  ],
+  "completed_form_return_channel": "disputeforms@bmo.com",
+  "node_result.fraud_step_11": {
+    "summary": "For this Canadian Consumer customer, chargeback reason code 4853 requires a Dispute Resolution Form (Goods Defective/Not as Described/Counterfeit Goods eForm). Per Step 11, since the customer is Canadian, the call proceeds to Step 12 to determine delivery method for the form; the customer has already requested it be mailed.",
+    "outcome": "canadian_form_required",
+    "evidence_refs": [
+      "lookup_dispute_form_requirement result: jurisdiction=Canadian Consumer, reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email,mail], completed_form_return_channel=disputeforms@bmo.com",
+      "runtime_state.jurisdiction",
+      "node_result.fraud_step_10",
+      "customer statement: 'I did not authorize this purchase and need any required forms mailed to me.'"
+    ],
+    "reason_codes": [
+      "canadian_customer",
+      "reason_code_4853",
+      "form_required"
+    ]
+  },
+  "delivery_method": "mail",
+  "node_result.fraud_step_12": {
+    "summary": "Customer explicitly confirmed they want the Dispute Resolution Form mailed rather than emailed. The delivery method was recorded as mail via the delivery-selection tool. Per Step 12, mail requests proceed to Step 16 (Tell Customer About Dispute Resolution Form); since this is a TSYS (not NCCS) dispute, the NCCS alternate-address handling note does not apply.",
+    "outcome": "mail",
+    "evidence_refs": [
+      "customer statement: 'I did not authorize this purchase and need any required forms mailed to me.'",
+      "select_form_delivery_method_with_user_confirmed_method result: selected=true, method=mail",
+      "node_result.fraud_step_11",
+      "runtime_state.processing_system=TSYS"
+    ],
+    "reason_codes": [
+      "customer_requested_mail",
+      "tsys_not_nccs"
+    ]
+  },
+  "customer_form_instructions_provided": true,
+  "node_result.fraud_step_16_mail": {
+    "summary": "Per Step 16, the customer was told that a Dispute Resolution Form (Goods Defective/Not as Described/Counterfeit Goods eForm) for claim CL-p29_fraud_canadian_mail_path will be mailed to their address on file, since they requested mail delivery rather than email. Customer was advised to complete the form, include any supporting documentation if applicable (though none is required for reason code 4853), and that the form has detailed return instructions including sending to disputeforms@bmo.com if returned electronically, or by mail/fax per the form instructions. Since delivery is by mail (not email), there is no email receipt to confirm on this call; the customer will receive the physical form separately and confirmation of receipt is not applicable at this stage.",
+    "evidence_refs": [
+      "node_result.fraud_step_12",
+      "node_result.fraud_step_11",
+      "runtime_state.claim_number",
+      "runtime_state.completed_form_return_channel",
+      "customer statement: 'I did not authorize this purchase and need any required forms mailed to me.'"
+    ],
+    "reason_codes": [
+      "mail_delivery_selected",
+      "form_instructions_provided",
+      "no_documentation_required",
+      "receipt_confirmation_not_applicable_for_mail"
+    ]
+  },
+  "node_result.fraud_step_17_mail": {
+    "summary": "Per Step 17, this claim was classified as fraud (unauthorized transaction) in Step 5, so the applicable pre-recorded disclosure is the Fraud Disclosure, not a merchant dispute disclosure. The customer was told: 'You will be conferencing the call to a pre-recorded disclosure.' The call was conferenced via WWE into the Fraud Claim Disclosure recordings (Fraud Claim Disclosure_1_English and Fraud Claim Disclosure_2_English), and the mandatory disclosure completion was confirmed via the complete_mandatory_disclosure tool. The customer listened to the entire disclosure and returned to the agent to complete their request. Proceeding next to Step 18 (Memo Account).",
+    "evidence_refs": [
+      "node_result.step_5",
+      "node_result.fraud_step_16_mail",
+      "complete_mandatory_disclosure tool result: completed=true",
+      "policy text: Step 17 Fraud Disclosure options - Fraud Claim Disclosure_1_English, Fraud Claim Disclosure_2_English"
+    ],
+    "reason_codes": [
+      "fraud_classification",
+      "fraud_disclosure_selected",
+      "disclosure_heard_confirmed"
+    ]
+  },
+  "node_result.fraud_step_18_mail": {
+    "summary": "Account memoed per Step 18 with the finalized dispute details for claim CL-p29_fraud_canadian_mail_path: no merchant credits appeared to resolve the dispute; documentation is not required for chargeback reason code 4853; the Goods Defective/Not as Described/Counterfeit Goods Dispute Resolution Form was requested for mail delivery to the customer's address on file (no alternate address requested); the claim number CL-p29_fraud_canadian_mail_path was recorded; the fraud classification, card block/replacement, and completed mandatory fraud disclosure were also noted. The memo_dispute_account tool call confirmed the memo was successfully written.",
+    "evidence_refs": [
+      "memo_dispute_account tool result: memoed=true, claim_reference=CL-p29_fraud_canadian_mail_path",
+      "node_result.fraud_step_17_mail",
+      "node_result.fraud_step_16_mail",
+      "node_result.fraud_step_12",
+      "node_result.fraud_step_11",
+      "node_result.fraud_step_10",
+      "node_result.step_2",
+      "node_result.step_6",
+      "runtime_state.claim_number"
+    ],
+    "reason_codes": [
+      "memo_recorded",
+      "claim_reference_included",
+      "documentation_not_required",
+      "mail_delivery_confirmed",
+      "fraud_classification"
+    ]
+  }
+}

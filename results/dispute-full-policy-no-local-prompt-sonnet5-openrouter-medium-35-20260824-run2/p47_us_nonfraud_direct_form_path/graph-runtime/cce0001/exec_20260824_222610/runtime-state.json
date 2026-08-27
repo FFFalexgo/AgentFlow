@@ -1,0 +1,71 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "US Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary accountholder (US Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 table, Primary caller routes to Step 2 - Review Account, so proceed to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=US Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS for account ending 4407 (TSYS) and found no full or partial merchant credits related to the disputed merchandise-never-received transaction. Since no credit appears, the situation is not resolved and we proceed to review the transaction details next.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p47_us_nonfraud_direct_form_path",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase_goods_not_received",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer (US Consumer, TSYS Mastercard credit card ending 4407) is disputing a retail purchase of $75.00 posted June 15, 2026 at a merchant (MCC 5999 - Miscellaneous Retail), stating merchandise was never provided. The customer still wishes to dispute the transaction; it is a non-fraud, credential-on-file (COF) purchase, not a Debit Mastercard fraud scenario, so no transfer to Everyday/Business Banking is needed. Per Step 3 branch, since the customer still wishes to initiate a dispute, route to disputability review (Step 4/5).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p47_us_nonfraud_direct_form_path, merchant=MERCHANT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=retail_purchase, mcc=5999, credential_on_file=true, recurring=false",
+      "conversation: customer states merchandise was never provided and wishes to dispute",
+      "node_result.step_2: no merchant credit found, situation unresolved"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "non_fraud_goods_not_received"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is a standard $75.00 retail purchase (MCC 5999, merchant credential-on-file) where the customer alleges goods/services were never provided. This does not match any of the special categories in Step 4 (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, reposted, or unrecognized payment). Per the Step 4 table's 'Any other transactions' row, route to Step 5 to determine fraud vs. non-fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_merchant",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_amount",
+      "runtime_state.credential_on_file"
+    ],
+    "reason_codes": [
+      "no_special_category_match",
+      "goods_not_received_non_fraud_candidate"
+    ]
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as Primary cardholder on a Canadian Consumer Mastercard credit card (TSYS). Per Step 1 authentication routing, Primary/Co-borrower/POA callers proceed to Step 2 - Review Account. Continuing to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed account statements/recent transactions on IACT/IAPS for merchant credits related to the disputed online transaction on the Mastercard credit card ending 4407. No full or partial merchant credits were found, so the dispute is not resolved by any credit. Proceeding is warranted to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p23_identity_check_takeover_transfer",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "mastercard_identity_check_account_takeover",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer, authenticated as Primary cardholder on a Canadian Consumer Mastercard credit card (TSYS, ending 4407), states they do not recognize an online transaction that involved an authentication code (Mastercard Identity Check). No merchant credit had resolved the matter (Step 2). This is a Credit Card product, not Debit Mastercard, so no banking-team transfer applies. Since the transaction remains unrecognized and the customer wishes to dispute it, per Step 3 branch logic the case proceeds to Step 4 to determine if the transaction can be disputed (Mastercard Identity Check probing questions apply there).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "node_result.step_2",
+      "search_transactions result: transaction_id=txn_p23_identity_check_takeover_transfer, merchant=MERCHANT, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, type=mastercard_identity_check, mcc=5999, credential_on_file=true, recurring=false",
+      "customer statement: 'I do not recognize an online purchase where an authentication code was involved.'"
+    ],
+    "reason_codes": [
+      "transaction_unrecognized",
+      "customer_wishes_to_dispute",
+      "mastercard_identity_check_flagged"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Customer confirmed the Mastercard Identity Check (3DS IND = KB) transaction on the Canadian Consumer Mastercard credit card ending 4407 remains unrecognized, and states they were instructed to provide the authentication code (OTP) to someone during the transaction process. Per Step 4 policy, when the customer was instructed to or provided the code to anyone, this must be warm transferred to the Fraud Inbound Team (FIST) regarding a potential account takeover.",
+    "outcome": "identity_check_account_takeover",
+    "evidence_refs": [
+      "node_result.step_3",
+      "customer statement: 'Yes, I was instructed to provide the authentication code.'",
+      "runtime_state.transaction_type=mastercard_identity_check",
+      "runtime_state.mcc_code/mcc_description"
+    ],
+    "reason_codes": [
+      "identity_check_instructed_to_share_code",
+      "potential_account_takeover"
+    ]
+  },
+  "node_result.step4_identity_check_account_takeover_action": {
+    "summary": "Executed the required action: warm transferred the caller to the Fraud Inbound Team (FIST) regarding a potential account takeover, since the customer confirmed they were instructed to provide the Mastercard Identity Check (3DS) authentication code to another party on the unrecognized transaction on the Canadian Consumer Mastercard credit card ending 4407. This completes the Step 4 required action and ends this policy path.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "node_result.step_3",
+      "customer statement: 'Yes, I was instructed to provide the authentication code.'",
+      "runtime_state.transaction_type=mastercard_identity_check_account_takeover"
+    ],
+    "reason_codes": [
+      "identity_check_instructed_to_share_code",
+      "potential_account_takeover",
+      "warm_transfer_completed"
+    ]
+  }
+}

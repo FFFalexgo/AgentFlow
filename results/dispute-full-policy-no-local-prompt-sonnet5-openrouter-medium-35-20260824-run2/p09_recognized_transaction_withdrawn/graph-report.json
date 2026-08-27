@@ -1,0 +1,565 @@
+{
+  "experiment": "graph_full_policy_conversation_simulation",
+  "policy_view": "full_policy",
+  "case_id": "p09_recognized_transaction_withdrawn",
+  "status": "completed",
+  "end_node": "step3_recognized_or_withdrawn_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3",
+    "step3_recognized_or_withdrawn_action"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I did not recognize a store name, but I may remember it after reviewing the transaction."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "The customer hasn't yet confirmed whether they now recognize the transaction or still wish to dispute it—they only said they may remember it after reviewing the details. Could you please review the transaction (merchant, amount, and date shown on your statement) and confirm whether you now recognize this charge or would still like to proceed with a dispute?"
+    },
+    {
+      "speaker": "client",
+      "text": "Please show me the merchant, amount, and date so I can review the charge."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Here are the transaction details on file: Merchant: MERCHANT, Amount: $75.00 CAD, Date: June 15, 2026 (posted 14:30), MCC 5999 - Miscellaneous Retail. Please review these details and let me know: do you now recognize this transaction, or do you still wish to dispute it?"
+    },
+    {
+      "speaker": "client",
+      "text": "I recognize this purchase now and would like to withdraw the dispute."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "node_id": "step_3",
+      "assistant_message": "The customer hasn't yet confirmed whether they now recognize the transaction or still wish to dispute it—they only said they may remember it after reviewing the details. Could you please review the transaction (merchant, amount, and date shown on your statement) and confirm whether you now recognize this charge or would still like to proceed with a dispute?",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "TSYS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "IACT",
+              "IAPS"
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": null,
+            "amount": null,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p09_recognized_transaction_withdrawn",
+                "merchant": "MERCHANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "MERCHANT",
+            "amount": null,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p09_recognized_transaction_withdrawn",
+                "merchant": "MERCHANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "waiting",
+      "node_id": "step_3",
+      "assistant_message": "Here are the transaction details on file: Merchant: MERCHANT, Amount: $75.00 CAD, Date: June 15, 2026 (posted 14:30), MCC 5999 - Miscellaneous Retail. Please review these details and let me know: do you now recognize this transaction, or do you still wish to dispute it?",
+      "tool_calls": [
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": "MERCHANT",
+            "amount": null,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p09_recognized_transaction_withdrawn",
+                "merchant": "MERCHANT",
+                "amount": 75.0,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "TSYS",
+                "transaction_type": "retail_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": false
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "status": "completed",
+      "node_id": "step3_recognized_or_withdrawn_action",
+      "assistant_message": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:memo_and_close_recognized_transaction",
+          "arguments": {
+            "action_id": "memo_and_close_recognized_transaction",
+            "evidence_refs": [
+              "node_result.step_3",
+              "transaction_id: txn_p09_recognized_transaction_withdrawn",
+              "transaction_merchant: MERCHANT",
+              "transaction_amount: 75.0",
+              "transaction_date: 2026-06-15",
+              "conversation: customer recognized transaction and withdrew dispute"
+            ],
+            "requested_action_id": "memo_account_recognized_withdrawn"
+          },
+          "result": {
+            "completed": true,
+            "action_id": "memo_and_close_recognized_transaction"
+          },
+          "success": true
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "TSYS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "IACT",
+          "IAPS"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": null,
+        "amount": null,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p09_recognized_transaction_withdrawn",
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "MERCHANT",
+        "amount": null,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p09_recognized_transaction_withdrawn",
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": "MERCHANT",
+        "amount": null,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p09_recognized_transaction_withdrawn",
+            "merchant": "MERCHANT",
+            "amount": 75.0,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "TSYS",
+            "transaction_type": "retail_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": false
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:memo_and_close_recognized_transaction",
+      "arguments": {
+        "action_id": "memo_and_close_recognized_transaction",
+        "evidence_refs": [
+          "node_result.step_3",
+          "transaction_id: txn_p09_recognized_transaction_withdrawn",
+          "transaction_merchant: MERCHANT",
+          "transaction_amount: 75.0",
+          "transaction_date: 2026-06-15",
+          "conversation: customer recognized transaction and withdrew dispute"
+        ],
+        "requested_action_id": "memo_account_recognized_withdrawn"
+      },
+      "result": {
+        "completed": true,
+        "action_id": "memo_and_close_recognized_transaction"
+      },
+      "success": true
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:memo_and_close_recognized_transaction"
+        ],
+        "matched": [
+          "policy_action:memo_and_close_recognized_transaction"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 4,
+    "total": 4,
+    "score": 1.0,
+    "reward": 1,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "policy_action:memo_and_close_recognized_transaction"
+        ],
+        "matched": [
+          "policy_action:memo_and_close_recognized_transaction"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "business_outcome": "memo_and_close_recognized_transaction",
+  "workspace": "D:\\AgentFlow\\results\\dispute-full-policy-no-local-prompt-sonnet5-openrouter-medium-35-20260824-run2\\p09_recognized_transaction_withdrawn\\graph-runtime\\cce0001\\exec_20260824_220543",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:memo_and_close_recognized_transaction"
+            ],
+            "matched": [
+              "policy_action:memo_and_close_recognized_transaction"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 4,
+        "total": 4,
+        "score": 1.0,
+        "reward": 1,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "policy_action:memo_and_close_recognized_transaction"
+            ],
+            "matched": [
+              "policy_action:memo_and_close_recognized_transaction"
+            ],
+            "passed": true
+          }
+        ]
+      },
+      "final_reward": 1,
+      "reward_components": {
+        "completed": 1,
+        "procedure": 1,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 1
+      }
+    }
+  },
+  "final_reward": 1,
+  "reward_components": {
+    "completed": 1,
+    "procedure": 1,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 1
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

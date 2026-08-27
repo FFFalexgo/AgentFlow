@@ -1,0 +1,237 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_190747",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T19:07:47.925346Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:07:48.177854+00:00",
+      "completed_at": "2026-08-24T19:07:57.916239+00:00",
+      "result": {
+        "summary": "Customer context confirms caller is the Primary account holder and has been authenticated per JA0628. As Primary, the caller can proceed directly to Step 2 - Review Account for the disputed electronic balance transfer.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9278,
+        "output_tokens": 353,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:07:57.925240+00:00",
+      "completed_at": "2026-08-24T19:08:05.843139+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the disputed electronic balance transfer. No full or partial merchant credit was found, so the situation is not resolved by any credit. Proceeding to Step 3 - Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8231,
+        "output_tokens": 272,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:08:25.662459+00:00",
+      "completed_at": "2026-08-24T19:08:41.490689+00:00",
+      "result": {
+        "summary": "Located the disputed transaction: an electronic balance transfer of CAD 75.00 posted June 15, 2026 (txn_p24_ebt_transfer_to_fist), MCC 5999 (Miscellaneous Retail), credential-on-file was on record, non-recurring, on TSYS. Card is a Mastercard Credit Card (not Debit Mastercard), so no fraud transfer to Banking is required. Customer remains unfamiliar with/does not recognize this transaction and wishes to dispute it, so the case proceeds to Step 4 - Determine if the transaction can be disputed.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p24_ebt_transfer_to_fist, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=electronic_balance_transfer, mcc=5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "customer statement: 'I do not recognize an electronic balance transfer from my credit card.'",
+          "runtime_state.card_product=Credit Card, card_network=Mastercard"
+        ],
+        "reason_codes": [
+          "still_unrecognized",
+          "not_debit_mastercard"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p24_ebt_transfer_to_fist",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "electronic_balance_transfer",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 22090,
+        "output_tokens": 869,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:08:41.523780+00:00",
+      "completed_at": "2026-08-24T19:08:45.510066+00:00",
+      "result": {
+        "summary": "Transaction is an Electronic Balance Transfer (EBT) which per policy must be warm transferred to the Fraud Inbound Team (FIST) to contact the cardholder, rather than disputed through normal channels.",
+        "outcome": "ebt_transfer",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_type=electronic_balance_transfer"
+        ],
+        "reason_codes": [
+          "ebt_transaction_type"
+        ],
+        "state_updates": {
+          "transaction_type": "electronic_balance_transfer"
+        }
+      },
+      "next_nodes": [
+        "step4_ebt_transfer_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6849,
+        "output_tokens": 181,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_ebt_transfer_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T19:08:45.536068+00:00",
+      "completed_at": "2026-08-24T19:08:55.404782+00:00",
+      "result": {
+        "summary": "Per policy for disputed electronic balance transfers, a warm transfer to the Fraud Inbound Team (FIST) was executed to have them directly contact the cardholder regarding the unrecognized CAD 75.00 transaction dated June 15, 2026 (txn_p24_ebt_transfer_to_fist). This action completes and ends the Step 4 process.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type=electronic_balance_transfer",
+          "transaction_id=txn_p24_ebt_transfer_to_fist",
+          "tool_result: end_with_execute_policy_action action_id=warm_transfer_fist_ebt completed=true"
+        ],
+        "reason_codes": [
+          "ebt_transaction_type",
+          "warm_transfer_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 9669,
+        "output_tokens": 436,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

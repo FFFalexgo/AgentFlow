@@ -1,0 +1,241 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_190500",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T19:05:00.404217Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:05:00.572992+00:00",
+      "completed_at": "2026-08-24T19:05:09.011164+00:00",
+      "result": {
+        "summary": "Caller identified as Primary account holder and authenticated via JA0628 matrix; proceeding to Step 2 - Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context"
+        ],
+        "reason_codes": [
+          "primary_caller"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9290,
+        "output_tokens": 241,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:05:09.026149+00:00",
+      "completed_at": "2026-08-24T19:05:17.035713+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the CAD 75.00 RETAIL OLBCOR transaction. No full or partial merchant credit was found, so the dispute is not resolved via merchant credit; proceeding to Step 3 - Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8052,
+        "output_tokens": 231,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:05:17.053550+00:00",
+      "completed_at": "2026-08-24T19:05:33.308378+00:00",
+      "result": {
+        "summary": "Customer wants to dispute the CAD 75.00 RETAIL OLBCOR transaction (June 15, 2026, TSYS, posted, retail cash advance, MCC 5999 Miscellaneous Retail, COF present). Card product is a Credit Card on the Mastercard network, not a Debit Mastercard, so no fraud transfer to Everyday/Business Banking is needed. Customer wishes to initiate a dispute, so per Step 3 branch this proceeds to Step 4 disputability review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions:RETAIL OLBCOR",
+          "node_result.step_2",
+          "runtime_state.card_product",
+          "runtime_state.card_network"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "not_debit_mastercard"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p18_retail_cash_advance_redirect",
+          "transaction_merchant": "RETAIL OLBCOR",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_cash_advance",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 20473,
+        "output_tokens": 698,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:05:33.321300+00:00",
+      "completed_at": "2026-08-24T19:05:39.006398+00:00",
+      "result": {
+        "summary": "The transaction merchant name is 'RETAIL OLBCOR' with a reference number ending in OLBCOR, matching the retail-merchant-name-with-cash-advance-description pattern (TS2 Tran Code 0102/OLBCOR). This was an online banking cash advance transaction and cannot be disputed through the standard process; route to the retail cash advance referral action.",
+        "outcome": "retail_cash_advance",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_type",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "retail_merchant_cash_advance_description",
+          "olbcor_reference"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_cash_advance"
+        }
+      },
+      "next_nodes": [
+        "step4_retail_cash_advance_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6562,
+        "output_tokens": 320,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_retail_cash_advance_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T19:05:39.024413+00:00",
+      "completed_at": "2026-08-24T19:05:47.597522+00:00",
+      "result": {
+        "summary": "This CAD 75.00 transaction (RETAIL OLBCOR, June 15, 2026) was made through Online Banking using your credit card and is classified as a cash advance, not a standard purchase. It cannot be disputed through our normal chargeback process. I've referred you to the channel where the transaction originated (EDB/branch/Online Banking) so they can assist you directly with this cash advance transaction. This closes out the current dispute path.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_type",
+          "runtime_state.card_product"
+        ],
+        "reason_codes": [
+          "retail_merchant_cash_advance_description",
+          "olbcor_reference",
+          "referred_to_originating_channel"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 9278,
+        "output_tokens": 409,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

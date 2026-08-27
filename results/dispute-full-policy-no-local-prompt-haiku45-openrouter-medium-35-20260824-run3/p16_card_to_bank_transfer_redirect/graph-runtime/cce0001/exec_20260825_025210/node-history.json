@@ -1,0 +1,105 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_025210",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:52:10.053289Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:52:10.199776+00:00",
+      "completed_at": "2026-08-25T02:52:17.383051+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan, authenticated on Canadian Consumer Mastercard credit card (****4407) on TSYS system, is disputing a CAD 75.00 transaction described as \"ONLINE BANK TRANSFER\". Per Step 1 of CCE0001 (Dispute Notification), Primary callers are routed to Step 2 (Review Account). However, this transaction requires immediate classification: \"Online Bank Transfer\" suggests a potential funds transfer from credit card to bank account. Per Step 4 table, transactions where \"Funds transferred from Credit Card to Bank Account\" must be transferred to Everyday Banking—this is not a chargeback-eligible transaction type under the Dispute Notification procedure. The cardholder should be directed to the appropriate banking team for resolution of a transfer issue rather than a merchant dispute.",
+        "outcome": "authorized_user_end",
+        "evidence_refs": [
+          "get_customer_context output: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+          "CCE0001 Step 1: Primary caller route",
+          "CCE0001 Step 4 table: Funds transferred from Credit Card to Bank Account – Transfer to Everyday Banking. END"
+        ],
+        "reason_codes": [
+          "ineligible_transaction_type",
+          "transfer_not_merchant_dispute"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step1_authorized_user_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27065,
+        "output_tokens": 535,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step1_authorized_user_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:52:17.392033+00:00",
+      "completed_at": "2026-08-25T02:52:23.855828+00:00",
+      "result": {
+        "summary": "The CAD 75.00 transaction marked as \"ONLINE BANK TRANSFER\" is not eligible for dispute processing under the Dispute Notification (CCE0001) procedure. Per Step 4 of the procedure, transactions involving funds transferred from a credit card to a bank account must be handled by the Everyday Banking team rather than through the chargeback process. You have been transferred to Everyday Banking to assist with your transfer inquiry.",
+        "evidence_refs": [
+          "CCE0001 Step 4 table: Funds transferred from Credit Card to Bank Account – Transfer to Everyday Banking",
+          "node_result.step_1: Transaction ineligible classification",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.processing_system: TSYS"
+        ],
+        "reason_codes": [
+          "ineligible_transaction_type",
+          "transfer_not_merchant_dispute",
+          "route_to_everyday_banking"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 27106,
+        "output_tokens": 470,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

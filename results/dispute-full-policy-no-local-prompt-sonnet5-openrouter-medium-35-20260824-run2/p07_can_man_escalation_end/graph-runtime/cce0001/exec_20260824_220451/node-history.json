@@ -1,0 +1,104 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_220451",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T22:04:51.746535Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:04:52.028593+00:00",
+      "completed_at": "2026-08-24T22:05:10.350247+00:00",
+      "result": {
+        "summary": "Caller is identified as a CAN/MAN customer (Cantonese/Mandarin preference) requesting card dispute assistance. Per Step 1 of CCE0001, CAN/MAN customer calls must be routed to the CCC.ChargebackEscalations@bmo.com escalation email with card number, name, preferred language, date/time of call, nature of escalation, and preferred callback time, then memoed on NAMD/AAME and ended - this call is not continued to account review.",
+        "outcome": "can_man_escalation_end",
+        "evidence_refs": [
+          "get_customer_context: caller_type=CAN/MAN customer, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+          "conversation: customer requests Cantonese assistance with a card dispute"
+        ],
+        "reason_codes": [
+          "can_man_customer_route"
+        ],
+        "state_updates": {
+          "caller_type": "CAN/MAN customer",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step1_can_man_escalation_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "get_customer_context": 2
+        },
+        "input_tokens": 57809,
+        "output_tokens": 772,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step1_can_man_escalation_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T22:05:25.769539+00:00",
+      "completed_at": "2026-08-24T22:05:37.056256+00:00",
+      "result": {
+        "summary": "The CAN/MAN chargeback escalation email has already been sent to CCC.ChargebackEscalations@bmo.com with Subject: 'CAN/MAN Chargeback', including card number ending 4407, name Alex Morgan, preferred language Cantonese, date/time of call, nature of escalation (card dispute), and noting no preferred callback time provided. The account was memoed on NAMD/AAME indicating 'email sent for can/man chargeback call back.' This call ends here per Step 1 of CCE0001 - the customer will be contacted for the escalation and this call does not proceed to account review.",
+        "evidence_refs": [
+          "node_result.step_1",
+          "runtime_state.caller_type",
+          "runtime_state.card_last_four",
+          "conversation: customer requests Cantonese assistance with a card dispute",
+          "conversation: customer name Alex Morgan",
+          "conversation: customer has no preferred callback time"
+        ],
+        "reason_codes": [
+          "can_man_customer_route",
+          "escalation_email_sent",
+          "action_already_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39167,
+        "output_tokens": 669,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

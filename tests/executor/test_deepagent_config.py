@@ -27,7 +27,6 @@ from executor.agent.deepagent import (
     MAX_TOOL_CALLS_PER_NODE_ATTEMPT,
     MappedToolsOnlyMiddleware,
     NodeExecutor,
-    POLICY_TEXT_MARKER,
     _response_format,
     _node_with_full_policy,
 )
@@ -106,39 +105,33 @@ def runtime(
     )
 
 
-def test_full_policy_replaces_local_policy_without_mutating_node() -> None:
+def test_full_policy_replaces_complete_local_prompt_without_mutating_node() -> None:
     node = {
         "prompt": (
             "Execute Step 8 and determine the exact timeframe route."
-            f"{POLICY_TEXT_MARKER}Local Step 8 policy."
+            "\n\nPolicy text (apply verbatim):\nLocal Step 8 policy."
         ),
         "category": "process",
     }
 
     replaced = _node_with_full_policy(
-        "step_8",
         node,
         "# Complete policy\n\nAll governing rules.\n",
     )
 
-    assert replaced["prompt"] == (
-        "Execute Step 8 and determine the exact timeframe route."
-        f"{POLICY_TEXT_MARKER}# Complete policy\n\nAll governing rules."
-    )
+    assert replaced["prompt"] == "# Complete policy\n\nAll governing rules."
+    assert "Execute Step 8" not in replaced["prompt"]
     assert "Local Step 8 policy." not in replaced["prompt"]
     assert node["prompt"].endswith("Local Step 8 policy.")
 
 
-def test_full_policy_requires_explicit_policy_marker() -> None:
-    with pytest.raises(
-        DeepAgentConfigurationError,
-        match="does not contain the policy text marker",
-    ):
-        _node_with_full_policy(
-            "unseparated_node",
-            {"prompt": "A combined node prompt."},
-            "Complete policy.",
-        )
+def test_full_policy_replaces_prompt_without_policy_marker() -> None:
+    replaced = _node_with_full_policy(
+        {"prompt": "A combined node prompt."},
+        "Complete policy.",
+    )
+
+    assert replaced["prompt"] == "Complete policy."
 
 
 def capture_attempt(
@@ -147,6 +140,7 @@ def capture_attempt(
     *,
     node_id: str = NODE_ID,
     attempt: int = 1,
+    full_policy: str | None = None,
 ) -> tuple[
     NodeExecutor,
     NodeExecutionSpec,
@@ -178,6 +172,7 @@ def capture_attempt(
         model=FakeMessagesListChatModel(responses=[]),
         profile_key="test-provider:test-model",
         checkpointer=InMemorySaver(),
+        full_policy=full_policy,
     )
     node = NodeExecutionSpec(workspace=workspace, node_id=node_id)
     result = runtime.run_attempt(
@@ -186,6 +181,23 @@ def capture_attempt(
         messages=ATTEMPT_MESSAGES,
     )
     return runtime, node, result, captured, registered[0]
+
+
+def test_full_policy_attempt_omits_local_node_instruction(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = initialized_workspace(tmp_path)
+    _, node, _, captured, _ = capture_attempt(
+        monkeypatch,
+        workspace,
+        full_policy="# Complete policy\n\nAll governing rules.",
+    )
+
+    system_prompt = captured["system_prompt"]
+    assert "## Policy text\n\n# Complete policy" in system_prompt
+    assert "## Node instruction" not in system_prompt
+    assert node.node["prompt"] not in system_prompt
 
 
 def test_agent_construction_uses_native_bounded_configuration(

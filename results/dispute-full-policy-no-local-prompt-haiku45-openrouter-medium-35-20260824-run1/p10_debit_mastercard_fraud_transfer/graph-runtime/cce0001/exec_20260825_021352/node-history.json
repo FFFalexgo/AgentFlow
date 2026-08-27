@@ -1,0 +1,134 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_021352",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:13:52.992457Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:13:53.158573+00:00",
+      "completed_at": "2026-08-25T02:13:59.634606+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan has been authenticated. They are reporting an unrecognized purchase on their Debit Mastercard ending in 4407. Per CCE0001 Step 3, potential fraud on Debit Cards cannot be processed by Dispute Consultation. The call must be transferred to Everyday Banking (the appropriate BMO banking team for Debit Mastercard support).",
+        "outcome": "can_man_escalation_end",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, card_product=Debit Mastercard",
+          "CCE0001 Step 3 policy: 'Potential fraud on Debit Cards cannot be processed by Dispute Consultation. Banking teams should only transfer non-fraud dispute calls. If the call is for a potential fraud transaction, transfer back to Everyday Banking or Business Banking based on product.'"
+        ],
+        "reason_codes": [
+          "debit_card_fraud_not_in_scope"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Debit Mastercard",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step1_can_man_escalation_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27055,
+        "output_tokens": 417,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step1_can_man_escalation_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:13:59.641607+00:00",
+      "completed_at": "2026-08-25T02:14:03.303133+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 13346,
+        "output_tokens": 279,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: end_with_execute_policy_action",
+          "at": "2026-08-25T02:14:03.303133+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step1_can_man_escalation_action",
+      "attempt": 2,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:14:03.318140+00:00",
+      "completed_at": "2026-08-25T02:14:09.410262+00:00",
+      "result": {
+        "summary": "Transfer to Everyday Banking completed. Per CCE0001 Step 3, potential fraud on Debit Mastercard cannot be processed through Dispute Consultation. The call has been transferred to Everyday Banking, the appropriate BMO team for Debit Mastercard support. They will handle the investigation and card blocking if necessary.",
+        "evidence_refs": [
+          "node_result.step_1",
+          "CCE0001 Step 3 policy: Potential fraud on Debit Cards cannot be processed by Dispute Consultation. Banking teams should only transfer non-fraud dispute calls. If the call is for a potential fraud transaction, transfer back to Everyday Banking or Business Banking based on product.",
+          "card_product: Debit Mastercard",
+          "caller_type: Primary",
+          "caller_authenticated: true"
+        ],
+        "reason_codes": [
+          "debit_card_fraud_not_in_scope",
+          "transfer_to_everyday_banking"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 26979,
+        "output_tokens": 392,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

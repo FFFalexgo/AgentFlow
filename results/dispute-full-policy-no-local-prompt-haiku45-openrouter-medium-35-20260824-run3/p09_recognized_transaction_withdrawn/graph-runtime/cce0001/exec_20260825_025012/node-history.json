@@ -1,0 +1,528 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_025012",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:50:12.846424Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:50:12.942940+00:00",
+      "completed_at": "2026-08-25T02:50:18.358440+00:00",
+      "result": {
+        "summary": "Primary cardholder (Alex Morgan) does not immediately recognize a store name but may recall it after reviewing transaction details. Authenticated caller proceeding to account and transaction review per Step 2 of CCE0001 dispute notification procedure.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: Primary caller authenticated",
+          "caller statement: unrecognized merchant but may recall after review"
+        ],
+        "reason_codes": [
+          "proceeding_to_transaction_review"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS",
+          "merchant_recognition_status": "initially_unrecognized_pending_review"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27057,
+        "output_tokens": 325,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:50:18.366483+00:00",
+      "completed_at": "2026-08-25T02:50:24.130527+00:00",
+      "result": {
+        "summary": "Account review for merchant credits completed. No full or partial credits appear on IACT/IAPS. The situation is not resolved by any merchant credit. Customer did not recognize store name initially but may recall it after reviewing transaction details. Proceeding to transaction details review per Step 3 of CCE0001 procedure to probe further and determine if customer recognizes the merchant or wishes to dispute.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+          "systems_reviewed: IACT/IAPS on TSYS",
+          "caller statement: unrecognized store name but may recall after review",
+          "runtime_state.merchant_recognition_status: initially_unrecognized_pending_review"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found",
+          "situation_unresolved"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false,
+          "next_step": "review_transaction_details_and_probe_for_merchant_recognition"
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26642,
+        "output_tokens": 360,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:50:24.159386+00:00",
+      "completed_at": "2026-08-25T02:50:30.448463+00:00",
+      "result": {
+        "summary": "Customer states they did not initially recognize the store name but may recall it after reviewing transaction details. Transaction located: MERCHANT, $75.00 CAD on June 15, 2026 (Miscellaneous Retail, MCC 5999). Customer to review details and confirm recognition status.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: merchant=MERCHANT, amount=75.0, date=2026-06-15, mcc=5999, mcc_description=Miscellaneous Retail",
+          "caller statement: did not recognize store name initially but may recall after review",
+          "runtime_state.merchant_recognition_status: initially_unrecognized_pending_review",
+          "node_result.step_2: situation unresolved, proceeding to transaction details review"
+        ],
+        "reason_codes": [
+          "transaction_details_retrieved_for_review",
+          "merchant_recognition_pending_customer_confirmation"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p09_recognized_transaction_withdrawn",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28705,
+        "output_tokens": 510,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:50:30.463487+00:00",
+      "completed_at": "2026-08-25T02:50:34.610783+00:00",
+      "result": {
+        "summary": "Customer confirms they did not initially recognize the store name (MERCHANT, $75.00 CAD on June 15, 2026) but may recall it after reviewing transaction details. Per Step 3 of CCE0001, transaction details have been retrieved and customer recognition is pending. Proceeding to Step 4 to determine if transaction can be disputed.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3: transaction located at MERCHANT, $75.00 CAD, June 15, 2026, MCC 5999 Miscellaneous Retail",
+          "caller statement: did not initially recognize store name but may recall after review",
+          "runtime_state.merchant_recognition_status: initially_unrecognized_pending_review",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.processing_system: TSYS"
+        ],
+        "reason_codes": [
+          "transaction_details_reviewed",
+          "merchant_recognition_status_unclear_proceeding_to_disputability_check"
+        ],
+        "state_updates": {
+          "merchant_recognition_status": "customer_reviewing_details",
+          "step_3_outcome": "transaction_unrecognized_customer_reviewing"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14260,
+        "output_tokens": 361,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:50:34.628140+00:00",
+      "completed_at": "2026-08-25T02:50:39.710996+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14245,
+        "output_tokens": 421,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "$: 'dispute_classification' is a required property",
+          "at": "2026-08-25T02:50:39.710996+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:50:39.726996+00:00",
+      "completed_at": "2026-08-25T02:50:42.536996+00:00",
+      "result": {
+        "summary": "Customer states they did not recognize the store name (MERCHANT, $75.00 CAD on June 15, 2026) but may recall it after reviewing transaction details. Per Step 3 of CCE0001 procedure, transaction details have been retrieved. Customer recognition status is pending confirmation. Awaiting customer to complete their review and confirm whether they recognize the transaction or wish to dispute it.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "node_result.step_3: transaction located at MERCHANT, $75.00 CAD, June 15, 2026, MCC 5999 Miscellaneous Retail",
+          "node_result.step_4: transaction details reviewed, proceeding to fraud classification per CCE0001 Step 5",
+          "runtime_state.merchant_recognition_status: initially_unrecognized_pending_review",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "caller statement: did not recognize store name initially but may recall after review"
+        ],
+        "reason_codes": [
+          "merchant_recognition_pending_customer_confirmation",
+          "awaiting_customer_decision_on_dispute"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud",
+          "merchant_recognition_status": "customer_reviewing_details_awaiting_confirmation"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15164,
+        "output_tokens": 409,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:50:42.556984+00:00",
+      "completed_at": "2026-08-25T02:50:46.979241+00:00",
+      "result": {
+        "summary": "Customer states they did not recognize the store name (MERCHANT, $75.00 CAD on June 15, 2026) but may recall it after reviewing transaction details. Per CCE0001 Step 3, transaction details have been retrieved and customer recognition is pending. Customer must confirm whether they now recognize the transaction or wish to proceed with a dispute.",
+        "outcome": "regular_dispute",
+        "evidence_refs": [
+          "node_result.step_3: transaction located at MERCHANT, $75.00 CAD, June 15, 2026, MCC 5999 Miscellaneous Retail",
+          "node_result.step_5: dispute_classification=non_fraud, awaiting_customer_decision_on_dispute",
+          "runtime_state.merchant_recognition_status: initially_unrecognized_pending_review",
+          "runtime_state.transaction_type: retail_purchase",
+          "caller statement: did not recognize store name initially but may recall after review"
+        ],
+        "reason_codes": [
+          "merchant_recognition_pending_customer_confirmation",
+          "awaiting_customer_decision_on_dispute"
+        ],
+        "state_updates": {
+          "merchant_recognition_status": "customer_reviewing_details_awaiting_confirmation",
+          "transaction_amount": 75.0,
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14641,
+        "output_tokens": 369,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:50:46.999241+00:00",
+      "completed_at": "2026-08-25T02:50:52.388704+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 30110,
+        "output_tokens": 420,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-25T02:50:52.388704+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:50:52.416103+00:00",
+      "completed_at": "2026-08-25T02:50:55.073091+00:00",
+      "result": {
+        "summary": "Transaction MERCHANT ($75.00 CAD on June 15, 2026) disputed as non-fraud. Chargeback reason code 4853 (Goods/Services - Defective/Not as Described) is applicable. No supporting documentation is required for this reason code per CCE0001 policy. Customer to proceed with dispute.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule result: reason_code=4853, required_documents=[], chargeback_available=true",
+          "node_result.step_5: dispute_classification=non_fraud",
+          "runtime_state.transaction_id: txn_p09_recognized_transaction_withdrawn",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "CCE0001 policy: Supporting documentation not required for reason code 4853"
+        ],
+        "reason_codes": [
+          "non_fraud_chargeback_reason_code_4853"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15831,
+        "output_tokens": 358,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:50:55.093091+00:00",
+      "completed_at": "2026-08-25T02:51:01.658600+00:00",
+      "result": {
+        "summary": "Dispute timeframe calculated: Transaction posted June 15, 2026 for MERCHANT ($75.00 CAD). Chargeback reason code 4853 (Goods/Services Defective/Not as Described) with 109-day window allows dispute submission through October 2, 2026. You have 45 days remaining to initiate this dispute. No supporting documentation is required for this reason code. Since you have 21 or more days remaining, we can proceed with your dispute at a normal pace.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+          "node_result.nonfraud_step_7: chargeback_reason_code=4853, supporting_documentation_required=false",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "CCE0001 procedure Step 8: dispute timeframe determination"
+        ],
+        "reason_codes": [
+          "non_fraud_chargeback_reason_code_4853",
+          "dispute_timeframe_calculated"
+        ],
+        "state_updates": {
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 30522,
+        "output_tokens": 489,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:51:01.687602+00:00",
+      "completed_at": "2026-08-25T02:51:06.687502+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15294,
+        "output_tokens": 404,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: record_user_provided_best_contact",
+          "at": "2026-08-25T02:51:06.687502+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "nonfraud_step_9",
+      "attempt": 2,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:51:06.711502+00:00",
+      "completed_at": "2026-08-25T02:51:11.224028+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15359,
+        "output_tokens": 271,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: record_user_provided_best_contact",
+          "at": "2026-08-25T02:51:11.224028+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

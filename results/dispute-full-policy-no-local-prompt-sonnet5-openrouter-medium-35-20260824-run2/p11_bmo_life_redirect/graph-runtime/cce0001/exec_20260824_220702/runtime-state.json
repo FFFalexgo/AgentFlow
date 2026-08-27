@@ -1,0 +1,84 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 authentication table, Primary caller proceeds to Step 2 account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for the account and found no full or partial merchant credits related to the disputed CAD 75.00 BMO LIFE ASSURANT transaction. Since no credit appears, the dispute is not resolved and the case should proceed to transaction review.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+      "node_result.step_1"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p11_bmo_life_redirect",
+  "transaction_merchant": "BMO LIFE ASSURANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "bmo_life",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wishes to dispute the CAD 75.00 BMO LIFE ASSURANT transaction posted June 15, 2026 on TSYS (credit card, credential-on-file present). No explicit recognition or withdrawal statement was made by the customer; they still wish to pursue the dispute. Per Step 3 branch logic, since the transaction is unrecognized/disputed and this is not a Debit Mastercard potential-fraud call, the case proceeds to disputability review, where the BMO Life/Assurant merchant-specific routing (Step 4) will be applied.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: merchant=BMO LIFE ASSURANT, amount=75.00, date=2026-06-15, status=posted, system=TSYS, type=bmo_life, mcc=5999, credential_on_file=true, recurring=false",
+      "node_result.step_2",
+      "runtime_state.card_network",
+      "runtime_state.card_product"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "not_debit_mastercard_potential_fraud"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The transaction is identified as a BMO Life Charge (BMO LIFE ASSURANT). Per Step 4 policy, this merchant has safeguards in place to ensure accurate billings; the customer should be referred directly to the merchant (Assurant: 1-800-268-5962) rather than opening a dispute claim.",
+    "outcome": "bmo_life",
+    "evidence_refs": [
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "merchant_type_bmo_life"
+    ]
+  },
+  "node_result.step4_bmo_life_action": {
+    "summary": "The disputed CAD 75.00 transaction is a BMO Life Charge (BMO LIFE ASSURANT). Per Step 4 policy, this merchant has safeguards in place to ensure accurate billings, so no dispute claim was opened. The customer was referred directly to the merchant, Assurant, at 1-800-268-5962 (noting PC0250 applies if this relates to MBI or CCBP Enhanced enrolment disputes), and the interaction is closed.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "end_with_execute_policy_action result: action_id=refer_bmo_life, completed=true"
+    ],
+    "reason_codes": [
+      "merchant_type_bmo_life",
+      "referred_to_merchant",
+      "end_of_process"
+    ]
+  }
+}

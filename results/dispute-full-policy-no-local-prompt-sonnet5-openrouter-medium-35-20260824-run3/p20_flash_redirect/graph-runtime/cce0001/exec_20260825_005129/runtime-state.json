@@ -1,0 +1,80 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407 on TSYS). Per Step 1, Primary/Co-borrower callers proceed to Step 2 - Review Account. Continue to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account with the $75.00 Flash transaction dispute. No full or partial merchant credits were found on any access, so the situation remains unresolved and the call should proceed to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p20_flash_redirect",
+  "transaction_merchant": "FLASH TRANSACTION",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "flash",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wishes to dispute a $75.00 posted Flash Transaction (TSYS, MCC 5999 Miscellaneous Retail) dated June 15, 2026, credential on file, non-recurring. This is a credit card product (not Debit Mastercard), so no fraud transfer is triggered. The customer has not indicated they now recognize the transaction or wish to withdraw the dispute, so per Step 3 branch logic the case proceeds to Step 4 disputability review.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: txn_p20_flash_redirect, merchant=FLASH TRANSACTION, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=flash, mcc=5999, credential_on_file=true, recurring=false",
+      "runtime_state.card_product=Credit Card",
+      "customer statement: I want to dispute a CAD 75.00 transaction shown as FLASH TRANSACTION"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "not_debit_mastercard_potential_fraud"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction is identified as a Flash transaction type, which per Step 4 cannot be disputed through this process; the customer should be referred to Everyday Banking.",
+    "outcome": "flash",
+    "evidence_refs": [
+      "runtime_state.transaction_type=flash",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "flash_transaction_not_disputable"
+    ]
+  },
+  "node_result.step4_flash_action": {
+    "summary": "Per Step 4 of CCE0001, the disputed $75.00 transaction is identified as a Flash transaction, which cannot be disputed through this dispute process. The customer has been referred to Everyday Banking to address the transaction, and the process has been closed out.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type=flash",
+      "runtime_state.transaction_merchant=FLASH TRANSACTION",
+      "end_with_execute_policy_action result: action_id=refer_everyday_banking, completed=true"
+    ],
+    "reason_codes": [
+      "flash_transaction_not_disputable",
+      "referred_to_everyday_banking"
+    ]
+  }
+}

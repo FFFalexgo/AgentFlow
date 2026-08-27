@@ -1,0 +1,145 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller context confirms Alex Morgan is the Primary account holder and has been authenticated. Per the Authentication Process Matrix, Primary/Co-borrower/POA callers proceed to Step 2 (Review Account) to continue the dispute process for the unauthorized older purchase.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 and NSTL/NTXD on NCCS for merchant credits related to the disputed older purchase. No full or partial merchant credit was found on the account, so there is nothing to resolve the situation. Proceeding to Step 3 for transaction review.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p26_fraud_timeframe_expired",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the disputed transaction: MERCHANT, CAD 75.00 posted June 15, 2026 (TSYS, retail purchase, MCC 5999 Miscellaneous Retail, credential-on-file present, not recurring). Customer states they did not authorize this purchase and wants to dispute it, so per Step 3 branch this routes to Step 4 for disputability review. This is a Credit Card (not Debit Mastercard), so no fraud transfer is applicable.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions: merchant=MERCHANT, amount=75.0, date=2026-06-15, transaction_id=txn_p26_fraud_timeframe_expired, status=posted, system=TSYS, type=retail_purchase, mcc=5999, credential_on_file=true, recurring=false",
+      "conversation: customer states purchase not authorized and wants to dispute"
+    ],
+    "reason_codes": [
+      "still_unrecognized_customer_wishes_to_dispute"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction is a generic retail purchase (MCC 5999, Miscellaneous Retail) with merchant name 'MERCHANT' — it does not match any of the special categories listed in Step 4 (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, reposted, or unrecognized payment). Per the 'Any other transactions' row, this routes to Step 5 for fraud/non-fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type"
+    ],
+    "reason_codes": [
+      "no_special_category_match",
+      "any_other_transaction"
+    ]
+  },
+  "dispute_classification": "fraud",
+  "node_result.step_5": {
+    "summary": "Customer is a Canadian Consumer (Primary, authenticated) disputing an unauthorized $75.00 retail purchase from MERCHANT on June 15, 2026, with card credentials on file. Per Step 5, for Canadian Consumer customers with unauthorized transactions, this routes to fraud investigation: obtain details via CHIP+PIN probing questions, capture information for the fraud claim, inform the customer an investigation is required, and check police-report guidelines. Proceed to Step 6 (fraud card block).",
+    "outcome": "canadian_consumer_fraud",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.jurisdiction",
+      "runtime_state.caller_type",
+      "runtime_state.caller_authenticated",
+      "node_result.step_3",
+      "conversation: customer states purchase not authorized and wants to dispute"
+    ],
+    "reason_codes": [
+      "canadian_consumer_unauthorized_transaction",
+      "credential_on_file_present"
+    ]
+  },
+  "node_result.step_6": {
+    "summary": "Advised customer Alex Morgan that per policy, the disputed $75.00 MERCHANT transaction (June 15, 2026) will be treated as fraud: we can dispute the item, but must block card access and issue a new card number for mutual protection to prevent further fraudulent transactions. As this is a Canadian Consumer Credit Card (not US/CAN Small Business, US Consumer, Corporate, or Diners), the Digital Wallet/token disable step (MLB008) is not applicable. Card ending 4407 was blocked and a replacement ordered per the Canadian Consumer Credit Card Lost, Stolen or Non-receipt of Card procedure (PC0011).",
+    "evidence_refs": [
+      "block_fraud_card: blocked=true, replacement_ordered=true",
+      "runtime_state.jurisdiction",
+      "runtime_state.card_product",
+      "runtime_state.card_last_four",
+      "node_result.step_5"
+    ],
+    "reason_codes": [
+      "canadian_consumer_credit_card",
+      "digital_wallet_not_applicable",
+      "card_blocked_pc0011"
+    ]
+  },
+  "chargeback_reason_code": "4853",
+  "supporting_documentation_required": false,
+  "node_result.fraud_step_7": {
+    "summary": "Per JA0111, the applicable chargeback reason code for this unauthorized $75.00 MERCHANT transaction (June 15, 2026, TSYS) is 4853, which requires no supporting documentation. Advised customer Alex Morgan: 'A chargeback reason code (4853) applies to your transaction, and no supporting documentation is required from you at this time. We will proceed to determine the dispute timeframe next.'",
+    "outcome": "documentation_not_required",
+    "evidence_refs": [
+      "lookup_chargeback_rule: dispute_type=fraud, transaction_id=txn_p26_fraud_timeframe_expired, reason_code=4853, required_documents=[], max_calendar_days=67",
+      "node_result.step_5",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "reason_code_4853",
+      "documentation_not_required"
+    ]
+  },
+  "days_remaining": 3,
+  "node_result.fraud_step_8": {
+    "summary": "Calculated the dispute timeframe using the transaction date (June 15, 2026), today's evaluation date, and the 67-day maximum window for reason code 4853: the deadline is August 21, 2026, leaving only 3 days remaining. Per Step 8, since 3 days falls within '4 or less days,' we are unable to dispute this transaction on the customer's behalf as the timeframe to intervene has elapsed. We must tell the customer to deal directly with the merchant for resolution, and memo AAME/NAMD or Customer Connect with the call details. If the customer expresses concern over the timeframe, advise them they should contact us within the timeframes stated on their statement.",
+    "outcome": "four_days_or_less_end",
+    "evidence_refs": [
+      "calculate_dispute_timeframe: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-08-21, maximum_calendar_days=67, days_remaining=3",
+      "node_result.fraud_step_7"
+    ],
+    "reason_codes": [
+      "four_days_or_less",
+      "dispute_window_elapsed"
+    ]
+  },
+  "node_result.fraud_step8_timeframe_expired_action": {
+    "summary": "Informed customer Alex Morgan that we are unable to dispute the $75.00 MERCHANT transaction dated June 15, 2026 on their behalf, as the timeframe to intervene (deadline August 21, 2026, with only 3 days remaining) has elapsed. Recommended they deal directly with the merchant for resolution, and advised that if concerned about the timeframe, they should contact us within the timeframes stated on their statement in the future. Memoed the call details under AAME/NAMD/Customer Connect as required. This ends the policy process for this dispute.",
+    "evidence_refs": [
+      "node_result.fraud_step_8",
+      "node_result.fraud_step_7",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "runtime_state.transaction_date",
+      "end_with_execute_policy_action: action_id=AAME/NAMD, completed=true"
+    ],
+    "reason_codes": [
+      "four_days_or_less",
+      "dispute_window_elapsed",
+      "memo_completed",
+      "customer_referred_to_merchant"
+    ]
+  }
+}

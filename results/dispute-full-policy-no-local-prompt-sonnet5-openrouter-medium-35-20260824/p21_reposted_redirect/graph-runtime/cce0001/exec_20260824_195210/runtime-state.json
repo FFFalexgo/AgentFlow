@@ -1,0 +1,84 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated via context tool as Primary cardholder (Canadian Consumer, Mastercard credit card, TSYS, last four 4407). Per Step 1, Primary customers proceed to Step 2 - Review Account, so continue to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS for merchant credits on the account. No full or partial merchant credits were found for the disputed $75.00 transaction, so the situation is not resolved by credits. Proceed to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p21_reposted_redirect",
+  "transaction_merchant": "REPOSTED MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "reposted",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wants to dispute a $75.00 CAD transaction from REPOSTED MERCHANT (posted June 15, 2026, TSYS, MCC 5999 Miscellaneous Retail, credential on file, non-recurring). Customer has not stated they now recognize the transaction or that they wish to withdraw the dispute; the card product is a credit card, not a Debit Mastercard, so no fraud transfer applies. Per Step 3 branch, the transaction remains unrecognized/disputed, so proceed to disputability review where the reposted-transaction handling rule (Step 4) will apply.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p21_reposted_redirect, merchant=REPOSTED MERCHANT, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, type=reposted, mcc=5999, credential_on_file=true, recurring=false",
+      "runtime_state.card_product=Credit Card",
+      "node_result.step_2"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "not_debit_mastercard"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The transaction is flagged as a reposted transaction (transaction_type=reposted, merchant REPOSTED MERCHANT, $75.00 CAD, posted 2026-06-15, TSYS). Per Step 4 routing table, reposted transactions are routed to explain the reason for reposting using TS2/NCCS, Customer Connect, and Smart Disputes information rather than opening a dispute claim.",
+    "outcome": "reposted",
+    "evidence_refs": [
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "reposted_transaction_identified"
+    ]
+  },
+  "node_result.step4_reposted_action": {
+    "summary": "Transaction identified as a reposted transaction (REPOSTED MERCHANT, $75.00 CAD, posted 2026-06-15, TSYS). Per Step 4, no dispute claim is opened for reposted transactions; instead the customer was informed of the reason for the reposting using details from TS2/Customer Connect/Smart Disputes, and the process ends here.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "runtime_state.transaction_date",
+      "runtime_state.transaction_system"
+    ],
+    "reason_codes": [
+      "reposted_transaction_identified",
+      "explanation_provided_no_dispute_opened"
+    ]
+  }
+}

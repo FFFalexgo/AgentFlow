@@ -1,0 +1,144 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary cardholder on Canadian Consumer Mastercard account. Proceeding to account and transaction review for non-fraud dispute of CAD 20.69 Domino's food delivery transaction.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "tool_result.get_customer_context"
+    ],
+    "reason_codes": [
+      "caller_authenticated",
+      "primary_cardholder_verified"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed account for merchant credits on IACT and IAPS screens. No full or partial credits from Domino's appear on the account. The CAD 20.69 non-delivery charge remains unresolved.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "tool_result.check_merchant_credits"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_id": "txn_p01_dominos_under_50_writeoff",
+  "transaction_merchant": "DOMINOS",
+  "transaction_amount": 20.69,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase",
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "credential_on_file": true,
+  "recurring_transaction": false,
+  "transaction_recognition_status": "unrecognized",
+  "node_result.step_3": {
+    "summary": "Customer confirms the CAD 20.69 Domino's transaction from June 15, 2026 is unrecognized due to non-delivery of food order. Proceeding to Step 4 (Determine if Transaction Can Be Disputed) to verify dispute eligibility and continue to chargeback reason code determination.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "tool_result.search_transactions",
+      "runtime_state.node_result.step_2",
+      "conversation: customer states order never arrived"
+    ],
+    "reason_codes": [
+      "step_3_transaction_unrecognized_non_delivery"
+    ]
+  },
+  "dispute_reason": "non_delivery",
+  "dispute_status": "proceeding_to_step_4",
+  "node_result.step_4": {
+    "summary": "Customer disputes CAD 20.69 Domino's transaction (posted June 15, 2026) for non-delivery. Transaction is posted on TSYS, credential-on-file, non-recurring retail purchase. Customer authenticated as Primary cardholder on Canadian Consumer Mastercard. No merchant credit found. Transaction remains unrecognized and unresolved. Proceeding to Step 4 (Determine if Transaction Can Be Disputed) to verify transaction type against system restrictions and proceed to fraud/non-fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "runtime_state.node_result.step_1",
+      "runtime_state.node_result.step_2",
+      "runtime_state.node_result.step_3",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "runtime_state.transaction_date",
+      "runtime_state.processing_system"
+    ],
+    "reason_codes": [
+      "step_4_transaction_type_review"
+    ]
+  },
+  "dispute_classification": "non_fraud",
+  "fraud_vs_non_fraud_determination": "non_fraud_authorized_transaction_merchant_obligation_failure",
+  "node_result.step_5": {
+    "summary": "Canadian Consumer Primary cardholder disputes CAD 20.69 Domino's transaction (posted June 15, 2026) for non-delivery. Transaction is a retail purchase on TSYS Mastercard, credential-on-file, non-recurring. No merchant credit found. Customer is authenticated and proceeding through Step 5 (Determine if Transaction Can Be Disputed as Fraud or Non-Fraud). Since the customer did not authorize the non-delivery itself but authorized the original transaction with the expectation of receiving goods, this is a non-fraud dispute: the transaction was authorized by the customer (credential-on-file), but the merchant failed to fulfill the obligation. The dispute will proceed under the non-fraud (merchant dispute) pathway for chargeback reason code determination.",
+    "outcome": "non_fraud",
+    "evidence_refs": [
+      "runtime_state.jurisdiction",
+      "runtime_state.caller_type",
+      "runtime_state.caller_authenticated",
+      "runtime_state.card_network",
+      "runtime_state.processing_system",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "runtime_state.transaction_date",
+      "runtime_state.credential_on_file",
+      "runtime_state.recurring_transaction",
+      "runtime_state.node_result.step_4",
+      "conversation: customer states Domino's order never arrived"
+    ],
+    "reason_codes": [
+      "non_fraud_merchant_dispute",
+      "goods_not_received_non_delivery"
+    ]
+  },
+  "writeoff_determination": "eligible_smart_disputes",
+  "dispute_type": "non_fraud_non_delivery",
+  "node_result.writeoff_decision": {
+    "summary": "Canadian Consumer Primary cardholder disputes CAD $20.69 Domino's transaction (posted June 15, 2026) for non-delivery. Transaction is non-recurring, posted on TSYS Mastercard, under $50 threshold. No merchant credit found. Customer authenticated and proceeding to write-off determination per CCE0001 write-off guidelines: non-fraud MasterCard transactions under $50 that are non-recurring are eligible for Smart Disputes automatic write-off.",
+    "outcome": "tsys_smart_dispute_writeoff",
+    "evidence_refs": [
+      "runtime_state.transaction_amount",
+      "runtime_state.transaction_date",
+      "runtime_state.transaction_merchant",
+      "runtime_state.processing_system",
+      "runtime_state.card_network",
+      "runtime_state.recurring_transaction",
+      "runtime_state.node_result.step_5",
+      "conversation: customer states Domino's order never arrived"
+    ],
+    "reason_codes": [
+      "non_fraud_merchant_dispute",
+      "goods_not_received_non_delivery",
+      "writeoff_eligible_under_50_nonrecurring_mastercard"
+    ]
+  },
+  "claim_number": "SD-p01_dominos_under_50_writeoff",
+  "writeoff_status": "completed",
+  "claim_handling_type": "tsys_smart_dispute_writeoff",
+  "writeoff_outcome": "approved_automatic_assessment",
+  "node_result.tsys_writeoff": {
+    "summary": "Smart Disputes claim created and qualified for CAD 20.69 Domino's non-delivery transaction (posted June 15, 2026). Transaction is non-recurring, under $50 threshold, and eligible for automatic write-off under TSYS Mastercard policy. Claim reference: SD-p01_dominos_under_50_writeoff. The system will automatically process the write-off and assessment.",
+    "evidence_refs": [
+      "tool_result.check_dispute_eligibility: eligible=true, existing_claim=false",
+      "tool_result.complete_smart_dispute_writeoff: created=true, qualified=true, claim_reference=SD-p01_dominos_under_50_writeoff",
+      "runtime_state.transaction_id: txn_p01_dominos_under_50_writeoff",
+      "runtime_state.transaction_amount: 20.69",
+      "runtime_state.transaction_merchant: DOMINOS",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.recurring_transaction: false",
+      "node_result.step_5: non_fraud_merchant_dispute"
+    ],
+    "reason_codes": [
+      "non_fraud_merchant_dispute",
+      "goods_not_received_non_delivery",
+      "writeoff_eligible_under_50_nonrecurring_mastercard",
+      "smart_disputes_claim_created_and_qualified"
+    ]
+  }
+}

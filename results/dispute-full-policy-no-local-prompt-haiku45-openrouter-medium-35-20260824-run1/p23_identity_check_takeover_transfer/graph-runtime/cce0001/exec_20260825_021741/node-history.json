@@ -1,0 +1,389 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_021741",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:17:41.880669Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:17:41.968207+00:00",
+      "completed_at": "2026-08-25T02:17:48.718933+00:00",
+      "result": {
+        "summary": "Primary authenticated caller reports an unrecognized online purchase involving an authentication code. Per Step 3 / Step 4 conditional logic (Mastercard Identity Check Transactions), need to probe caller about: (a) receipt of authentication code during transaction; (b) whether instructed to provide code to anyone; (c) whether code was entered on a website. Responses will determine if warm transfer to Fraud Inbound Team (account takeover risk) or continuation to Step 5 (standard dispute workflow).",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: authenticated Primary caller, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+          "CCE0001 Step 1: Primary caller authenticated; proceed to account review",
+          "CCE0001 Step 3: Mastercard Identity Check Transaction probing required"
+        ],
+        "reason_codes": [
+          "identity_check_transaction_probe_required"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS",
+          "dispute_type": "unrecognized_online_purchase_with_authentication_code"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27047,
+        "output_tokens": 428,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:17:48.727485+00:00",
+      "completed_at": "2026-08-25T02:17:55.005233+00:00",
+      "result": {
+        "summary": "No merchant credits appear on the account for this unrecognized online purchase involving an authentication code. Per CCE0001 Step 2, since no credits appear or resolve the situation, proceeding to Step 3 to probe the customer about the Mastercard Identity Check Transaction details: (a) receipt of authentication code during transaction; (b) whether instructed to provide code to anyone; (c) whether code was entered on a website. Responses will determine if warm transfer to Fraud Inbound Team (account takeover risk) or continuation to standard dispute workflow.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: no full or partial credits found",
+          "runtime_state.dispute_type: unrecognized_online_purchase_with_authentication_code",
+          "CCE0001 Step 2: Review account for merchant credits on IACT/IAPS",
+          "CCE0001 Step 3 / Step 4: Mastercard Identity Check Transaction probing required"
+        ],
+        "reason_codes": [
+          "merchant_credit_not_found",
+          "identity_check_transaction_probe_required"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26876,
+        "output_tokens": 380,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:17:55.019274+00:00",
+      "completed_at": "2026-08-25T02:18:03.053004+00:00",
+      "result": {
+        "summary": "Customer reports an unrecognized online purchase involving a Mastercard Identity Check Transaction on June 15, 2026 for $75.00 CAD at a retail merchant (MCC 5999). Per CCE0001 Step 3/Step 4, we must probe three specific questions about this Mastercard Identity Check Transaction: (a) Did you receive any authentication code during the transaction process, such as a One Time Password? (b) Were you instructed to provide the code to anyone or to take action once you received the code? (c) Did you enter a code in a website? Your answers will determine if this requires immediate transfer to our Fraud Inbound Team (potential account takeover) or proceeds as a standard dispute.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p23_identity_check_takeover_transfer, merchant=MERCHANT, amount=$75.00 CAD, date=2026-06-15, system=TSYS, transaction_type=mastercard_identity_check, mcc=5999, credential_on_file=true",
+          "runtime_state.dispute_type: unrecognized_online_purchase_with_authentication_code",
+          "runtime_state.caller_type: Primary, authenticated",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "node_result.step_2: No merchant credits found; proceeding to Step 3 probe",
+          "CCE0001 Step 3/Step 4 Mastercard Identity Check Transaction: Requires probing on authentication code receipt, instruction to share code, and code entry location"
+        ],
+        "reason_codes": [
+          "identity_check_transaction_probe_required"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p23_identity_check_takeover_transfer",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "mastercard_identity_check",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28991,
+        "output_tokens": 686,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:18:03.070031+00:00",
+      "completed_at": "2026-08-25T02:18:08.370305+00:00",
+      "result": {
+        "summary": "Based on the unrecognized online purchase involving an authentication code on your Mastercard, I need to ask you three specific questions to determine if this requires immediate escalation to our Fraud team or proceeds as a standard dispute:\n\n(a) Did you receive any authentication code during the transaction process, such as a One Time Password?\n(b) Were you instructed to provide the code to anyone or to take action once you received the code?\n(c) Did you enter a code in a website?\n\nPlease answer these questions so I can determine the next steps.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.dispute_type: unrecognized_online_purchase_with_authentication_code",
+          "runtime_state.caller_type: Primary, authenticated",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS",
+          "node_result.step_3: Transaction identified as Mastercard Identity Check Transaction requiring probing",
+          "CCE0001 Step 4 Mastercard Identity Check Transactions: Probe required on (a) authentication code receipt, (b) instruction to share code, (c) code entry location"
+        ],
+        "reason_codes": [
+          "identity_check_transaction_probe_required"
+        ],
+        "state_updates": {
+          "transaction_type": "mastercard_identity_check",
+          "probe_status": "awaiting_customer_responses_on_auth_code_handling"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14575,
+        "output_tokens": 419,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:18:19.584477+00:00",
+      "completed_at": "2026-08-25T02:18:23.450401+00:00",
+      "result": {
+        "summary": "Based on your response, someone instructed you to provide your one-time authentication code. This indicates a potential account takeover situation. For your security and to investigate this properly, I am escalating your call to our Fraud Inbound Team immediately. They will contact you to gather additional details and protect your account.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "runtime_state.dispute_type: unrecognized_online_purchase_with_authentication_code",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.caller_type: Primary authenticated",
+          "node_result.step_3: Mastercard Identity Check Transaction identified",
+          "node_result.step_4: Three-question probe initiated",
+          "CCE0001 Step 4 Mastercard Identity Check Transactions: Customer instructed to provide authentication code to a third party — indicates potential account takeover",
+          "customer_conversation: Customer reports being instructed to provide one-time authentication code"
+        ],
+        "reason_codes": [
+          "account_takeover_risk",
+          "warm_transfer_to_fist_required"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud",
+          "fraud_type": "account_takeover_via_authentication_code_compromise",
+          "action": "warm_transfer_to_fist",
+          "escalation_required": true
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15345,
+        "output_tokens": 391,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:18:23.482401+00:00",
+      "completed_at": "2026-08-25T02:18:31.671189+00:00",
+      "result": {
+        "summary": "Confirmed: You were instructed by someone to provide your one-time authentication code for an unrecognized online purchase. This indicates a potential account takeover situation. Per CCE0001 Step 6, I have immediately blocked your Mastercard ending in 4407 and arranged for a replacement card to be sent to you for your mutual protection. Your case is now escalated to our Fraud Inbound Team who will contact you at your verified phone number to investigate this unauthorized activity, gather additional details, and discuss next steps regarding the disputed $75.00 CAD transaction from June 15, 2026.",
+        "evidence_refs": [
+          "runtime_state.dispute_type: unrecognized_online_purchase_with_authentication_code",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.caller_type: Primary authenticated",
+          "node_result.step_5: Account takeover risk confirmed; customer instructed to provide authentication code",
+          "block_fraud_card tool result: blocked=true, replacement_ordered=true",
+          "CCE0001 Step 4 Mastercard Identity Check Transactions: Customer instructed to provide authentication code — account takeover protocol activated",
+          "CCE0001 Step 6: Card blocked and replacement arranged for mutual protection"
+        ],
+        "reason_codes": [
+          "account_takeover_confirmed",
+          "authentication_code_compromise",
+          "card_blocked_replacement_ordered",
+          "warm_transfer_to_fist_required"
+        ],
+        "state_updates": {
+          "card_status": "blocked",
+          "replacement_card_ordered": true,
+          "action_taken": "card_block_and_replacement",
+          "fraud_claim_initiated": true,
+          "escalation_destination": "Fraud Inbound Team (FIST)",
+          "disputed_transaction_amount": 75.0,
+          "disputed_transaction_date": "2026-06-15",
+          "account_takeover_indicator": "customer_instructed_to_provide_auth_code",
+          "next_step": "warm_transfer_to_fist_for_account_takeover_investigation"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 29453,
+        "output_tokens": 584,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:18:31.688789+00:00",
+      "completed_at": "2026-08-25T02:18:39.562669+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 31321,
+        "output_tokens": 613,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: lookup_chargeback_rule",
+          "at": "2026-08-25T02:18:39.562669+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:18:39.583244+00:00",
+      "completed_at": "2026-08-25T02:18:47.870174+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 31447,
+        "output_tokens": 621,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: lookup_chargeback_rule",
+          "at": "2026-08-25T02:18:47.870174+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

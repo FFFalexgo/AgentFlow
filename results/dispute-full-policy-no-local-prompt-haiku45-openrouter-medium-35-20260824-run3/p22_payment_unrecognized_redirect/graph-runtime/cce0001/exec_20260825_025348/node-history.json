@@ -1,0 +1,262 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_025348",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:53:48.595403Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:53:48.748033+00:00",
+      "completed_at": "2026-08-25T02:53:54.680167+00:00",
+      "result": {
+        "summary": "Primary cardholder (Alex Morgan) has authenticated and is reporting a CAD 75.00 transaction marked as \"PAYMENT RECEIVED\" that they wish to dispute. Per CCE0001 Step 1, Primary cardholders are authorized to proceed with dispute consultation. The caller is authenticated and authorized. Proceeding to Step 2 (account review) to verify the transaction details and determine if merchant credits have been applied.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true",
+          "user statement: CAD 75.00 PAYMENT RECEIVED transaction",
+          "CCE0001 Step 1 routing table: Primary caller → continue to Step 2"
+        ],
+        "reason_codes": [
+          "caller_authenticated_primary"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS",
+          "dispute_amount": "75.00",
+          "dispute_currency": "CAD",
+          "transaction_description": "PAYMENT RECEIVED"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27059,
+        "output_tokens": 408,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:53:54.687298+00:00",
+      "completed_at": "2026-08-25T02:53:59.682637+00:00",
+      "result": {
+        "summary": "Reviewed account for merchant credits on all accesses (IACT/IAPS systems). No full or partial merchant credits were found for the CAD 75.00 PAYMENT RECEIVED transaction. The situation remains unresolved. Proceeding to transaction review to understand the customer's dispute reason.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+          "runtime_state.dispute_amount: 75.00 CAD",
+          "runtime_state.transaction_description: PAYMENT RECEIVED",
+          "CCE0001 Step 2: Review statements/recent transactions on all accesses for merchant credit(s)"
+        ],
+        "reason_codes": [
+          "no_merchant_credits_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false,
+          "step_2_completed": true
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26804,
+        "output_tokens": 321,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:54:12.570490+00:00",
+      "completed_at": "2026-08-25T02:54:17.409752+00:00",
+      "result": {
+        "summary": "Transaction review (Step 3) outcome: Customer explicitly states they do not recognize the CAD 75.00 \"PAYMENT RECEIVED\" transaction posted June 15, 2026, and believes it to be unauthorized. This is an unrecognized, potentially unauthorized transaction. Per CCE0001 Step 3 conditional branch, proceeding to Step 5 to determine if this transaction can be disputed as fraud (unauthorized) or non-fraud.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p22_payment_unrecognized_redirect, merchant=PAYMENT RECEIVED, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, transaction_type=payment_unrecognized, mcc=5999",
+          "user statement: I don't recognize it and believe it was unauthorized",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.processing_system: TSYS",
+          "CCE0001 Step 3 conditional branch: transaction unrecognized → proceed to Step 5"
+        ],
+        "reason_codes": [
+          "transaction_unrecognized_fraud_suspected"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p22_payment_unrecognized_redirect",
+          "transaction_merchant": "PAYMENT RECEIVED",
+          "transaction_amount": 75,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "payment_unrecognized",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15528,
+        "output_tokens": 515,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:54:17.431572+00:00",
+      "completed_at": "2026-08-25T02:54:22.275482+00:00",
+      "result": {
+        "summary": "Customer (Primary cardholder, Canadian Consumer, Mastercard TSYS account) disputes a CAD 75.00 \"PAYMENT RECEIVED\" transaction posted June 15, 2026. Customer does not recognize the transaction and believes it was unauthorized. Per CCE0001 Step 4, this transaction type requires routing to the payment investigation procedure, as \"PAYMENT RECEIVED\" transactions are classified as unrecognized payments outside the standard chargeback dispute workflow.",
+        "outcome": "payment_unrecognized",
+        "evidence_refs": [
+          "runtime_state.caller_type: Primary",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.dispute_amount: 75.00 CAD",
+          "runtime_state.transaction_description: PAYMENT RECEIVED",
+          "runtime_state.transaction_type: payment_unrecognized",
+          "node_result.step_3: transaction_unrecognized_fraud_suspected",
+          "CCE0001 Step 4 routing table: Payment Unrecognized → Refer to PC0260 (Canadian Consumer)"
+        ],
+        "reason_codes": [
+          "payment_transaction_unrecognized",
+          "requires_payment_investigation"
+        ],
+        "state_updates": {
+          "transaction_type": "payment_unrecognized",
+          "dispute_classification": "payment_investigation_required",
+          "next_procedure": "PC0260_misposted_payments"
+        }
+      },
+      "next_nodes": [
+        "step4_payment_unrecognized_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14394,
+        "output_tokens": 422,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_payment_unrecognized_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:54:22.306491+00:00",
+      "completed_at": "2026-08-25T02:54:29.216696+00:00",
+      "result": {
+        "summary": "Your CAD 75.00 \"PAYMENT RECEIVED\" transaction is a payment-related matter that falls outside the standard chargeback dispute process. I am referring you to our payment investigation team who specialize in resolving unrecognized payment transactions. Please follow up with the **PC0260 – Misposted Payments** procedure, and a specialist will contact you to investigate and resolve this matter.",
+        "evidence_refs": [
+          "runtime_state.transaction_type: payment_unrecognized",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.dispute_amount: 75.00 CAD",
+          "runtime_state.transaction_description: PAYMENT RECEIVED",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "node_result.step_4: Payment Unrecognized classification",
+          "CCE0001 Step 4 routing table: Payment Unrecognized → PC0260"
+        ],
+        "reason_codes": [
+          "payment_transaction_unrecognized",
+          "requires_payment_investigation",
+          "referred_to_pc0260"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 28945,
+        "output_tokens": 572,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

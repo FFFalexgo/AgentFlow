@@ -1,0 +1,145 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_194507",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T19:45:07.782220Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:45:08.034260+00:00",
+      "completed_at": "2026-08-24T19:45:17.746748+00:00",
+      "result": {
+        "summary": "Caller authenticated as Primary cardholder on a Canadian Consumer Mastercard credit card (TSYS, ending 4407). Per Step 1 authentication routing, Primary caller proceeds to Step 2 – Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38229,
+        "output_tokens": 355,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:45:17.762131+00:00",
+      "completed_at": "2026-08-24T19:45:26.712136+00:00",
+      "result": {
+        "summary": "Account review on IACT/IAPS shows a full merchant credit was posted to the account, and it resolves the customer's concern regarding the disputed charge. Per Step 2, since the credit resolves the situation, the call should be closed by asking the customer if their concerns were addressed today.",
+        "outcome": "resolved_end",
+        "evidence_refs": [
+          "check_merchant_credits: full_credit_found=true, partial_credit_found=false, situation_resolved=true, systems_reviewed=[IACT, IAPS]",
+          "node_result.step_1"
+        ],
+        "reason_codes": [
+          "full_merchant_credit_found",
+          "dispute_resolved_by_credit"
+        ],
+        "state_updates": {
+          "merchant_credit_found": true,
+          "merchant_credit_resolved": true
+        }
+      },
+      "next_nodes": [
+        "step2_resolved_credit_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37823,
+        "output_tokens": 298,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step2_resolved_credit_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T19:45:26.738999+00:00",
+      "completed_at": "2026-08-24T19:45:36.352130+00:00",
+      "result": {
+        "summary": "Confirmed via account review (IACT/IAPS) that a full merchant credit already posted and resolved the disputed transaction. Per Step 2 of CCE0001, closed the call by asking the customer, 'Were we able to address your concerns regarding the transaction, today?' No further dispute action is required since the credit resolved the issue; the closure action has been executed and the case is ended.",
+        "evidence_refs": [
+          "node_result.step_2",
+          "node_result.step_1",
+          "runtime_state.merchant_credit_found",
+          "runtime_state.merchant_credit_resolved"
+        ],
+        "reason_codes": [
+          "full_merchant_credit_found",
+          "dispute_resolved_by_credit",
+          "call_closed_per_step2"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 38180,
+        "output_tokens": 463,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

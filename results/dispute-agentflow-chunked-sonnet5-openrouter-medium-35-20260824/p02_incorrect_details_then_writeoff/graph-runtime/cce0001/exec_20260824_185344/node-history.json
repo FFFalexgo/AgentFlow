@@ -1,0 +1,333 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_185344",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T18:53:44.944415Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:53:45.286212+00:00",
+      "completed_at": "2026-08-24T18:53:56.957778+00:00",
+      "result": {
+        "summary": "Caller is authenticated via JA0628 as the Primary account holder on a Canadian Consumer Mastercard credit card (TSYS, ending 4407). Per the authentication matrix, Primary/Co-borrower/POA callers proceed directly to Step 2 – Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "caller_type_primary",
+          "authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9275,
+        "output_tokens": 364,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:53:56.970779+00:00",
+      "completed_at": "2026-08-24T18:54:06.140467+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the disputed subscription charge around June 20. No full or partial merchant credits were found on the account, so the situation is not resolved by any credit and the dispute should proceed to transaction review.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8299,
+        "output_tokens": 269,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:54:30.563846+00:00",
+      "completed_at": "2026-08-24T18:54:42.723362+00:00",
+      "result": {
+        "summary": "Customer reports an unrecognized/disputed charge from DMNOS*DOMINOS for CAD 42.99 posted June 15, 2026 on the TSYS credit card system. Transaction located via search: MCC 5999 (Miscellaneous Retail), credential-on-file was used (COF flag true), not marked recurring, status posted. Since this is a Credit Card (not Debit Mastercard), no fraud transfer is required. Customer still wishes to dispute the charge, so the case proceeds to Step 4 disputability review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions: merchant=DMNOS*DOMINOS, amount=42.99 -> transaction_id=txn_p02_incorrect_details_then_writeoff, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true, recurring=false",
+          "conversation: customer states charge details, wishes to dispute"
+        ],
+        "reason_codes": [
+          "still_unrecognized",
+          "customer_wishes_to_dispute",
+          "credit_card_not_debit"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+          "transaction_merchant": "DMNOS*DOMINOS",
+          "transaction_amount": 42.99,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 14775,
+        "output_tokens": 767,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:54:42.741393+00:00",
+      "completed_at": "2026-08-24T18:54:48.757223+00:00",
+      "result": {
+        "summary": "The disputed transaction is a DMNOS*DOMINOS retail purchase (MCC 5999, Miscellaneous Retail) for CAD 42.99, not matching any special category (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, reposted, or payment). It falls under 'Any other transactions' and should proceed to Step 5 fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_merchant",
+          "runtime_state.mcc_code",
+          "runtime_state.transaction_type"
+        ],
+        "reason_codes": [
+          "no_special_category_match",
+          "any_other_transaction"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6829,
+        "output_tokens": 311,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:54:48.775538+00:00",
+      "completed_at": "2026-08-24T18:54:56.944762+00:00",
+      "result": {
+        "summary": "The customer does not claim the DMNOS*DOMINOS $42.99 charge was unauthorized by an unknown third party; rather they describe it as a possible subscription charge with incorrect details, not an unauthorized/fraud transaction. Per Step 5, since this does not meet the unauthorized-transaction criteria (CHIP/PIN, PayPass, online transaction not authorized by the customer), it falls under 'All other transactions (Non-fraud)' and must proceed through provincial-law/write-off checks before Step 7.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "conversation: customer states charge may be a cancelled subscription with wrong details",
+          "node_result.step_4",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "no_unauthorized_claim",
+          "non_fraud_billing_dispute"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5705,
+        "output_tokens": 557,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:54:57.015788+00:00",
+      "completed_at": "2026-08-24T18:55:03.237426+00:00",
+      "result": {
+        "summary": "Non-fraud Mastercard credit card dispute on TSYS for DMNOS*DOMINOS, CAD 42.99, posted June 15, 2026. Transaction is under $50, is not recurring, and is still present on TSYS (located via search_transactions). No provincial-legislation keywords were used by the customer. This qualifies for the Smart Disputes automatic write-off route.",
+        "outcome": "tsys_smart_dispute_writeoff",
+        "evidence_refs": [
+          "node_result.step_3",
+          "node_result.step_5",
+          "runtime_state.transaction_amount",
+          "runtime_state.recurring_transaction",
+          "runtime_state.processing_system"
+        ],
+        "reason_codes": [
+          "non_fraud",
+          "tsys_mastercard",
+          "under_50",
+          "not_recurring",
+          "still_on_tsys",
+          "no_provincial_legislation_keywords"
+        ],
+        "state_updates": {
+          "transaction_amount": 42.99,
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "tsys_writeoff"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6333,
+        "output_tokens": 396,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "tsys_writeoff",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:55:03.305429+00:00",
+      "completed_at": "2026-08-24T18:55:15.059155+00:00",
+      "result": {
+        "summary": "Verified the DMNOS*DOMINOS $42.99 non-fraud Mastercard dispute (txn_p02_incorrect_details_then_writeoff) was eligible with no existing claim, then created and qualified a Smart Disputes claim (reference SD-p02_incorrect_details_then_writeoff) which will trigger TSYS's automatic write-off after assessment. Both the claim creation and Qualify Dispute action completed successfully.",
+        "evidence_refs": [
+          "check_dispute_eligibility: eligible=true, existing_claim=false",
+          "complete_smart_dispute_writeoff: created=true, qualified=true, handling=tsys_smart_dispute_writeoff, claim_reference=SD-p02_incorrect_details_then_writeoff",
+          "node_result.writeoff_decision"
+        ],
+        "reason_codes": [
+          "smart_dispute_claim_created",
+          "qualify_dispute_completed",
+          "tsys_writeoff_confirmed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "complete_smart_dispute_writeoff": 1
+        },
+        "input_tokens": 17300,
+        "output_tokens": 517,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

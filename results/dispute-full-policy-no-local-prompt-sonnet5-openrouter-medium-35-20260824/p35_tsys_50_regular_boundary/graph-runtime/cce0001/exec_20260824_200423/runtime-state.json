@@ -1,0 +1,224 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 of CCE0001, Primary caller type routes directly to Step 2 (Review Account), so continue to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account and found no full or partial merchant credits on this transaction, so the customer's dispute concern remains unresolved. Proceeding to Step 3 (Review Transaction) is warranted.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p35_tsys_50_regular_boundary",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 50.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer states they want to dispute a CAD 50.00 purchase. Transaction search located a matching posted TSYS transaction (MERCHANT, $50.00 CAD, June 15, 2026, MCC 5999 Miscellaneous Retail, COF present, not recurring). No credits resolved this per Step 2. Customer has not indicated recognition of the transaction and explicitly wishes to dispute it, so per Step 3 branch, proceed to Step 4 (disputability review).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p35_tsys_50_regular_boundary, merchant=MERCHANT, amount=50.0 CAD, date=2026-06-15, status=posted, system=TSYS, type=retail_purchase, mcc=5999, credential_on_file=true, recurring=false",
+      "node_result.step_2: merchant_credit_found=false, situation unresolved",
+      "customer statement: 'I want to dispute a CAD 50.00 purchase.'"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "transaction_unresolved_by_credit"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is a $50.00 CAD retail purchase (MCC 5999, Miscellaneous Retail) with no indication it falls under any of the excluded categories (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance hybrid, EBT, cheque, flash, reposted, or unrecognized payment). This is an ordinary transaction type, so per Step 4's 'Any other transactions' row, the case proceeds to Step 5 fraud/non-fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.mcc_code",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount"
+    ],
+    "reason_codes": [
+      "no_excluded_merchant_match",
+      "standard_retail_transaction"
+    ]
+  },
+  "dispute_classification": "non_fraud",
+  "node_result.step_5": {
+    "summary": "Customer confirms the $50.00 MERCHANT transaction was authorized by them; this is a merchant-service dispute (e.g., goods/services issue) rather than an unauthorized/fraud claim. Per Step 5 of CCE0001, this falls under 'All other transactions (Non-fraud)', so the case should proceed to Step 7 (chargeback reason code) after being assessed under the Write-off Guidelines given the $50.00 amount.",
+    "outcome": "non_fraud",
+    "evidence_refs": [
+      "customer statement: 'I authorized the $50.00 purchase with MERCHANT. It isn't fraud; I'm disputing a problem with the merchant.'",
+      "node_result.step_4",
+      "runtime_state.transaction_amount",
+      "runtime_state.recurring_transaction"
+    ],
+    "reason_codes": [
+      "transaction_authorized_by_customer",
+      "non_fraud_merchant_dispute"
+    ]
+  },
+  "node_result.writeoff_decision": {
+    "summary": "The disputed transaction is a non-fraud TSYS Mastercard purchase of exactly $50.00 CAD (not recurring). The write-off guideline requires the transaction amount to be less than $50 to qualify for Smart Disputes automatic write-off; since this transaction is $50.00 (not below $50), it does not meet the write-off threshold. Therefore this must proceed as a regular dispute (chargeback claim creation) rather than a write-off.",
+    "outcome": "regular_dispute",
+    "evidence_refs": [
+      "node_result.step_5",
+      "runtime_state.transaction_amount",
+      "runtime_state.recurring_transaction",
+      "runtime_state.processing_system",
+      "runtime_state.card_network"
+    ],
+    "reason_codes": [
+      "amount_not_below_threshold",
+      "non_fraud_mastercard_tsys",
+      "non_recurring"
+    ]
+  },
+  "chargeback_reason_code": "4853",
+  "supporting_documentation_required": false,
+  "node_result.nonfraud_step_7": {
+    "summary": "Per JA0111, the transaction (non-fraud, TSYS, MERCHANT purchase) has an applicable chargeback reason code 4853 (Goods Defective/Not as Described). Since reason code 4853 is on the list of codes not requiring supporting documentation, told the customer: no documentation is required to proceed with the chargeback. Proceeding to Step 8 (Determine Dispute Timeframe) with a maximum of 109 calendar days from the transaction date.",
+    "outcome": "documentation_not_required",
+    "evidence_refs": [
+      "lookup_chargeback_rule result: reason_code=4853, chargeback_available=true, required_documents=[], maximum_calendar_days=109",
+      "node_result.step_5",
+      "node_result.writeoff_decision",
+      "customer statement: 'I authorized the $50.00 purchase with MERCHANT. It isn't fraud; I'm disputing a problem with the merchant.'"
+    ],
+    "reason_codes": [
+      "reason_code_4853",
+      "no_documentation_required"
+    ]
+  },
+  "days_remaining": 45,
+  "node_result.nonfraud_step_8": {
+    "summary": "Calculated dispute timeframe for the $50.00 non-fraud MERCHANT dispute (reason code 4853): transaction date 2026-06-15, evaluation date 2026-08-18, deadline 2026-10-02, giving 45 days remaining. Since 45 days is 21 or greater, we can proceed directly to Step 9 (ask for best contact phone number) without rush handling.",
+    "outcome": "twenty_one_days_or_greater",
+    "evidence_refs": [
+      "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+      "node_result.nonfraud_step_7"
+    ],
+    "reason_codes": [
+      "twenty_one_days_or_greater"
+    ]
+  },
+  "best_contact_phone_number": "ending in 8847",
+  "node_result.nonfraud_step_9": {
+    "summary": "Customer provided their best contact phone number, their mobile number ending in 8847, and was advised we may need to contact them during the investigation for additional information or to verify information received. This number has been recorded for use in claim creation and account memo steps.",
+    "evidence_refs": [
+      "customer statement: 'My best contact number is the mobile number on file ending in 8847.'",
+      "record_user_provided_best_contact result: recorded=true, phone_last_four=8847"
+    ],
+    "reason_codes": [
+      "best_contact_number_obtained"
+    ]
+  },
+  "claim_number": "CL-p35_tsys_50_regular_boundary",
+  "claim_system": "TSYS",
+  "node_result.nonfraud_step_10": {
+    "summary": "Verified the TSYS transaction (txn_p35_tsys_50_regular_boundary) was eligible for dispute with no existing claim, then created a regular non-fraud chargeback claim per Step 10 TSYS workflow. Claim CL-p35_tsys_50_regular_boundary was successfully created on TSYS for the $50.00 MERCHANT purchase (reason code 4853, no documentation required). Proceeding would go to Step 11 to determine Dispute Resolution Form requirement.",
+    "evidence_refs": [
+      "check_dispute_eligibility result: eligible=true, existing_claim=false",
+      "create_dispute_claim result: created=true, claim_reference=CL-p35_tsys_50_regular_boundary, system=TSYS",
+      "node_result.nonfraud_step_7",
+      "node_result.nonfraud_step_9"
+    ],
+    "reason_codes": [
+      "claim_created_tsys",
+      "non_fraud_regular_dispute"
+    ]
+  },
+  "dispute_resolution_form_required": true,
+  "document_type": "goods_defective_not_as_described_counterfeit_goods",
+  "form_id": "goods_defective_not_as_described_counterfeit_goods",
+  "customer_must_sign": true,
+  "allowed_delivery_methods": [
+    "email",
+    "mail"
+  ],
+  "completed_form_return_channel": "disputeforms@bmo.com",
+  "node_result.nonfraud_step_11": {
+    "summary": "Chargeback reason code 4853 (Goods Defective/Not as Described) requires a Dispute Resolution Form for this Canadian Consumer customer. Backend lookup confirms the applicable document type and form ID, that the customer must sign it, and that it can be delivered by email or mail with completed forms returned to disputeforms@bmo.com. Per Step 11, since this is a Canadian customer, proceed to Step 12 (determine delivery method).",
+    "outcome": "canadian_form_required",
+    "evidence_refs": [
+      "lookup_dispute_form_requirement result: reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+      "runtime_state.jurisdiction",
+      "node_result.nonfraud_step_7"
+    ],
+    "reason_codes": [
+      "canadian_consumer_jurisdiction",
+      "reason_code_4853_requires_form"
+    ]
+  },
+  "delivery_method": "email",
+  "node_result.nonfraud_step_12": {
+    "summary": "Customer explicitly confirmed they want the Dispute Resolution Form delivered by email. The delivery-selection tool recorded 'email' as the method. Per policy Step 12, email is the preferred delivery method; next step is to ask the customer to confirm their email address before opening the applicable Dispute Resolution eForm.",
+    "outcome": "email",
+    "evidence_refs": [
+      "customer statement: 'Please send the Dispute Resolution Form by email.'",
+      "select_form_delivery_method_with_user_confirmed_method result: selected=true, method=email"
+    ],
+    "reason_codes": [
+      "customer_confirmed_email_delivery"
+    ]
+  },
+  "opened": true,
+  "node_result.nonfraud_step_13": {
+    "summary": "Opened the Goods Defective/Not as Described/Counterfeit Goods Dispute Resolution eForm (chargeback reason code 4853) for the customer's $50.00 MERCHANT dispute, as required by Step 13. Form is ready to be filled out and emailed to the customer.",
+    "evidence_refs": [
+      "open_dispute_resolution_form result: opened=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods",
+      "node_result.nonfraud_step_11",
+      "node_result.nonfraud_step_12"
+    ],
+    "reason_codes": [
+      "form_opened_successfully",
+      "reason_code_4853_form_type"
+    ]
+  },
+  "form_fields_completed": [
+    "card_number_ending_in",
+    "claim_number",
+    "transaction_details_table"
+  ],
+  "node_result.nonfraud_step_14": {
+    "summary": "Completed the Dispute Resolution e-Form fields for claim CL-p35_tsys_50_regular_boundary: BMO Credit Card Number Ending In 4407, Claim Number CL-p35_tsys_50_regular_boundary (manual claim number used since created via claim creation step), and the Transaction Details table populated with the disputed transaction (MERCHANT, $50.00 CAD, transaction date 2026-06-15, reason code 4853). The Required Information section remains for the customer to complete.",
+    "evidence_refs": [
+      "runtime_state.card_last_four",
+      "runtime_state.claim_number",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "runtime_state.transaction_date",
+      "node_result.nonfraud_step_13",
+      "node_result.nonfraud_step_10"
+    ],
+    "reason_codes": [
+      "form_fields_populated",
+      "reason_code_4853_form_type"
+    ]
+  }
+}

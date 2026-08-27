@@ -1,0 +1,180 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_002418",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T00:24:18.239913Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:24:18.731693+00:00",
+      "completed_at": "2026-08-25T00:24:29.612392+00:00",
+      "result": {
+        "summary": "Caller is authenticated as the Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 of the authentication routing table, Primary/Co-borrower/POA callers proceed to Step 2 (Review Account). Routing to continue to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_borrower_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38240,
+        "output_tokens": 382,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:24:29.629485+00:00",
+      "completed_at": "2026-08-25T00:24:38.095714+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TSYS for all accesses on the account related to the disputed CAD 75.00 PaySmart Plan Fee transaction. No full or partial merchant credits were found, so the dispute is not resolved by any existing credit. Proceeding is required to review the transaction details further.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37899,
+        "output_tokens": 295,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:24:38.142822+00:00",
+      "completed_at": "2026-08-25T00:24:56.795501+00:00",
+      "result": {
+        "summary": "Customer identifies the transaction as a CAD 75.00 PAYSMART PLAN FEE dated June 15, 2026 (posted, TSYS) and wishes to dispute it; they have not stated they now recognize or wish to withdraw the dispute. Per Step 3 branch, since the transaction remains disputed/unrecognized, route to Step 4 (disputability review) where PaySmart Plan Fee handling rules apply.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p13_paysmart_fee_redirect, merchant=PAYSMART PLAN FEE, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=paysmart_fee, mcc=5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "customer statement: wants to dispute the CAD 75.00 PAYSMART PLAN FEE transaction"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "transaction_not_explicitly_recognized"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p13_paysmart_fee_redirect",
+          "transaction_merchant": "PAYSMART PLAN FEE",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "paysmart_fee",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 61949,
+        "output_tokens": 984,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T00:24:56.847915+00:00",
+      "completed_at": "2026-08-25T00:49:01.247258+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": null,
+      "errors": [
+        {
+          "code": "invocation_error",
+          "message": "peer closed connection without sending complete message body (incomplete chunked read)",
+          "at": "2026-08-25T00:49:01.247258+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

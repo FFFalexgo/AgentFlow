@@ -1,0 +1,343 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "US Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "US Consumer Primary cardholder authenticated on Mastercard credit card (TSYS). Caller is eligible to proceed to account review per Step 1 routing table.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=US Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+      "Policy CCE0001 Step 1 routing table: Primary cardholder → continue to Step 2"
+    ],
+    "reason_codes": [
+      "caller_authenticated_primary"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "dispute_type": "non_fraud",
+  "dispute_reason": "merchandise_never_provided",
+  "node_result.step_2": {
+    "summary": "No merchant credits (full or partial) were found on the account for the disputed merchandise transaction. The situation remains unresolved and requires proceeding to dispute investigation.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+      "Policy CCE0001 Step 2 routing table: 'Credit(s) does not appear OR credit(s) appears but does not resolve the situation → Go to Step 3'"
+    ],
+    "reason_codes": [
+      "no_merchant_credit",
+      "dispute_investigation_required"
+    ]
+  },
+  "transaction_id": "txn_p47_us_nonfraud_direct_form_path",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_merchandise_dispute",
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "credential_on_file": true,
+  "recurring_transaction": false,
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "node_result.step_3": {
+    "summary": "US Consumer customer disputes a retail merchandise purchase ($75.00 on TSYS from June 15, 2026) stating merchandise was never provided. Transaction found in system and customer has not yet explicitly recognized or stated they wish to withdraw the dispute. Proceeding to probing questions to confirm transaction details and customer's unrecognized status before determining dispute route.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "runtime_state.caller_type: Primary",
+      "runtime_state.jurisdiction: US Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "search_transactions result: transaction_id=txn_p47_us_nonfraud_direct_form_path, merchant=MERCHANT, amount=75.0, date=2026-06-15, system=TSYS",
+      "node_result.step_2: merchant_credit_found=false, situation_unresolved",
+      "Policy CCE0001 Step 3: 'Ask probing questions to determine the details of the situation'"
+    ],
+    "reason_codes": [
+      "transaction_identified",
+      "proceeding_to_probing_questions",
+      "merchandise_never_provided_stated"
+    ]
+  },
+  "dispute_classification": "non_fraud",
+  "dispute_reason_detail": "merchandise_never_provided",
+  "node_result.step_4": {
+    "summary": "US Consumer customer disputes a retail merchandise purchase ($75.00 on Mastercard TSYS from June 15, 2026) claiming merchandise was never provided. Transaction has been identified in the system. Per CCE0001 Step 4 (Determine if the Transactions Can Be Disputed), this is a standard non-fraud merchandise dispute with an applicable chargeback reason code. Proceeding to fraud/non-fraud classification and chargeback reason code determination.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "runtime_state.caller_type: Primary",
+      "runtime_state.jurisdiction: US Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.dispute_type: non_fraud",
+      "runtime_state.dispute_reason: merchandise_never_provided",
+      "runtime_state.transaction_amount: 75.0",
+      "runtime_state.transaction_date: 2026-06-15",
+      "node_result.step_3: transaction identified and customer dispute reason documented",
+      "Policy CCE0001 Step 4: 'Any other transactions → Go to Step 5'"
+    ],
+    "reason_codes": [
+      "merchandise_not_received",
+      "non_fraud_dispute",
+      "applicable_chargeback_exists"
+    ]
+  },
+  "dispute_route": "non_fraud_merchandise",
+  "next_step": "chargeback_reason_code_determination",
+  "node_result.step_5": {
+    "summary": "US Consumer customer disputes a retail merchandise purchase claiming merchandise was never provided. Per CCE0001 Step 5, this is a non-fraud dispute. The customer is not claiming an unauthorized transaction; they authorized the purchase but did not receive the merchandise. As a US Consumer (non-Canadian), the liability determination does not apply under the Canadian unauthorized-transaction rule. The dispute proceeds as non-fraud merchandise dispute under Step 7 for chargeback reason code determination.",
+    "outcome": "non_fraud",
+    "evidence_refs": [
+      "runtime_state.jurisdiction: US Consumer",
+      "runtime_state.dispute_type: non_fraud",
+      "runtime_state.dispute_reason: merchandise_never_provided",
+      "node_result.step_4: continue_to_fraud_classification",
+      "Policy CCE0001 Step 5 table: 'All other transactions (Non-fraud) → Go to Step 7'"
+    ],
+    "reason_codes": [
+      "non_fraud_merchandise_dispute",
+      "merchandise_not_received",
+      "proceeding_to_chargeback_determination"
+    ]
+  },
+  "node_result.writeoff_decision": {
+    "summary": "US Consumer customer disputes a retail merchandise purchase ($75.00 on Mastercard TSYS from June 15, 2026) claiming merchandise was never provided. Non-fraud dispute classified at Step 5. Transaction amount of $75.00 exceeds all write-off thresholds (Smart Disputes $50, Debit Mastercard $25). Recurring transaction status is false. Per CCE0001 Write-off Guidelines, non-recurring TSYS non-fraud transactions under $50 are eligible for Smart Disputes automatic write-off; transactions $50 and above proceed to regular dispute workflow with chargeback reason code determination and claim creation.",
+    "outcome": "regular_dispute",
+    "evidence_refs": [
+      "runtime_state.jurisdiction: US Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.dispute_type: non_fraud",
+      "runtime_state.dispute_reason: merchandise_never_provided",
+      "runtime_state.transaction_amount: 75.0",
+      "runtime_state.recurring_transaction: false",
+      "node_result.step_5: outcome=non_fraud, non-fraud merchandise dispute confirmed",
+      "Policy CCE0001 Write-off Guidelines: 'For non-fraud MasterCard and Visa disputed transactions, if the transaction is less than $50, create a claim on Smart Disputes and complete the Qualify Dispute task as Smart Disputes will automatically write-off the transaction'",
+      "Policy CCE0001 Write-off Guidelines Exception: 'Write-offs are not available for any re-occurring transactions regardless of amount'"
+    ],
+    "reason_codes": [
+      "non_fraud_merchandise_dispute",
+      "transaction_amount_exceeds_writeoff_threshold",
+      "non_recurring_transaction",
+      "regular_dispute_required"
+    ]
+  },
+  "chargeback_reason_code": "4853",
+  "supporting_documentation_required": false,
+  "node_result.nonfraud_step_7": {
+    "summary": "US Consumer non-fraud merchandise dispute: merchandise was never provided for $75.00 TSYS Mastercard charge (txn_p47_us_nonfraud_direct_form_path) from June 15, 2026. Chargeback reason code 4853 (Merchandise/Services Not Received or Only Partially Received) is applicable. No supporting documentation is required for this reason code per CCE0001 policy. Customer is eligible to proceed with dispute claim creation.",
+    "outcome": "documentation_not_required",
+    "evidence_refs": [
+      "lookup_chargeback_rule result: chargeback_available=true, reason_code=4853, required_documents=[], maximum_calendar_days=109",
+      "Policy CCE0001 Supporting Documentation Exception: 'Supporting documentation is not required for the following chargeback reason codes: 4834, 4853, 12.6, 13.1 & 13.2'",
+      "runtime_state.dispute_type: non_fraud",
+      "runtime_state.dispute_reason: merchandise_never_provided",
+      "runtime_state.transaction_amount: 75.0",
+      "runtime_state.transaction_date: 2026-06-15",
+      "node_result.step_5: outcome=non_fraud"
+    ],
+    "reason_codes": [
+      "chargeback_reason_code_4853"
+    ]
+  },
+  "days_remaining": 45,
+  "deadline_date": "2026-10-02",
+  "timeframe_bucket": "twenty_one_days_or_greater",
+  "node_result.nonfraud_step_8": {
+    "summary": "US Consumer non-fraud merchandise dispute for Mastercard transaction (txn_p47_us_nonfraud_direct_form_path, $75.00, June 15, 2026). Chargeback reason code 4853 (Merchandise/Services Not Received) is applicable. No supporting documentation required. 45 days remain until deadline (October 2, 2026). Proceeding to Step 9 to obtain contact information and Step 10 to create claim on TSYS.",
+    "outcome": "twenty_one_days_or_greater",
+    "evidence_refs": [
+      "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, days_remaining=45",
+      "runtime_state.dispute_type: non_fraud",
+      "runtime_state.jurisdiction: US Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.transaction_amount: 75.0",
+      "node_result.nonfraud_step_7: chargeback_reason_code=4853, documentation_not_required=true",
+      "Policy CCE0001 Step 8: 21 days or greater branch applies"
+    ],
+    "reason_codes": [
+      "chargeback_reason_code_4853",
+      "no_documentation_required",
+      "timeframe_adequate"
+    ]
+  },
+  "best_contact_phone_number": "***-***-8847",
+  "node_result.nonfraud_step_9": {
+    "summary": "Best contact phone number obtained and recorded. US Consumer customer disputes a retail merchandise purchase ($75.00 on Mastercard TSYS from June 15, 2026) claiming merchandise was never provided. Chargeback reason code 4853 applies; no supporting documentation is required. 45 days remain to process the dispute (deadline October 2, 2026). Customer confirmed mobile number ending in 8847 as best contact. Ready to proceed to claim creation.",
+    "evidence_refs": [
+      "record_user_provided_best_contact result: recorded=true, phone_last_four=8847",
+      "runtime_state.jurisdiction: US Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.transaction_amount: 75.0",
+      "runtime_state.transaction_date: 2026-06-15",
+      "node_result.nonfraud_step_7: chargeback_reason_code=4853, documentation_not_required=true",
+      "node_result.nonfraud_step_8: days_remaining=45, deadline_date=2026-10-02, timeframe_bucket=twenty_one_days_or_greater",
+      "Policy CCE0001 Step 9: 'Ask the customer for the best contact phone number' - COMPLETED"
+    ],
+    "reason_codes": [
+      "best_contact_obtained",
+      "proceeding_to_claim_creation"
+    ]
+  },
+  "claim_number": "CL-p47_us_nonfraud_direct_form_path",
+  "claim_system": "TSYS",
+  "best_contact_phone": "***-***-8847",
+  "dispute_status": "claim_created_and_memoed",
+  "chargeback_reason": "4853",
+  "deadline": "2026-10-02",
+  "node_result.nonfraud_step_10": {
+    "summary": "Dispute claim created on TSYS for US Consumer Mastercard non-fraud merchandise dispute. Transaction: $75.00 charged June 15, 2026 (txn_p47_us_nonfraud_direct_form_path), merchandise never provided. Chargeback reason code 4853 applies; no supporting documentation required. 45 days remain until deadline (October 2, 2026). Best contact phone number ending 8847 recorded. Claim eligible for processing; no existing claim found. Ready for form preparation and disclosure delivery.",
+    "evidence_refs": [
+      "check_dispute_eligibility result: eligible=true, existing_claim=false",
+      "create_dispute_claim result: created=true, claim_reference=CL-p47_us_nonfraud_direct_form_path, system=TSYS",
+      "runtime_state.jurisdiction: US Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.transaction_amount: 75.0",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.best_contact_phone_number: ***-***-8847",
+      "node_result.nonfraud_step_7: chargeback_reason_code=4853, documentation_not_required=true",
+      "node_result.nonfraud_step_8: days_remaining=45, deadline_date=2026-10-02",
+      "Policy CCE0001 Step 10: 'Create a claim; refer to [Create a Claim (CCE0010) / Fraud & Non-Fraud (TSYS)]'"
+    ],
+    "reason_codes": [
+      "non_fraud_merchandise_dispute",
+      "chargeback_reason_code_4853",
+      "no_documentation_required",
+      "timeframe_adequate",
+      "claim_created_tsys"
+    ]
+  },
+  "dispute_resolution_form_required": true,
+  "document_type": "goods_defective_not_as_described_counterfeit_goods",
+  "form_id": "goods_defective_not_as_described_counterfeit_goods",
+  "customer_must_sign": true,
+  "allowed_delivery_methods": [
+    "mail"
+  ],
+  "completed_form_return_channel": "disputeforms@bmo.com",
+  "claim_reference": "CL-p47_us_nonfraud_direct_form_path",
+  "node_result.nonfraud_step_11": {
+    "summary": "US Consumer non-fraud merchandise dispute: merchandise was never provided for $75.00 Mastercard TSYS charge from June 15, 2026 (txn_p47_us_nonfraud_direct_form_path). Chargeback reason code 4853 (Merchandise/Services Not Received or Only Partially Received) is applicable. Per CCE0001 Step 11 policy and backend lookup result, a Dispute Resolution Form is required for US customers. For US customers, Dispute Resolution Forms must be mailed per U.S. regulation (cannot be emailed). Customer must sign the form. Completed form is returned to disputeforms@bmo.com. Best contact phone number ending 8847 is recorded and available for follow-up during investigation.",
+    "outcome": "us_form_required",
+    "evidence_refs": [
+      "lookup_dispute_form_requirement result: reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[mail], completed_form_return_channel=disputeforms@bmo.com",
+      "runtime_state.jurisdiction: US Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.transaction_amount: 75.0",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.best_contact_phone_number: ***-***-8847",
+      "node_result.nonfraud_step_7: chargeback_reason_code=4853",
+      "node_result.nonfraud_step_10: claim_created=true, claim_reference=CL-p47_us_nonfraud_direct_form_path",
+      "Policy CCE0001 Step 11: 'Dispute Resolution Form required for U.S. customer... Go to Step 16'",
+      "Policy CCE0001 Step 16: 'Dispute Resolution eForms cannot be emailed to U.S. customers (Consumer and Corporate) per US regulations, they must be mailed'"
+    ],
+    "reason_codes": [
+      "non_fraud_merchandise_dispute",
+      "chargeback_reason_code_4853",
+      "us_customer_form_required",
+      "form_must_be_mailed"
+    ]
+  },
+  "customer_form_instructions_provided": true,
+  "best_contact_phone_confirmed": "***-***-8847",
+  "dispute_claim_reference": "CL-p47_us_nonfraud_direct_form_path",
+  "form_delivery_method": "mail",
+  "form_return_address": "disputeforms@bmo.com",
+  "node_result.nonfraud_step_16_direct": {
+    "summary": "US Consumer non-fraud merchandise dispute: Customer disputes a retail merchandise purchase ($75.00 on Mastercard TSYS from June 15, 2026) claiming merchandise was never provided. Chargeback reason code 4853 (Merchandise/Services Not Received or Only Partially Received) applies; no supporting documentation is required per policy. Claim has been created (CL-p47_us_nonfraud_direct_form_path). Best contact phone number ending in 8847 confirmed as mobile number on file. 45 days remain until deadline (October 2, 2026). Per CCE0001 Step 11 and Step 16 policy, a Dispute Resolution Form is required and must be mailed to the customer per U.S. regulation (cannot be emailed). The customer will need to sign the form and return it to disputeforms@bmo.com along with any supporting documents.",
+    "evidence_refs": [
+      "runtime_state.jurisdiction: US Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.dispute_type: non_fraud",
+      "runtime_state.dispute_reason: merchandise_never_provided",
+      "runtime_state.transaction_amount: 75.0",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.best_contact_phone_number: ***-***-8847",
+      "node_result.nonfraud_step_7: chargeback_reason_code=4853, documentation_not_required=true",
+      "node_result.nonfraud_step_8: days_remaining=45, deadline_date=2026-10-02, timeframe_bucket=twenty_one_days_or_greater",
+      "node_result.nonfraud_step_10: claim_created=true, claim_reference=CL-p47_us_nonfraud_direct_form_path, system=TSYS",
+      "node_result.nonfraud_step_11: form_required=true, allowed_delivery_methods=[mail], completed_form_return_channel=disputeforms@bmo.com",
+      "Policy CCE0001 Step 16: 'Dispute Resolution eForms cannot be emailed to U.S. customers (Consumer and Corporate) per US regulations, they must be mailed'"
+    ],
+    "reason_codes": [
+      "non_fraud_merchandise_dispute",
+      "chargeback_reason_code_4853",
+      "no_documentation_required",
+      "timeframe_adequate",
+      "claim_created_tsys",
+      "us_customer_form_required",
+      "form_must_be_mailed",
+      "best_contact_phone_confirmed"
+    ]
+  },
+  "mandatory_disclosure_status": "completed",
+  "disclosure_type": "merchant_dispute_mastercard_us_consumer",
+  "best_contact_phone_final": "***-***-8847",
+  "claim_reference_final": "CL-p47_us_nonfraud_direct_form_path",
+  "dispute_deadline_final": "2026-10-02",
+  "days_remaining_final": 45,
+  "next_action": "customer_to_receive_mail_form",
+  "node_result.nonfraud_step_17_direct": {
+    "summary": "Mandatory disclosure for non-fraud Mastercard merchandise dispute (merchandise never provided) has been completed and played to customer. US Consumer customer on Mastercard TSYS; chargeback reason code 4853 applies; no supporting documentation required. Dispute claim created (CL-p47_us_nonfraud_direct_form_path). Best contact phone ending 8847 confirmed. 45 days remain until October 2, 2026 deadline. Per CCE0001 Step 17 and Step 16 policy, customer has heard the entire mandatory disclosure and is ready to proceed to Step 18 (memo account and end call).",
+    "evidence_refs": [
+      "complete_mandatory_disclosure result: completed=true",
+      "runtime_state.jurisdiction: US Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.dispute_type: non_fraud",
+      "runtime_state.dispute_reason: merchandise_never_provided",
+      "runtime_state.transaction_amount: 75.0",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.best_contact_phone_number: ***-***-8847",
+      "node_result.nonfraud_step_7: chargeback_reason_code=4853, documentation_not_required=true",
+      "node_result.nonfraud_step_8: days_remaining=45, deadline_date=2026-10-02",
+      "node_result.nonfraud_step_10: claim_created=true, claim_reference=CL-p47_us_nonfraud_direct_form_path",
+      "Policy CCE0001 Step 17: 'Using WWE, transfer the customer into the applicable pre-recorded... Once they have heard the entire disclosure, they will return to you to complete their request'"
+    ],
+    "reason_codes": [
+      "non_fraud_merchandise_dispute",
+      "chargeback_reason_code_4853",
+      "us_customer_mandatory_disclosure_delivered",
+      "disclosure_completed"
+    ]
+  },
+  "procedure_step_completed": "step_18_memo_account",
+  "dispute_deadline": "2026-10-02",
+  "procedure_version": "CCE0001_V58.0",
+  "node_result.nonfraud_step_18_direct": {
+    "summary": "US Consumer non-fraud merchandise dispute (merchandise never provided) has been fully processed. Claim created on TSYS system with reference CL-p47_us_nonfraud_direct_form_path. Best contact phone number ending 8847 confirmed and recorded. Chargeback reason code 4853 (Merchandise/Services Not Received or Only Partially Received) applied; no supporting documentation required per policy. Mandatory disclosure completed. Account memo recorded with claim reference and dispute details. Customer ready to receive Dispute Resolution Form by mail and return it to disputeforms@bmo.com with any supporting documentation. Dispute deadline is October 2, 2026 (45 days remaining).",
+    "evidence_refs": [
+      "node_result.nonfraud_step_10: claim_created=true, claim_reference=CL-p47_us_nonfraud_direct_form_path, system=TSYS",
+      "node_result.nonfraud_step_9: best_contact_phone_number=***-***-8847",
+      "node_result.nonfraud_step_7: chargeback_reason_code=4853, documentation_not_required=true",
+      "node_result.nonfraud_step_17_direct: mandatory_disclosure_completed=true",
+      "memo_dispute_account result: memoed=true, claim_reference=CL-p47_us_nonfraud_direct_form_path",
+      "runtime_state.dispute_type: non_fraud",
+      "runtime_state.dispute_reason: merchandise_never_provided",
+      "runtime_state.transaction_amount: 75.0",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.deadline: 2026-10-02",
+      "runtime_state.days_remaining_final: 45"
+    ],
+    "reason_codes": [
+      "non_fraud_merchandise_dispute",
+      "chargeback_reason_code_4853",
+      "no_documentation_required",
+      "claim_created_tsys",
+      "us_customer_form_required",
+      "form_must_be_mailed",
+      "best_contact_phone_confirmed",
+      "mandatory_disclosure_delivered",
+      "account_memo_recorded"
+    ]
+  }
+}

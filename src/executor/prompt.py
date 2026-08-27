@@ -12,6 +12,7 @@ def assemble_node_instruction(
     node: Mapping[str, Any],
     graph_guidance: str | None,
     node_guidance: str | None,
+    prompt_heading: str = "Node instruction",
     output_schema: Mapping[str, Any] | None = None,
     retry_error: str | None = None,
 ) -> str:
@@ -28,7 +29,7 @@ def assemble_node_instruction(
             f"Category: {node['category']}\n"
             f"Attempt: {attempt}"
         ),
-        f"## Node instruction\n\n{node['prompt']}",
+        f"## {prompt_heading}\n\n{node['prompt']}",
     ]
     if graph_guidance and graph_guidance.strip():
         sections.append(

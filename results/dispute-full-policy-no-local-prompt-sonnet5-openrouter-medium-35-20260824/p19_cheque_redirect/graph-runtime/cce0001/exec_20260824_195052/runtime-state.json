@@ -1,0 +1,88 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary cardholder for a Canadian Consumer Mastercard credit card account (TSYS, ending 4407). Per Step 1 of CCE0001, Primary/Co-borrower callers proceed to Step 2 - Review Account. Continuing to account review for the disputed CAD 75.00 'CREDIT CARD CHEQUE' transaction.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+      "Policy Step 1 table: 'Primary, Co-borrower, Power of Attorney (POA) | Go to Step 2 (Review Account)'"
+    ],
+    "reason_codes": [
+      "primary_authenticated_caller"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account for the CAD 75.00 'CREDIT CARD CHEQUE' transaction. No full or partial merchant credit was found on any access, so the dispute is not resolved by existing credits. Per Step 2, proceed to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+      "node_result.step_1"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p19_cheque_redirect",
+  "transaction_merchant": "CREDIT CARD CHEQUE",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "cheque",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the disputed transaction: CAD 75.00 'CREDIT CARD CHEQUE' posted June 15, 2026 on TSYS (Mastercard credit card ending 4407), MCC 5999 Miscellaneous Retail, credential-on-file present, non-recurring. The customer has explicitly stated they want to dispute this transaction; they have not made any statement recognizing or denying recognition of it. Since the customer wishes to initiate a dispute, per Step 3's branch table we proceed to Step 4 (Determine if the Transaction Can Be Disputed) rather than closing the call.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p19_cheque_redirect, merchant=CREDIT CARD CHEQUE, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=cheque, mcc=5999 (Miscellaneous Retail), credential_on_file=true, recurring=false",
+      "Customer statement: 'I want to dispute a CAD 75.00 transaction shown as CREDIT CARD CHEQUE.'",
+      "runtime_state.processing_system=TSYS, card_network=Mastercard, card_product=Credit Card",
+      "node_result.step_2 (no merchant credit resolved dispute)"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "no_explicit_recognition_statement"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is identified as a 'CREDIT CARD CHEQUE' item (transaction_type=cheque) on a Mastercard TSYS credit card. Per Step 4 of CCE0001, cheque transactions are not disputed through this workflow; they must be referred to the Web IR - Cheque Retrieval procedure (CCE0075). This applies since the card is Mastercard, not Visa.",
+    "outcome": "cheque",
+    "evidence_refs": [
+      "runtime_state.transaction_type=cheque",
+      "runtime_state.transaction_merchant=CREDIT CARD CHEQUE",
+      "runtime_state.card_network=Mastercard",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "cheque_transaction_identified",
+      "not_applicable_to_visa_but_is_mastercard"
+    ]
+  },
+  "node_result.step4_cheque_action": {
+    "summary": "The disputed item is a 'CREDIT CARD CHEQUE' transaction (cheque type) on a Mastercard TSYS credit card. Per Step 4 of CCE0001, cheque transactions cannot be disputed through the standard chargeback workflow (this exclusion applies to Mastercard). The customer has been referred to the Web IR - Cheque Retrieval procedure (CCE0075) via the executed policy action, and the call is closed per policy.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type=cheque",
+      "runtime_state.transaction_merchant=CREDIT CARD CHEQUE",
+      "runtime_state.card_network=Mastercard",
+      "tool_result.end_with_execute_policy_action"
+    ],
+    "reason_codes": [
+      "cheque_transaction_identified",
+      "referred_to_cheque_retrieval",
+      "end_of_path"
+    ]
+  }
+}

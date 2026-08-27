@@ -1,0 +1,81 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 authentication table, Primary caller type routes to Step 2 - Review Account. Continuing to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for the account and found no full or partial merchant credits on the disputed electronic balance transfer transaction. Since no credit appears, the situation is not resolved and the call must proceed to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p24_ebt_transfer_to_fist",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "electronic_balance_transfer",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer explicitly states they do not recognize the electronic balance transfer of CAD 75.00 posted June 15, 2026 (txn_p24_ebt_transfer_to_fist) on their TSYS Mastercard credit card ending 4407. Since the transaction remains unrecognized and the customer wishes to dispute it, per Step 3 branch logic the call proceeds to Step 4 (Determine if the Transaction Can Be Disputed). This is a credit card (not Debit Mastercard), so the debit fraud transfer outcome does not apply.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p24_ebt_transfer_to_fist, merchant=MERCHANT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=electronic_balance_transfer, mcc=5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+      "Customer statement: 'I do not recognize an electronic balance transfer from my credit card.'",
+      "Customer statement: 'It was June 15, 2026, for CAD 75.00.'",
+      "runtime_state.card_product=Credit Card, runtime_state.card_network=Mastercard, runtime_state.processing_system=TSYS"
+    ],
+    "reason_codes": [
+      "transaction_unrecognized",
+      "customer_wishes_to_dispute"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction type is Electronic Balance Transfer (EBT). Per Step 4, EBT transactions must be warm transferred to FIST (Fraud Inbound) to contact the cardholder.",
+    "outcome": "ebt_transfer",
+    "evidence_refs": [
+      "runtime_state.transaction_type=electronic_balance_transfer",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "ebt_transaction_identified"
+    ]
+  },
+  "node_result.step4_ebt_transfer_action": {
+    "summary": "Per Step 4 of CCE0001, the disputed transaction (txn_p24_ebt_transfer_to_fist, CAD 75.00, June 15, 2026) is an Electronic Balance Transfer, which cannot be processed as a standard chargeback dispute. The call has been warm transferred to the Fraud Inbound Team (FIST) to contact the cardholder regarding this unrecognized EBT. This action has been executed and completes this policy path.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type=electronic_balance_transfer",
+      "node_result.step_3",
+      "tool_result: warm_transfer_to_fist_ebt completed=true"
+    ],
+    "reason_codes": [
+      "ebt_transaction_identified",
+      "warm_transfer_completed"
+    ]
+  }
+}

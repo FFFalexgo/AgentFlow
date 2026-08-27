@@ -1,0 +1,382 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_221602",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T22:16:02.741597Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:16:03.064871+00:00",
+      "completed_at": "2026-08-24T22:16:12.347417+00:00",
+      "result": {
+        "summary": "Caller authenticated as Primary account holder on a Canadian Consumer Mastercard credit card (TSYS). Per Step 1 authentication routing, Primary/Co-borrower/POA callers proceed to Step 2 Review Account. Continuing to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context"
+        ],
+        "reason_codes": [
+          "primary_caller",
+          "authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38236,
+        "output_tokens": 303,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:16:12.387478+00:00",
+      "completed_at": "2026-08-24T22:16:20.263195+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TSYS for the account; no full or partial merchant credits were found for the disputed transaction, so the situation is not resolved by any merchant credit. Proceeding to Step 3 review of the transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits",
+          "node_result.step_1"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37709,
+        "output_tokens": 224,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:16:20.286544+00:00",
+      "completed_at": "2026-08-24T22:16:45.383281+00:00",
+      "result": {
+        "summary": "Customer, authenticated as Primary on a Canadian Consumer Mastercard credit card (TSYS), states they did not authorize a transaction and wants to know about chargeback rights. Transaction lookup confirms a posted $75.00 CAD retail purchase on June 15, 2026 (MCC 5999 - Miscellaneous Retail, credential-on-file present, non-recurring). Since the card product is a Credit Card (not Debit Mastercard), the potential-fraud debit transfer branch does not apply. The customer has explicitly stated the transaction is unrecognized/unauthorized and wishes to dispute it, so per Step 3 branch logic we proceed to Step 4 disputability review rather than closing the case.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions",
+          "node_result.step_1",
+          "node_result.step_2",
+          "runtime_state.card_product",
+          "runtime_state.processing_system"
+        ],
+        "reason_codes": [
+          "customer_states_unauthorized",
+          "wishes_to_dispute",
+          "credit_card_not_debit"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p27_fraud_no_reason_code_end",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 4,
+        "tool_call_counts": {
+          "search_transactions": 3
+        },
+        "input_tokens": 82575,
+        "output_tokens": 1184,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:16:45.430219+00:00",
+      "completed_at": "2026-08-24T22:16:53.214789+00:00",
+      "result": {
+        "summary": "Transaction is a standard $75.00 retail purchase at a miscellaneous retail merchant (MCC 5999), not matching any special category (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-name cash advance, EBT, cheque, flash, reposted, or unrecognized payment). Per Step 4's 'Any other transactions' row, proceed to Step 5 to determine fraud vs. non-fraud classification. No child action has been completed yet.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.mcc_description",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_type"
+        ],
+        "reason_codes": [
+          "no_special_category_match",
+          "customer_disputes_transaction"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19672,
+        "output_tokens": 465,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:16:53.246273+00:00",
+      "completed_at": "2026-08-24T22:17:00.184422+00:00",
+      "result": {
+        "summary": "Customer is an authenticated Primary caller on a Canadian Consumer Mastercard credit card (TSYS) and states the $75.00 transaction was not authorized by them. Per Step 5, for Canadian Consumer customers with an unauthorized transaction (including online/credential-on-file transactions), this is classified as fraud. Details should be obtained via CHIP+PIN probing questions and a fraud investigation opened; police report guidelines should be reviewed. Proceeding to Step 6 (advise customer of fraud/card block).",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.jurisdiction",
+          "runtime_state.credential_on_file",
+          "runtime_state.card_network"
+        ],
+        "reason_codes": [
+          "canadian_consumer",
+          "unauthorized_transaction",
+          "credential_on_file_present"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19613,
+        "output_tokens": 455,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T22:17:00.229240+00:00",
+      "completed_at": "2026-08-24T22:17:09.692610+00:00",
+      "result": {
+        "summary": "Customer confirmed the $75.00 transaction was unauthorized. Per Step 6, the customer was advised that we can dispute the item but must block the card and issue a new card number for mutual protection. The fraud card block was executed and a replacement card was ordered (Canadian Consumer Credit Card line of business, per PC0011 lost/stolen procedure). Proceeding next to Step 7 to determine chargeback reason code and confirm chargeback rights.",
+        "evidence_refs": [
+          "block_fraud_card",
+          "node_result.step_5",
+          "runtime_state.jurisdiction",
+          "runtime_state.card_product"
+        ],
+        "reason_codes": [
+          "fraud_confirmed",
+          "card_blocked",
+          "replacement_card_ordered",
+          "canadian_consumer"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 39719,
+        "output_tokens": 314,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:17:09.744114+00:00",
+      "completed_at": "2026-08-24T22:17:19.459796+00:00",
+      "result": {
+        "summary": "Looked up the JA0111 Chargeback Reference Guide for this fraud dispute on transaction txn_p27_fraud_no_reason_code_end. The lookup shows chargeback_available is false with no reason code applicable. Per Step 7, since no applicable chargeback reason code exists, I told the customer: 'We are unable to initiate a chargeback for this transaction. Unfortunately, our review shows there is no chargeback reason code that applies to this unauthorized transaction, so we do not have chargeback recourse in this case. I'd recommend also filing a police report given the fraud nature of this claim, and we've already blocked your card and issued a replacement for your protection. Were we able to address your concerns regarding the transaction today?' The account will be memoed with these details via AAME/NAMD/Customer Connect.",
+        "outcome": "no_reason_code_end",
+        "evidence_refs": [
+          "lookup_chargeback_rule",
+          "node_result.step_6",
+          "node_result.step_5",
+          "runtime_state.transaction_id"
+        ],
+        "reason_codes": [
+          "no_chargeback_available",
+          "fraud_dispute"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": null,
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "fraud_step7_no_reason_code_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 41741,
+        "output_tokens": 532,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step7_no_reason_code_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T22:17:19.495141+00:00",
+      "completed_at": "2026-08-24T22:17:31.410175+00:00",
+      "result": {
+        "summary": "Completed the terminal action for this fraud dispute path: since no applicable chargeback reason code exists per JA0111 for transaction txn_p27_fraud_no_reason_code_end, the customer was told we cannot initiate a chargeback for this unauthorized $75.00 transaction. The account was memoed (AAME/NAMD/Customer Connect) noting the fraud classification, that the card was already blocked and replaced, and that no chargeback recourse is available. The customer was advised to consider filing a police report given the fraud nature, and the call was closed by confirming whether their concerns were addressed. Policy action executed successfully.",
+        "evidence_refs": [
+          "node_result.fraud_step_7",
+          "node_result.step_6",
+          "node_result.step_5",
+          "runtime_state.transaction_id",
+          "runtime_state.chargeback_reason_code"
+        ],
+        "reason_codes": [
+          "no_chargeback_available",
+          "fraud_dispute",
+          "card_already_blocked",
+          "memo_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 41733,
+        "output_tokens": 617,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

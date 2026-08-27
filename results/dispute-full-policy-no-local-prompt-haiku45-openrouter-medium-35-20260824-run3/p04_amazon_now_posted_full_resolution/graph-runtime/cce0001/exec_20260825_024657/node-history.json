@@ -1,0 +1,816 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_024657",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:46:57.078190Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:46:57.218272+00:00",
+      "completed_at": "2026-08-25T02:47:02.766597+00:00",
+      "result": {
+        "summary": "Primary cardholder (Alex Morgan) authenticated. Amazon transaction has now posted; order was never received. Proceeding to account review to identify transaction, determine merchant credits, and assess dispute eligibility.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+          "customer statement: Amazon charge called about while pending has now posted; order never arrived"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27059,
+        "output_tokens": 322,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:47:02.775136+00:00",
+      "completed_at": "2026-08-25T02:47:07.676078+00:00",
+      "result": {
+        "summary": "No merchant credits (full or partial) appear on the account. The Amazon transaction has posted and the order was not received. The situation is not resolved. Proceeding to transaction review and dispute assessment.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+          "customer statement: Amazon charge now posted; order never arrived",
+          "node_result.step_1: caller authenticated as Primary, jurisdiction Canadian Consumer, card network Mastercard, TSYS system"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26678,
+        "output_tokens": 288,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:47:07.696009+00:00",
+      "completed_at": "2026-08-25T02:47:14.518829+00:00",
+      "result": {
+        "summary": "Transaction is recognized by the customer (Amazon purchase), but unresolved because the order was never received. The $32.99 charge posted on June 15, 2026, and remains on the account. No merchant credit has been applied. Customer wishes to dispute. Proceeding to transaction review and disputability assessment.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=$32.99, date=June 15 2026, status=posted, system=TSYS, mcc=5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "customer statement: Amazon charge called about while pending has now posted; order never arrived",
+          "node_result.step_2: No merchant credits found; situation unresolved",
+          "node_result.step_1: Primary cardholder authenticated, Canadian Consumer jurisdiction, Mastercard, TSYS system"
+        ],
+        "reason_codes": [
+          "order_not_received",
+          "transaction_posted_unresolved"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p04_amazon_now_posted_full_resolution",
+          "transaction_merchant": "AMAZON",
+          "transaction_amount": 32.99,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "recognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28569,
+        "output_tokens": 516,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:47:14.543040+00:00",
+      "completed_at": "2026-08-25T02:47:19.246888+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14246,
+        "output_tokens": 412,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nstate_updates\n  Input should be a valid dictionary [type=dict_type, input_value='{\"transaction_type\": \"re...le\", \"system\": \"TSYS\"}}', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/dict_type",
+          "at": "2026-08-25T02:47:19.246888+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:47:19.263828+00:00",
+      "completed_at": "2026-08-25T02:47:22.071793+00:00",
+      "result": {
+        "summary": "Amazon transaction ($32.99 on June 15, 2026) is a recognized retail purchase that has posted. Customer confirms the order was never received. Transaction is credential-on-file (COF), non-recurring, and not subject to any special merchant safeguards, write-off threshold, or exclusion. Proceeding to fraud/non-fraud classification to determine dispute eligibility.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3: Transaction recognized by customer; order not received; customer wishes to dispute",
+          "runtime_state: transaction_type=retail_purchase, merchant=AMAZON, amount=$32.99, date=2026-06-15, status=posted, system=TSYS, mcc_code=5999, credential_on_file=true, recurring_transaction=false",
+          "node_result.step_2: No merchant credits found; situation unresolved",
+          "node_result.step_1: Primary cardholder authenticated, Canadian Consumer jurisdiction, Mastercard network, TSYS system"
+        ],
+        "reason_codes": [
+          "order_not_received",
+          "transaction_posted_unresolved",
+          "retail_purchase_non_delivery"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "customer_intent": "dispute",
+          "dispute_basis": "goods_not_received",
+          "cof_status": "credential_on_file",
+          "system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15212,
+        "output_tokens": 412,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:47:22.092678+00:00",
+      "completed_at": "2026-08-25T02:47:27.987218+00:00",
+      "result": {
+        "summary": "Canadian Consumer cardholder (Primary, authenticated) disputes Amazon retail purchase ($32.99, posted June 15, 2026, TSYS Mastercard) claiming goods not received. Transaction is credential-on-file, non-recurring, and recognized by customer. No merchant credits found. Timeframe and chargeback reason code eligibility must be confirmed before proceeding to Step 7. Customer explicitly wishes to dispute the unresolved transaction.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "node_result.step_1: Primary authenticated, Canadian Consumer, Mastercard, TSYS system",
+          "node_result.step_2: No merchant credits found; situation unresolved",
+          "node_result.step_3: Transaction recognized (Amazon); order not received; customer wishes to dispute",
+          "node_result.step_4: Transaction is retail purchase, COF, non-recurring, no exclusions; proceeding to fraud/non-fraud classification",
+          "runtime_state: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=$32.99, date=2026-06-15, status=posted, mcc=5999, credential_on_file=true, recurring=false",
+          "customer_statement: Amazon charge now posted; order never arrived"
+        ],
+        "reason_codes": [
+          "goods_not_received",
+          "non_fraud_merchant_dispute",
+          "canadian_consumer_non_fraud_eligible"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud",
+          "transaction_basis": "goods_not_received",
+          "transaction_recognized": true,
+          "customer_intent": "dispute",
+          "proceeding_to": "step_7_reason_code_and_timeframe"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14293,
+        "output_tokens": 473,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:47:28.008227+00:00",
+      "completed_at": "2026-08-25T02:47:33.585870+00:00",
+      "result": {
+        "summary": "Canadian Consumer non-fraud dispute: Amazon retail purchase ($32.99, posted June 15, 2026, TSYS Mastercard). Customer (Primary, authenticated) reports goods not received. Transaction is non-recurring, credential-on-file, recognized, and unresolved by merchant credit. Proceeding to Step 7 to confirm chargeback reason code (likely 4853 – Goods/Services Not Received) and dispute timeframe eligibility before claim creation.",
+        "outcome": "regular_dispute",
+        "evidence_refs": [
+          "node_result.step_1: Primary cardholder authenticated, Canadian Consumer, Mastercard, TSYS system",
+          "node_result.step_2: No merchant credits found; situation unresolved",
+          "node_result.step_3: Transaction recognized (Amazon); customer wishes to dispute",
+          "node_result.step_4: Retail purchase, non-recurring, no special exclusions or write-off thresholds",
+          "node_result.step_5: Non-fraud classification confirmed; goods not received basis",
+          "runtime_state: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=$32.99, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true, recurring_transaction=false",
+          "customer_statement: Amazon charge now posted; order never arrived"
+        ],
+        "reason_codes": [
+          "goods_not_received",
+          "non_fraud_merchant_dispute",
+          "canadian_consumer_non_fraud_eligible"
+        ],
+        "state_updates": {
+          "transaction_amount": 32.99,
+          "recurring_transaction": false,
+          "dispute_classification": "non_fraud",
+          "dispute_basis": "goods_not_received",
+          "transaction_status": "posted"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14760,
+        "output_tokens": 493,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:47:33.601855+00:00",
+      "completed_at": "2026-08-25T02:47:40.320253+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 30582,
+        "output_tokens": 475,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-25T02:47:40.320253+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:47:40.340704+00:00",
+      "completed_at": "2026-08-25T02:47:43.004831+00:00",
+      "result": {
+        "summary": "Canadian Consumer cardholder (Primary, authenticated) has confirmed that the Amazon retail purchase ($32.99, posted June 15, 2026, TSYS Mastercard) qualifies for non-fraud dispute under Mastercard reason code 4853 (Goods/Services Not Received). The transaction is credential-on-file, non-recurring, and recognized by the customer. No merchant credits have been applied. Timeframe is within limits (109 days from transaction date). No supporting documentation is required for reason code 4853.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule result: dispute_type=non_fraud, reason_code=4853, required_documents=[], maximum_calendar_days=109",
+          "runtime_state: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=$32.99, date=2026-06-15, status=posted, system=TSYS, card_network=Mastercard, jurisdiction=Canadian Consumer",
+          "node_result.step_5: Non-fraud classification confirmed; goods not received basis",
+          "customer_statement: Amazon charge now posted; order never arrived"
+        ],
+        "reason_codes": [
+          "goods_not_received_non_fraud"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 16167,
+        "output_tokens": 402,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:47:43.024379+00:00",
+      "completed_at": "2026-08-25T02:47:54.401866+00:00",
+      "result": {
+        "summary": "Canadian Consumer cardholder (Primary, authenticated) confirms Amazon retail purchase ($32.99, posted June 15, 2026) qualifies for non-fraud dispute under Mastercard reason code 4853 (Goods/Services Not Received). No supporting documentation is required. Timeframe calculation shows 45 days remaining until the October 2, 2026 deadline—well within the required dispute window of 109 calendar days.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+          "runtime_state: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=$32.99, date=2026-06-15, status=posted, system=TSYS, card_network=Mastercard, jurisdiction=Canadian Consumer",
+          "node_result.nonfraud_step_7: reason_code=4853, supporting_documentation_required=false",
+          "customer statement: Amazon charge now posted; order never arrived"
+        ],
+        "reason_codes": [
+          "goods_not_received_non_fraud",
+          "documentation_not_required",
+          "timeframe_within_limits"
+        ],
+        "state_updates": {
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 31025,
+        "output_tokens": 435,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:48:05.906944+00:00",
+      "completed_at": "2026-08-25T02:48:11.744258+00:00",
+      "result": {
+        "summary": "Best contact phone number recorded as the mobile number ending in 8847. Customer has been advised that we may need to contact them during the investigation for additional information or to verify information received regarding the Amazon non-fraud dispute ($32.99, posted June 15, 2026, TSYS Mastercard reason code 4853 – Goods/Services Not Received). No supporting documentation is required. Proceeding to claim creation.",
+        "evidence_refs": [
+          "record_user_provided_best_contact result: phone_last_four=8847, recorded=true",
+          "runtime_state: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=$32.99, date=2026-06-15, status=posted, system=TSYS, card_network=Mastercard, jurisdiction=Canadian Consumer, card_last_four=4407, days_remaining=45",
+          "node_result.nonfraud_step_8: Timeframe within limits (45 days remaining); non-fraud dispute qualifies under Mastercard reason code 4853; no supporting documentation required",
+          "customer_statement: Best contact number is mobile ending in 8847"
+        ],
+        "reason_codes": [
+          "best_contact_recorded",
+          "non_fraud_dispute_proceeding_to_claim"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "****8847"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 32504,
+        "output_tokens": 440,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:48:11.763582+00:00",
+      "completed_at": "2026-08-25T02:48:23.316403+00:00",
+      "result": {
+        "summary": "Non-fraud dispute claim created for Amazon retail purchase ($32.99, posted June 15, 2026, TSYS Mastercard). Cardholder (Primary, Canadian Consumer) reports goods not received. Mastercard reason code 4853 (Goods/Services Not Received) applied. No supporting documentation required. Claim number CL-p04_amazon_now_posted_full_resolution created successfully on TSYS. Best contact phone number recorded (mobile ending in 8847). Timeframe: 45 days remaining until October 2, 2026 deadline. No provisional credit issued (NCCS rule not applicable; TSYS system). Customer will receive pre-recorded mandatory disclosure via WWE. Account to be memoized with claim details.",
+        "evidence_refs": [
+          "check_dispute_eligibility result: eligible=true, existing_claim=false",
+          "create_dispute_claim result: claim_reference=CL-p04_amazon_now_posted_full_resolution, system=TSYS, created=true",
+          "runtime_state: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=$32.99, date=2026-06-15, status=posted, system=TSYS, card_network=Mastercard, jurisdiction=Canadian Consumer, card_last_four=4407",
+          "node_result.nonfraud_step_9: Best contact phone number recorded as mobile ending in 8847",
+          "node_result.nonfraud_step_8: 45 days remaining; timeframe within limits (109 calendar day maximum)",
+          "node_result.nonfraud_step_7: reason_code=4853, supporting_documentation_required=false",
+          "customer_statement: Amazon charge now posted; order never arrived; best contact number is mobile ending in 8847"
+        ],
+        "reason_codes": [
+          "goods_not_received_non_fraud",
+          "claim_created_tsys",
+          "documentation_not_required",
+          "timeframe_within_limits",
+          "best_contact_recorded"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p04_amazon_now_posted_full_resolution",
+          "claim_system": "TSYS",
+          "dispute_type": "non_fraud",
+          "reason_code": "4853",
+          "best_contact_phone": "****8847",
+          "transaction_id": "txn_p04_amazon_now_posted_full_resolution",
+          "merchant": "AMAZON",
+          "amount": "$32.99",
+          "transaction_date": "2026-06-15",
+          "days_remaining": 45,
+          "documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 48536,
+        "output_tokens": 805,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:48:23.335430+00:00",
+      "completed_at": "2026-08-25T02:48:33.536932+00:00",
+      "result": {
+        "summary": "Amazon retail purchase ($32.99, posted June 15, 2026, TSYS Mastercard, reason code 4853 – Goods/Services Not Received) qualifies as a non-fraud merchant dispute for a Canadian Consumer cardholder. The order was never received. Claim CL-p04_amazon_now_posted_full_resolution has been created. No Dispute Resolution Form is required for reason code 4853. The customer will proceed to mandatory pre-recorded disclosures and account memoization.",
+        "outcome": "form_not_required",
+        "evidence_refs": [
+          "node_result.nonfraud_step_10: Claim created on TSYS; no supporting documentation required; timeframe within limits (45 days remaining)",
+          "lookup_dispute_form_requirement result: reason_code=4853, form_required=false, document_type=null, form_id=null, customer_must_sign=false, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+          "runtime_state: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=$32.99, date=2026-06-15, status=posted, system=TSYS, card_network=Mastercard, jurisdiction=Canadian Consumer, card_last_four=4407, claim_number=CL-p04_amazon_now_posted_full_resolution, reason_code=4853, best_contact_phone=****8847",
+          "node_result.nonfraud_step_7: reason_code=4853 identified; supporting_documentation_required=false per Chargeback Reference Guide",
+          "Policy CCE0001 Step 11: For Mastercard reason codes 4834, 4853, 12.6, 13.1 & 13.2, no supporting documentation is required and no Dispute Resolution Form is required"
+        ],
+        "reason_codes": [
+          "goods_not_received_non_fraud",
+          "reason_code_4853_no_form_required",
+          "canadian_consumer_non_fraud",
+          "mastercard_network",
+          "claim_created"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": false,
+          "document_type": null,
+          "form_id": null,
+          "customer_must_sign": false,
+          "allowed_delivery_methods": [
+            "email",
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com",
+          "best_contact_phone_final": "****8847",
+          "claim_finalized": "CL-p04_amazon_now_posted_full_resolution",
+          "proceeding_to": "mandatory_disclosures_step_17"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_16_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 34321,
+        "output_tokens": 769,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_16_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:48:33.557894+00:00",
+      "completed_at": "2026-08-25T02:48:40.530427+00:00",
+      "result": {
+        "summary": "Amazon retail purchase ($32.99, posted June 15, 2026, TSYS Mastercard) qualifies as a non-fraud merchant dispute under reason code 4853 (Goods/Services Not Received). Canadian Consumer cardholder (Primary, authenticated) confirms the order was never received. Claim CL-p04_amazon_now_posted_full_resolution has been created successfully. No Dispute Resolution Form is required for reason code 4853. Best contact phone number confirmed as mobile ending in 8847. Customer will receive pre-recorded mandatory disclosures via WWE before account memoization and case completion.",
+        "evidence_refs": [
+          "node_result.nonfraud_step_11: Claim created on TSYS; reason_code=4853; form_not_required",
+          "node_result.nonfraud_step_10: Claim number CL-p04_amazon_now_posted_full_resolution created successfully; system=TSYS; timeframe within limits (45 days remaining)",
+          "node_result.nonfraud_step_9: Best contact phone number recorded as mobile ending in 8847",
+          "runtime_state: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=$32.99, date=2026-06-15, status=posted, system=TSYS, card_network=Mastercard, jurisdiction=Canadian Consumer, card_last_four=4407, claim_number=CL-p04_amazon_now_posted_full_resolution, reason_code=4853, best_contact_phone=****8847",
+          "customer_statement: Amazon charge now posted; order never arrived; best contact number is mobile ending in 8847",
+          "node_result.nonfraud_step_7: reason_code=4853 identified; supporting_documentation_required=false per Chargeback Reference Guide"
+        ],
+        "reason_codes": [
+          "goods_not_received_non_fraud",
+          "reason_code_4853_no_form_required",
+          "canadian_consumer_non_fraud",
+          "mastercard_network",
+          "claim_created",
+          "best_contact_confirmed"
+        ],
+        "state_updates": {
+          "customer_form_instructions_provided": false,
+          "dispute_resolution_form_required": false,
+          "best_contact_phone_confirmed": "****8847",
+          "claim_created": "CL-p04_amazon_now_posted_full_resolution",
+          "next_step": "mandatory_disclosures_step_17"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_17_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 16948,
+        "output_tokens": 642,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_17_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:48:40.557106+00:00",
+      "completed_at": "2026-08-25T02:48:48.834683+00:00",
+      "result": {
+        "summary": "Mandatory pre-recorded disclosure completed. Non-fraud dispute confirmed for Amazon retail purchase ($32.99, posted June 15, 2026, TSYS Mastercard reason code 4853 – Goods/Services Not Received). Claim number CL-p04_amazon_now_posted_full_resolution has been created. No supporting documentation or Dispute Resolution Form required. Best contact phone number confirmed as mobile ending in 8847. Account will be memoized with claim details, and case is now complete.",
+        "evidence_refs": [
+          "complete_mandatory_disclosure: completed=true",
+          "node_result.nonfraud_step_10: Claim created on TSYS; claim_number=CL-p04_amazon_now_posted_full_resolution; system=TSYS; merchant=AMAZON; amount=$32.99; date=2026-06-15; reason_code=4853; no supporting documentation required",
+          "node_result.nonfraud_step_11: reason_code=4853; form_not_required",
+          "runtime_state: card_last_four=4407; jurisdiction=Canadian Consumer; card_network=Mastercard; best_contact_phone=****8847",
+          "customer_statement: Amazon charge now posted; order never arrived; best contact number is mobile ending in 8847",
+          "Policy CCE0001 Step 17: Pre-recorded mandatory disclosure required and completed"
+        ],
+        "reason_codes": [
+          "mandatory_disclosure_completed",
+          "non_fraud_dispute_finalized",
+          "claim_created_tsys",
+          "reason_code_4853_goods_not_received",
+          "canadian_consumer",
+          "mastercard_network",
+          "best_contact_confirmed"
+        ],
+        "state_updates": {
+          "disclosure_completed": true,
+          "disclosure_type": "merchant_dispute_mastercard_canadian_consumer_120_days",
+          "claim_finalized": "CL-p04_amazon_now_posted_full_resolution",
+          "merchant": "AMAZON",
+          "amount": "$32.99",
+          "transaction_date": "2026-06-15",
+          "reason_code": "4853",
+          "dispute_basis": "goods_not_received",
+          "form_required": false,
+          "supporting_documentation_required": false,
+          "best_contact_phone": "****8847",
+          "case_status": "complete"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_18_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "complete_mandatory_disclosure": 1
+        },
+        "input_tokens": 35082,
+        "output_tokens": 621,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_18_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:48:48.865022+00:00",
+      "completed_at": "2026-08-25T02:48:58.930551+00:00",
+      "result": {
+        "summary": "Non-fraud dispute case for Amazon retail purchase ($32.99, posted June 15, 2026, TSYS Mastercard reason code 4853 – Goods/Services Not Received) is now complete. Claim number CL-p04_amazon_now_posted_full_resolution has been created and all required dispute procedures have been executed. Mandatory pre-recorded disclosure has been completed. Best contact phone number confirmed as mobile ending in 8847. No supporting documentation or Dispute Resolution Form was required for reason code 4853. Account has been memoized with complete dispute details including claim reference, transaction information, and contact phone number.",
+        "evidence_refs": [
+          "node_result.nonfraud_step_1: Primary cardholder authenticated, Canadian Consumer, Mastercard TSYS system",
+          "node_result.nonfraud_step_2: No merchant credits found; situation unresolved",
+          "node_result.nonfraud_step_3: Transaction recognized (Amazon); order not received; customer wishes to dispute",
+          "node_result.nonfraud_step_4: Retail purchase eligible for dispute; no special exclusions",
+          "node_result.nonfraud_step_5: Non-fraud classification confirmed based on goods not received",
+          "node_result.nonfraud_step_7: Mastercard reason code 4853 applied; no supporting documentation required per Chargeback Reference Guide",
+          "node_result.nonfraud_step_8: 45 days remaining until October 2, 2026 deadline; timeframe within limits (109 calendar day maximum)",
+          "node_result.nonfraud_step_9: Best contact phone number recorded as mobile ending in 8847",
+          "node_result.nonfraud_step_10: Claim CL-p04_amazon_now_posted_full_resolution created successfully on TSYS",
+          "node_result.nonfraud_step_11: Reason code 4853; no Dispute Resolution Form required",
+          "node_result.nonfraud_step_17_direct: Mandatory pre-recorded disclosure completed",
+          "memo_dispute_account result: memoed=true, claim_reference=CL-p04_amazon_now_posted_full_resolution",
+          "runtime_state: card_last_four=4407, jurisdiction=Canadian Consumer, card_network=Mastercard, best_contact_phone=****8847"
+        ],
+        "reason_codes": [
+          "goods_not_received_non_fraud",
+          "reason_code_4853_no_form_required",
+          "canadian_consumer_non_fraud",
+          "mastercard_network",
+          "claim_created_tsys",
+          "mandatory_disclosure_completed",
+          "best_contact_confirmed",
+          "memo_completed"
+        ],
+        "state_updates": {
+          "claim_reference": "CL-p04_amazon_now_posted_full_resolution",
+          "transaction_id": "txn_p04_amazon_now_posted_full_resolution",
+          "merchant": "AMAZON",
+          "amount": "$32.99",
+          "transaction_date": "2026-06-15",
+          "reason_code": "4853",
+          "dispute_type": "non_fraud",
+          "dispute_basis": "goods_not_received",
+          "best_contact_phone": "****8847",
+          "documentation_required": false,
+          "dispute_resolution_form_required": false,
+          "days_remaining": 45,
+          "deadline_date": "2026-10-02",
+          "account_memoized": true,
+          "disclosure_completed": true,
+          "case_status": "complete"
+        }
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "memo_dispute_account": 1
+        },
+        "input_tokens": 36112,
+        "output_tokens": 890,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

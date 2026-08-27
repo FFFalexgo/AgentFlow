@@ -1,0 +1,82 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary accountholder (Canadian Consumer, Mastercard Credit Card ending 4407, processed on TSYS). Per Step 1 of the authentication table, Primary customers proceed directly to Step 2, Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for account ending 4407. No full or partial merchant credits were found for the disputed $75.00 transaction, so the dispute is not resolved by any existing credit. Proceed to review the transaction in detail (Step 3).",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p22_payment_unrecognized_redirect",
+  "transaction_merchant": "PAYMENT RECEIVED",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "payment_unrecognized",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the disputed $75.00 CAD transaction posted June 15, 2026 as 'PAYMENT RECEIVED' on TSYS (MCC 5999 - Miscellaneous Retail, credential-on-file present, non-recurring). The customer states they want to dispute this transaction and has not indicated recognition or withdrawal of the dispute. Per Step 3 branch, since the transaction remains unrecognized/the customer wishes to initiate a dispute, the case proceeds to Step 4 to determine disputability (note: this transaction type is flagged as 'payment_unrecognized', which Step 4's table routes to the Misposted Payments procedure for Canadian Consumer Retail).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p22_payment_unrecognized_redirect, merchant=PAYMENT RECEIVED, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=payment_unrecognized, mcc=5999, credential_on_file=true, recurring=false",
+      "runtime_state.node_result.step_2 (no merchant credit found, unresolved)",
+      "customer statement: wants to dispute the $75.00 PAYMENT RECEIVED transaction"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "transaction_unrecognized_or_disputed"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is a 'PAYMENT RECEIVED' entry the customer does not recognize as a payment they made, classified as Payment Unrecognized. Per Step 4 table, this routes to the Misposted Payments procedure (PC0260) for Canadian Consumer Retail rather than a standard chargeback dispute.",
+    "outcome": "payment_unrecognized",
+    "evidence_refs": [
+      "runtime_state.transaction_type=payment_unrecognized",
+      "runtime_state.transaction_merchant=PAYMENT RECEIVED",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "payment_unrecognized_transaction_type"
+    ]
+  },
+  "node_result.step4_payment_unrecognized_action": {
+    "summary": "Since the disputed $75.00 CAD transaction is a 'PAYMENT RECEIVED' entry classified as Payment Unrecognized for a Canadian Consumer Retail customer, per Step 4 this cannot be processed as a standard chargeback dispute. The required action has been executed: the case is referred to the PC0260 - Misposted Payments procedure for investigation. The customer was advised that this type of unrecognized payment issue is handled through the misposted payment investigation process rather than the chargeback/dispute process, and the call/process ends here per policy.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type=payment_unrecognized",
+      "runtime_state.jurisdiction=Canadian Consumer",
+      "runtime_state.transaction_merchant=PAYMENT RECEIVED"
+    ],
+    "reason_codes": [
+      "payment_unrecognized_transaction_type",
+      "referred_to_pc0260_misposted_payments",
+      "canadian_consumer_retail"
+    ]
+  }
+}

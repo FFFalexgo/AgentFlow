@@ -1,0 +1,338 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_001641",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T00:16:41.901150Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:16:42.462996+00:00",
+      "completed_at": "2026-08-25T00:16:52.151441+00:00",
+      "result": {
+        "summary": "Caller authenticated as Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 authentication routing, Primary caller proceeds to Step 2 - Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38220,
+        "output_tokens": 349,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:16:52.172722+00:00",
+      "completed_at": "2026-08-25T00:17:00.682002+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for account accesses; no full or partial merchant credits were found for the Amazon transaction, so the dispute is not resolved by merchant credit. Proceed to Step 3 - Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37831,
+        "output_tokens": 271,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:17:00.730013+00:00",
+      "completed_at": "2026-08-25T00:17:15.304831+00:00",
+      "result": {
+        "summary": "Customer confirms the Amazon transaction, now posted at $32.99 CAD on June 15, 2026, is still disputed because the order never arrived. This is not a Debit Mastercard fraud case, and the customer explicitly wishes to continue disputing an unrecognized/unfulfilled transaction, so the case proceeds to disputability review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=32.99, date=2026-06-15, status=posted, system=TSYS, mcc=5999",
+          "node_result.step_2",
+          "Customer statement: 'the order never arrived'"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "goods_not_received"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p04_amazon_now_posted_full_resolution",
+          "transaction_merchant": "AMAZON",
+          "transaction_amount": 32.99,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 61366,
+        "output_tokens": 640,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:17:15.358206+00:00",
+      "completed_at": "2026-08-25T00:17:21.850742+00:00",
+      "result": {
+        "summary": "The Amazon transaction is a standard retail purchase (MCC 5999) for goods never received - it does not match any of the special transaction-type exclusions (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, identity check, airport lounge, retail-cash-advance, EBT, cheque, flash, reposted, or unrecognized payment). Proceed to fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_merchant",
+          "runtime_state.mcc_description",
+          "runtime_state.transaction_type"
+        ],
+        "reason_codes": [
+          "standard_merchant_dispute",
+          "goods_not_received"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19704,
+        "output_tokens": 429,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:17:21.901614+00:00",
+      "completed_at": "2026-08-25T00:17:27.487474+00:00",
+      "result": {
+        "summary": "This is a non-fraud merchant dispute: the customer authorized the Amazon purchase but the goods never arrived, which is a 'goods not received' scenario rather than an unauthorized/fraud transaction. Per Step 5, this falls under 'All other transactions (Non-fraud)' and must proceed to write-off guidelines assessment before Step 7 (Determine Chargeback Reason Code).",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "node_result.step_3",
+          "node_result.step_4",
+          "runtime_state.transaction_amount",
+          "runtime_state.card_network",
+          "runtime_state.processing_system",
+          "Customer statement: 'the order never arrived'"
+        ],
+        "reason_codes": [
+          "goods_not_received",
+          "non_fraud_merchant_dispute",
+          "not_unauthorized_transaction"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19608,
+        "output_tokens": 371,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:17:27.548926+00:00",
+      "completed_at": "2026-08-25T00:17:33.320157+00:00",
+      "result": {
+        "summary": "Non-fraud Mastercard/TSYS dispute for the Amazon transaction ($32.99, posted 2026-06-15, non-recurring). Since it is under $50, still appears on TSYS, and is not a recurring transaction, it qualifies for Smart Disputes automatic write-off after the Qualify Dispute task is completed, per the Write-off Guidelines.",
+        "outcome": "tsys_smart_dispute_writeoff",
+        "evidence_refs": [
+          "node_result.step_5",
+          "runtime_state.transaction_amount",
+          "runtime_state.recurring_transaction",
+          "runtime_state.processing_system",
+          "runtime_state.card_network",
+          "runtime_state.transaction_status"
+        ],
+        "reason_codes": [
+          "non_fraud_merchant_dispute",
+          "under_50_threshold",
+          "non_recurring",
+          "still_on_tsys"
+        ],
+        "state_updates": {
+          "transaction_amount": 32.99,
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "tsys_writeoff"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 20039,
+        "output_tokens": 379,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "tsys_writeoff",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T00:17:33.377098+00:00",
+      "completed_at": "2026-08-25T00:17:44.959544+00:00",
+      "result": {
+        "summary": "Confirmed the transaction is eligible for dispute with no existing claim, then created a Smart Disputes claim for the Amazon transaction ($32.99, posted 2026-06-15) and completed the Qualify Dispute action. The claim (reference SD-p04_amazon_now_posted_full_resolution) has been created and qualified, and Smart Disputes will now automatically write off the transaction per the non-fraud under-$50 TSYS write-off guideline.",
+        "evidence_refs": [
+          "check_dispute_eligibility result: eligible=true, existing_claim=false",
+          "complete_smart_dispute_writeoff result: created=true, qualified=true, handling=tsys_smart_dispute_writeoff, claim_reference=SD-p04_amazon_now_posted_full_resolution",
+          "node_result.writeoff_decision"
+        ],
+        "reason_codes": [
+          "non_fraud_merchant_dispute",
+          "under_50_threshold",
+          "non_recurring",
+          "still_on_tsys",
+          "claim_created",
+          "claim_qualified"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "complete_smart_dispute_writeoff": 1
+        },
+        "input_tokens": 61630,
+        "output_tokens": 540,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

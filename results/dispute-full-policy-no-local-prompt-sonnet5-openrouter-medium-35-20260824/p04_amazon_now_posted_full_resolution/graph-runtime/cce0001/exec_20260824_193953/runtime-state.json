@@ -1,0 +1,121 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per authentication routing table, Primary/Co-borrower callers proceed to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for the Amazon transaction; no full or partial merchant credit was found on any access, and the situation remains unresolved since the order never arrived. Proceeding to review the transaction details.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p04_amazon_now_posted_full_resolution",
+  "transaction_merchant": "AMAZON",
+  "transaction_amount": 32.99,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase_goods_not_received",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Reviewed the posted Amazon transaction ($32.99 CAD, June 15, 2026, TSYS, MCC 5999 Miscellaneous Retail, COF=true, non-recurring). The customer states the order never arrived, meaning the transaction remains unrecognized/unresolved as a valid charge and they wish to dispute it. No fraud indication - this is a non-fraud goods-not-received scenario. Proceeding to disputability review to determine chargeback eligibility.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p04_amazon_now_posted_full_resolution, merchant=AMAZON, amount=32.99, date=2026-06-15, status=posted, system=TSYS, mcc=5999",
+      "customer statement: 'the order never arrived'",
+      "node_result.step_2: no merchant credit found, situation unresolved"
+    ],
+    "reason_codes": [
+      "non_fraud_dispute",
+      "goods_not_received",
+      "order_never_arrived"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The Amazon transaction ($32.99, MCC 5999 Miscellaneous Retail) is a standard non-fraud goods-not-received dispute; it does not match any excluded category in Step 4 (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, reposted, or unrecognized payment). Routing to fraud/non-fraud classification step.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "node_result.step_2",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_merchant"
+    ],
+    "reason_codes": [
+      "non_fraud_dispute",
+      "goods_not_received",
+      "no_excluded_category_match"
+    ]
+  },
+  "dispute_classification": "non_fraud",
+  "node_result.step_5": {
+    "summary": "The transaction is a customer-authorized purchase (COF payment to Amazon) where goods were not received - this is not an unauthorized/fraud transaction under Step 5 criteria. It falls under 'All other transactions (Non-fraud)', so the dispute is classified as non-fraud and must proceed to write-off guideline assessment before Step 7 (chargeback reason code determination).",
+    "outcome": "non_fraud",
+    "evidence_refs": [
+      "node_result.step_3",
+      "node_result.step_4",
+      "runtime_state.transaction_type",
+      "runtime_state.credential_on_file"
+    ],
+    "reason_codes": [
+      "non_fraud_dispute",
+      "goods_not_received",
+      "transaction_authorized_by_customer"
+    ]
+  },
+  "node_result.writeoff_decision": {
+    "summary": "Transaction is a non-fraud TSYS Mastercard dispute (Amazon, $32.99, posted, goods not received, non-recurring). Since it is under $50, still on TSYS, and not recurring, it qualifies for Smart Disputes automatic write-off after Qualify Dispute task completion; a claim must still be created on Smart Disputes.",
+    "outcome": "tsys_smart_dispute_writeoff",
+    "evidence_refs": [
+      "node_result.step_5",
+      "runtime_state.transaction_amount",
+      "runtime_state.recurring_transaction",
+      "runtime_state.processing_system",
+      "runtime_state.card_network"
+    ],
+    "reason_codes": [
+      "non_fraud_dispute",
+      "tsys_mastercard",
+      "under_50_threshold",
+      "non_recurring"
+    ]
+  },
+  "node_result.tsys_writeoff": {
+    "summary": "Confirmed the transaction is eligible for dispute with no existing claim, then created a Smart Disputes claim for the $32.99 Amazon (goods not received) transaction and completed the Qualify Dispute task. The claim (reference SD-p04_amazon_now_posted_full_resolution) is now qualified for automatic write-off under the non-fraud TSYS Mastercard under-$50 write-off guideline, since the transaction is non-recurring and still on TSYS.",
+    "evidence_refs": [
+      "check_dispute_eligibility result: eligible=true, existing_claim=false",
+      "complete_smart_dispute_writeoff result: created=true, qualified=true, handling=tsys_smart_dispute_writeoff, claim_reference=SD-p04_amazon_now_posted_full_resolution",
+      "node_result.writeoff_decision"
+    ],
+    "reason_codes": [
+      "non_fraud_dispute",
+      "tsys_mastercard",
+      "under_50_threshold",
+      "non_recurring",
+      "smart_dispute_claim_created",
+      "qualify_dispute_completed"
+    ]
+  }
+}

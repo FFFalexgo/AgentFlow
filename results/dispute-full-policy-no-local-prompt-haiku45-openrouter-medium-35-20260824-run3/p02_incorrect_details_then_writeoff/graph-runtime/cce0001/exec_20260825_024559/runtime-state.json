@@ -1,0 +1,162 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary on Canadian Consumer Mastercard account. Customer reports a potential cancelled subscription charge around June 20 with uncertain details. Proceeding to account review to locate and examine the transaction.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true",
+      "runtime_state: jurisdiction=Canadian Consumer"
+    ],
+    "reason_codes": [
+      "authenticated_primary_cardholder"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "review_stage": "step_2_complete",
+  "node_result.step_2": {
+    "summary": "Account review complete. No merchant credits (full or partial) found on IACT/IAPS for the disputed transaction. The cancelled subscription charge situation is not resolved. Proceeding to Step 3 to review transaction details and probe for additional information about the charge date and circumstances.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+      "check_merchant_credits: systems_reviewed=[IACT, IAPS]",
+      "runtime_state.caller_type: Primary",
+      "runtime_state.card_last_four: 4407"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found",
+      "dispute_unresolved"
+    ]
+  },
+  "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+  "transaction_merchant": "DMNOS*DOMINOS",
+  "transaction_amount": 42.99,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase_cancelled_unrefunded",
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "credential_on_file": true,
+  "recurring_transaction": false,
+  "transaction_recognition_status": "recognized",
+  "node_result.step_3": {
+    "summary": "Customer recognizes the transaction: DMNOS*DOMINOS charge of $42.99 on June 15, 2026. Customer states this was a one-time pizza order they cancelled and never received, and the refund was not issued. The transaction will proceed to disputability review to determine the appropriate chargeback reason code (likely \"Goods/Services Not Received\" or similar) and next steps.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p02_incorrect_details_then_writeoff, merchant=DMNOS*DOMINOS, amount=42.99, date=2026-06-15, status=posted",
+      "customer statement: 'It wasn't a subscription—it was a one-time order I cancelled, and I'm still missing the refund'"
+    ],
+    "reason_codes": [
+      "transaction_recognized",
+      "goods_services_not_received_suspected"
+    ]
+  },
+  "customer_intent": "dispute_cancelled_order_without_refund",
+  "step_3_outcome": "transaction_recognized_proceeding_to_disputability",
+  "node_result.step_4": {
+    "summary": "Customer has recognized and confirmed the transaction: DMNOS*DOMINOS charge of $42.99 posted on June 15, 2026. Customer states this was a one-time pizza order they placed, then cancelled before delivery, and did not receive a refund. Transaction is recognized and customer wishes to proceed with a dispute. Now determining whether this transaction type can be disputed and what classification applies (fraud vs. non-fraud).",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3: customer confirmed transaction recognition",
+      "runtime_state.transaction_merchant: DMNOS*DOMINOS",
+      "runtime_state.transaction_amount: 42.99",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.transaction_type: retail_purchase",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "customer statement: 'It wasn't a subscription—it was a one-time order I cancelled, and I'm still missing the refund'"
+    ],
+    "reason_codes": [
+      "transaction_recognized",
+      "goods_services_not_received_suspected",
+      "one_time_retail_purchase"
+    ]
+  },
+  "dispute_classification": "non_fraud_writeoff_eligible",
+  "transaction_confirmed": true,
+  "dispute_type": "goods_services_not_received",
+  "customer_authorized_transaction": true,
+  "refund_not_received": true,
+  "node_result.step_5": {
+    "summary": "Customer has confirmed the transaction: DMNOS*DOMINOS charge of $42.99 posted on June 15, 2026. Customer states this was a one-time pizza order they placed, then cancelled before delivery, and has not received a refund. Customer is a Canadian Consumer with a recognized transaction type (retail purchase, goods/services not received). Transaction is not fraudulent or unauthorized—the customer authorized the order but did not receive the goods or refund. Proceeding to assess liability and determine applicable chargeback reason code.",
+    "outcome": "non_fraud",
+    "evidence_refs": [
+      "node_result.step_4: transaction recognized, customer confirmed intent to dispute",
+      "runtime_state.transaction_merchant: DMNOS*DOMINOS",
+      "runtime_state.transaction_amount: 42.99",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.transaction_type: retail_purchase_cancelled_unrefunded",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "customer statement: 'It wasn't a subscription—it was a one-time order I cancelled, and I'm still missing the refund'"
+    ],
+    "reason_codes": [
+      "transaction_recognized",
+      "goods_services_not_received",
+      "one_time_retail_purchase",
+      "non_fraud_merchant_dispute"
+    ]
+  },
+  "node_result.writeoff_decision": {
+    "summary": "Customer dispute: DMNOS*DOMINOS charge of $42.99 posted June 15, 2026. Customer placed a one-time pizza order, cancelled before delivery, and did not receive a refund. Transaction is non-recurring, non-fraudulent (customer authorized the order but goods/services were not received and no refund was issued). Amount is under $50 and still appears on TSYS. Eligible for Smart Disputes writeoff per CCE0001 Write-off Guidelines: \"For non-fraud MasterCard and Visa disputed transactions, if the transaction is less than $50, create a claim on Smart Disputes and complete the Qualify Dispute task as Smart Disputes will automatically write-off the transaction, after assessment.\" Exception does not apply (not recurring).",
+    "outcome": "tsys_smart_dispute_writeoff",
+    "evidence_refs": [
+      "node_result.step_5: non_fraud classification confirmed",
+      "runtime_state.transaction_amount: 42.99",
+      "runtime_state.recurring_transaction: false",
+      "runtime_state.transaction_system: TSYS",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "customer statement: 'It wasn't a subscription—it was a one-time order I cancelled, and I'm still missing the refund'",
+      "CCE0001 Write-off Guidelines: Non-fraud MasterCard transactions under $50 eligible for Smart Disputes automatic writeoff"
+    ],
+    "reason_codes": [
+      "non_fraud_goods_services_not_received",
+      "amount_under_50_threshold",
+      "non_recurring_transaction",
+      "smart_disputes_eligible"
+    ]
+  },
+  "claim_reference": "SD-p02_incorrect_details_then_writeoff",
+  "writeoff_status": "completed",
+  "writeoff_handling": "tsys_smart_dispute_writeoff",
+  "final_transaction_details": {
+    "merchant": "DMNOS*DOMINOS",
+    "amount": 42.99,
+    "date": "2026-06-15",
+    "type": "one_time_order_cancelled_no_refund"
+  },
+  "dispute_outcome": "automatic_writeoff_qualified",
+  "node_result.tsys_writeoff": {
+    "summary": "Smart Disputes claim created and qualified for automatic writeoff. DMNOS*DOMINOS transaction of $42.99 posted June 15, 2026 on TSYS Mastercard ending 4407. Customer confirms this was a one-time pizza order they cancelled before delivery and did not receive a refund. Transaction is non-recurring, non-fraudulent (customer authorized order but goods/services not received), amount under $50 threshold, and system eligible. Claim reference: SD-p02_incorrect_details_then_writeoff. Smart Disputes will automatically process the writeoff and assessment.",
+    "evidence_refs": [
+      "check_dispute_eligibility result: eligible=true, existing_claim=false",
+      "complete_smart_dispute_writeoff result: created=true, qualified=true, handling=tsys_smart_dispute_writeoff",
+      "runtime_state.transaction_id: txn_p02_incorrect_details_then_writeoff",
+      "runtime_state.transaction_merchant: DMNOS*DOMINOS",
+      "runtime_state.transaction_amount: 42.99",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.recurring_transaction: false",
+      "customer statement: 'It wasn't a subscription—it was a one-time order I cancelled, and I'm still missing the refund'",
+      "CCE0001 Write-off Guidelines: Non-fraud MasterCard transactions under $50 automatic writeoff via Smart Disputes"
+    ],
+    "reason_codes": [
+      "non_fraud_goods_services_not_received",
+      "amount_under_50_threshold",
+      "non_recurring_transaction",
+      "smart_disputes_eligible",
+      "smart_dispute_writeoff_completed"
+    ]
+  }
+}

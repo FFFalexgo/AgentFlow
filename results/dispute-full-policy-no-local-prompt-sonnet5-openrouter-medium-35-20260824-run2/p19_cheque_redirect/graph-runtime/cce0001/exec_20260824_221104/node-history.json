@@ -1,0 +1,269 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_221104",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T22:11:04.451961Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:11:04.693754+00:00",
+      "completed_at": "2026-08-24T22:11:17.092202+00:00",
+      "result": {
+        "summary": "Caller authenticated as Primary accountholder (Canadian Consumer, Mastercard TSYS credit card ending 4407). Per Step 1 routing table, Primary/Co-borrower/POA callers proceed to Step 2 – Review Account. Caller may continue to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "get_customer_context": 2
+        },
+        "input_tokens": 57573,
+        "output_tokens": 399,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:11:17.105741+00:00",
+      "completed_at": "2026-08-24T22:11:25.149788+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS for the account and no full or partial merchant credits were found for the disputed CAD 75.00 transaction, so the situation remains unresolved. Proceeding to Step 3 – Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37870,
+        "output_tokens": 263,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:11:25.189215+00:00",
+      "completed_at": "2026-08-24T22:11:46.977103+00:00",
+      "result": {
+        "summary": "Customer wants to dispute a CAD 75.00 'CREDIT CARD CHEQUE' transaction dated June 15, 2026 (TSYS, posted, MCC 5999 Miscellaneous Retail, COF on file, non-recurring). Customer has not stated recognition of the transaction and wishes to proceed with a dispute, so per Step 3 branch the case moves to Step 4 to determine if the transaction can be disputed (cheque-type transactions have special handling).",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p19_cheque_redirect, merchant=CREDIT CARD CHEQUE, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=cheque, mcc=5999, credential_on_file=true, recurring=false",
+          "node_result.step_2: no merchant credit found, situation unresolved",
+          "customer statement: wants to dispute the CAD 75.00 transaction"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "transaction_unresolved"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p19_cheque_redirect",
+          "transaction_merchant": "CREDIT CARD CHEQUE",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "cheque",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 61886,
+        "output_tokens": 1187,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:11:47.027748+00:00",
+      "completed_at": "2026-08-24T22:11:52.755304+00:00",
+      "result": {
+        "summary": "The disputed item is a CREDIT CARD CHEQUE transaction (CAD 75.00, Mastercard TSYS). Per Step 4 routing table, cheque transactions must be referred to the Web IR - Cheque Retrieval (CCE0075) procedure rather than processed as a standard dispute.",
+        "outcome": "cheque",
+        "evidence_refs": [
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "transaction_type_cheque"
+        ],
+        "state_updates": {
+          "transaction_type": "cheque"
+        }
+      },
+      "next_nodes": [
+        "step4_cheque_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19818,
+        "output_tokens": 266,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_cheque_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-24T22:11:52.788303+00:00",
+      "completed_at": "2026-08-24T22:12:01.405391+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39675,
+        "output_tokens": 412,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.1\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='referred_to_CCE0075', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-24T22:12:01.405391+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step4_cheque_action",
+      "attempt": 2,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T22:12:01.487150+00:00",
+      "completed_at": "2026-08-24T22:12:05.337466+00:00",
+      "result": {
+        "summary": "The disputed CAD 75.00 'CREDIT CARD CHEQUE' transaction cannot be processed as a standard credit card dispute. Per Step 4 of CCE0001, cheque transactions (not applicable to Visa) must be referred to the Web IR - Cheque Retrieval procedure (CCE0075). This referral action has been completed and the case is closed per this path.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant"
+        ],
+        "reason_codes": [
+          "transaction_type_cheque",
+          "referred_to_cheque_retrieval"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19866,
+        "output_tokens": 220,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

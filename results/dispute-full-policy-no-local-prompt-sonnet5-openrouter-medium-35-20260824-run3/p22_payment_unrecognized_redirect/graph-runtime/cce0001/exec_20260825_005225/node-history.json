@@ -1,0 +1,241 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_005225",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T00:52:25.755636Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:52:25.951994+00:00",
+      "completed_at": "2026-08-25T00:52:34.223460+00:00",
+      "result": {
+        "summary": "Caller is authenticated as the Primary cardholder on a Canadian Consumer Mastercard credit card ending 4407 (TSYS). Per Step 1 of the authentication matrix, Primary caller type proceeds directly to Step 2 (Review Account). Continuing to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context"
+        ],
+        "reason_codes": [
+          "primary_caller",
+          "authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38228,
+        "output_tokens": 290,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:52:34.230477+00:00",
+      "completed_at": "2026-08-25T00:52:41.779367+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TSYS for all accesses; no full or partial merchant credits were found for the disputed $75.00 transaction, so there is nothing resolving the customer's concern. Proceeding to Step 3 (Review Transaction) is warranted.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37735,
+        "output_tokens": 228,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:52:41.800584+00:00",
+      "completed_at": "2026-08-25T00:53:05.938504+00:00",
+      "result": {
+        "summary": "Located the disputed $75.00 CAD transaction ('PAYMENT RECEIVED', TSYS, posted June 15, 2026, MCC 5999 Miscellaneous Retail, COF true, non-recurring, type payment_unrecognized). The customer has not stated they now recognize this transaction and continues to wish to dispute it, so per Step 3's branch this remains a dispute-in-progress and moves forward for disputability review (where the Payment Unrecognized handling applies).",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result txn_p22_payment_unrecognized_redirect",
+          "node_result.step_2"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "transaction_type_payment_unrecognized"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p22_payment_unrecognized_redirect",
+          "transaction_merchant": "PAYMENT RECEIVED",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "payment_unrecognized",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 62122,
+        "output_tokens": 1477,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:53:05.958501+00:00",
+      "completed_at": "2026-08-25T00:53:10.848001+00:00",
+      "result": {
+        "summary": "The disputed item is a payment/posting labeled 'PAYMENT RECEIVED' rather than a merchant purchase, matching the 'Payment Unrecognized' row in Step 4. Per policy, this routes to the Misposted Payments procedure (PC0260) for Canadian Consumer Retail rather than continuing through the standard fraud/non-fraud dispute path. This identifies the transaction-type route only; the referral/investigation itself has not been completed.",
+        "outcome": "payment_unrecognized",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant"
+        ],
+        "reason_codes": [
+          "transaction_type_payment_unrecognized",
+          "non_disputable_via_chargeback"
+        ],
+        "state_updates": {
+          "transaction_type": "payment_unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step4_payment_unrecognized_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19605,
+        "output_tokens": 283,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_payment_unrecognized_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T00:53:10.880005+00:00",
+      "completed_at": "2026-08-25T00:53:21.022842+00:00",
+      "result": {
+        "summary": "Since the disputed $75.00 item posted as 'PAYMENT RECEIVED' rather than a merchant transaction, this is a Payment Unrecognized case. Per Step 4 of CCE0001, this cannot be disputed via the standard chargeback/fraud process. As a Canadian Consumer Retail customer, the case has been referred to the Misposted Payments procedure (PC0260) for investigation, and the standard dispute workflow ends here. The customer was informed their case is being handled under the payment investigation process rather than a chargeback.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "runtime_state.jurisdiction",
+          "runtime_state.card_product"
+        ],
+        "reason_codes": [
+          "transaction_type_payment_unrecognized",
+          "non_disputable_via_chargeback",
+          "referred_pc0260"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39428,
+        "output_tokens": 524,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

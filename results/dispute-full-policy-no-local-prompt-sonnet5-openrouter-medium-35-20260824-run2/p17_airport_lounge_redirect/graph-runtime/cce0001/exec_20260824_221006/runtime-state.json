@@ -1,0 +1,83 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary cardholder, so per Step 1 authentication table this route proceeds to account review (Step 2).",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS for all accesses on the account; no full or partial merchant credits were found for the $75.00 DRAGONPASS transaction, so the situation remains unresolved and the dispute process should continue to Step 3 (Review Transaction).",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p17_airport_lounge_redirect",
+  "transaction_merchant": "DRAGONPASS",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "airport_lounge",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wishes to dispute the $75.00 DRAGONPASS transaction. This is a Mastercard Travel Pass/Visa Airport Companion airport lounge charge billed under DragonPass, posted on TSYS with MCC 5999 (Miscellaneous Retail) and credential-on-file present. The customer has not indicated recognition of the charge and wants it disputed, so per Step 3 branch logic this proceeds to disputability review (Step 4), where the airport lounge exception applies.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: txn_p17_airport_lounge_redirect",
+      "node_result.step_2",
+      "runtime_state.card_network",
+      "runtime_state.card_product"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "transaction_still_unrecognized"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The DRAGONPASS transaction is billed for Mastercard Travel Pass/Visa Airport Companion airport lounge access. Per Step 4, this type of transaction cannot be disputed; the customer should be referred to Cards Customer Service.",
+    "outcome": "airport_lounge",
+    "evidence_refs": [
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "airport_lounge_merchant_match",
+      "dragonpass_billing_identified"
+    ]
+  },
+  "node_result.step4_airport_lounge_action": {
+    "summary": "The $75.00 DRAGONPASS charge is a Mastercard Travel Pass/Airport Companion lounge transaction, which per policy Step 4 cannot be disputed through Dispute Consultation. The customer has been referred to Cards Customer Service to address this transaction, and the case is closed on this path.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type"
+    ],
+    "reason_codes": [
+      "airport_lounge_merchant_match",
+      "dragonpass_billing_identified",
+      "non_disputable_transaction"
+    ]
+  }
+}

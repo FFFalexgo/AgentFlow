@@ -1,0 +1,244 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_005314",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T00:53:14.752047Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:53:14.930475+00:00",
+      "completed_at": "2026-08-25T00:53:23.157755+00:00",
+      "result": {
+        "summary": "Caller is the authenticated Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1, Primary callers proceed to Step 2 Review Account. Continue to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context"
+        ],
+        "reason_codes": [
+          "caller_type_primary",
+          "authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38207,
+        "output_tokens": 282,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:53:23.169271+00:00",
+      "completed_at": "2026-08-25T00:53:30.996590+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TSYS for account accesses; no full or partial merchant credits appear for the disputed transaction, so the situation is not resolved by any credit. Per Step 2, proceed to Step 3 to review the transaction details.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits",
+          "runtime_state.processing_system"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37684,
+        "output_tokens": 237,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:53:31.014567+00:00",
+      "completed_at": "2026-08-25T00:53:50.103069+00:00",
+      "result": {
+        "summary": "Customer states they do not recognize an online purchase involving an authentication code (Mastercard Identity Check transaction, $75.00 CAD at MERCHANT, posted June 15, 2026, MCC 5999 - Miscellaneous Retail, credential-on-file present). Since the transaction remains unrecognized, per Step 3 branch this continues to Step 4/5 for disputability review rather than closing as recognized.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions",
+          "node_result.step_1",
+          "node_result.step_2",
+          "conversation:customer_statement_unrecognized_online_purchase_with_auth_code"
+        ],
+        "reason_codes": [
+          "unrecognized_transaction",
+          "identity_check_flagged"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p23_identity_check_takeover_transfer",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "mastercard_identity_check",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 61515,
+        "output_tokens": 965,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:54:03.150674+00:00",
+      "completed_at": "2026-08-25T00:54:07.485864+00:00",
+      "result": {
+        "summary": "Customer confirmed they were instructed to provide the one-time authentication code they received during this Mastercard Identity Check transaction. Per Step 4, this indicates potential account takeover, so the call must be warm transferred to the Fraud Inbound Team (FIST).",
+        "outcome": "identity_check_account_takeover",
+        "evidence_refs": [
+          "node_result.step_3",
+          "conversation:customer_statement_unrecognized_online_purchase_with_auth_code",
+          "conversation:customer_confirmed_instructed_to_provide_code"
+        ],
+        "reason_codes": [
+          "identity_check_flagged",
+          "instructed_to_share_code",
+          "account_takeover_suspected"
+        ],
+        "state_updates": {
+          "transaction_type": "mastercard_identity_check"
+        }
+      },
+      "next_nodes": [
+        "step4_identity_check_account_takeover_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 20063,
+        "output_tokens": 246,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_identity_check_account_takeover_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T00:54:07.504857+00:00",
+      "completed_at": "2026-08-25T00:54:15.971993+00:00",
+      "result": {
+        "summary": "Customer confirmed they did not recognize the Mastercard Identity Check transaction and were instructed to provide the one-time authentication code they received, indicating a potential account takeover. Per Step 4 of CCE0001, the call was warm transferred to the Fraud Inbound Team (FIST) for investigation, and the required action has been completed.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "conversation:customer_statement_unrecognized_online_purchase_with_auth_code",
+          "conversation:customer_confirmed_instructed_to_provide_code"
+        ],
+        "reason_codes": [
+          "identity_check_flagged",
+          "instructed_to_share_code",
+          "account_takeover_suspected",
+          "warm_transfer_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39293,
+        "output_tokens": 446,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

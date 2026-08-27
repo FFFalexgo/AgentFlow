@@ -1,0 +1,230 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_220546",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T22:05:46.123669Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:05:46.395956+00:00",
+      "completed_at": "2026-08-24T22:06:01.299834+00:00",
+      "result": {
+        "summary": "Caller is authenticated as the Primary accountholder (Alex Morgan) on a Canadian Consumer Debit Mastercard ending 4407, processed on TSYS. Per Step 1 of CCE0001, Primary callers proceed directly to Step 2 (Review Account).",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context"
+        ],
+        "reason_codes": [
+          "primary_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Debit Mastercard",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "get_customer_context": 2
+        },
+        "input_tokens": 57645,
+        "output_tokens": 448,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:06:01.312123+00:00",
+      "completed_at": "2026-08-24T22:06:09.506786+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TSYS for all accesses on the Debit Mastercard account ending 4407; no full or partial merchant credits were found, so the dispute remains unresolved and should proceed to Step 3 (Review Transaction).",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37705,
+        "output_tokens": 225,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-24T22:06:09.545849+00:00",
+      "completed_at": "2026-08-24T22:06:33.502432+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 20077,
+        "output_tokens": 2265,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: search_transactions",
+          "at": "2026-08-24T22:06:33.502432+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:06:33.523965+00:00",
+      "completed_at": "2026-08-24T22:06:55.335971+00:00",
+      "result": {
+        "summary": "Customer, the authenticated Primary accountholder, states they do not recognize a $75.00 retail purchase posted June 15, 2026 on their Debit Mastercard ending 4407 (TSYS, MCC 5999 Miscellaneous Retail, credential-on-file, non-recurring). Per CCE0001 Step 3 note and the Important Reminders section, potential fraud on Debit Cards cannot be processed by Dispute Consultation; this unrecognized transaction must be transferred back to Everyday Banking (or Business Banking, based on product) rather than continuing the dispute intake workflow.",
+        "outcome": "debit_mastercard_fraud_transfer_end",
+        "evidence_refs": [
+          "search_transactions result: txn_p10_debit_mastercard_fraud_transfer",
+          "runtime_state.card_product",
+          "runtime_state.processing_system",
+          "conversation: customer states unrecognized purchase on Debit Mastercard"
+        ],
+        "reason_codes": [
+          "potential_fraud_debit_mastercard",
+          "transfer_to_banking_team"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p10_debit_mastercard_fraud_transfer",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step3_debit_mastercard_fraud_transfer_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 41673,
+        "output_tokens": 1677,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step3_debit_mastercard_fraud_transfer_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T22:06:55.367921+00:00",
+      "completed_at": "2026-08-24T22:07:04.340637+00:00",
+      "result": {
+        "summary": "Since this is a potential fraud claim on a Debit Mastercard, per CCE0001 policy Dispute Consultation cannot process it. The call has been transferred back to Everyday Banking for handling as a potential fraud transaction on the Debit Mastercard ending 4407.",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.card_product",
+          "runtime_state.processing_system",
+          "conversation: customer states unrecognized purchase on Debit Mastercard"
+        ],
+        "reason_codes": [
+          "potential_fraud_debit_mastercard",
+          "transfer_to_banking_team"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39036,
+        "output_tokens": 435,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

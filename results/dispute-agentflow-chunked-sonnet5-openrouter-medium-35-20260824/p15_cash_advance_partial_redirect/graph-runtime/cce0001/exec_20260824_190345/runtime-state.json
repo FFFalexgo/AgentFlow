@@ -1,0 +1,84 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller context retrieved: Alex Morgan is authenticated as the Primary cardholder on a Canadian Consumer Mastercard credit card ending 4407 (TSYS). Per JA0628, Primary/Co-borrower/POA callers proceed to Step 2 - Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the CAD 75.00 ATM CASH ADVANCE dispute. No full or partial merchant credits were found, so the situation is not resolved by credits. Proceeding to Step 3 for transaction review.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p15_cash_advance_partial_redirect",
+  "transaction_merchant": "ATM CASH ADVANCE",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "cash_advance_partial",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the disputed transaction: ATM CASH ADVANCE, CAD 75.00, posted June 15, 2026 (TSYS, MCC 5999 Miscellaneous Retail, COF flag true, not recurring). This is a Credit Card product, not a Debit Mastercard, so the fraud-transfer path does not apply. The customer explicitly wants to dispute this cash advance and has not indicated it is now recognized or withdrawn, so per Step 3 branch this routes to Step 4 for disputability review.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p15_cash_advance_partial_redirect, merchant=ATM CASH ADVANCE, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=cash_advance_partial, mcc=5999, mcc_description=Miscellaneous Retail, credential_on_file=true, recurring=false",
+      "runtime_state.card_product",
+      "customer statement: 'I want to dispute a CAD 75.00 transaction shown as ATM CASH ADVANCE.'"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "credit_card_not_debit"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "This is a Cash Advance - Partial/No Funds Received transaction type (ATM CASH ADVANCE, CAD 75.00, unrecognized/disputed cash advance). Per Step 4 table, this routes to the Cash Advance Disputes/Partial or No Funds Received procedure (CCE0004) rather than proceeding to fraud classification.",
+    "outcome": "cash_advance_partial",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount"
+    ],
+    "reason_codes": [
+      "cash_advance_partial_no_funds"
+    ]
+  },
+  "node_result.step4_cash_advance_partial_action": {
+    "summary": "The CAD 75.00 ATM CASH ADVANCE dispute (posted 2026-06-15, TSYS) has been referred per policy to the Cash Advance Disputes/Partial or No Funds Received procedure (CCE0004). This action was executed successfully, and the process ends here per Step 4 routing.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "runtime_state.transaction_date",
+      "end_with_execute_policy_action result: action_id=refer_cash_advance_cce0004, completed=true"
+    ],
+    "reason_codes": [
+      "cash_advance_partial_no_funds",
+      "referred_to_cce0004"
+    ]
+  }
+}

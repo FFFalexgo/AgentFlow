@@ -1,0 +1,142 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_002039",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T00:20:39.971436Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:20:40.836095+00:00",
+      "completed_at": "2026-08-25T00:20:55.962705+00:00",
+      "result": {
+        "summary": "Caller authenticated as Primary accountholder (Alex Morgan) on a Canadian Consumer Mastercard credit card ending 4407, processed on TSYS. Per Step 1 of CCE0001, Primary caller type routes to Step 2 (Review Account) to check for merchant credit resolving the disputed charge. Proceeding to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "get_customer_context": 2
+        },
+        "input_tokens": 57563,
+        "output_tokens": 439,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:20:55.981050+00:00",
+      "completed_at": "2026-08-25T00:21:05.599092+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for the account and found a full merchant credit was posted. Confirmed with the customer's situation that this credit resolved the disputed transaction, so per Step 2 the case is closed by asking whether concerns were addressed.",
+        "outcome": "resolved_end",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=true, partial_credit_found=false, situation_resolved=true, systems_reviewed=[IACT, IAPS]",
+          "node_result.step_1"
+        ],
+        "reason_codes": [
+          "full_merchant_credit_resolves_dispute"
+        ],
+        "state_updates": {
+          "merchant_credit_found": true,
+          "merchant_credit_resolved": true
+        }
+      },
+      "next_nodes": [
+        "step2_resolved_credit_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37903,
+        "output_tokens": 291,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step2_resolved_credit_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T00:21:05.648213+00:00",
+      "completed_at": "2026-08-25T00:21:16.250271+00:00",
+      "result": {
+        "summary": "Confirmed via prior account review (Step 2) that a full merchant credit was already posted to the account and resolved the disputed transaction on card ending 4407. Per CCE0001 Step 2, this closes the case: the agent should tell the customer, 'Yes, we can confirm the refund/credit from the merchant has already posted to your account and resolved this transaction.' The closing action has been executed and the case is now ended.",
+        "evidence_refs": [
+          "node_result.step_2",
+          "runtime_state.merchant_credit_found",
+          "runtime_state.merchant_credit_resolved"
+        ],
+        "reason_codes": [
+          "full_merchant_credit_resolves_dispute",
+          "terminal_action_executed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 38296,
+        "output_tokens": 518,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

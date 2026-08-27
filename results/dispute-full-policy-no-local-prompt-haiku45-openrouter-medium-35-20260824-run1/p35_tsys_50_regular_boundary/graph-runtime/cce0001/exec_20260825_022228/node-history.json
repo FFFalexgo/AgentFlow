@@ -1,0 +1,371 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_022228",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:22:28.659402Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:22:28.744352+00:00",
+      "completed_at": "2026-08-25T02:22:33.596098+00:00",
+      "result": {
+        "summary": "Primary cardholder authenticated and eligible to proceed with dispute. Authorization confirmed for account review of the CAD 50.00 transaction.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result - caller_type: Primary",
+          "get_customer_context result - authenticated: true",
+          "get_customer_context result - jurisdiction: Canadian Consumer",
+          "get_customer_context result - card_network: Mastercard",
+          "get_customer_context result - card_product: Credit Card",
+          "get_customer_context result - card_last_four: 4407",
+          "get_customer_context result - system: TSYS"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27049,
+        "output_tokens": 341,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:22:33.605439+00:00",
+      "completed_at": "2026-08-25T02:22:38.589035+00:00",
+      "result": {
+        "summary": "No merchant credits found on the account. The CAD 50.00 transaction remains unresolved. Proceeding to transaction review and dispute evaluation.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result - full_credit_found: false",
+          "check_merchant_credits result - partial_credit_found: false",
+          "check_merchant_credits result - situation_resolved: false",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "node_result.step_1 - Primary cardholder authenticated"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false,
+          "dispute_amount": "CAD 50.00",
+          "transaction_status": "requires_further_investigation"
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26700,
+        "output_tokens": 306,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:22:38.608630+00:00",
+      "completed_at": "2026-08-25T02:22:44.225835+00:00",
+      "result": {
+        "summary": "Transaction found: CAD 50.00 purchase at MERCHANT on June 15, 2026 (Miscellaneous Retail, MCC 5999). Is this the transaction you wish to dispute? Please confirm whether you recognize this merchant and whether the transaction was authorized by you.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result - transaction_id: txn_p35_tsys_50_regular_boundary",
+          "search_transactions result - merchant: MERCHANT",
+          "search_transactions result - amount: 50.0 CAD",
+          "search_transactions result - date: June 15, 2026",
+          "search_transactions result - mcc_description: Miscellaneous Retail",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "node_result.step_2 - no merchant credit found"
+        ],
+        "reason_codes": [
+          "transaction_located_awaiting_recognition_status"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p35_tsys_50_regular_boundary",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 50.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28628,
+        "output_tokens": 515,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:22:44.243842+00:00",
+      "completed_at": "2026-08-25T02:22:47.985037+00:00",
+      "result": {
+        "summary": "Customer wishes to dispute a CAD 50.00 purchase. Based on Step 3 outcome, the transaction has been located (MERCHANT, June 15, 2026, MCC 5999 - Miscellaneous Retail). Proceeding to Step 4 to determine if this transaction type can be disputed or requires redirection.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.dispute_amount: CAD 50.00",
+          "runtime_state.transaction_id: txn_p35_tsys_50_regular_boundary",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.transaction_type: retail_purchase",
+          "node_result.step_3 - transaction located and under review"
+        ],
+        "reason_codes": [
+          "transaction_type_requires_step_4_evaluation"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "dispute_confirmed": true
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14235,
+        "output_tokens": 356,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:23:03.547173+00:00",
+      "completed_at": "2026-08-25T02:23:07.649667+00:00",
+      "result": {
+        "summary": "Customer disputes CAD 50.00 transaction as non-fraud due to a service problem with merchant (MERCHANT, June 15, 2026, MCC 5999). As a Canadian Consumer on Mastercard, this dispute qualifies for chargeback processing. The transaction is under the 90-day timeframe for Mastercard disputes. Customer has authorized the transaction but disputes the service quality. Proceeding with non-fraud merchant dispute workflow: chargeback reason code determination, timeframe confirmation, contact information collection, claim creation, dispute resolution form completion, and mandatory disclosures.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "runtime_state.dispute_amount: CAD 50.00",
+          "runtime_state.transaction_id: txn_p35_tsys_50_regular_boundary",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS",
+          "conversation - customer confirms authorization and service problem with merchant"
+        ],
+        "reason_codes": [
+          "non_fraud_service_dispute",
+          "canadian_consumer_merchant_dispute",
+          "chargeback_eligible"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud",
+          "dispute_type": "merchant_service_issue",
+          "dispute_stage": "chargeback_reason_determination"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15574,
+        "output_tokens": 465,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:23:07.671642+00:00",
+      "completed_at": "2026-08-25T02:23:14.042915+00:00",
+      "result": {
+        "summary": "Non-fraud merchant service dispute: CAD 50.00 TSYS Mastercard transaction, Canadian Consumer, non-recurring, within timeframe, and under the Smart Dispute write-off threshold. Per CCE0001 Write-off Guidelines, non-recurring non-fraud Mastercard transactions under $50 that still appear on TSYS qualify for automatic write-off via Smart Disputes processing.",
+        "outcome": "tsys_smart_dispute_writeoff",
+        "evidence_refs": [
+          "runtime_state.dispute_amount: CAD 50.00",
+          "runtime_state.transaction_amount: 50.0",
+          "runtime_state.dispute_classification: non_fraud",
+          "runtime_state.recurring_transaction: false",
+          "runtime_state.transaction_status: posted",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "CCE0001 Write-off Guidelines - Section: Write-off Guidelines, Paragraph: For non-fraud MasterCard and Visa disputed transactions, if the transaction is less than $50, create a claim on Smart Disputes and complete the Qualify Dispute task as Smart Disputes will automatically write-off the transaction, after assessment.",
+          "CCE0001 Write-off Guidelines - Exception note: Write-offs are not available for any re-occurring transactions regardless of amount",
+          "conversation - customer authorized transaction and disputes merchant service quality",
+          "node_result.step_5 - dispute classified as non_fraud"
+        ],
+        "reason_codes": [
+          "non_fraud_merchant_service_dispute",
+          "transaction_under_50_cad",
+          "non_recurring_transaction",
+          "tsys_mastercard_system",
+          "canadian_consumer_jurisdiction",
+          "smart_dispute_writeoff_eligible"
+        ],
+        "state_updates": {
+          "transaction_amount": 50.0,
+          "recurring_transaction": false,
+          "dispute_classification": "non_fraud",
+          "dispute_type": "merchant_service_issue",
+          "writeoff_route_determined": true,
+          "writeoff_reason": "Smart Dispute automatic write-off - non-recurring TSYS Mastercard under $50 threshold"
+        }
+      },
+      "next_nodes": [
+        "tsys_writeoff"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14697,
+        "output_tokens": 629,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "tsys_writeoff",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:23:14.063903+00:00",
+      "completed_at": "2026-08-25T02:23:17.653995+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "complete_smart_dispute_writeoff": 1
+        },
+        "input_tokens": 30092,
+        "output_tokens": 114,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invocation_error",
+          "message": "Smart Disputes write-off requires a non-recurring amount under $50.",
+          "at": "2026-08-25T02:23:17.653995+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

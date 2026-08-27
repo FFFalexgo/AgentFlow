@@ -1,0 +1,84 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1, Primary caller type routes directly to Step 2 - Review Account, so the caller may proceed to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+      "Policy Step 1 table: Primary, Co-borrower, Power of Attorney (POA) -> Go to Step 2"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account; no full or partial merchant credits were found for the disputed $75.00 ONGUARD transaction, so the dispute is not resolved by any credit and should proceed to the next step for transaction review.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p14_onguard_redirect",
+  "transaction_merchant": "ONGUARD",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "onguard",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wishes to dispute the CAD 75.00 ONGUARD transaction and has not indicated they now recognize it or wish to withdraw the dispute. This is not a Debit Mastercard, so no fraud transfer is warranted. Per Step 3 branch, since the transaction is still unrecognized/disputed, route to Step 4 (disputability review) where OnGuard-specific handling will apply.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: txn_p14_onguard_redirect, ONGUARD, CAD 75.00, 2026-06-15, posted, TSYS, mcc 5999 Miscellaneous Retail, COF=true, recurring=false",
+      "Customer statement: 'I want to dispute a CAD 75.00 transaction shown as ONGUARD.'",
+      "node_result.step_2: no merchant credit found/resolved"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "not_debit_mastercard"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The transaction merchant is identified as ONGUARD, a merchant with billing safeguards. Per policy, we cannot open a dispute for an OnGuard transaction; the customer must be referred directly to OnGuard at 1 (866) 327-3078.",
+    "outcome": "onguard",
+    "evidence_refs": [
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "onguard_merchant_match"
+    ]
+  },
+  "node_result.step4_onguard_action": {
+    "summary": "Per policy Step 4, disputes cannot be opened for OnGuard transactions. The customer was informed we cannot dispute the CAD 75.00 ONGUARD charge dated 2026-06-15 and was referred directly to OnGuard at 1 (866) 327-3078 to resolve the matter. No claim was created; the account was noted accordingly and the call concludes here.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "runtime_state.transaction_date",
+      "end_with_execute_policy_action result: action_id=refer_onguard, completed=true"
+    ],
+    "reason_codes": [
+      "onguard_merchant_match",
+      "dispute_not_permitted",
+      "referred_to_merchant"
+    ]
+  }
+}

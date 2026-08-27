@@ -1,0 +1,233 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_025315",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:53:15.705010Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:53:15.876080+00:00",
+      "completed_at": "2026-08-25T02:53:21.800352+00:00",
+      "result": {
+        "summary": "Flash transactions cannot be disputed through the chargeback process. You must contact Everyday Banking to address this transaction. A Flash transaction is a non-chargeable transaction type under Mastercard rules.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "Policy CCE0001 Step 4 — Determine if the Transactions Can Be Disputed — Flash transaction row",
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, processing_system=TSYS"
+        ],
+        "reason_codes": [
+          "flash_transaction_non_disputable"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27059,
+        "output_tokens": 318,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:53:21.834614+00:00",
+      "completed_at": "2026-08-25T02:53:30.010512+00:00",
+      "result": {
+        "summary": "No merchant credits found. However, this transaction cannot be disputed through the chargeback process because it is a Flash transaction, which is a non-chargeable transaction type under Mastercard rules. You will need to contact Everyday Banking to address this transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false",
+          "Policy CCE0001 Step 4 — Determine if the Transactions Can Be Disputed — Flash transaction row",
+          "node_result.step_1: Flash transactions cannot be disputed through the chargeback process"
+        ],
+        "reason_codes": [
+          "flash_transaction_non_disputable",
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false,
+          "transaction_type": "flash",
+          "transaction_amount_cad": 75.0
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26668,
+        "output_tokens": 318,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:53:30.027076+00:00",
+      "completed_at": "2026-08-25T02:53:36.424384+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28637,
+        "output_tokens": 480,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "Decide outcome must be one of: continue_to_disputability_review, recognized_or_withdrawn_end, debit_mastercard_fraud_transfer_end.",
+          "at": "2026-08-25T02:53:36.424384+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:53:36.445384+00:00",
+      "completed_at": "2026-08-25T02:53:39.039776+00:00",
+      "result": {
+        "summary": "This Flash transaction cannot be disputed through the chargeback process. Flash transactions are non-chargeable transaction types under Mastercard rules. You will need to contact Everyday Banking to address this transaction directly.",
+        "outcome": "recognized_or_withdrawn_end",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p20_flash_redirect, merchant=FLASH TRANSACTION, amount=75.0 CAD, status=posted, type=flash",
+          "Policy CCE0001 Step 4 — Determine if the Transactions Can Be Disputed — Flash transaction row",
+          "runtime_state.node_result.step_2: Flash transactions cannot be disputed through the chargeback process"
+        ],
+        "reason_codes": [
+          "flash_transaction_non_disputable"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p20_flash_redirect",
+          "transaction_merchant": "FLASH TRANSACTION",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "flash",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step3_recognized_or_withdrawn_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15205,
+        "output_tokens": 396,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step3_recognized_or_withdrawn_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:53:39.060853+00:00",
+      "completed_at": "2026-08-25T02:53:44.842157+00:00",
+      "result": {
+        "summary": "This Flash transaction cannot be disputed through the chargeback process. Flash transactions are non-chargeable transaction types under Mastercard rules. Please contact Everyday Banking to address this CAD 75.00 transaction directly. They will be able to assist you with options available for this transaction type.",
+        "evidence_refs": [
+          "Policy CCE0001 Step 4 — Determine if the Transactions Can Be Disputed — Flash transaction row",
+          "runtime_state.node_result.step_3: Flash transaction cannot be disputed through chargeback process",
+          "runtime_state.transaction_type: flash",
+          "runtime_state.transaction_amount_cad: 75.0"
+        ],
+        "reason_codes": [
+          "flash_transaction_non_disputable"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 27799,
+        "output_tokens": 417,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

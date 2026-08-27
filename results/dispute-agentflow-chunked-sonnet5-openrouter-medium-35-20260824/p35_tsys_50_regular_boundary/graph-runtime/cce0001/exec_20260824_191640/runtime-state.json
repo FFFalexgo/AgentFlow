@@ -1,0 +1,114 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller identified as authenticated Primary account holder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per JA0628 matrix, Primary customers proceed to Step 2 account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the CAD 50.00 disputed purchase. No full or partial merchant credits were found on the account, so the situation remains unresolved. Proceeding per policy to Step 3 review of the transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p35_tsys_50_regular_boundary",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 50.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the CAD 50.00 transaction (posted 2026-06-15, TSYS, MCC 5999 Miscellaneous Retail, credential-on-file present, non-recurring retail purchase). Card product is a Mastercard Credit Card, not a Debit Mastercard, so no transfer to Banking is required. Customer explicitly states they want to dispute this purchase, so per Step 3 branch the transaction remains disputed and we proceed to Step 4 disputability review.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions",
+      "runtime_state.card_product",
+      "node_result.step_2"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "not_debit_mastercard"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed CAD 50.00 transaction is a standard retail purchase at a Miscellaneous Retail merchant (MCC 5999), non-recurring, with no indication of BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, reposted, or unrecognized payment characteristics. It does not match any special transaction-type row in Step 4, so it falls under 'Any other transactions' and proceeds to Step 5 fraud/non-fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_type",
+      "runtime_state.recurring_transaction"
+    ],
+    "reason_codes": [
+      "no_special_transaction_type_matched"
+    ]
+  },
+  "dispute_classification": "fraud",
+  "node_result.step_5": {
+    "summary": "Customer is a Canadian Consumer cardholder disputing a CAD 50.00 posted transaction that they do not recognize (transaction_recognition_status: unrecognized), i.e., an unauthorized transaction. Per Step 5 table, for Canadian Consumer customers with an unauthorized transaction, the case is classified as fraud and probing questions (CHIP/PIN, PayPass, online, prior merchant history) must be gathered before proceeding to Step 6.",
+    "outcome": "canadian_consumer_fraud",
+    "evidence_refs": [
+      "runtime_state.jurisdiction",
+      "runtime_state.transaction_recognition_status",
+      "runtime_state.card_product",
+      "node_result.step_4"
+    ],
+    "reason_codes": [
+      "canadian_consumer",
+      "transaction_unauthorized"
+    ]
+  },
+  "node_result.step_6": {
+    "summary": "Advised the customer per policy: we can dispute the CAD 50.00 unrecognized transaction, but for mutual protection we must block card access and issue a new card number to prevent further fraudulent activity. Digital Wallet token disable/delete step (MLB008) does not apply, since the account is Canadian Consumer (not US/CAN Small Business, US Consumer, Corporate, or Diners). Card ending 4407 was blocked and a replacement ordered using the Canadian Consumer Credit Card procedure (Lost, Stolen or Non-receipt of Card - PC0011), consistent with the Lost/Stolen/Non-Receipt mapping table.",
+    "evidence_refs": [
+      "runtime_state.jurisdiction",
+      "runtime_state.card_last_four",
+      "node_result.step_5",
+      "block_fraud_card"
+    ],
+    "reason_codes": [
+      "fraud_advice_given",
+      "digital_wallet_not_applicable",
+      "card_blocked_pc0011"
+    ]
+  },
+  "chargeback_reason_code": null,
+  "supporting_documentation_required": false,
+  "node_result.fraud_step_7": {
+    "summary": "Per JA0111 chargeback reference guide lookup for this fraud-classified dispute (txn_p35_tsys_50_regular_boundary, TSYS), no applicable fraud chargeback reason code exists for this transaction/situation. Per Step 7 policy: We are unable to initiate a chargeback for this transaction. The lack of a matching fraud reason code in the reference guide means there is no chargeback recourse available for this fraud dispute; we recommend, where applicable, dealing with the merchant directly, though in a fraud scenario the customer should instead ensure the card block/replacement (already completed in Step 6) is in place. Were we able to address your concerns regarding the transaction, today? This will be memoed to AAME/NAMD or Customer Connect with details.",
+    "outcome": "no_reason_code_end",
+    "evidence_refs": [
+      "lookup_chargeback_rule",
+      "node_result.step_5",
+      "node_result.step_6",
+      "runtime_state.transaction_id",
+      "runtime_state.dispute_classification"
+    ],
+    "reason_codes": [
+      "no_applicable_reason_code"
+    ]
+  }
+}

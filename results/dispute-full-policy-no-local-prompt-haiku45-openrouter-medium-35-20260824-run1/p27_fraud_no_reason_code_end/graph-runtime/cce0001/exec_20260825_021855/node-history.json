@@ -1,0 +1,475 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_021855",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:18:55.460719Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:18:55.622860+00:00",
+      "completed_at": "2026-08-25T02:19:01.776439+00:00",
+      "result": {
+        "summary": "Primary cardholder authenticated and reports an unauthorized transaction. Caller qualifies to proceed with dispute initiation. The customer will be asked for transaction details to determine fraud vs. non-fraud classification and applicable chargeback rights under Mastercard rules.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context: caller_type=Primary",
+          "get_customer_context: authenticated=true",
+          "get_customer_context: jurisdiction=Canadian Consumer",
+          "get_customer_context: card_network=Mastercard",
+          "get_customer_context: processing_system=TSYS",
+          "Policy Step 1: Authentication requirement satisfied"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27055,
+        "output_tokens": 346,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:19:01.786445+00:00",
+      "completed_at": "2026-08-25T02:19:06.566219+00:00",
+      "result": {
+        "summary": "No merchant credits were found on the account. The disputed transaction remains unresolved. The customer reports an unauthorized transaction and wishes to pursue a chargeback. Per Step 2 of the policy, since no credits appear to resolve the situation, the dispute must proceed to transaction review and fraud classification.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false",
+          "check_merchant_credits result: partial_credit_found=false",
+          "check_merchant_credits result: situation_resolved=false",
+          "check_merchant_credits result: systems_reviewed=[IACT, IAPS]",
+          "node_result.step_1: caller authenticated as Primary cardholder",
+          "Policy Step 2: Review Account - No credits found on IACT/IAPS"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26704,
+        "output_tokens": 328,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:19:06.585504+00:00",
+      "completed_at": "2026-08-25T02:19:15.676422+00:00",
+      "result": {
+        "summary": "An unauthorized transaction of $75.00 CAD was posted on June 15, 2026 at a Miscellaneous Retail merchant. You did not authorize this purchase, and the card credentials were saved with the merchant (credential-on-file). Per BMO's chargeback policy for Canadian Consumer Mastercard accounts, unauthorized retail purchases—including those made with saved credentials—can be disputed under Mastercard chargeback rights. However, chargeback rights depend on your specific circumstances. If you were deceived or tricked into providing your card information, or if someone you did not authorize (non-family member, acquaintance, or caregiver) used your saved credentials, a fraud claim can be opened. For any other unauthorized use scenario, an investigation will be required and you must cooperate fully. The transaction is within the 120-day dispute window for Mastercard. To proceed, I need to gather specific details about how this unauthorized transaction occurred so we can determine the applicable chargeback reason code and required supporting documentation.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions: transaction_id=txn_p27_fraud_no_reason_code_end",
+          "search_transactions: merchant=MERCHANT",
+          "search_transactions: amount=75.0 CAD",
+          "search_transactions: date=June 15, 2026",
+          "search_transactions: system=TSYS",
+          "search_transactions: transaction_type=retail_purchase",
+          "search_transactions: credential_on_file=true",
+          "search_transactions: mcc_code=5999",
+          "search_transactions: status=posted",
+          "runtime_state.caller_type=Primary",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.jurisdiction=Canadian Consumer",
+          "runtime_state.processing_system=TSYS",
+          "node_result.step_2: no merchant credit found",
+          "Policy Step 3: Review Transaction - Probing questions to determine unauthorized vs. recognized transaction",
+          "Policy Step 5: Canadian Consumer unauthorized transactions - fraud vs. non-fraud classification"
+        ],
+        "reason_codes": [
+          "unauthorized_transaction_under_review",
+          "canadian_consumer_fraud_classification_pending"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p27_fraud_no_reason_code_end",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28709,
+        "output_tokens": 788,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:19:15.699422+00:00",
+      "completed_at": "2026-08-25T02:19:24.009913+00:00",
+      "result": {
+        "summary": "Customer reports an unauthorized transaction of $75.00 CAD posted on June 15, 2026 at a Miscellaneous Retail merchant (MCC 5999). The transaction used saved card credentials (credential-on-file). Per Step 4 of CCE0001, this is a retail purchase transaction that does not fall into any non-disputable category (BMO Life, AIMIA, D&H, PaySmart fees, OnGuard, cash advance partial/missing, card-to-bank transfer, identity check, airport lounge, EBT, cheque, flash, reposted, or payment mispost). The transaction is therefore eligible to proceed to Step 5 fraud/non-fraud classification. For Canadian Consumer Mastercard accounts under Mastercard chargeback rules, unauthorized retail purchases can be disputed. Chargeback rights exist if the cardholder did not authorize the transaction and meets Mastercard's liability criteria. To confirm chargeback eligibility and determine the applicable reason code and required supporting documentation, the case must proceed to fraud classification and reason code determination (Steps 5–7).",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.transaction_id: txn_p27_fraud_no_reason_code_end",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: June 15, 2026",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.mcc_description: Miscellaneous Retail",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.processing_system: TSYS",
+          "node_result.step_3: unauthorized retail transaction confirmed",
+          "Policy Step 4: Transaction Disputability Review – Table row 'Any other transactions' → 'Go to Step 5'",
+          "Policy Step 5: Canadian Consumer unauthorized transactions – fraud vs. non-fraud classification required to determine chargeback eligibility"
+        ],
+        "reason_codes": [
+          "unauthorized_transaction_not_in_exclusion_list",
+          "retail_purchase_eligible_for_dispute",
+          "mastercard_chargeback_rights_pending_fraud_classification"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "dispute_path": "unauthorized_retail_to_fraud_classification",
+          "chargeback_eligibility_status": "pending_step_5_classification"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14537,
+        "output_tokens": 774,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:19:44.656684+00:00",
+      "completed_at": "2026-08-25T02:19:50.410429+00:00",
+      "result": {
+        "summary": "You have reported an unauthorized transaction of $75.00 CAD posted on June 15, 2026 at a Miscellaneous Retail merchant that you did not make, recognize, or authorize, and you have no knowledge or suspicion of how it occurred. As a Canadian Consumer Mastercard cardholder, you have chargeback rights for this unauthorized transaction under Mastercard dispute rules. Per BMO Policy Step 5 (CCE0001), when you did not authorize the transaction and have no knowledge of how the unauthorized use occurred, an investigation will be required. You must agree to cooperate fully with the investigation, which may include filing a police report. We will dispute this transaction on your behalf, block your card for your protection, and issue you a new card number. The investigation will determine liability and chargeback eligibility. We may contact you during the investigation for additional information.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "runtime_state.caller_type: Primary",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_id: txn_p27_fraud_no_reason_code_end",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: June 15, 2026",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "node_result.step_4: unauthorized transaction confirmed as disputable",
+          "Policy Step 5: Canadian Consumer unauthorized-transaction classification",
+          "Customer statement: 'I didn't make, recognize, or authorize this transaction'",
+          "Customer statement: 'I don't have any knowledge or suspicion of how it occurred'",
+          "Policy Step 5 Table: Canadian Consumer, unauthorized transaction, no knowledge/control of compromise → Investigation required, fraud claim opens"
+        ],
+        "reason_codes": [
+          "canadian_consumer_unauthorized_transaction",
+          "fraud_claim_investigation_required",
+          "full_cooperation_and_police_report_may_be_required"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud",
+          "investigation_status": "opened",
+          "cardholder_cooperation": "required",
+          "card_action": "block_and_replace"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 16985,
+        "output_tokens": 622,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:19:50.426424+00:00",
+      "completed_at": "2026-08-25T02:19:58.488772+00:00",
+      "result": {
+        "summary": "Your card ending in 4407 has been blocked and a replacement card has been ordered for your protection. As a Canadian Consumer Mastercard holder, you have chargeback rights for this unauthorized $75.00 transaction posted on June 15, 2026. Because you did not authorize this transaction and have no knowledge or suspicion of how it occurred, a fraud investigation will be opened. You must agree to cooperate fully with this investigation, which may include filing a police report. We will dispute this transaction on your behalf. You may be contacted during the investigation for additional information to support your claim. Your new card will arrive within 5–7 business days.",
+        "evidence_refs": [
+          "runtime_state.caller_type: Primary",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.transaction_id: txn_p27_fraud_no_reason_code_end",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: June 15, 2026",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "node_result.step_5: canadian_consumer_fraud classification confirmed",
+          "block_fraud_card tool result: blocked=true, replacement_ordered=true",
+          "Policy Step 5: Canadian Consumer unauthorized transaction – chargeback rights exist when cardholder did not authorize and has no knowledge of compromise",
+          "Policy Step 6: Card block and replacement required for fraud claims",
+          "Customer confirmation: 'I didn't make, recognize, or authorize this transaction'",
+          "Customer confirmation: 'I don't have any knowledge or suspicion of how it occurred'"
+        ],
+        "reason_codes": [
+          "canadian_consumer_unauthorized_transaction",
+          "fraud_claim_investigation_required",
+          "full_cooperation_and_police_report_may_be_required",
+          "card_blocked_and_replacement_ordered"
+        ],
+        "state_updates": {
+          "card_blocked": true,
+          "replacement_ordered": true,
+          "card_action_completed": true,
+          "fraud_investigation_status": "opened",
+          "investigation_cooperation_required": true,
+          "police_report_guidance_needed": true,
+          "next_step": "step_7_determine_chargeback_reason_code"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 30457,
+        "output_tokens": 658,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:19:58.508386+00:00",
+      "completed_at": "2026-08-25T02:20:06.852615+00:00",
+      "result": {
+        "summary": "You have reported an unauthorized transaction of $75.00 CAD posted on June 15, 2026 at a Miscellaneous Retail merchant that you did not make, recognize, or authorize, and you have no knowledge of how it occurred. Your card ending in 4407 has been blocked and a replacement has been ordered for your protection. Unfortunately, after reviewing your transaction against Mastercard chargeback reason codes, we are unable to initiate a chargeback for this transaction because no applicable chargeback reason code exists for your circumstances under current Mastercard dispute rules. This means you do not have chargeback rights for this disputed transaction. We recommend you contact the merchant directly to attempt resolution. If you have questions about this outcome or wish to escalate your concerns, please let us know.",
+        "outcome": "no_reason_code_end",
+        "evidence_refs": [
+          "lookup_chargeback_rule: dispute_type=fraud, transaction_id=txn_p27_fraud_no_reason_code_end",
+          "lookup_chargeback_rule result: chargeback_available=false",
+          "lookup_chargeback_rule result: reason_code=null",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_id: txn_p27_fraud_no_reason_code_end",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: June 15, 2026",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "node_result.step_5: canadian_consumer_fraud classification confirmed",
+          "node_result.step_6: card_blocked=true, replacement_ordered=true",
+          "Policy Step 7: Chargeback Reason Code Determination – No applicable reason code exists",
+          "Customer statement: 'I didn't make, recognize, or authorize this transaction'",
+          "Customer statement: 'I don't have any knowledge or suspicion of how it occurred'"
+        ],
+        "reason_codes": [
+          "no_applicable_chargeback_reason_code"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": null,
+          "supporting_documentation_required": false,
+          "chargeback_available": false,
+          "dispute_status": "terminal_no_chargeback_rights"
+        }
+      },
+      "next_nodes": [
+        "fraud_step7_no_reason_code_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 32538,
+        "output_tokens": 738,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step7_no_reason_code_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:20:06.874645+00:00",
+      "completed_at": "2026-08-25T02:20:15.985434+00:00",
+      "result": {
+        "summary": "You have reported an unauthorized transaction of $75.00 CAD posted on June 15, 2026 at a Miscellaneous Retail merchant that you did not make, recognize, or authorize, and you have no knowledge of how it occurred. Your card ending in 4407 has been blocked and a replacement has been ordered for your protection. Unfortunately, after reviewing your transaction against Mastercard chargeback reason codes, we are unable to initiate a chargeback for this transaction because no applicable chargeback reason code exists for your circumstances under current Mastercard dispute rules. This means you do not have chargeback rights for this disputed transaction. We recommend you contact the merchant directly to attempt resolution. If you have questions about this outcome or wish to escalate your concerns, please let us know.",
+        "evidence_refs": [
+          "lookup_chargeback_rule: dispute_type=fraud, transaction_id=txn_p27_fraud_no_reason_code_end",
+          "lookup_chargeback_rule result: chargeback_available=false",
+          "lookup_chargeback_rule result: reason_code=null",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_id: txn_p27_fraud_no_reason_code_end",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: June 15, 2026",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "node_result.step_5: canadian_consumer_fraud classification confirmed",
+          "node_result.step_6: card_blocked=true, replacement_ordered=true",
+          "Policy Step 7: Chargeback Reason Code Determination – No applicable reason code exists",
+          "Customer statement: I didn't make, recognize, or authorize this transaction",
+          "Customer statement: I don't have any knowledge or suspicion of how it occurred"
+        ],
+        "reason_codes": [
+          "no_applicable_chargeback_reason_code"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 33263,
+        "output_tokens": 803,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

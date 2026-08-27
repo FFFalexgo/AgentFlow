@@ -1,0 +1,102 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_021553",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:15:53.219024Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:15:53.375308+00:00",
+      "completed_at": "2026-08-25T02:16:00.907126+00:00",
+      "result": {
+        "summary": "Alex Morgan (Primary, authenticated, Canadian Consumer) is calling to dispute a CAD $75.00 transaction coded as \"RETAIL OLBCOR\" on Mastercard TSYS account ending in 4407. Per Step 4 of CCE0001, transactions with a retail merchant name and cash advance description where the reference number ends with \"OLBCOR\" were made through Online Banking and cannot be disputed as chargebacks. Customer must be advised this is a cash advance processed through OLB and directed to contact their branch or EDB for resolution.",
+        "outcome": "authorized_user_end",
+        "evidence_refs": [
+          "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+          "CCE0001 Step 4 – Transaction-type routing table: 'Transaction with a retail merchant name and a cash advance description (TS2 - TRAN CODE 0102; NCCS – Tran Code CA10) – TS2: The reference number will end with OLBCOR. The transaction was made through Online Banking using their credit card and is therefore considered as a cash advance.'",
+          "user_statement: 'dispute a CAD 75.00 transaction shown as RETAIL OLBCOR'"
+        ],
+        "reason_codes": [
+          "non_disputable_olbcor_cash_advance"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step1_authorized_user_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27067,
+        "output_tokens": 550,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step1_authorized_user_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:16:00.914125+00:00",
+      "completed_at": "2026-08-25T02:16:07.455539+00:00",
+      "result": {
+        "summary": "Transaction cannot be disputed as a chargeback. The CAD 75.00 transaction coded \"RETAIL OLBCOR\" was processed as a cash advance through Online Banking. Per CCE0001 Step 4, such transactions cannot be disputed. Customer has been advised to contact their branch or Everyday Banking (EDB) for resolution.",
+        "evidence_refs": [
+          "node_result.step_1",
+          "CCE0001 Step 4 – Transaction-type routing table: 'Transaction with a retail merchant name and a cash advance description...The transaction was made through Online Banking using their credit card and is therefore considered as a cash advance. Refer customer to EDB/branch/OLB where the transaction was done.'",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.processing_system: TSYS"
+        ],
+        "reason_codes": [
+          "non_disputable_olbcor_cash_advance"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 27093,
+        "output_tokens": 425,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

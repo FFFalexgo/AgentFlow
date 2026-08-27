@@ -1,0 +1,223 @@
+{
+  "caller_type": "Corporate cardholder",
+  "caller_authenticated": true,
+  "jurisdiction": "Corporate",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is an authenticated corporate cardholder (jurisdiction: Corporate), not a US Consumer Authorized User and not a CAN/MAN customer, so per the JA0628 authentication matrix this caller is treated like a Primary/Corporate accountholder and may proceed to Step 2 – Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context: caller_type=Corporate cardholder, authenticated=true, jurisdiction=Corporate, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "authenticated_corporate_cardholder",
+      "not_authorized_user",
+      "not_can_man"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 (and NSTL/NTXD would apply on NCCS) for merchant credits related to the reported unauthorized transaction. No full or partial merchant credits were found, so the situation is not resolved by merchant credits. Proceeding is required to Step 3 for transaction review.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p31_corporate_fraud_no_form_path",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "standard_retail_unrecognized",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the transaction: MERCHANT, CAD 75.00 posted June 15, 2026 on TSYS (retail purchase, MCC 5999 Miscellaneous Retail, credential-on-file present, non-recurring). Card product is a Credit Card (not Debit Mastercard), so no banking-team transfer is needed. Customer states this transaction is unauthorized/unrecognized and wishes to dispute it, so per Step 3 branch this proceeds to Step 4 – Determine if the transaction can be disputed.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions: merchant=MERCHANT, amount=75.0, date=2026-06-15, id=txn_p31_corporate_fraud_no_form_path, status=posted, system=TSYS",
+      "runtime_state.card_product=Credit Card",
+      "conversation: customer states transaction was unauthorized"
+    ],
+    "reason_codes": [
+      "unrecognized_transaction",
+      "dispute_intent",
+      "credit_card_not_debit"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The transaction (MERCHANT, CAD 75.00, June 15, 2026, retail purchase, MCC 5999) does not match any of the special transaction types listed in the Step 4 table (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance partial, card-to-bank transfer, Identity Check, airport lounge, retail-cash advance, EBT, cheque, flash, reposted, or payment unrecognized). It falls under 'Any other transactions', so the case proceeds to Step 5 for fraud/non-fraud dispute classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_merchant"
+    ],
+    "reason_codes": [
+      "no_special_merchant_match",
+      "standard_retail_transaction"
+    ]
+  },
+  "dispute_classification": "fraud",
+  "node_result.step_5": {
+    "summary": "Caller is a Corporate cardholder (not a Canadian Consumer), reporting an unauthorized MERCHANT transaction of CAD 75.00 on June 15, 2026. Per Step 5's 'all other customers' rule, since the customer states they did not knowingly or unknowingly compromise the confidentiality of their card, PIN, or password, and has agreed to cooperate fully with the investigation including filing a police report if required, this qualifies for referral of the unauthorized transaction for further investigation. This is classified as fraud, and the case proceeds to Step 6 (Advise the Customer / Fraud Card Block).",
+    "outcome": "other_customer_fraud_continue",
+    "evidence_refs": [
+      "conversation: customer states transaction was unauthorized",
+      "conversation: customer did not share card/PIN/password and did not lose control of card or PIN",
+      "conversation: customer agrees to cooperate fully with investigation including police report",
+      "runtime_state.caller_type=Corporate cardholder",
+      "runtime_state.jurisdiction=Corporate",
+      "node_result.step_4"
+    ],
+    "reason_codes": [
+      "other_customer",
+      "no_confidentiality_compromise",
+      "cooperation_agreed",
+      "unauthorized_transaction"
+    ]
+  },
+  "node_result.step_6": {
+    "summary": "Customer advised: since they report the transaction as unauthorized/fraudulent, we must block card access and issue a new card number for mutual protection while we dispute the item. This is a Corporate credit card (not Digital Wallet-based), so no token/Digital Wallet disable action was required (MLB008 not applicable). The card ending 4407 has been blocked per the Corporate Credit Cards (TSYS) Lost, Stolen, Non-Receipt of Card procedure (CCT0068), and a replacement card has been ordered. Proceeding to Step 7 to determine chargeback reason code.",
+    "evidence_refs": [
+      "block_fraud_card: blocked=true, replacement_ordered=true",
+      "runtime_state.caller_type=Corporate cardholder",
+      "runtime_state.processing_system=TSYS",
+      "runtime_state.card_product=Credit Card",
+      "node_result.step_5"
+    ],
+    "reason_codes": [
+      "fraud_card_blocked",
+      "replacement_card_ordered",
+      "corporate_tsys_procedure_applied",
+      "digital_wallet_not_applicable"
+    ]
+  },
+  "chargeback_reason_code": "4853",
+  "supporting_documentation_required": false,
+  "node_result.fraud_step_7": {
+    "summary": "Per JA0111, the applicable chargeback reason code for this unauthorized MERCHANT transaction (CAD 75.00, June 15, 2026, TSYS) is 4853, which is one of the codes for which supporting documentation is NOT required. Customer advised: no supporting documentation is required for this dispute. Proceeding to Step 8 to determine the dispute timeframe.",
+    "outcome": "documentation_not_required",
+    "evidence_refs": [
+      "lookup_chargeback_rule: reason_code=4853, chargeback_available=true, required_documents=[], processing_system=TSYS",
+      "node_result.step_6"
+    ],
+    "reason_codes": [
+      "reason_code_4853",
+      "documentation_not_required"
+    ]
+  },
+  "days_remaining": 45,
+  "node_result.fraud_step_8": {
+    "summary": "Using the Chargeback Reference Guide timeframe rule for reason code 4853, the transaction date (June 15, 2026) plus the maximum 109-day dispute window gives a deadline of October 2, 2026. Against today's evaluation date (Aug 18, 2026), that leaves 45 days remaining — well over 21 days — so this case proceeds to Step 9 (ask for best contact phone number).",
+    "outcome": "twenty_one_days_or_greater",
+    "evidence_refs": [
+      "calculate_dispute_timeframe: transaction_id=txn_p31_corporate_fraud_no_form_path, reason_code=4853, transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+      "node_result.fraud_step_7"
+    ],
+    "reason_codes": [
+      "reason_code_4853",
+      "days_remaining_45"
+    ]
+  },
+  "best_contact_phone_number": "mobile ending in 8847",
+  "node_result.fraud_step_9": {
+    "summary": "Customer provided their best contact phone number (mobile number on file ending in 8847) and was advised that we may need to contact them during the investigation for additional information or to verify information received. This has been recorded for use in the claim and memo steps.",
+    "evidence_refs": [
+      "conversation: customer states best contact number is mobile ending in 8847",
+      "record_user_provided_best_contact: recorded=true, phone_last_four=8847"
+    ],
+    "reason_codes": [
+      "best_contact_phone_obtained",
+      "customer_advised_contact_purpose"
+    ]
+  },
+  "claim_number": "CL-p31_corporate_fraud_no_form_path",
+  "claim_system": "TSYS",
+  "node_result.fraud_step_10": {
+    "summary": "System is TSYS, so per Step 10 TSYS column a fraud claim was created for the eligible transaction (txn_p31_corporate_fraud_no_form_path). Dispute eligibility was confirmed (eligible=true, no pre-existing claim) and the claim was created, producing claim reference CL-p31_corporate_fraud_no_form_path in TSYS. Since 45 days remain until the chargeback deadline (well over the 15-day rush threshold for the 4853/109-day code), no rush email to CCC.Chargeback@bmo.com is required. No system evidence indicates an Initiated stop-letter status, so stop-letter handling does not apply at this time. Proceeding to Step 11 to determine if a Dispute Resolution Form is required.",
+    "evidence_refs": [
+      "check_dispute_eligibility: eligible=true, existing_claim=false",
+      "create_dispute_claim: created=true, claim_reference=CL-p31_corporate_fraud_no_form_path, system=TSYS",
+      "node_result.fraud_step_8: days_remaining=45",
+      "runtime_state.processing_system=TSYS"
+    ],
+    "reason_codes": [
+      "tsys_claim_created",
+      "rush_email_not_required",
+      "days_remaining_greater_than_15",
+      "no_stop_letter_evidence"
+    ]
+  },
+  "dispute_resolution_form_required": false,
+  "document_type": null,
+  "form_id": null,
+  "customer_must_sign": false,
+  "allowed_delivery_methods": [
+    "email",
+    "mail"
+  ],
+  "completed_form_return_channel": "disputeforms@bmo.com",
+  "node_result.fraud_step_11": {
+    "summary": "Per the JA0111 Chargeback Reference Guide lookup for reason code 4853 in this Corporate jurisdiction, a Dispute Resolution Form is not required for this case. No form need be sent, signed, or returned; proceeding per policy to Step 16 to advise the customer about the Dispute Resolution Form status.",
+    "outcome": "form_not_required",
+    "evidence_refs": [
+      "lookup_dispute_form_requirement: jurisdiction=Corporate, reason_code=4853, form_required=false",
+      "node_result.fraud_step_10"
+    ],
+    "reason_codes": [
+      "form_not_required_reason_code_4853"
+    ]
+  },
+  "customer_form_instructions_provided": false,
+  "node_result.fraud_step_16_direct": {
+    "summary": "Because the prior determination (fraud_step_11) found that a Dispute Resolution e-Form is not required for this case (reason code 4853, Corporate jurisdiction), the Step 16 form-related instructions (email with e-Form attachment, OS/Adobe Reader compatibility notes, return instructions to disputeforms@bmo.com, automatic reply confirmation) do not apply to this route. No form email was sent, so no receipt confirmation was requested or obtained from the customer.",
+    "evidence_refs": [
+      "node_result.fraud_step_11"
+    ],
+    "reason_codes": [
+      "form_not_required_route",
+      "conditional_step_not_applicable"
+    ]
+  },
+  "node_result.fraud_step_17_direct": {
+    "summary": "Per Step 17, the customer was told the call would be conferenced to a pre-recorded disclosure and was transferred via WWE to the Fraud Claim Disclosure (Fraud Claim Disclosure_1_English and Fraud Claim Disclosure_2_English). The mandatory fraud disclosure was completed and the customer has heard the entire disclosure before returning to complete the request. Proceeding is directed to Step 18 (Memo Account) per the conditional branch.",
+    "evidence_refs": [
+      "complete_mandatory_disclosure: completed=true",
+      "node_result.step_5: dispute_classification=fraud",
+      "node_result.fraud_step_11: form_not_required"
+    ],
+    "reason_codes": [
+      "fraud_disclosure_family",
+      "disclosure_heard_confirmed"
+    ]
+  },
+  "node_result.fraud_step_18_direct": {
+    "summary": "Account memoed with all applicable dispute details: no merchant credit was found (situation not resolved by credit per step 2), no supporting documentation is required for chargeback reason code 4853, no Dispute Resolution Form or letter was sent to home address/email since a form was determined not required, and claim number CL-p31_corporate_fraud_no_form_path was recorded. Memo write confirmed via memo_dispute_account tool. Workflow ends here.",
+    "evidence_refs": [
+      "memo_dispute_account: memoed=true, claim_reference=CL-p31_corporate_fraud_no_form_path",
+      "node_result.step_2: merchant_credit_found=false, situation_resolved=false",
+      "node_result.fraud_step_7: supporting_documentation_required=false, reason_code=4853",
+      "node_result.fraud_step_11: dispute_resolution_form_required=false",
+      "runtime_state.claim_number=CL-p31_corporate_fraud_no_form_path"
+    ],
+    "reason_codes": [
+      "memo_recorded",
+      "no_merchant_credit_applicable",
+      "documentation_not_required",
+      "form_not_required_no_letter_sent",
+      "claim_number_recorded"
+    ]
+  }
+}

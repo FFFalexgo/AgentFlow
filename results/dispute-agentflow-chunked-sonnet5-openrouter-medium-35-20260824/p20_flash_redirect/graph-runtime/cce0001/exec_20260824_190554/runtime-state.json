@@ -1,0 +1,81 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller context retrieved: authenticated Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 authentication matrix, Primary borrowers proceed to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_borrower_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the CAD 75.00 FLASH TRANSACTION dispute. No full or partial merchant credit was found, so the situation is not resolved. Proceeding per policy to Step 3 — Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p20_flash_redirect",
+  "transaction_merchant": "FLASH TRANSACTION",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "flash",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wishes to dispute the CAD 75.00 FLASH TRANSACTION dated June 15, 2026 (posted, TSYS, MCC 5999 Miscellaneous Retail, credential-on-file, non-recurring). This is a Mastercard Credit Card, not a Debit Mastercard, so no fraud transfer to Everyday/Business Banking is required. Since the transaction remains unrecognized/disputed, per Step 3 branch, proceed to Step 4 disputability review, preserving all transaction details.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p20_flash_redirect, merchant=FLASH TRANSACTION, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+      "runtime_state.card_network=Mastercard, card_product=Credit Card"
+    ],
+    "reason_codes": [
+      "still_unrecognized_or_disputing",
+      "credit_card_not_debit"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The transaction is identified as a FLASH TRANSACTION (merchant name literally 'FLASH TRANSACTION'), matching the Flash transaction row in Step 4's table. Flash transactions cannot be disputed and must be referred to Everyday Banking.",
+    "outcome": "flash",
+    "evidence_refs": [
+      "runtime_state.transaction_type=flash",
+      "runtime_state.transaction_merchant=FLASH TRANSACTION",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "flash_transaction_identified"
+    ]
+  },
+  "node_result.step4_flash_action": {
+    "summary": "The CAD 75.00 charge is a Flash transaction (merchant: FLASH TRANSACTION, dated 2026-06-15), which per policy cannot be disputed through this process. I have referred you to Everyday Banking to assist with this item. This closes out the dispute request on this path.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type=flash",
+      "runtime_state.transaction_merchant=FLASH TRANSACTION",
+      "end_with_execute_policy_action result: action_id=refer_everyday_banking, completed=true"
+    ],
+    "reason_codes": [
+      "flash_transaction_identified",
+      "not_disputable",
+      "referred_everyday_banking"
+    ]
+  }
+}

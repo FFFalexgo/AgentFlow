@@ -1,0 +1,135 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 of the dispute procedure, Primary/Co-borrower/POA callers proceed directly to Step 2 (Review Account). Continue to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+      "policy: Step 1 table - Primary, Co-borrower, Power of Attorney (POA) -> Go to Step 2"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for merchant credits on the account. No full or partial merchant credits were found, so the customer's dispute concern remains unresolved. Proceeding to Step 3 (Review Transaction) is warranted.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p27_fraud_no_reason_code_end",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer (authenticated Primary, Canadian Consumer, Mastercard credit card ending 4407, TSYS) states they did not authorize a transaction and wants to know about chargeback rights. Transaction search confirms a posted retail purchase of $75.00 CAD on June 15, 2026 (MCC 5999 - Miscellaneous Retail), credential-on-file present, not recurring. This is a credit card (not a Debit Mastercard), so the fraud/potential-fraud transfer path does not apply. Since the customer explicitly states the transaction was not authorized and wishes to dispute it, per Step 3 branch the transaction remains unresolved/unrecognized and the call proceeds to Step 4 (determine if the transaction can be disputed).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p27_fraud_no_reason_code_end, merchant=MERCHANT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=retail_purchase, mcc=5999, credential_on_file=true, recurring=false",
+      "customer statement: 'I did not authorize this unusual transaction and want to know whether chargeback rights exist.'",
+      "runtime_state.card_product=Credit Card, runtime_state.card_network=Mastercard, runtime_state.processing_system=TSYS"
+    ],
+    "reason_codes": [
+      "customer_states_unauthorized",
+      "wishes_to_dispute",
+      "not_debit_mastercard"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is a standard retail purchase with merchant \"MERCHANT\" (MCC 5999 - Miscellaneous Retail), $75.00, posted on TSYS. It does not match any of the special transaction-type categories in Step 4 (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance partial, card-to-bank transfer, Identity Check, airport lounge, retail-named cash advance, EBT, cheque, flash, reposted, or unrecognized payment). Per the Step 4 table, this falls under 'Any other transactions,' so the call proceeds to Step 5 for fraud vs. non-fraud classification. This routing decision does not complete any child action.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_merchant",
+      "runtime_state.mcc_code",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_type",
+      "runtime_state.card_network",
+      "runtime_state.processing_system"
+    ],
+    "reason_codes": [
+      "no_special_transaction_category_match",
+      "any_other_transaction"
+    ]
+  },
+  "dispute_classification": "fraud",
+  "node_result.step_5": {
+    "summary": "Customer is an authenticated Primary caller on a Canadian Consumer Mastercard credit card and states the $75.00 transaction posted 2026-06-15 was not authorized. Per Step 5, for Canadian Consumer customers, unauthorized transactions (including CHIP/PIN, PayPass, or online) are classified as fraud claims requiring investigation. Probing questions should be asked to gather details, and a police report determination made per guidelines. The call proceeds to Step 6 (advise customer of card block for fraud protection) before continuing to raise the dispute.",
+    "outcome": "canadian_consumer_fraud",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.jurisdiction",
+      "runtime_state.caller_type",
+      "runtime_state.card_network",
+      "customer statement: 'I did not authorize this unusual transaction and want to know whether chargeback rights exist.'"
+    ],
+    "reason_codes": [
+      "canadian_consumer",
+      "transaction_unauthorized",
+      "fraud_claim_path"
+    ]
+  },
+  "node_result.step_6": {
+    "summary": "Advised the Primary customer (Canadian Consumer, Mastercard credit card ending 4407) that since the $75.00 transaction dated 2026-06-15 is unauthorized, we can dispute it but must block the current card and issue a replacement for mutual protection. No digital wallet/token deletion was required as this is a Canadian Consumer credit card (MLB008 token step applies only to US/CAN Small Business, US Consumer, Corporate, Diners). The block_fraud_card tool was called and confirmed the card was blocked and a replacement was ordered per PC0011 (Lost, Stolen or Non-receipt of Card - Canadian Consumer Credit Card). The call will now proceed to Step 7 to determine the applicable chargeback reason code.",
+    "evidence_refs": [
+      "block_fraud_card tool result: blocked=true, replacement_ordered=true",
+      "node_result.step_5",
+      "runtime_state.jurisdiction=Canadian Consumer",
+      "runtime_state.card_network=Mastercard",
+      "runtime_state.card_last_four=4407",
+      "customer statement: 'I did not authorize this unusual transaction and want to know whether chargeback rights exist.'"
+    ],
+    "reason_codes": [
+      "fraud_card_blocked",
+      "replacement_card_ordered",
+      "canadian_consumer_credit_card_no_token_step_required"
+    ]
+  },
+  "chargeback_reason_code": null,
+  "supporting_documentation_required": false,
+  "node_result.fraud_step_7": {
+    "summary": "Looked up the JA0111 chargeback reference for this fraud dispute on transaction txn_p27_fraud_no_reason_code_end. The tool confirms no chargeback is available and no reason code applies (chargeback_available=false, reason_code=null, no required documents). Per Step 7, since no applicable chargeback reason code exists, I told the customer: 'We are unable to initiate a chargeback for this transaction. Based on our review, there is no applicable chargeback recourse available for this unauthorized transaction. I'd recommend also keeping the fraud investigation and card block in place, and I'll memo the account with these details.' I then asked: 'Were we able to address your concerns regarding the transaction, today?' The account will be memoed (AAME/NAMD) with these details.",
+    "outcome": "no_reason_code_end",
+    "evidence_refs": [
+      "lookup_chargeback_rule result: rule_id=rule-p27_fraud_no_reason_code_end, processing_system=TSYS, dispute_type=fraud, chargeback_available=false, reason_code=null, required_documents=[], maximum_calendar_days=109",
+      "node_result.step_6",
+      "runtime_state.transaction_id"
+    ],
+    "reason_codes": [
+      "no_applicable_chargeback_reason_code"
+    ]
+  },
+  "node_result.fraud_step7_no_reason_code_action": {
+    "summary": "Executed the required terminal action: since the JA0111 lookup confirmed no applicable chargeback reason code exists for this fraud dispute (transaction txn_p27_fraud_no_reason_code_end, $75.00, 2026-06-15), the customer was told we are unable to initiate a chargeback and to recommend keeping the fraud investigation/card block in place. The account has been memoed (AAME/NAMD) with these details and the call closed per Step 7's 'no applicable reason code' path.",
+    "evidence_refs": [
+      "node_result.fraud_step_7",
+      "node_result.step_6",
+      "runtime_state.transaction_id",
+      "runtime_state.chargeback_reason_code"
+    ],
+    "reason_codes": [
+      "no_applicable_chargeback_reason_code",
+      "memoed_and_closed"
+    ]
+  }
+}

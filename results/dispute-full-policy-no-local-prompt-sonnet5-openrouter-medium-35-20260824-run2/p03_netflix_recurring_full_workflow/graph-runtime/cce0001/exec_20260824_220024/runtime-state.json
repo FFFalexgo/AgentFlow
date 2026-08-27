@@ -1,0 +1,292 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is the authenticated Primary accountholder on a Canadian Consumer Mastercard credit card (TSYS). Per Step 1 authentication routing, Primary/Co-borrower callers proceed to Step 2 (Review Account) - the caller may continue to account review for the Netflix charge dispute.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+      "Policy Step 1 table: Primary, Co-borrower, Power of Attorney (POA) -> Go to Step 2 (Review Account)"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account; no full or partial merchant credit from Netflix appears on any access, so the situation is not resolved by a merchant credit. Proceed to Step 3 (Review Transaction) per policy.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+      "node_result.step_1"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+  "transaction_merchant": "NETFLIX",
+  "transaction_amount": 15.99,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "recurring_purchase",
+  "recurring_transaction": true,
+  "node_result.step_3": {
+    "summary": "Customer identifies the transaction as a Netflix charge of $15.99 (June 15, 2026, TSYS, recurring, credential-on-file) billed after they cancelled their subscription. This is a credit card (not Debit Mastercard fraud) recurring-billing dispute; the customer wishes to dispute the charge and it is not resolved/recognized as authorized, so per Step 3 branch this proceeds to Step 4 disputability review.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: merchant=NETFLIX, amount=15.99, date=2026-06-15, system=TSYS, type=recurring_purchase, mcc=5999, credential_on_file=true, recurring=true, status=posted",
+      "Customer statement: 'Netflix charged me after I cancelled my monthly subscription.'",
+      "node_result.step_2: no merchant credit found, situation unresolved"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "recurring_billing_after_cancellation",
+      "not_debit_mastercard_fraud"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Netflix recurring charge dispute does not match any special transaction-type exclusion (not BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, identity check, airport lounge, retail-cash-advance, EBT, cheque, flash, or reposted, and payment is not unrecognized). Per Step 4 table, this falls under 'Any other transactions' and routes to Step 5 for fraud/non-fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_merchant",
+      "runtime_state.mcc_description",
+      "runtime_state.recurring_transaction"
+    ],
+    "reason_codes": [
+      "no_step4_exclusion_matched",
+      "recurring_merchant_billing_dispute"
+    ]
+  },
+  "dispute_classification": "non_fraud",
+  "node_result.step_5": {
+    "summary": "The customer recognizes the merchant (Netflix) and is disputing a recurring charge billed after they cancelled their subscription; this is not an unauthorized/fraud transaction claim (no CHIP/PIN, PayPass, or online authorization dispute), so it is classified as a non-fraud billing dispute. Per Step 5, this falls under 'All other transactions (Non-fraud)' and must proceed to write-off guideline assessment before Step 7.",
+    "outcome": "non_fraud",
+    "evidence_refs": [
+      "node_result.step_4",
+      "node_result.step_3: customer recognizes Netflix as merchant and disputes recurring billing after cancellation",
+      "runtime_state.credential_on_file",
+      "runtime_state.recurring_transaction",
+      "runtime_state.transaction_amount"
+    ],
+    "reason_codes": [
+      "merchant_recognized",
+      "billing_dispute_not_unauthorized",
+      "recurring_merchant_charge_after_cancellation"
+    ]
+  },
+  "node_result.writeoff_decision": {
+    "summary": "The disputed Netflix transaction is a non-fraud TSYS Mastercard credit card charge of $15.99, but it is flagged as a recurring transaction (credential-on-file recurring billing). Per the Write-off Guidelines exception, write-offs are not available for recurring transactions regardless of amount, so this must proceed through the regular non-fraud Mastercard dispute workflow rather than any write-off path.",
+    "outcome": "regular_dispute",
+    "evidence_refs": [
+      "node_result.step_5",
+      "runtime_state.recurring_transaction",
+      "runtime_state.transaction_amount",
+      "runtime_state.processing_system",
+      "runtime_state.card_network"
+    ],
+    "reason_codes": [
+      "recurring_transaction_excluded_from_writeoff",
+      "non_fraud_tsys_mastercard_dispute"
+    ]
+  },
+  "chargeback_reason_code": "4853",
+  "supporting_documentation_required": false,
+  "node_result.nonfraud_step_7": {
+    "summary": "Looked up the JA0111 Chargeback Reference Guide for this non-fraud TSYS Mastercard dispute. An applicable chargeback reason code exists: 4853 (Goods/Services Not Provided/Cancelled Recurring Transaction), with a maximum dispute window of 109 calendar days and no required supporting documentation (4853 is on the no-documentation list). Customer communication: 'Thank you for confirming the details. Good news — we do have chargeback recourse for this Netflix charge under reason code 4853, since it was billed after you cancelled your subscription. No supporting documentation is required from you for this type of dispute. We have up to 109 days from the transaction date to work this claim, so let's proceed to determine the dispute timeframe and get your claim started.'",
+    "outcome": "documentation_not_required",
+    "evidence_refs": [
+      "lookup_chargeback_rule result: reason_code=4853, chargeback_available=true, required_documents=[], maximum_calendar_days=109",
+      "node_result.step_5",
+      "node_result.writeoff_decision",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount"
+    ],
+    "reason_codes": [
+      "reason_code_4853_applicable",
+      "no_documentation_required_4853"
+    ]
+  },
+  "days_remaining": 45,
+  "node_result.nonfraud_step_8": {
+    "summary": "Calculated the dispute timeframe for the Netflix chargeback (reason code 4853): transaction date 2026-06-15, evaluation date 2026-08-18, deadline 2026-10-02 (109-day maximum window), leaving 45 days remaining. Since 45 days is 21 days or greater, we can proceed directly to Step 9 (ask for best contact phone number) without any rush handling.",
+    "outcome": "twenty_one_days_or_greater",
+    "evidence_refs": [
+      "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+      "node_result.nonfraud_step_7: reason_code=4853, chargeback_available=true, maximum_calendar_days=109"
+    ],
+    "reason_codes": [
+      "twenty_one_days_or_greater",
+      "no_rush_handling_required"
+    ]
+  },
+  "best_contact_phone_number": "ending in 8847",
+  "node_result.nonfraud_step_9": {
+    "summary": "Customer provided their best contact phone number, mobile ending in 8847, and was advised we may need to reach them during the investigation for additional information or to verify details. This number has been recorded for use in claim creation and account memo steps.",
+    "evidence_refs": [
+      "Customer statement: 'My best contact number is the mobile number on file ending in 8847.'",
+      "record_user_provided_best_contact result: recorded=true, phone_last_four=8847",
+      "node_result.nonfraud_step_8"
+    ],
+    "reason_codes": [
+      "best_contact_number_obtained"
+    ]
+  },
+  "claim_number": "CL-p03_netflix_recurring_full_workflow",
+  "claim_system": "TSYS",
+  "node_result.nonfraud_step_10": {
+    "summary": "Verified the Netflix transaction (txn_p03_netflix_recurring_full_workflow) was eligible for dispute with no existing claim, then created a non-fraud dispute claim on TSYS per Step 10's TSYS claim-creation path. The claim was successfully created with reference CL-p03_netflix_recurring_full_workflow. Since this claim has 45 days remaining (well over the 15-day rush threshold for the 109-day chargeback window), no rush email to CCC.Chargeback@bmo.com is required. Proceeding to Step 11 to determine if a Dispute Resolution Form is required for this Canadian Consumer customer.",
+    "evidence_refs": [
+      "check_dispute_eligibility result: eligible=true, existing_claim=false",
+      "create_dispute_claim result: created=true, claim_reference=CL-p03_netflix_recurring_full_workflow, system=TSYS",
+      "node_result.nonfraud_step_8: days_remaining=45 (no rush required, threshold is 15 days or less)",
+      "node_result.nonfraud_step_9: best_contact_phone_number=ending in 8847"
+    ],
+    "reason_codes": [
+      "tsys_claim_created",
+      "no_rush_email_required_45_days_remaining"
+    ]
+  },
+  "dispute_resolution_form_required": true,
+  "document_type": "goods_defective_not_as_described_counterfeit_goods",
+  "form_id": "goods_defective_not_as_described_counterfeit_goods",
+  "customer_must_sign": true,
+  "allowed_delivery_methods": [
+    "email",
+    "mail"
+  ],
+  "completed_form_return_channel": "disputeforms@bmo.com",
+  "node_result.nonfraud_step_11": {
+    "summary": "Per JA0111 lookup for chargeback reason code 4853 (Canadian Consumer jurisdiction), a Dispute Resolution Form (Goods Defective/Not as Described/Counterfeit Goods e-Form, which covers cancelled recurring transaction MC 4853 disputes) is required and must be signed by the customer. As a Canadian customer, both email and mail delivery are allowed, with the completed form returned to disputeforms@bmo.com. Proceed to Step 12 to determine delivery method with the customer.",
+    "outcome": "canadian_form_required",
+    "evidence_refs": [
+      "lookup_dispute_form_requirement result: jurisdiction=Canadian Consumer, reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.chargeback_reason_code: 4853",
+      "node_result.nonfraud_step_10"
+    ],
+    "reason_codes": [
+      "canadian_customer_form_required",
+      "reason_code_4853_form_lookup"
+    ]
+  },
+  "delivery_method": "email",
+  "node_result.nonfraud_step_12": {
+    "summary": "Customer explicitly confirmed they want the Dispute Resolution e-Form emailed, and provided email address alex.morgan@example.test. Per policy Step 12, email is the preferred delivery method; proceeding to open the applicable Dispute Resolution eForm and send it to the confirmed email address.",
+    "outcome": "email",
+    "evidence_refs": [
+      "Customer statement: 'Please email it to alex.morgan@example.test.'",
+      "select_form_delivery_method_with_user_confirmed_method result: method=email",
+      "node_result.nonfraud_step_11"
+    ],
+    "reason_codes": [
+      "customer_confirmed_email_delivery",
+      "policy_preferred_method"
+    ]
+  },
+  "opened": true,
+  "node_result.nonfraud_step_13": {
+    "summary": "Opened the Goods Defective/Not as Described/Counterfeit Goods Dispute Resolution eForm (applicable for MC 4853 reason code) for this Netflix recurring-billing dispute, to be emailed to alex.morgan@example.test per customer's confirmed delivery preference. Proceeding to fill out and send the form.",
+    "evidence_refs": [
+      "open_dispute_resolution_form result: opened=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods",
+      "node_result.nonfraud_step_12: delivery_method=email, customer email=alex.morgan@example.test",
+      "runtime_state.chargeback_reason_code: 4853"
+    ],
+    "reason_codes": [
+      "form_opened_successfully",
+      "matches_reason_code_4853"
+    ]
+  },
+  "form_fields_completed": [
+    "BMO Credit Card Number Ending In",
+    "Claim Number (Case Number field)",
+    "Transaction Details table"
+  ],
+  "node_result.nonfraud_step_14": {
+    "summary": "Populated the Dispute Resolution e-Form (Goods Defective/Not as Described/Counterfeit Goods, MC 4853) with the required fields: BMO Credit Card Number Ending In 4407, Claim Number CL-p03_netflix_recurring_full_workflow (manual claim number entered in Case Number field), and the Transaction Details table (Merchant: NETFLIX, Amount: $15.99, Date: 2026-06-15, recurring credential-on-file charge billed after subscription cancellation). The Required Information section is left for the customer to complete themselves before returning the form to disputeforms@bmo.com.",
+    "evidence_refs": [
+      "node_result.nonfraud_step_13",
+      "runtime_state.card_last_four",
+      "runtime_state.claim_number",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "runtime_state.transaction_date",
+      "node_result.nonfraud_step_10"
+    ],
+    "reason_codes": [
+      "form_fields_populated",
+      "reason_code_4853_form"
+    ]
+  },
+  "node_result.nonfraud_step_15": {
+    "summary": "The completed Dispute Resolution e-Form (Goods Defective/Not as Described/Counterfeit Goods, applicable to MC reason code 4853 for the cancelled Netflix recurring charge) was successfully prepared and emailed to the customer's confirmed address alex.morgan@example.test, referencing claim CL-p03_netflix_recurring_full_workflow, in accordance with Step 15's requirement to save and email the Dispute Resolution e-Form to the customer using the appropriate document type opened in Step 13.",
+    "evidence_refs": [
+      "prepare_and_send_dispute_form result: prepared=true, sent=true, email=alex.morgan@example.test, document_type=goods_defective_not_as_described_counterfeit_goods, claim_reference=CL-p03_netflix_recurring_full_workflow",
+      "node_result.nonfraud_step_13: document_type=goods_defective_not_as_described_counterfeit_goods opened successfully",
+      "node_result.nonfraud_step_14: form fields populated (card last four 4407, claim number, transaction details)",
+      "node_result.nonfraud_step_12: customer confirmed email delivery to alex.morgan@example.test"
+    ],
+    "reason_codes": [
+      "dispute_form_emailed_successfully",
+      "matches_reason_code_4853"
+    ]
+  },
+  "customer_form_instructions_provided": true,
+  "node_result.nonfraud_step_16_email": {
+    "summary": "Per Step 16, the customer was informed that the Dispute Resolution e-Form (Goods Defective/Not as Described/Counterfeit Goods, MC 4853) was emailed to alex.morgan@example.test with claim number CL-p03_netflix_recurring_full_workflow attached. The customer was told to complete the form and include any supporting documentation if applicable, that the form is not mobile-friendly (requires Mac OS or Windows with Adobe Acrobat Reader DC), and that it should be returned to disputeforms@bmo.com, after which they will receive an automatic confirmation reply and do not need to call back to confirm receipt. No confirmation from the customer that they received the email has appeared in the conversation yet, so receipt of the emailed form by the customer remains unconfirmed at this time.",
+    "evidence_refs": [
+      "node_result.nonfraud_step_15: form prepared and emailed to alex.morgan@example.test",
+      "node_result.nonfraud_step_13: document_type=goods_defective_not_as_described_counterfeit_goods",
+      "node_result.nonfraud_step_10: claim_number=CL-p03_netflix_recurring_full_workflow",
+      "node_result.nonfraud_step_12: delivery_method=email"
+    ],
+    "reason_codes": [
+      "form_instructions_provided_to_customer",
+      "receipt_confirmation_not_yet_obtained"
+    ]
+  },
+  "node_result.nonfraud_step_17_email": {
+    "summary": "Per Step 17, the customer was conferenced via WWE into the applicable pre-recorded merchant dispute disclosure — 'Mastercard – Canadian Consumer and Small Business – 120 days_English' — matching this Canadian Consumer Mastercard non-fraud dispute under chargeback reason code 4853. The mandatory disclosure playback was completed successfully (tool confirms completion), and the customer returned to the call after hearing the entire disclosure, confirming it was heard in full. Proceeding to Step 18 to memo the account.",
+    "evidence_refs": [
+      "complete_mandatory_disclosure tool result: completed=true",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.chargeback_reason_code: 4853",
+      "node_result.nonfraud_step_16_email",
+      "node_result.nonfraud_step_10: claim_number=CL-p03_netflix_recurring_full_workflow"
+    ],
+    "reason_codes": [
+      "mandatory_disclosure_played",
+      "disclosure_heard_in_full",
+      "mastercard_canadian_consumer_120_days_applicable"
+    ]
+  },
+  "node_result.nonfraud_step_18_email": {
+    "summary": "Account memo recorded for claim CL-p03_netflix_recurring_full_workflow: no merchant credit resolved the Netflix dispute; documentation is not required for chargeback reason code 4853; Dispute Resolution e-Form (Goods Defective/Not as Described/Counterfeit Goods) was emailed to alex.morgan@example.test; claim number CL-p03_netflix_recurring_full_workflow; best contact phone ending in 8847 on file. Memo write confirmed successful via memo_dispute_account tool.",
+    "evidence_refs": [
+      "memo_dispute_account result: memoed=true, claim_reference=CL-p03_netflix_recurring_full_workflow",
+      "node_result.nonfraud_step_17_email",
+      "node_result.nonfraud_step_15: form emailed to alex.morgan@example.test",
+      "node_result.nonfraud_step_10: claim_number=CL-p03_netflix_recurring_full_workflow",
+      "node_result.nonfraud_step_9: best_contact_phone_number=ending in 8847",
+      "node_result.nonfraud_step_7: reason_code=4853, documentation_not_required"
+    ],
+    "reason_codes": [
+      "memo_recorded",
+      "claim_details_captured",
+      "dispute_form_delivery_recorded"
+    ]
+  }
+}

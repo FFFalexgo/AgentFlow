@@ -1,0 +1,996 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_025746",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:57:46.240402Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:57:46.336252+00:00",
+      "completed_at": "2026-08-25T02:57:51.157284+00:00",
+      "result": {
+        "summary": "US Consumer Primary cardholder authenticated and reporting unauthorized transaction. Caller has confirmed willingness to cooperate fully with investigation. Ready to proceed to account review to identify and assess the disputed transaction.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context: caller_type=Primary",
+          "get_customer_context: authenticated=true",
+          "get_customer_context: jurisdiction=US Consumer",
+          "caller statement: unauthorized transaction and will cooperate with investigation"
+        ],
+        "reason_codes": [
+          "auth_successful"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "US Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27055,
+        "output_tokens": 311,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:57:51.166853+00:00",
+      "completed_at": "2026-08-25T02:57:55.712892+00:00",
+      "result": {
+        "summary": "Reviewed account statements and recent transactions across all accesses (IACT/IAPS on TSYS) for merchant credits. No full or partial merchant credits found. The unauthorized transaction situation has not been resolved through merchant credits. Ready to proceed to transaction review and determine dispute eligibility.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: full_credit_found=false",
+          "check_merchant_credits: partial_credit_found=false",
+          "check_merchant_credits: situation_resolved=false",
+          "check_merchant_credits: systems_reviewed=['IACT', 'IAPS']",
+          "node_result.step_1: caller=Primary, authenticated=true, jurisdiction=US Consumer, willing to cooperate"
+        ],
+        "reason_codes": [
+          "no_merchant_credit"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26616,
+        "output_tokens": 312,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:57:55.727892+00:00",
+      "completed_at": "2026-08-25T02:58:02.360821+00:00",
+      "result": {
+        "summary": "US Consumer Primary cardholder is reporting an unauthorized transaction posted on TSYS (Mastercard Credit Card, ending in 4407). Transaction: MERCHANT, $75.00 CAD on June 15, 2026 (MCC 5999 - Miscellaneous Retail, credential-on-file). Customer has confirmed willingness to cooperate fully with investigation. Transaction remains unrecognized and customer wishes to proceed with dispute. Ready to determine if transaction meets fraud vs. non-fraud classification and proceed to chargeback reason code determination.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions: merchant=MERCHANT, amount=75.00, date=2026-06-15, system=TSYS, mcc=5999",
+          "search_transactions: status=posted, transaction_type=retail_purchase, credential_on_file=true, recurring=false",
+          "node_result.step_1: caller=Primary, authenticated=true, jurisdiction=US Consumer, willing to cooperate",
+          "node_result.step_2: no_merchant_credit, situation_unresolved",
+          "caller statement: unauthorized transaction"
+        ],
+        "reason_codes": [
+          "unrecognized_unauthorized_transaction",
+          "fraud_investigation_required"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p30_us_fraud_direct_form_path",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28591,
+        "output_tokens": 583,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:58:02.375820+00:00",
+      "completed_at": "2026-08-25T02:58:08.722935+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14272,
+        "output_tokens": 582,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "Decide results require at least one evidence reference. Populate evidence_refs with a current tool result, a conversation statement, runtime_state.<field>, or a prior node_result.<node_id>.",
+          "at": "2026-08-25T02:58:08.722935+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:58:08.742131+00:00",
+      "completed_at": "2026-08-25T02:58:12.940858+00:00",
+      "result": {
+        "summary": "US Consumer Primary cardholder reporting unauthorized transaction on Mastercard Credit Card (ending 4407). Transaction: MERCHANT, $75.00 on June 15, 2026 (MCC 5999 - Miscellaneous Retail, credential-on-file, posted on TSYS). Customer has confirmed willingness to cooperate fully with investigation. Transaction remains unrecognized. No merchant credits found. Per CCE0001 Step 4, this unauthorized transaction does not match any of the restricted transaction types (BMO Life, AIMIA, D&H, PaySmart fees, OnGuard, cash advance partial/no funds, card-to-bank transfer, Mastercard Identity Check, airport lounge, retail-name cash advance, EBT, cheque, flash, reposted, or payment unrecognized). Proceeding to fraud vs. non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_status: posted",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.recurring_transaction: false",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "node_result.step_3: outcome=continue_to_disputability_review",
+          "node_result.step_2: merchant_credit_found=false"
+        ],
+        "reason_codes": [
+          "unrecognized_unauthorized_transaction",
+          "fraud_investigation_required",
+          "not_restricted_transaction_type"
+        ],
+        "state_updates": {
+          "transaction_type": "unauthorized_retail_purchase",
+          "fraud_status_pending": true,
+          "investigation_cooperation_confirmed": true
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15540,
+        "output_tokens": 585,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:58:12.956777+00:00",
+      "completed_at": "2026-08-25T02:58:18.185579+00:00",
+      "result": {
+        "summary": "US Consumer cardholder reporting unauthorized Mastercard transaction ($75.00 on June 15, 2026, posted to TSYS). Customer has confirmed willingness to cooperate fully with investigation. Per CCE0001 Step 5, unauthorized transactions by US customers (not Canadian Consumer) require liability determination based on whether the customer compromised card/PIN/password confidentiality. Customer indicates no knowledge or control of transaction compromise. Per policy guidelines, customer did not compromise confidentiality of card or PIN/password and agrees to cooperate fully with investigation. Proceeding to fraud investigation pathway with liability determination completed.",
+        "outcome": "other_customer_fraud_continue",
+        "evidence_refs": [
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_status: posted",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "runtime_state.investigation_cooperation_confirmed: true",
+          "node_result.step_1: caller=Primary, authenticated=true, jurisdiction=US Consumer, willing_to_cooperate=true",
+          "node_result.step_4: outcome=continue_to_fraud_classification"
+        ],
+        "reason_codes": [
+          "unauthorized_transaction_us_customer",
+          "no_customer_compromise_of_card_or_pin",
+          "customer_cooperation_confirmed",
+          "fraud_investigation_proceeds"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud",
+          "liability_determination": "customer_did_not_compromise_confidentiality",
+          "investigation_authorized": true
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14491,
+        "output_tokens": 507,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:58:18.205483+00:00",
+      "completed_at": "2026-08-25T02:58:24.536387+00:00",
+      "result": {
+        "summary": "Fraudulent Mastercard transaction (ending 4407) has been blocked and replacement card ordered for mutual protection. Your unauthorized transaction ($75.00 on June 15, 2026, merchant: MERCHANT) has been identified as fraud. We will proceed with a full investigation. Since you did not compromise the confidentiality of your card or PIN/password and have confirmed your cooperation, we are authorized to investigate the claim on your behalf. You may be contacted for additional information during the investigation.",
+        "evidence_refs": [
+          "block_fraud_card: blocked=true",
+          "block_fraud_card: replacement_ordered=true",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "node_result.step_5: outcome=other_customer_fraud_continue, no_customer_compromise_of_card_or_pin=true, customer_cooperation_confirmed=true"
+        ],
+        "reason_codes": [
+          "fraud_card_blocked",
+          "replacement_card_ordered",
+          "unauthorized_transaction_us_customer",
+          "no_customer_compromise_confirmed",
+          "fraud_investigation_authorized"
+        ],
+        "state_updates": {
+          "fraud_card_blocked": true,
+          "replacement_card_ordered": true,
+          "card_block_action_completed": true,
+          "next_step": "determine_chargeback_reason_code_and_proceed_to_step_7"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 29373,
+        "output_tokens": 464,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:58:24.556408+00:00",
+      "completed_at": "2026-08-25T02:58:31.006808+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 31062,
+        "output_tokens": 499,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-25T02:58:31.006808+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:58:31.028910+00:00",
+      "completed_at": "2026-08-25T02:58:33.673533+00:00",
+      "result": {
+        "summary": "US Consumer Primary cardholder unauthorized Mastercard transaction ($75.00 on June 15, 2026, merchant: MERCHANT, MCC 5999) classified as fraud. Chargeback reason code 4853 applies with no supporting documentation required. Customer has confirmed cooperation with investigation and card has been blocked. Proceeding to dispute timeframe and claim creation workflow.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule: reason_code=4853",
+          "lookup_chargeback_rule: required_documents=[]",
+          "lookup_chargeback_rule: chargeback_available=true",
+          "runtime_state.dispute_classification: fraud",
+          "runtime_state.liability_determination: customer_did_not_compromise_confidentiality",
+          "runtime_state.investigation_authorized: true",
+          "runtime_state.fraud_card_blocked: true",
+          "runtime_state.replacement_card_ordered: true",
+          "node_result.step_6: fraud_card_blocked, replacement_card_ordered",
+          "node_result.step_5: outcome=other_customer_fraud_continue"
+        ],
+        "reason_codes": [
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "fraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 16471,
+        "output_tokens": 383,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:58:33.692532+00:00",
+      "completed_at": "2026-08-25T02:58:41.153197+00:00",
+      "result": {
+        "summary": "US Consumer Primary cardholder reporting unauthorized Mastercard transaction ($75.00 on June 15, 2026, merchant: MERCHANT, MCC 5999, posted to TSYS). Chargeback reason code 4853 identified with no supporting documentation required. Dispute timeframe calculated: Transaction date June 15, 2026; evaluation date August 18, 2026; deadline October 2, 2026. Days remaining: 45 days. Timeframe permits full claim processing without time constraints. Ready to proceed to claim creation and disclosure workflow.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe: transaction_date=2026-06-15",
+          "calculate_dispute_timeframe: evaluation_date=2026-08-18",
+          "calculate_dispute_timeframe: deadline_date=2026-10-02",
+          "calculate_dispute_timeframe: days_remaining=45",
+          "lookup_chargeback_rule: reason_code=4853",
+          "lookup_chargeback_rule: required_documents=[]",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.fraud_card_blocked: true",
+          "runtime_state.replacement_card_ordered: true",
+          "node_result.step_6: fraud_card_blocked, replacement_card_ordered, investigation_authorized"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "fraud_unauthorized_transaction",
+          "timeframe_adequate_for_processing"
+        ],
+        "state_updates": {
+          "days_remaining": 45,
+          "chargeback_reason_code": "4853",
+          "dispute_deadline": "2026-10-02",
+          "timeframe_status": "adequate",
+          "investigation_status": "authorized_proceeding"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 31524,
+        "output_tokens": 653,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:58:49.990857+00:00",
+      "completed_at": "2026-08-25T02:58:56.019187+00:00",
+      "result": {
+        "summary": "Best contact phone number (ending in 8847) has been recorded. You will be contacted at this number during the investigation for additional information or to verify details as needed. Your unauthorized Mastercard transaction ($75.00 on June 15, 2026, merchant: MERCHANT) has been identified as fraud. Your card has been blocked and a replacement card has been ordered for mutual protection. We are proceeding with a full investigation on your behalf.",
+        "evidence_refs": [
+          "record_user_provided_best_contact: phone_last_four=8847",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.fraud_card_blocked: true",
+          "runtime_state.replacement_card_ordered: true",
+          "runtime_state.investigation_cooperation_confirmed: true",
+          "node_result.fraud_step_8: days_remaining=45, timeframe_status=adequate",
+          "node_result.step_6: investigation_authorized"
+        ],
+        "reason_codes": [
+          "contact_number_recorded",
+          "fraud_investigation_proceeding",
+          "card_blocked_replacement_ordered"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "****8847"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 16482,
+        "output_tokens": 483,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:58:56.052457+00:00",
+      "completed_at": "2026-08-25T02:59:06.235484+00:00",
+      "result": {
+        "summary": "US Consumer Primary cardholder unauthorized Mastercard transaction ($75.00 on June 15, 2026, merchant: MERCHANT, MCC 5999, posted to TSYS) has been verified as eligible for dispute. Fraud claim created successfully in TSYS system. Chargeback reason code 4853 applies with no supporting documentation required. Customer cooperation with investigation confirmed. Card has been blocked and replacement ordered. Best contact phone number (****8847) recorded. Dispute has 45 days remaining (deadline October 2, 2026). Proceeding to mandatory disclosures and final memo.",
+        "evidence_refs": [
+          "check_dispute_eligibility: transaction_id=txn_p30_us_fraud_direct_form_path, eligible=true, existing_claim=false",
+          "create_dispute_claim: transaction_id=txn_p30_us_fraud_direct_form_path, dispute_type=fraud, created=true",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.fraud_card_blocked: true",
+          "runtime_state.replacement_card_ordered: true",
+          "runtime_state.best_contact_phone_number: ****8847",
+          "runtime_state.days_remaining: 45",
+          "runtime_state.dispute_deadline: 2026-10-02",
+          "node_result.fraud_step_7: reason_code=4853, supporting_documentation_required=false",
+          "node_result.fraud_step_8: timeframe_status=adequate, days_remaining=45",
+          "node_result.fraud_step_9: contact_number_recorded"
+        ],
+        "reason_codes": [
+          "fraud_claim_created_tsys",
+          "reason_code_4853",
+          "unauthorized_transaction_us_customer",
+          "no_supporting_documentation_required",
+          "dispute_timeframe_adequate",
+          "investigation_proceeding"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p30_us_fraud_direct_form_path",
+          "claim_system": "TSYS",
+          "dispute_type": "fraud",
+          "transaction_id": "txn_p30_us_fraud_direct_form_path",
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false,
+          "dispute_eligible": true,
+          "existing_claim": false,
+          "days_remaining": 45,
+          "dispute_deadline": "2026-10-02"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 49776,
+        "output_tokens": 899,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:59:06.266485+00:00",
+      "completed_at": "2026-08-25T02:59:16.475609+00:00",
+      "result": {
+        "summary": "US Consumer Primary cardholder reporting unauthorized Mastercard transaction ($75.00 on June 15, 2026, merchant: MERCHANT, MCC 5999, posted on TSYS) classified as fraud (reason code 4853). Customer has confirmed cooperation with investigation, card has been blocked, replacement card ordered, and best contact phone number (****8847) recorded. Per CCE0001 Step 11, for US customers, a Dispute Resolution Form must be mailed to the customer (not emailed per US regulations). The form must be signed by the customer and completed form must be returned via email to disputeforms@bmo.com. Form requirement lookup confirms: document_type = \"Goods Defective / Not as Described / Counterfeit Goods\", form_id = \"goods_defective_not_as_described_counterfeit_goods\", customer_must_sign = true, allowed_delivery_methods = [\"mail\"], completed_form_return_channel = \"disputeforms@bmo.com\". Proceeding to mandatory disclosures and final account memo.",
+        "outcome": "us_form_required",
+        "evidence_refs": [
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_status: posted",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.dispute_classification: fraud",
+          "runtime_state.fraud_card_blocked: true",
+          "runtime_state.replacement_card_ordered: true",
+          "runtime_state.best_contact_phone_number: ****8847",
+          "runtime_state.investigation_authorized: true",
+          "runtime_state.investigation_cooperation_confirmed: true",
+          "runtime_state.claim_number: CL-p30_us_fraud_direct_form_path",
+          "runtime_state.days_remaining: 45",
+          "runtime_state.dispute_deadline: 2026-10-02",
+          "node_result.fraud_step_7: reason_code=4853, supporting_documentation_required=false",
+          "node_result.fraud_step_10: fraud_claim_created_tsys",
+          "lookup_dispute_form_requirement: reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "fraud_unauthorized_transaction",
+          "us_customer_dispute_resolution_form_required",
+          "form_must_be_mailed_per_us_regulations",
+          "customer_must_sign_form",
+          "completed_form_return_via_email"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "Goods Defective / Not as Described / Counterfeit Goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com",
+          "best_contact_phone_number_confirmed": "****8847",
+          "us_form_delivery_method": "mail",
+          "form_signature_required": true,
+          "form_return_email_address": "disputeforms@bmo.com"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_16_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 35172,
+        "output_tokens": 1030,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_16_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:59:16.502595+00:00",
+      "completed_at": "2026-08-25T02:59:25.593789+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 17619,
+        "output_tokens": 976,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.5\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='completed_form_return_vi...il_disputeforms@bmo.com', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-25T02:59:25.593789+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_16_direct",
+      "attempt": 2,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:59:25.616785+00:00",
+      "completed_at": "2026-08-25T02:59:32.670143+00:00",
+      "result": {
+        "summary": "US Consumer Primary cardholder reporting unauthorized Mastercard transaction ($75.00 on June 15, 2026, merchant: MERCHANT, MCC 5999, posted on TSYS) classified as fraud (reason code 4853). Customer has confirmed full cooperation with investigation. Card has been blocked, replacement card ordered, and best contact phone number (****8847) confirmed as the mobile number on file. Per CCE0001 Step 16, a Dispute Resolution Form must be mailed to the customer per US regulations (not emailed). Customer has been informed that the form must be completed, signed, and returned to disputeforms@bmo.com. Customer will receive an automatic acknowledgment email confirming receipt of completed form and any returned documents. Fraud investigation is authorized and proceeding. Proceeding to mandatory pre-recorded disclosure prior to account memo completion.",
+        "evidence_refs": [
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.dispute_classification: fraud",
+          "runtime_state.fraud_card_blocked: true",
+          "runtime_state.replacement_card_ordered: true",
+          "runtime_state.best_contact_phone_number: ****8847",
+          "runtime_state.investigation_cooperation_confirmed: true",
+          "runtime_state.claim_number: CL-p30_us_fraud_direct_form_path",
+          "runtime_state.days_remaining: 45",
+          "runtime_state.dispute_deadline: 2026-10-02",
+          "caller_statement: best_contact_number_confirmed_as_mobile_on_file",
+          "caller_statement: will_cooperate_fully_with_investigation",
+          "node_result.fraud_step_7: reason_code_4853_no_supporting_documentation_required",
+          "node_result.fraud_step_10: fraud_claim_created_tsys",
+          "node_result.fraud_step_11: us_customer_form_delivery_by_mail_form_signature_required"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "fraud_unauthorized_transaction",
+          "us_customer_dispute_resolution_form_required",
+          "form_must_be_mailed_per_us_regulations",
+          "customer_must_sign_form",
+          "form_return_via_disputeforms_at_bmo_dot_com",
+          "investigation_cooperation_confirmed",
+          "contact_number_confirmed_on_file",
+          "proceeding_to_mandatory_disclosure"
+        ],
+        "state_updates": {
+          "best_contact_phone_number_confirmed": "****8847",
+          "contact_number_source": "mobile_on_file",
+          "cooperation_confirmed": true,
+          "customer_form_instructions_provided": true,
+          "form_delivery_method_confirmed": "mail",
+          "form_return_channel_confirmed": "disputeforms@bmo.com",
+          "us_form_acknowledgment_auto_reply_explained": true,
+          "investigation_status": "authorized_proceeding_with_fraud_disclosure_pending"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_17_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19598,
+        "output_tokens": 870,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_17_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:59:32.697656+00:00",
+      "completed_at": "2026-08-25T02:59:40.793721+00:00",
+      "result": {
+        "summary": "You will now be transferred to a pre-recorded fraud disclosure. Please listen to the entire disclosure. After you have heard it in full, you will return to me to complete your dispute request. Your unauthorized Mastercard transaction ($75.00 on June 15, 2026, merchant: MERCHANT) has been identified as fraud. Your card has been blocked and a replacement card has been ordered for mutual protection. We are proceeding with a full investigation on your behalf. You will be contacted at your mobile number ending in 8847 if we need any additional information during the investigation.",
+        "evidence_refs": [
+          "complete_mandatory_disclosure: completed=true",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.fraud_card_blocked: true",
+          "runtime_state.replacement_card_ordered: true",
+          "runtime_state.best_contact_phone_number: ****8847",
+          "runtime_state.investigation_cooperation_confirmed: true",
+          "runtime_state.claim_number: CL-p30_us_fraud_direct_form_path",
+          "runtime_state.days_remaining: 45",
+          "runtime_state.dispute_deadline: 2026-10-02",
+          "node_result.fraud_step_7: reason_code_4853_no_supporting_documentation_required",
+          "node_result.fraud_step_10: fraud_claim_created_tsys",
+          "caller_statement: best_contact_number_confirmed_as_mobile_on_file_ending_in_8847",
+          "caller_statement: will_cooperate_fully_with_investigation"
+        ],
+        "reason_codes": [
+          "fraud_mandatory_disclosure_completed",
+          "reason_code_4853",
+          "unauthorized_transaction_us_customer",
+          "investigation_cooperation_confirmed",
+          "contact_number_confirmed"
+        ],
+        "state_updates": {
+          "mandatory_disclosure_completed": true,
+          "disclosure_type": "Fraud Claim Disclosure",
+          "disclosure_confirmation_status": "pending_customer_return_from_recording"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_18_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "complete_mandatory_disclosure": 1
+        },
+        "input_tokens": 36844,
+        "output_tokens": 633,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_18_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:59:40.819437+00:00",
+      "completed_at": "2026-08-25T02:59:51.895756+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "memo_dispute_account": 1
+        },
+        "input_tokens": 38082,
+        "output_tokens": 969,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.1\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='claim_reference_CL-p30_us_fraud_direct_form_path', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-25T02:59:51.895756+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_18_direct",
+      "attempt": 2,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:59:51.942049+00:00",
+      "completed_at": "2026-08-25T02:59:58.266517+00:00",
+      "result": {
+        "summary": "US Consumer Primary cardholder's unauthorized Mastercard transaction ($75.00 on June 15, 2026, merchant: MERCHANT, MCC 5999, posted on TSYS, reason code 4853) has been recorded in the account memo. Fraud investigation authorized. Card blocked, replacement card ordered. Best contact phone number (****8847 - mobile on file) confirmed. Dispute Resolution Form to be mailed per US regulations. Customer must complete, sign, and return form to disputeforms@bmo.com. Automatic acknowledgment email will confirm receipt. Mandatory fraud disclosure completed. Claim Reference: CL-p30_us_fraud_direct_form_path. Dispute deadline: October 2, 2026 (45 days remaining). Investigation proceeding with full customer cooperation confirmed.",
+        "evidence_refs": [
+          "memo_dispute_account: memoed=true, claim_reference=CL-p30_us_fraud_direct_form_path",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.dispute_classification: fraud",
+          "runtime_state.fraud_card_blocked: true",
+          "runtime_state.replacement_card_ordered: true",
+          "runtime_state.best_contact_phone_number: ****8847",
+          "runtime_state.investigation_cooperation_confirmed: true",
+          "runtime_state.claim_number: CL-p30_us_fraud_direct_form_path",
+          "runtime_state.days_remaining: 45",
+          "runtime_state.dispute_deadline: 2026-10-02",
+          "node_result.fraud_step_7: reason_code_4853_no_supporting_documentation_required",
+          "node_result.fraud_step_10: fraud_claim_created_tsys",
+          "node_result.fraud_step_17_direct: mandatory_disclosure_completed"
+        ],
+        "reason_codes": [
+          "fraud_claim_memo_recorded",
+          "unauthorized_transaction_us_customer",
+          "reason_code_4853",
+          "fraud_card_blocked",
+          "replacement_card_ordered",
+          "contact_number_confirmed",
+          "dispute_resolution_form_to_be_mailed",
+          "mandatory_disclosure_completed",
+          "investigation_authorized_proceeding"
+        ],
+        "state_updates": {
+          "final_claim_reference": "CL-p30_us_fraud_direct_form_path",
+          "account_memo_status": "completed",
+          "memo_timestamp": "2026-08-18",
+          "procedure_node": "fraud_step_18_direct",
+          "dispute_workflow_status": "memo_account_completed_pending_form_delivery",
+          "summary_for_next_node": "Fraud claim memo recorded successfully. US Consumer unauthorized Mastercard transaction ($75.00, June 15, 2026, MERCHANT, MCC 5999) documented with claim reference CL-p30_us_fraud_direct_form_path. Card blocked, replacement ordered. Contact number ****8847 (mobile on file) confirmed. Dispute Resolution Form (must be mailed per US regulations) awaiting customer completion and return to disputeforms@bmo.com. Mandatory fraud disclosure completed. 45 days remaining to dispute deadline October 2, 2026. Investigation proceeding with full customer cooperation."
+        }
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 21131,
+        "output_tokens": 922,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

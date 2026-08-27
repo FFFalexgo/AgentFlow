@@ -1,0 +1,201 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_023608",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:36:08.410854Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:36:08.572099+00:00",
+      "completed_at": "2026-08-25T02:36:14.436822+00:00",
+      "result": {
+        "summary": "Customer reports an unrecognized electronic balance transfer (EBT) from their credit card. Per CCE0001 Step 4, EBT transactions require warm transfer to FIST (Fraud Inbound) for cardholder contact and investigation. Primary cardholder is authenticated and authorized to proceed.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context - caller_type: Primary",
+          "get_customer_context - authenticated: true",
+          "get_customer_context - jurisdiction: Canadian Consumer",
+          "policy CCE0001 Step 4 - EBT (Electronic Balance Transfers) row"
+        ],
+        "reason_codes": [
+          "ebt_transfer_requires_fist_escalation"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27047,
+        "output_tokens": 358,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:36:14.443824+00:00",
+      "completed_at": "2026-08-25T02:36:20.633737+00:00",
+      "result": {
+        "summary": "No merchant credits found on account (IACT/IAPS reviewed). EBT (Electronic Balance Transfer) transactions require immediate warm transfer to FIST (Fraud Inbound) for cardholder contact and fraud investigation per CCE0001 Step 4 policy. This call cannot continue through the standard dispute workflow and must be escalated.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result - full_credit_found: false",
+          "check_merchant_credits result - partial_credit_found: false",
+          "runtime_state.node_result.step_1 - caller authenticated as Primary, Canadian Consumer",
+          "policy CCE0001 Step 4 - EBT row: 'For EBT (Electronic Balance Transfers) Warm Transfer to FIST (Fraud Inbound) to contact the cardholder.'"
+        ],
+        "reason_codes": [
+          "ebt_requires_fist_escalation"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false,
+          "ebt_escalation_required": true
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26702,
+        "output_tokens": 356,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:36:20.653755+00:00",
+      "completed_at": "2026-08-25T02:36:27.424610+00:00",
+      "result": {
+        "summary": "Customer reports an unrecognized electronic balance transfer (EBT) from their credit card. Per CCE0001 Step 4 policy, EBT (Electronic Balance Transfer) transactions cannot be processed through the standard dispute workflow. This call requires warm transfer to FIST (Fraud Inbound) to contact the cardholder and conduct a fraud investigation. The customer is authenticated as the Primary cardholder on a Canadian Consumer Mastercard Credit Card (TSYS).",
+        "outcome": "debit_mastercard_fraud_transfer_end",
+        "evidence_refs": [
+          "runtime_state.caller_type - Primary",
+          "runtime_state.caller_authenticated - true",
+          "runtime_state.jurisdiction - Canadian Consumer",
+          "runtime_state.card_network - Mastercard",
+          "runtime_state.processing_system - TSYS",
+          "node_result.step_2 - no merchant credits found",
+          "policy CCE0001 Step 4 - EBT row: Warm Transfer to FIST (Fraud Inbound) to contact the cardholder"
+        ],
+        "reason_codes": [
+          "ebt_transfer_requires_fist_escalation"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "transaction_type": "electronic_balance_transfer",
+          "transaction_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step3_debit_mastercard_fraud_transfer_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28593,
+        "output_tokens": 424,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step3_debit_mastercard_fraud_transfer_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:36:27.438554+00:00",
+      "completed_at": "2026-08-25T02:36:33.836945+00:00",
+      "result": {
+        "summary": "Unrecognized electronic balance transfer (EBT) reported. Per CCE0001 policy Step 4, EBT transactions cannot be processed through standard dispute workflow. Warm transfer to FIST (Fraud Inbound) has been completed for cardholder contact and fraud investigation. Call transferred.",
+        "evidence_refs": [
+          "runtime_state.caller_type - Primary",
+          "runtime_state.caller_authenticated - true",
+          "runtime_state.jurisdiction - Canadian Consumer",
+          "runtime_state.card_network - Mastercard",
+          "runtime_state.processing_system - TSYS",
+          "runtime_state.node_result.step_3 - outcome: debit_mastercard_fraud_transfer_end",
+          "policy CCE0001 Step 4 - EBT (Electronic Balance Transfers): Warm Transfer to FIST (Fraud Inbound) to contact the cardholder",
+          "end_with_execute_policy_action - action completed: warm_transfer_fist_ebt"
+        ],
+        "reason_codes": [
+          "ebt_transfer_requires_fist_escalation"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 27934,
+        "output_tokens": 525,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

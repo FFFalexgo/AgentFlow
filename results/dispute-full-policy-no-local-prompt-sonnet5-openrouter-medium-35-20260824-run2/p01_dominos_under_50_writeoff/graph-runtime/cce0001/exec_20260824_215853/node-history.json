@@ -1,0 +1,334 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_215853",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T21:58:53.372270Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T21:58:54.395123+00:00",
+      "completed_at": "2026-08-24T21:59:12.318235+00:00",
+      "result": {
+        "summary": "Caller is authenticated as the Primary cardholder, so per Step 1 of CCE0001 the call proceeds to Step 2 (Review Account).",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "get_customer_context": 2
+        },
+        "input_tokens": 57576,
+        "output_tokens": 380,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T21:59:12.357105+00:00",
+      "completed_at": "2026-08-24T21:59:21.162490+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS for the account and found no full or partial merchant credit related to the CAD 20.69 Domino's transaction, so the dispute is not resolved by a merchant credit. Proceed to Step 3 (Review Transaction).",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37772,
+        "output_tokens": 278,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T21:59:21.261220+00:00",
+      "completed_at": "2026-08-24T21:59:33.873594+00:00",
+      "result": {
+        "summary": "Customer (authenticated Primary, TSYS Mastercard credit card) states their CAD 20.69 Domino's order never arrived and wants to dispute it. This is not a recognized/resolved transaction and no merchant credit resolved the issue in Step 2, so per Step 3 branch the customer still wishes to dispute — route to Step 4 (disputability review). Transaction confirmed via search: DOMINOS, $20.69 CAD, posted June 15, 2026, TSYS, retail purchase, MCC 5999 (Miscellaneous Retail), credential on file, non-recurring.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p01_dominos_under_50_writeoff, merchant=DOMINOS, amount=20.69 CAD, date=2026-06-15, status=posted, system=TSYS, type=retail_purchase, mcc=5999, credential_on_file=true, recurring=false",
+          "Customer statement: 'My CAD 20.69 Domino's order never arrived and I want to dispute it.'",
+          "node_result.step_2 (no merchant credit found, unresolved)"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "non_fraud_service_issue"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p01_dominos_under_50_writeoff",
+          "transaction_merchant": "DOMINOS",
+          "transaction_amount": 20.69,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 40590,
+        "output_tokens": 708,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T21:59:34.049223+00:00",
+      "completed_at": "2026-08-24T21:59:41.563903+00:00",
+      "result": {
+        "summary": "The disputed transaction is a CAD 20.69 Domino's retail purchase (non-recurring, MCC 5999) that does not match any special transaction-type category (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, reposted, or unrecognized payment). It falls under 'Any other transactions,' so per Step 4 of CCE0001 the call proceeds to Step 5 to determine fraud vs. non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_merchant",
+          "runtime_state.mcc_description",
+          "runtime_state.recurring_transaction"
+        ],
+        "reason_codes": [
+          "no_special_transaction_type_match",
+          "goods_not_received_dispute"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase_non_delivery"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19825,
+        "output_tokens": 454,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T21:59:41.742675+00:00",
+      "completed_at": "2026-08-24T21:59:48.217700+00:00",
+      "result": {
+        "summary": "The customer authorized this transaction (credential on file, non-recurring retail purchase) but claims the Domino's order never arrived — this is a service/goods-not-received issue, not an unauthorized transaction. Per Step 5, this falls under 'All other transactions (Non-fraud)', so classification is non-fraud and the case proceeds to write-off guideline assessment before Step 7 (chargeback reason code).",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.credential_on_file",
+          "runtime_state.recurring_transaction",
+          "runtime_state.transaction_amount",
+          "Customer statement: 'My CAD 20.69 Domino's order never arrived and I want to dispute it.'"
+        ],
+        "reason_codes": [
+          "goods_not_received",
+          "transaction_authorized_by_customer",
+          "non_fraud_merchant_dispute"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19788,
+        "output_tokens": 383,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T21:59:48.269886+00:00",
+      "completed_at": "2026-08-24T21:59:54.063176+00:00",
+      "result": {
+        "summary": "Transaction is a non-fraud Mastercard dispute on TSYS for CAD 20.69 (under $50), confirmed non-recurring, and still posted/available on TSYS. Per write-off guidelines, this qualifies for the Smart Disputes automatic write-off path rather than a full chargeback claim.",
+        "outcome": "tsys_smart_dispute_writeoff",
+        "evidence_refs": [
+          "runtime_state.transaction_amount",
+          "runtime_state.recurring_transaction",
+          "runtime_state.transaction_status",
+          "runtime_state.processing_system",
+          "runtime_state.card_network",
+          "node_result.step_5"
+        ],
+        "reason_codes": [
+          "non_fraud_mastercard_dispute",
+          "amount_under_50",
+          "non_recurring",
+          "transaction_present_on_tsys"
+        ],
+        "state_updates": {
+          "transaction_amount": 20.69,
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "tsys_writeoff"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 20240,
+        "output_tokens": 382,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "tsys_writeoff",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T21:59:54.448315+00:00",
+      "completed_at": "2026-08-24T22:00:07.057768+00:00",
+      "result": {
+        "summary": "Verified the CAD 20.69 Domino's transaction (txn_p01_dominos_under_50_writeoff) was eligible for dispute with no existing claim, then created and qualified a Smart Disputes claim (reference SD-p01_dominos_under_50_writeoff) for automatic write-off, per the non-fraud Mastercard TSYS write-off guideline for transactions under $50. The claim was successfully created and the Qualify Dispute action completed.",
+        "evidence_refs": [
+          "check_dispute_eligibility result: eligible=true, existing_claim=false",
+          "complete_smart_dispute_writeoff result: created=true, qualified=true, handling=tsys_smart_dispute_writeoff, claim_reference=SD-p01_dominos_under_50_writeoff",
+          "node_result.writeoff_decision"
+        ],
+        "reason_codes": [
+          "smart_dispute_claim_created",
+          "qualify_dispute_completed",
+          "non_fraud_mastercard_writeoff_under_50"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "complete_smart_dispute_writeoff": 1
+        },
+        "input_tokens": 62174,
+        "output_tokens": 536,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

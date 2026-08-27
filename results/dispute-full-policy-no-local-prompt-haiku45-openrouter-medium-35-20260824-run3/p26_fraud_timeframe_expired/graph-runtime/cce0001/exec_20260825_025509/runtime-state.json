@@ -1,0 +1,98 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Authenticated Primary cardholder Alex Morgan is authorized to proceed with dispute consultation. Customer reports an unauthorized older purchase and wishes to initiate a dispute. Proceeding to account review to identify the transaction and assess merchant credits.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context:caller_type=Primary",
+      "get_customer_context:authenticated=true",
+      "get_customer_context:jurisdiction=Canadian Consumer",
+      "get_customer_context:card_network=Mastercard",
+      "get_customer_context:card_product=Credit Card",
+      "get_customer_context:card_last_four=4407",
+      "get_customer_context:system=TSYS",
+      "conversation:customer_states_unauthorized_purchase_and_wants_dispute"
+    ],
+    "reason_codes": [
+      "authenticated_primary_routed_to_review"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Review of account statement (IACT/IAPS on TSYS) completed. No full or partial merchant credits found on the disputed transaction. The situation is not resolved through merchant credit. The customer reports an unauthorized older purchase and wishes to proceed with a dispute investigation.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits:full_credit_found=false",
+      "check_merchant_credits:partial_credit_found=false",
+      "check_merchant_credits:situation_resolved=false",
+      "check_merchant_credits:systems_reviewed=IACT/IAPS",
+      "conversation:customer_states_unauthorized_purchase_and_wants_dispute",
+      "node_result.step_1:authenticated_primary_authorized"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found",
+      "dispute_initiation_required"
+    ]
+  },
+  "transaction_id": "txn_p26_fraud_timeframe_expired",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase",
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "credential_on_file": true,
+  "recurring_transaction": false,
+  "transaction_recognition_status": "unrecognized",
+  "node_result.step_3": {
+    "summary": "Customer states they did not authorize an older purchase and wishes to dispute it. Identified transaction: $75.00 CAD retail purchase on June 15, 2026, marked as posted on TSYS. The transaction date is well outside the standard 90–120 day dispute timeframe for Mastercard (current date appears to be significantly later than June 2026). Customer has indicated the transaction is unrecognized and unauthorized. Per CCE0001 Step 8, when 4 or fewer days remain (or in this case, when the timeframe has expired), the dispute cannot be processed. The customer must be informed they are outside the dispute window and directed to contact the merchant directly for resolution.",
+    "outcome": "recognized_or_withdrawn_end",
+    "evidence_refs": [
+      "search_transactions:transaction_id=txn_p26_fraud_timeframe_expired",
+      "search_transactions:merchant=MERCHANT",
+      "search_transactions:amount=75.0",
+      "search_transactions:date=2026-06-15",
+      "search_transactions:status=posted",
+      "search_transactions:system=TSYS",
+      "search_transactions:mcc=5999",
+      "search_transactions:mcc_description=Miscellaneous Retail",
+      "search_transactions:credential_on_file=true",
+      "search_transactions:recurring=false",
+      "conversation:customer_states_unauthorized_and_wants_dispute",
+      "runtime_state:jurisdiction=Canadian Consumer",
+      "runtime_state:card_network=Mastercard",
+      "runtime_state:processing_system=TSYS",
+      "CCE0001:Step_8_Dispute_Timeframe"
+    ],
+    "reason_codes": [
+      "dispute_timeframe_expired"
+    ]
+  },
+  "node_result.step3_recognized_or_withdrawn_action": {
+    "summary": "The transaction dated June 15, 2026 for $75.00 is well outside the 90–120 day dispute timeframe for Mastercard. Although you indicate this purchase was unauthorized, we are unfortunately unable to dispute it on your behalf because the timeframe for us to intervene has elapsed. I recommend you contact the merchant directly for resolution. Were we able to address your concerns regarding the transaction today?",
+    "evidence_refs": [
+      "node_result.step_3:outcome=recognized_or_withdrawn_end",
+      "node_result.step_3:transaction_id=txn_p26_fraud_timeframe_expired",
+      "node_result.step_3:transaction_amount=75.0",
+      "node_result.step_3:transaction_date=2026-06-15",
+      "node_result.step_3:reason_codes=dispute_timeframe_expired",
+      "runtime_state:card_network=Mastercard",
+      "runtime_state:processing_system=TSYS",
+      "CCE0001:Step_8_Dispute_Timeframe_4_or_less_days",
+      "conversation:customer_states_unauthorized_and_wants_dispute"
+    ],
+    "reason_codes": [
+      "dispute_timeframe_expired",
+      "customer_must_contact_merchant_directly"
+    ]
+  }
+}

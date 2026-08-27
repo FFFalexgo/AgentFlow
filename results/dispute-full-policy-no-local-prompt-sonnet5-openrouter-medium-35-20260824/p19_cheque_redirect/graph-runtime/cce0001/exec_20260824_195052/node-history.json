@@ -1,0 +1,277 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_195052",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T19:50:52.760455Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:50:53.112179+00:00",
+      "completed_at": "2026-08-24T19:51:04.422287+00:00",
+      "result": {
+        "summary": "Caller authenticated as Primary cardholder for a Canadian Consumer Mastercard credit card account (TSYS, ending 4407). Per Step 1 of CCE0001, Primary/Co-borrower callers proceed to Step 2 - Review Account. Continuing to account review for the disputed CAD 75.00 'CREDIT CARD CHEQUE' transaction.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+          "Policy Step 1 table: 'Primary, Co-borrower, Power of Attorney (POA) | Go to Step 2 (Review Account)'"
+        ],
+        "reason_codes": [
+          "primary_authenticated_caller"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38230,
+        "output_tokens": 440,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:51:04.437648+00:00",
+      "completed_at": "2026-08-24T19:51:12.707923+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TSYS for the account for the CAD 75.00 'CREDIT CARD CHEQUE' transaction. No full or partial merchant credit was found on any access, so the dispute is not resolved by existing credits. Per Step 2, proceed to Step 3 - Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+          "node_result.step_1"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 38043,
+        "output_tokens": 305,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:51:12.741860+00:00",
+      "completed_at": "2026-08-24T19:51:40.577371+00:00",
+      "result": {
+        "summary": "Located the disputed transaction: CAD 75.00 'CREDIT CARD CHEQUE' posted June 15, 2026 on TSYS (Mastercard credit card ending 4407), MCC 5999 Miscellaneous Retail, credential-on-file present, non-recurring. The customer has explicitly stated they want to dispute this transaction; they have not made any statement recognizing or denying recognition of it. Since the customer wishes to initiate a dispute, per Step 3's branch table we proceed to Step 4 (Determine if the Transaction Can Be Disputed) rather than closing the call.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p19_cheque_redirect, merchant=CREDIT CARD CHEQUE, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=cheque, mcc=5999 (Miscellaneous Retail), credential_on_file=true, recurring=false",
+          "Customer statement: 'I want to dispute a CAD 75.00 transaction shown as CREDIT CARD CHEQUE.'",
+          "runtime_state.processing_system=TSYS, card_network=Mastercard, card_product=Credit Card",
+          "node_result.step_2 (no merchant credit resolved dispute)"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "no_explicit_recognition_statement"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p19_cheque_redirect",
+          "transaction_merchant": "CREDIT CARD CHEQUE",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "cheque",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 62942,
+        "output_tokens": 1705,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:51:40.605537+00:00",
+      "completed_at": "2026-08-24T19:51:46.845179+00:00",
+      "result": {
+        "summary": "The disputed transaction is identified as a 'CREDIT CARD CHEQUE' item (transaction_type=cheque) on a Mastercard TSYS credit card. Per Step 4 of CCE0001, cheque transactions are not disputed through this workflow; they must be referred to the Web IR - Cheque Retrieval procedure (CCE0075). This applies since the card is Mastercard, not Visa.",
+        "outcome": "cheque",
+        "evidence_refs": [
+          "runtime_state.transaction_type=cheque",
+          "runtime_state.transaction_merchant=CREDIT CARD CHEQUE",
+          "runtime_state.card_network=Mastercard",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "cheque_transaction_identified",
+          "not_applicable_to_visa_but_is_mastercard"
+        ],
+        "state_updates": {
+          "transaction_type": "cheque"
+        }
+      },
+      "next_nodes": [
+        "step4_cheque_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 20058,
+        "output_tokens": 414,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_cheque_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-24T19:51:46.872197+00:00",
+      "completed_at": "2026-08-24T19:51:57.792368+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 40387,
+        "output_tokens": 544,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.1\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='referred_to_CCE0075', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-24T19:51:57.792368+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step4_cheque_action",
+      "attempt": 2,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T19:51:57.842978+00:00",
+      "completed_at": "2026-08-24T19:52:02.830969+00:00",
+      "result": {
+        "summary": "The disputed item is a 'CREDIT CARD CHEQUE' transaction (cheque type) on a Mastercard TSYS credit card. Per Step 4 of CCE0001, cheque transactions cannot be disputed through the standard chargeback workflow (this exclusion applies to Mastercard). The customer has been referred to the Web IR - Cheque Retrieval procedure (CCE0075) via the executed policy action, and the call is closed per policy.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type=cheque",
+          "runtime_state.transaction_merchant=CREDIT CARD CHEQUE",
+          "runtime_state.card_network=Mastercard",
+          "tool_result.end_with_execute_policy_action"
+        ],
+        "reason_codes": [
+          "cheque_transaction_identified",
+          "referred_to_cheque_retrieval",
+          "end_of_path"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 20327,
+        "output_tokens": 305,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

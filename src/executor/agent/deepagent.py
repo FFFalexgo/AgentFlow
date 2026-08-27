@@ -52,7 +52,6 @@ from model_errors import (
 )
 
 MAX_TOOL_CALLS_PER_NODE_ATTEMPT = 3
-POLICY_TEXT_MARKER = "\n\nPolicy text (apply verbatim):\n"
 
 
 class DeepAgentConfigurationError(ValueError):
@@ -352,7 +351,6 @@ class NodeExecutor:
         node_data = node.node
         if self.full_policy is not None:
             node_data = _node_with_full_policy(
-                node.node_id,
                 node.node,
                 self.full_policy,
             )
@@ -362,6 +360,11 @@ class NodeExecutor:
             node=node_data,
             graph_guidance=node.graph_guidance,
             node_guidance=node.node_guidance,
+            prompt_heading=(
+                "Policy text"
+                if self.full_policy is not None
+                else "Node instruction"
+            ),
             output_schema=node_result_output_schema(node_data, node.output_schema),
             retry_error=self._previous_attempt_error(node.node_id, attempt),
         )
@@ -591,19 +594,11 @@ class NodeExecutor:
 
 
 def _node_with_full_policy(
-    node_id: str,
     node: Mapping[str, Any],
     full_policy: str,
 ) -> dict[str, Any]:
-    """Replace one node's local policy block with the complete policy."""
+    """Replace one node's complete local prompt with the complete policy."""
 
-    prompt_prefix, marker, _ = node["prompt"].partition(POLICY_TEXT_MARKER)
-    if not marker:
-        raise DeepAgentConfigurationError(
-            f"Node {node_id!r} does not contain the policy text marker."
-        )
     node_data = deepcopy(dict(node))
-    node_data["prompt"] = (
-        f"{prompt_prefix}{POLICY_TEXT_MARKER}{full_policy.rstrip()}"
-    )
+    node_data["prompt"] = full_policy.rstrip()
     return node_data

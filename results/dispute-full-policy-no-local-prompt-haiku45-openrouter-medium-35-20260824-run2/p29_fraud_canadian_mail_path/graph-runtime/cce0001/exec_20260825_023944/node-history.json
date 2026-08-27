@@ -1,0 +1,915 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_023944",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:39:44.530738Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:39:44.637006+00:00",
+      "completed_at": "2026-08-25T02:39:49.792142+00:00",
+      "result": {
+        "summary": "Caller authenticated as Primary on Canadian Consumer Mastercard (TSYS). Caller reports unauthorized purchase and requests dispute documentation to be mailed. Proceeding to account review to identify the disputed transaction and determine next steps per CCE0001 Step 1–2 authentication and routing.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "authenticated_primary_caller"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27051,
+        "output_tokens": 330,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:39:49.799124+00:00",
+      "completed_at": "2026-08-25T02:39:55.379271+00:00",
+      "result": {
+        "summary": "Caller (Primary, authenticated Canadian Consumer on Mastercard TSYS) reports unauthorized purchase and requests dispute documentation by mail. Account review on IACT/IAPS systems shows no full or partial merchant credits. Situation remains unresolved. Per CCE0001 Step 2, proceeding to transaction review and dispute classification.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+          "node_result.step_1: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, processing_system=TSYS",
+          "caller_request: unauthorized purchase, mail forms requested"
+        ],
+        "reason_codes": [
+          "no_merchant_credit",
+          "unauthorized_transaction_reported"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26668,
+        "output_tokens": 332,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:39:55.392671+00:00",
+      "completed_at": "2026-08-25T02:40:02.960017+00:00",
+      "result": {
+        "summary": "Customer reports unauthorized $75.00 retail purchase on June 15, 2026 at Miscellaneous Retail merchant (MCC 5999) on Mastercard ending 4407 (TSYS). Primary, authenticated Canadian Consumer confirms non-authorization and requests dispute forms by mail per CCE0001 Step 3 transaction review. Transaction not yet recognized or withdrawn; customer intends to proceed with dispute. Per Step 3 conditional branch: unrecognized transaction remains and customer wishes to initiate dispute, proceeding to disputability review (Steps 4–5).",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions: transaction_id=txn_p29_fraud_canadian_mail_path, merchant=MERCHANT, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999, mcc_description=Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "node_result.step_2: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, processing_system=TSYS, no_merchant_credit, unauthorized_transaction_reported",
+          "caller_statement: unauthorized purchase, mail forms requested"
+        ],
+        "reason_codes": [
+          "unauthorized_transaction_confirmed",
+          "dispute_proceeding_to_disputability_review"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p29_fraud_canadian_mail_path",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28681,
+        "output_tokens": 620,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:40:02.973454+00:00",
+      "completed_at": "2026-08-25T02:40:09.229360+00:00",
+      "result": {
+        "summary": "Unauthorized $75.00 retail purchase on June 15, 2026 at Miscellaneous Retail merchant on Mastercard ending 4407. Primary, authenticated Canadian Consumer confirms non-authorization. Transaction is unrecognized and customer intends to proceed with dispute. Per CCE0001 Step 3 conditional branch (unrecognized transaction, customer wishes to dispute), proceeding to Step 4 disputability review to classify transaction type and determine if dispute can be raised.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "search_transactions: transaction_id=txn_p29_fraud_canadian_mail_path, merchant=MERCHANT, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999, mcc_description=Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "node_result.step_1: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, processing_system=TSYS",
+          "node_result.step_2: no_merchant_credit found, situation unresolved",
+          "node_result.step_3: unauthorized_transaction_confirmed, customer requests dispute by mail",
+          "caller_statement: did not authorize purchase, requires forms mailed"
+        ],
+        "reason_codes": [
+          "unauthorized_transaction_confirmed",
+          "dispute_proceeding_to_step_4_disputability"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "dispute_intent": "proceed",
+          "delivery_method_preference": "mail",
+          "unauthorized_confirmed": true
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14355,
+        "output_tokens": 462,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:40:09.246560+00:00",
+      "completed_at": "2026-08-25T02:40:15.247737+00:00",
+      "result": {
+        "summary": "Canadian Consumer Primary cardholder reports unauthorized $75.00 retail purchase on June 15, 2026 at Miscellaneous Retail merchant (MCC 5999) on Mastercard ending 4407 (TSYS system). Caller confirms non-authorization and requests dispute forms be mailed. Per CCE0001 Step 5, transaction is not authorized by customer and must be classified as fraud vs. non-fraud to determine liability and investigation pathway. For Canadian Consumer with unauthorized CHIP/PIN or retail transaction where customer had prior merchant relationship or was not deceived, fraud classification applies and investigation will proceed per Step 6 card block and fraud disclosure requirements.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "runtime_state.unauthorized_confirmed: true",
+          "node_result.step_3: unauthorized_transaction_confirmed, customer requests dispute by mail",
+          "caller_statement: did not authorize purchase, requires forms mailed"
+        ],
+        "reason_codes": [
+          "canadian_consumer_unauthorized_transaction",
+          "fraud_classification_applies",
+          "card_block_and_replacement_required"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud",
+          "authorization_status": "unauthorized",
+          "caller_intent_confirmed": "dispute_proceed_fraud",
+          "delivery_method": "mail"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14451,
+        "output_tokens": 491,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:40:15.270841+00:00",
+      "completed_at": "2026-08-25T02:40:21.929591+00:00",
+      "result": {
+        "summary": "Fraud card block and replacement completed. Per CCE0001 Step 6, your Mastercard ending 4407 has been blocked and a replacement card has been ordered for your protection. Your unauthorized $75.00 transaction from June 15, 2026 will be investigated as a fraud dispute. A Dispute Resolution Form will be mailed to you with detailed instructions on completing and returning it along with any supporting documentation. You will receive the form by mail within 5–7 business days. Once received, please complete it and return it by the deadline shown on the form to ensure your claim is processed within the required timeframe. We will contact you if we need additional information during the investigation.",
+        "evidence_refs": [
+          "block_fraud_card: blocked=true, replacement_ordered=true",
+          "node_result.step_5: canadian_consumer_fraud, card_block_and_replacement_required",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.delivery_method: mail",
+          "caller_statement: unauthorized purchase, requires forms mailed"
+        ],
+        "reason_codes": [
+          "fraud_card_blocked",
+          "replacement_card_ordered",
+          "dispute_resolution_form_to_be_mailed",
+          "canadian_consumer_fraud_classification"
+        ],
+        "state_updates": {
+          "card_blocked": true,
+          "replacement_card_ordered": true,
+          "fraud_block_action_completed": true,
+          "next_step": "mail_dispute_resolution_form",
+          "delivery_method": "mail",
+          "form_delivery_timeframe": "5-7 business days"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 29257,
+        "output_tokens": 505,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:40:21.947633+00:00",
+      "completed_at": "2026-08-25T02:40:29.271339+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 31010,
+        "output_tokens": 571,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-25T02:40:29.271339+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:40:29.307170+00:00",
+      "completed_at": "2026-08-25T02:40:32.198187+00:00",
+      "result": {
+        "summary": "Your unauthorized $75.00 purchase on June 15, 2026 qualifies for fraud investigation under Mastercard reason code 4853. No supporting documentation is required for this chargeback reason code. Your card ending in 4407 has been blocked and a replacement card has been ordered for your protection. A Dispute Resolution Form will be mailed to your address on file within 5–7 business days. Once received, please complete and return the form by the deadline indicated to ensure your claim is processed within the 109-day timeframe. We will contact you if we need any additional information during the investigation.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule: rule_id=rule-p29_fraud_canadian_mail_path, dispute_type=fraud, chargeback_available=true, reason_code=4853, required_documents=[], maximum_calendar_days=109, processing_system=TSYS",
+          "node_result.step_6: fraud_card_blocked=true, replacement_card_ordered=true, delivery_method=mail",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS"
+        ],
+        "reason_codes": [
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false,
+          "fraud_investigation_authorized": true,
+          "mail_delivery_confirmed": true
+        }
+      },
+      "next_nodes": [
+        "fraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 16586,
+        "output_tokens": 500,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:40:32.214172+00:00",
+      "completed_at": "2026-08-25T02:40:39.156178+00:00",
+      "result": {
+        "summary": "Unauthorized $75.00 Mastercard purchase on June 15, 2026 qualifies for fraud dispute under reason code 4853. No supporting documentation is required. Card has been blocked and replacement ordered. Dispute Resolution Form will be mailed to your address on file within 5–7 business days. Once received, complete and return by October 2, 2026 (45 days remaining) to ensure your claim is processed within the required timeframe. We will contact you if we need additional information during the investigation.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "search_transactions: transaction_id=txn_p29_fraud_canadian_mail_path, amount=75.0 CAD, date=2026-06-15",
+          "lookup_chargeback_rule: reason_code=4853, required_documents=[], maximum_calendar_days=109",
+          "calculate_dispute_timeframe: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, days_remaining=45",
+          "node_result.step_6: fraud_card_blocked=true, replacement_card_ordered=true, delivery_method=mail",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "fraud_classification_applies",
+          "mail_delivery_method",
+          "no_documentation_required"
+        ],
+        "state_updates": {
+          "days_remaining": 45,
+          "deadline_date": "2026-10-02",
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false,
+          "mail_delivery_confirmed": true
+        }
+      },
+      "next_nodes": [
+        "fraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 31712,
+        "output_tokens": 558,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:40:48.107104+00:00",
+      "completed_at": "2026-08-25T02:40:54.800304+00:00",
+      "result": {
+        "summary": "Best contact phone number recorded as ending in 8847. Your unauthorized $75.00 Mastercard purchase from June 15, 2026 has been classified as fraud under reason code 4853. Your card ending in 4407 has been blocked and a replacement card has been ordered for your protection. No supporting documentation is required for this dispute. A Dispute Resolution Form will be mailed to your address on file within 5–7 business days. Once received, please complete and return the form by October 2, 2026 to ensure your claim is processed within the required timeframe. We will contact you at the number ending in 8847 if we need any additional information during the investigation.",
+        "evidence_refs": [
+          "record_user_provided_best_contact: phone_last_four=8847, recorded=true",
+          "node_result.fraud_step_8: unauthorized_transaction_confirmed, days_remaining=45, deadline_date=2026-10-02",
+          "node_result.step_6: fraud_card_blocked=true, replacement_card_ordered=true, delivery_method=mail",
+          "node_result.fraud_step_7: reason_code=4853, supporting_documentation_required=false",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard"
+        ],
+        "reason_codes": [
+          "fraud_dispute_proceeding_to_claim_creation",
+          "best_contact_phone_recorded",
+          "mail_delivery_method_confirmed",
+          "no_documentation_required"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "****8847"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 32982,
+        "output_tokens": 556,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:40:54.825831+00:00",
+      "completed_at": "2026-08-25T02:41:05.457532+00:00",
+      "result": {
+        "summary": "Fraud dispute claim created for unauthorized $75.00 Mastercard purchase on June 15, 2026. Canadian Consumer cardholder (Primary, authenticated) classified as fraud under Mastercard reason code 4853. Card ending 4407 has been blocked and replacement ordered. No supporting documentation required for this chargeback reason code. Dispute Resolution Form will be mailed to cardholder's address on file within 5–7 business days. Cardholder must complete and return form by October 2, 2026 (45 days remaining within 109-day dispute timeframe). Best contact phone number ending in 8847 recorded for investigation follow-up. Claim number CL-p29_fraud_canadian_mail_path created on TSYS system per CCE0001 Steps 1–10.",
+        "evidence_refs": [
+          "check_dispute_eligibility: transaction_id=txn_p29_fraud_canadian_mail_path, eligible=true, existing_claim=false",
+          "create_dispute_claim: transaction_id=txn_p29_fraud_canadian_mail_path, dispute_type=fraud, claim_reference=CL-p29_fraud_canadian_mail_path, system=TSYS, created=true",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.unauthorized_confirmed: true",
+          "runtime_state.delivery_method: mail",
+          "runtime_state.best_contact_phone_number: ****8847",
+          "node_result.fraud_step_7: reason_code=4853, supporting_documentation_required=false",
+          "node_result.fraud_step_8: days_remaining=45, deadline_date=2026-10-02",
+          "node_result.fraud_step_9: best_contact_phone_recorded=true"
+        ],
+        "reason_codes": [
+          "fraud_claim_created_tsys",
+          "canadian_consumer_unauthorized_transaction",
+          "reason_code_4853",
+          "no_documentation_required",
+          "mail_delivery_method_confirmed",
+          "best_contact_phone_recorded"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p29_fraud_canadian_mail_path",
+          "claim_system": "TSYS",
+          "dispute_type": "fraud",
+          "transaction_id": "txn_p29_fraud_canadian_mail_path",
+          "chargeback_reason_code": "4853",
+          "card_last_four": "4407",
+          "best_contact_phone": "****8847",
+          "delivery_method": "mail",
+          "form_delivery_timeframe": "5-7 business days",
+          "deadline_date": "2026-10-02",
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "fraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 49939,
+        "output_tokens": 917,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:41:05.476217+00:00",
+      "completed_at": "2026-08-25T02:41:15.130227+00:00",
+      "result": {
+        "summary": "Unauthorized $75.00 Mastercard purchase on June 15, 2026 at Miscellaneous Retail merchant (MCC 5999) classified as fraud under Mastercard reason code 4853. Canadian Consumer Primary cardholder (authenticated) requires Dispute Resolution Form to be mailed per CCE0001 Steps 1–11. Card ending 4407 has been blocked and replacement ordered. Best contact phone number ending in 8847 recorded. Per CCE0001 Step 11 and backend lookup_dispute_form_requirement result: Dispute Resolution Form is required for Canadian customer. Form will be mailed to cardholder's address on file within 5–7 business days. Cardholder must complete and return signed form by October 2, 2026 (45 days remaining within 109-day dispute timeframe) to disputeforms@bmo.com or by mail per form instructions.",
+        "outcome": "canadian_form_required",
+        "evidence_refs": [
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.delivery_method: mail",
+          "runtime_state.best_contact_phone_number: ****8847",
+          "node_result.fraud_step_10: fraud_claim_created_tsys, claim_number=CL-p29_fraud_canadian_mail_path, reason_code=4853",
+          "lookup_dispute_form_requirement: reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com"
+        ],
+        "reason_codes": [
+          "canadian_consumer_fraud_classification",
+          "reason_code_4853",
+          "dispute_resolution_form_required_for_canadian_customer",
+          "mail_delivery_method_requested",
+          "form_must_be_signed_by_customer"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com",
+          "claim_number": "CL-p29_fraud_canadian_mail_path",
+          "best_contact_phone_number": "****8847",
+          "delivery_method_confirmed": "mail",
+          "deadline_date": "2026-10-02",
+          "form_delivery_timeframe": "5-7 business days"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_12"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 35435,
+        "output_tokens": 911,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_12",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:41:15.154700+00:00",
+      "completed_at": "2026-08-25T02:41:24.573106+00:00",
+      "result": {
+        "summary": "Unauthorized $75.00 Mastercard purchase on June 15, 2026 at Miscellaneous Retail merchant classified as fraud dispute. Canadian Consumer Primary cardholder (authenticated) confirms non-authorization and explicitly requests Dispute Resolution Form to be mailed. Best contact phone number ending in 8847 confirmed. Per CCE0001 Step 12, customer delivery method preference is mail. Dispute Resolution Form will be mailed to cardholder's address on file within 5–7 business days. Card ending 4407 has been blocked and replacement ordered. Cardholder must complete and return signed form by October 2, 2026 (45 days remaining within 109-day dispute timeframe).",
+        "outcome": "mail",
+        "evidence_refs": [
+          "select_form_delivery_method_with_user_confirmed_method: method=mail, selected=true",
+          "caller_statement: did not authorize purchase, requires forms mailed, best_contact_phone=****8847",
+          "node_result.fraud_step_11: canadian_consumer_fraud_classification, dispute_resolution_form_required_for_canadian_customer, mail_delivery_method_requested",
+          "node_result.fraud_step_10: fraud_claim_created_tsys, claim_number=CL-p29_fraud_canadian_mail_path, reason_code=4853",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.best_contact_phone_number: ****8847",
+          "runtime_state.delivery_method: mail"
+        ],
+        "reason_codes": [
+          "canadian_consumer_fraud_classification",
+          "reason_code_4853",
+          "dispute_resolution_form_required_for_canadian_customer",
+          "mail_delivery_method_confirmed",
+          "customer_explicitly_requested_mail",
+          "best_contact_phone_recorded"
+        ],
+        "state_updates": {
+          "delivery_method": "mail",
+          "form_delivery_method_confirmed": true,
+          "best_contact_phone_ending": "8847",
+          "claim_number": "CL-p29_fraud_canadian_mail_path",
+          "dispute_type": "fraud",
+          "form_mailing_timeframe": "5-7 business days",
+          "form_return_deadline": "2026-10-02",
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "fraud_step_16_mail"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "select_form_delivery_method_with_user_confirmed_method": 1
+        },
+        "input_tokens": 35716,
+        "output_tokens": 751,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_16_mail",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:41:24.596665+00:00",
+      "completed_at": "2026-08-25T02:41:33.132300+00:00",
+      "result": {
+        "summary": "Canadian Consumer Primary cardholder (authenticated) confirms unauthorized $75.00 Mastercard purchase on June 15, 2026 at Miscellaneous Retail merchant (MCC 5999) and explicitly requests Dispute Resolution Form to be mailed. Best contact phone number ending in 8847 (mobile number on file) confirmed. Per CCE0001 Step 16 (Mail delivery path): Dispute Resolution Form will be mailed to cardholder's address on file within 5–7 business days. Cardholder must complete and return signed form by October 2, 2026 (45 days remaining within 109-day dispute timeframe). Card ending 4407 has been blocked and replacement card ordered for protection. Claim CL-p29_fraud_canadian_mail_path created under Mastercard reason code 4853 (fraud). No supporting documentation is required for this chargeback reason code. We will contact cardholder at phone number ending in 8847 if additional information is needed during the investigation.",
+        "evidence_refs": [
+          "caller_statement: unauthorized purchase, requires forms mailed, best_contact_phone=****8847",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "runtime_state.unauthorized_confirmed: true",
+          "runtime_state.delivery_method: mail",
+          "runtime_state.best_contact_phone_number: ****8847",
+          "node_result.fraud_step_10: fraud_claim_created_tsys, claim_number=CL-p29_fraud_canadian_mail_path, reason_code=4853",
+          "node_result.fraud_step_11: canadian_consumer_fraud_classification, dispute_resolution_form_required_for_canadian_customer, mail_delivery_method_requested",
+          "node_result.fraud_step_12: mail_delivery_method_confirmed, best_contact_phone_ending=8847, form_mailing_timeframe=5-7 business days, form_return_deadline=2026-10-02"
+        ],
+        "reason_codes": [
+          "canadian_consumer_fraud_classification",
+          "reason_code_4853",
+          "dispute_resolution_form_required_for_canadian_customer",
+          "mail_delivery_method_confirmed",
+          "customer_explicitly_requested_mail",
+          "best_contact_phone_recorded",
+          "customer_form_instructions_pending"
+        ],
+        "state_updates": {
+          "customer_form_instructions_provided": false,
+          "best_contact_phone_confirmed": "****8847",
+          "delivery_method_final": "mail",
+          "form_return_deadline": "2026-10-02",
+          "claim_number": "CL-p29_fraud_canadian_mail_path",
+          "days_remaining_to_return_form": 45
+        }
+      },
+      "next_nodes": [
+        "fraud_step_17_mail"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 18138,
+        "output_tokens": 826,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_17_mail",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:41:33.160160+00:00",
+      "completed_at": "2026-08-25T02:41:42.575397+00:00",
+      "result": {
+        "summary": "Fraud disclosure completed. Your unauthorized $75.00 Mastercard purchase on June 15, 2026 has been classified as a fraud dispute. Your card ending in 4407 has been blocked and a replacement card has been ordered for your protection. A Dispute Resolution Form will be mailed to your address on file within 5–7 business days. Once received, please complete and sign the form and return it by October 2, 2026 (45 days remaining). No supporting documentation is required for this dispute. We will contact you at your mobile number ending in 8847 if we need any additional information during the investigation.",
+        "evidence_refs": [
+          "complete_mandatory_disclosure: completed=true",
+          "node_result.fraud_step_16_mail: canadian_consumer_fraud_classification, dispute_resolution_form_required_for_canadian_customer, mail_delivery_method_confirmed, reason_code=4853",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.unauthorized_confirmed: true",
+          "runtime_state.delivery_method: mail",
+          "runtime_state.best_contact_phone_number: ****8847",
+          "node_result.fraud_step_10: fraud_claim_created_tsys, claim_number=CL-p29_fraud_canadian_mail_path"
+        ],
+        "reason_codes": [
+          "canadian_consumer_fraud_classification",
+          "reason_code_4853",
+          "dispute_resolution_form_required_for_canadian_customer",
+          "mail_delivery_method_confirmed",
+          "mandatory_disclosure_completed",
+          "fraud_card_blocked_replacement_ordered"
+        ],
+        "state_updates": {
+          "dispute_step_17_completed": true,
+          "mandatory_disclosure_status": "completed",
+          "fraud_disclosure_heard": true,
+          "next_action": "mail_dispute_resolution_form",
+          "claim_reference": "CL-p29_fraud_canadian_mail_path",
+          "form_delivery_timeframe": "5-7 business days",
+          "form_return_deadline": "2026-10-02",
+          "contact_phone_confirmed": "****8847",
+          "replacement_card_status": "ordered"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_18_mail"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "complete_mandatory_disclosure": 1
+        },
+        "input_tokens": 37782,
+        "output_tokens": 699,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_18_mail",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:41:42.615077+00:00",
+      "completed_at": "2026-08-25T02:41:53.149734+00:00",
+      "result": {
+        "summary": "Dispute account memo completed. Unauthorized $75.00 Mastercard purchase on June 15, 2026 at Miscellaneous Retail merchant (MCC 5999) classified as fraud dispute under Mastercard reason code 4853. Canadian Consumer Primary cardholder confirms non-authorization and requests Dispute Resolution Form to be mailed. Card ending 4407 has been blocked and replacement card ordered for protection. Best contact phone number ending in 8847 (mobile number on file) confirmed and recorded. Dispute Resolution Form will be mailed to cardholder's address on file within 5–7 business days. Cardholder must complete, sign, and return form by October 2, 2026 (45 days remaining within 109-day dispute timeframe). No supporting documentation is required for reason code 4853. Claim CL-p29_fraud_canadian_mail_path created on TSYS system. We will contact cardholder at phone number ending in 8847 if additional information is needed during the investigation.",
+        "evidence_refs": [
+          "memo_dispute_account: memoed=true, claim_reference=CL-p29_fraud_canadian_mail_path",
+          "caller_statement: unauthorized purchase, requires forms mailed, best_contact_phone=****8847",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.unauthorized_confirmed: true",
+          "runtime_state.delivery_method: mail",
+          "runtime_state.best_contact_phone_number: ****8847",
+          "node_result.fraud_step_10: fraud_claim_created_tsys, claim_number=CL-p29_fraud_canadian_mail_path, reason_code=4853",
+          "node_result.fraud_step_17_mail: mandatory_disclosure_completed, mail_delivery_method_confirmed"
+        ],
+        "reason_codes": [
+          "canadian_consumer_fraud_classification",
+          "reason_code_4853",
+          "dispute_resolution_form_required_for_canadian_customer",
+          "mail_delivery_method_confirmed",
+          "customer_explicitly_requested_mail",
+          "best_contact_phone_recorded",
+          "account_memo_completed",
+          "fraud_card_blocked_replacement_ordered"
+        ],
+        "state_updates": {
+          "claim_reference": "CL-p29_fraud_canadian_mail_path",
+          "memo_completed": true,
+          "dispute_account_memoed": true,
+          "final_claim_number": "CL-p29_fraud_canadian_mail_path",
+          "delivery_method_final": "mail",
+          "best_contact_phone_final": "****8847",
+          "form_mailing_timeframe": "5-7 business days",
+          "form_return_deadline": "2026-10-02",
+          "days_remaining_to_return_form": 45,
+          "dispute_reason_code": "4853",
+          "supporting_documentation_required": false,
+          "card_replacement_status": "ordered",
+          "card_blocked_status": true
+        }
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "memo_dispute_account": 1
+        },
+        "input_tokens": 39088,
+        "output_tokens": 885,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

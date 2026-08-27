@@ -1,0 +1,370 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "dispute_amount": "75.00 CAD",
+  "dispute_currency": "CAD",
+  "transaction_description": "ATM CASH ADVANCE",
+  "node_result.step_1": {
+    "summary": "Customer is authenticated as Primary cardholder on a Canadian Consumer Mastercard account. Customer is disputing a CAD 75.00 ATM cash advance transaction. Caller has been authenticated and is eligible to proceed to account review per Step 1 of CCE0001 (Dispute Notification procedure). The transaction is an unrecognized cash advance, which requires investigation to determine if it can be disputed as fraud/unauthorized or non-fraud per Step 5 of the procedure.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context: caller_type=Primary, authenticated=true",
+      "user_request: CAD 75.00 ATM CASH ADVANCE dispute"
+    ],
+    "reason_codes": [
+      "caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "No merchant credits appear on the account for the disputed CAD 75.00 ATM cash advance transaction. The situation is not resolved. Proceeding to transaction review and fraud/non-fraud determination.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "runtime_state.transaction_description: ATM CASH ADVANCE",
+      "node_result.step_1: caller_authenticated=true, caller_type=Primary"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_id": "txn_p15_cash_advance_partial_redirect",
+  "transaction_merchant": "ATM CASH ADVANCE",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "cash_advance_unrecognized",
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "credential_on_file": true,
+  "recurring_transaction": false,
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "node_result.step_3": {
+    "summary": "Customer is disputing a CAD 75.00 ATM cash advance transaction posted on June 15, 2026. Per CCE0001 Step 3 (Review Transaction), I am gathering details about this transaction to determine if it is recognized or unrecognized, and whether it can be disputed. The transaction has been located in the system. To proceed, I need to understand: (1) Do you recognize this ATM cash advance transaction of CAD 75.00 posted on June 15, 2026? (2) Did you authorize this cash advance, or is this an unauthorized transaction?",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions: transaction_id=txn_p15_cash_advance_partial_redirect, merchant=ATM CASH ADVANCE, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "runtime_state.transaction_description: ATM CASH ADVANCE",
+      "runtime_state.processing_system: TSYS",
+      "node_result.step_2: no_merchant_credit_found, situation unresolved"
+    ],
+    "reason_codes": [
+      "transaction_located_for_review"
+    ]
+  },
+  "step_4_routing": "unrecognized_cash_advance_eligible_for_dispute",
+  "node_result.step_4": {
+    "summary": "Step 4 (Determine if Transactions Can Be Disputed) — The dispute involves a CAD 75.00 unrecognized ATM cash advance transaction. Per CCE0001 Step 4, unrecognized cash advances require proceeding to Step 5 to determine fraud/unauthorized vs. non-fraud classification. No transaction-type barrier (BMO Life, AIMIA, D&H, PaySmart, OnGuard, partial/no-funds cash advance, card-to-bank transfer, Identity Check, airport lounge, retail cash advance with merchant name, EBT, cheque, Flash, reposted, or payment unrecognized) applies to this transaction. Proceeding to fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "runtime_state.transaction_type: cash_advance_partial",
+      "runtime_state.transaction_description: ATM CASH ADVANCE",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "runtime_state.transaction_date: 2026-06-15",
+      "node_result.step_3: transaction_located_for_review, customer has indicated unrecognized cash advance",
+      "policy_CCE0001_step_4: unrecognized cash advances route to Step 5 (fraud vs. non-fraud determination)"
+    ],
+    "reason_codes": [
+      "cash_advance_unrecognized",
+      "proceed_to_fraud_classification"
+    ]
+  },
+  "dispute_classification": "fraud",
+  "node_result.step_5": {
+    "summary": "Customer (Canadian Consumer, Primary cardholder, authenticated) is disputing a CAD 75.00 unrecognized ATM cash advance transaction posted June 15, 2026 on TSYS Mastercard. Customer has stated they did **not authorize or initiate** this cash advance. Per CCE0001 Step 5, for Canadian Consumer customers, an unauthorized transaction (where the customer did not authorize the cash advance and had no knowledge or control of the compromised card/credentials) qualifies as **fraud**. The transaction meets the criteria for unauthorized cash advance dispute processing: the customer has no apparent knowledge of how their card credentials were used at the ATM. This classification routes to Step 6 (Advise Customer—Fraud/Card Block) and subsequent fraud investigation procedures. The dispute is classified as **fraud** for investigation and chargeback processing.",
+    "outcome": "canadian_consumer_fraud",
+    "evidence_refs": [
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.caller_type: Primary",
+      "runtime_state.caller_authenticated: true",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.card_product: Credit Card",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "runtime_state.transaction_description: ATM CASH ADVANCE",
+      "runtime_state.transaction_date: 2026-06-15",
+      "node_result.step_4: cash_advance_unrecognized",
+      "policy_CCE0001_step_5: Canadian Consumer unauthorized transactions classified as fraud",
+      "user_statement: I did not authorize or initiate this ATM cash advance"
+    ],
+    "reason_codes": [
+      "unauthorized_transaction",
+      "canadian_consumer_fraud_eligible"
+    ]
+  },
+  "dispute_type": "fraud",
+  "card_status": "blocked",
+  "replacement_card_ordered": true,
+  "card_replacement_arranged": true,
+  "step_6_card_block_action": "completed",
+  "next_step": "create_fraud_claim_and_disclosures",
+  "node_result.step_6": {
+    "summary": "Fraud dispute confirmed for CAD 75.00 unrecognized ATM cash advance (June 15, 2026) on Mastercard ending in 4407. As a Canadian Consumer cardholder who did not authorize this transaction, this is classified as fraud. Per CCE0001 Step 6, your card has been blocked for your mutual protection, and a replacement card is being arranged. Your dispute will proceed to investigation. You will receive further communication regarding the dispute status and may be contacted for additional information during the investigation. No provisional credit is issued for fraud claims pending investigation outcome.",
+    "evidence_refs": [
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.dispute_classification: fraud",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "runtime_state.transaction_description: ATM CASH ADVANCE",
+      "runtime_state.transaction_date: 2026-06-15",
+      "node_result.step_5: canadian_consumer_fraud classification",
+      "block_fraud_card: blocked=true, replacement_ordered=true"
+    ],
+    "reason_codes": [
+      "fraud_dispute_opened",
+      "card_blocked_and_replaced",
+      "unauthorized_atm_cash_advance",
+      "canadian_consumer_fraud"
+    ]
+  },
+  "chargeback_reason_code": "4853",
+  "supporting_documentation_required": false,
+  "node_result.fraud_step_7": {
+    "summary": "You are disputing a CAD 75.00 ATM cash advance transaction posted June 15, 2026, which you did not authorize or initiate. This unauthorized cash advance qualifies as fraud under Canadian Consumer dispute rules. Per CCE0001 Step 7 (Determine Chargeback Reason Code), your dispute can proceed under Mastercard reason code 4853. No supporting documentation is required for this reason code. Your card has been blocked and a replacement is being arranged. The dispute will proceed to investigation, and you will be contacted if additional information is needed. You have 109 calendar days from the transaction date to work this claim.",
+    "outcome": "documentation_not_required",
+    "evidence_refs": [
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.dispute_classification: fraud",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "runtime_state.transaction_description: ATM CASH ADVANCE",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.processing_system: TSYS",
+      "node_result.step_6: fraud_dispute_opened, card_blocked_and_replaced",
+      "lookup_chargeback_rule: reason_code=4853, required_documents=[], maximum_calendar_days=109"
+    ],
+    "reason_codes": [
+      "chargeback_code_4853_eligible"
+    ]
+  },
+  "days_remaining": 45,
+  "node_result.fraud_step_8": {
+    "summary": "Dispute timeframe confirmed for CAD 75.00 unauthorized ATM cash advance (June 15, 2026) classified as fraud under Canadian Consumer Mastercard rules. Reason code 4853 applies; no supporting documentation required. Maximum dispute window: 109 calendar days from transaction date. Current deadline: October 2, 2026. Days remaining to file: 45 days. This provides sufficient time (>21 days) to complete claim creation, fraud investigation procedures, and disclosure requirements.",
+    "outcome": "twenty_one_days_or_greater",
+    "evidence_refs": [
+      "calculate_dispute_timeframe: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.dispute_classification: fraud",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "node_result.fraud_step_7: reason_code=4853, supporting_documentation_required=false"
+    ],
+    "reason_codes": [
+      "chargeback_code_4853_eligible",
+      "timeframe_calculated",
+      "canadian_consumer_fraud"
+    ]
+  },
+  "best_contact_phone_number": "***-***-8847",
+  "node_result.fraud_step_9": {
+    "summary": "Best contact phone number obtained and recorded. Customer confirmed their mobile number ending in 8847 as the best contact for the CAD 75.00 unauthorized ATM cash advance fraud dispute. Customer has been advised that their card has been blocked for mutual protection, a replacement card is being arranged, and their dispute will proceed to investigation. They will be contacted at the provided number if additional information is needed during the investigation. Proceeding to claim creation and mandatory disclosures.",
+    "evidence_refs": [
+      "user_statement: Mobile number ending in 8847 is best contact number",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.caller_type: Primary",
+      "runtime_state.dispute_classification: fraud",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "runtime_state.transaction_description: ATM CASH ADVANCE",
+      "runtime_state.transaction_date: 2026-06-15",
+      "node_result.step_6: fraud_dispute_opened, card_blocked_and_replaced",
+      "node_result.fraud_step_8: days_remaining=45"
+    ],
+    "reason_codes": [
+      "contact_number_obtained",
+      "fraud_dispute_confirmed",
+      "canadian_consumer_fraud"
+    ]
+  },
+  "claim_number": "CL-p15_cash_advance_partial_redirect",
+  "claim_system": "TSYS",
+  "node_result.fraud_step_10": {
+    "summary": "Fraud dispute claim successfully created for CAD 75.00 unauthorized ATM cash advance (June 15, 2026) on Mastercard ending in 4407. Transaction classified as fraud under Canadian Consumer dispute rules (Reason Code 4853). No supporting documentation required. Card has been blocked and replacement is being arranged. Claim reference CL-p15_cash_advance_partial_redirect created in TSYS system. Customer confirmed best contact number ending in 8847. Dispute investigation will proceed; customer will be contacted if additional information is needed. Mandatory fraud disclosure to follow. Timeframe: 45 days remaining (deadline October 2, 2026).",
+    "evidence_refs": [
+      "check_dispute_eligibility: eligible=true, existing_claim=false",
+      "create_dispute_claim: created=true, claim_reference=CL-p15_cash_advance_partial_redirect, system=TSYS",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.dispute_classification: fraud",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "runtime_state.transaction_description: ATM CASH ADVANCE",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.best_contact_phone_number: ***-***-8847",
+      "node_result.fraud_step_7: reason_code=4853, supporting_documentation_required=false",
+      "node_result.fraud_step_8: days_remaining=45, deadline=2026-10-02"
+    ],
+    "reason_codes": [
+      "fraud_dispute_created",
+      "unauthorized_atm_cash_advance",
+      "canadian_consumer_fraud",
+      "chargeback_code_4853",
+      "no_supporting_documentation_required",
+      "card_blocked_and_replaced"
+    ]
+  },
+  "dispute_resolution_form_required": false,
+  "document_type": null,
+  "form_id": null,
+  "customer_must_sign": false,
+  "allowed_delivery_methods": [
+    "email",
+    "mail"
+  ],
+  "completed_form_return_channel": "disputeforms@bmo.com",
+  "node_result.fraud_step_11": {
+    "summary": "Fraud dispute confirmed for CAD 75.00 unauthorized ATM cash advance (June 15, 2026) on your Canadian Consumer Mastercard ending in 4407. You have not authorized or initiated this transaction. Per CCE0001 Step 11 (Determine if Dispute Resolution Form Is Required), based on Mastercard reason code 4853 and the backend dispute-form-requirement lookup, **no Dispute Resolution Form is required** for this fraud claim. Your card has been blocked for mutual protection and a replacement card is being arranged. Your dispute will proceed to investigation, and we will contact you at the number ending in 8847 if additional information is needed. You have 45 days remaining (deadline October 2, 2026) to complete claim processing and fraud investigation procedures.",
+    "outcome": "form_not_required",
+    "evidence_refs": [
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.caller_type: Primary",
+      "runtime_state.caller_authenticated: true",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "runtime_state.transaction_description: ATM CASH ADVANCE",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.best_contact_phone_number: ***-***-8847",
+      "node_result.fraud_step_7: reason_code=4853, supporting_documentation_required=false",
+      "node_result.fraud_step_10: fraud_dispute_created, claim_reference=CL-p15_cash_advance_partial_redirect",
+      "lookup_dispute_form_requirement: form_required=false, reason_code=4853, jurisdiction=Canadian Consumer"
+    ],
+    "reason_codes": [
+      "fraud_dispute_opened",
+      "unauthorized_atm_cash_advance",
+      "canadian_consumer_fraud",
+      "chargeback_code_4853",
+      "no_supporting_documentation_required",
+      "card_blocked_and_replaced",
+      "form_not_required"
+    ]
+  },
+  "customer_form_instructions_provided": false,
+  "dispute_workflow_stage": "mandatory_fraud_disclosure",
+  "claim_reference": "CL-p15_cash_advance_partial_redirect",
+  "fraud_disclosure_pending": true,
+  "next_action": "transfer_to_fraud_disclosure_1_english",
+  "node_result.fraud_step_16_direct": {
+    "summary": "You are disputing a CAD 75.00 unauthorized ATM cash advance transaction posted on June 15, 2026 on your Mastercard ending in 4407. You have confirmed you did not authorize or initiate this transaction. Your dispute has been classified as fraud under Canadian Consumer dispute rules (Mastercard reason code 4853). Your card has been blocked for your mutual protection and a replacement card is being arranged. No supporting documentation is required for this reason code. Your dispute claim (CL-p15_cash_advance_partial_redirect) has been created and will proceed to investigation. We will contact you at your mobile number ending in 8847 if additional information is needed during the investigation. You have 45 days remaining to complete the dispute process (deadline October 2, 2026). No Dispute Resolution Form is required. You will now be transferred to a pre-recorded mandatory fraud disclosure before we complete this call.",
+    "evidence_refs": [
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.caller_type: Primary",
+      "runtime_state.caller_authenticated: true",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "runtime_state.transaction_description: ATM CASH ADVANCE",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.best_contact_phone_number: ***-***-8847",
+      "node_result.step_5: canadian_consumer_fraud classification",
+      "node_result.step_6: fraud_dispute_opened, card_blocked_and_replaced",
+      "node_result.fraud_step_7: reason_code=4853, supporting_documentation_required=false",
+      "node_result.fraud_step_8: days_remaining=45, deadline=2026-10-02",
+      "node_result.fraud_step_10: fraud_dispute_created, claim_reference=CL-p15_cash_advance_partial_redirect",
+      "node_result.fraud_step_11: form_not_required",
+      "user_statement: did not authorize or initiate ATM cash advance",
+      "user_statement: mobile number ending in 8847 is best contact"
+    ],
+    "reason_codes": [
+      "fraud_dispute_opened",
+      "unauthorized_atm_cash_advance",
+      "canadian_consumer_fraud",
+      "chargeback_code_4853",
+      "no_supporting_documentation_required",
+      "card_blocked_and_replaced",
+      "form_not_required",
+      "contact_number_confirmed",
+      "proceeding_to_mandatory_disclosure"
+    ]
+  },
+  "dispute_finalized": true,
+  "fraud_disclosure_heard": true,
+  "card_blocked_and_replacement_ordered": true,
+  "contact_phone_ending_in": "8847",
+  "deadline_for_dispute": "2026-10-02",
+  "days_remaining_to_work_claim": 45,
+  "dispute_classification_final": "canadian_consumer_fraud",
+  "reason_code_final": "4853",
+  "documentation_required": false,
+  "node_result.fraud_step_17_direct": {
+    "summary": "Your fraud dispute for the CAD 75.00 unauthorized ATM cash advance has been completed. Your card ending in 4407 has been blocked for your mutual protection and a replacement card is being arranged. Your fraud investigation claim (CL-p15_cash_advance_partial_redirect) has been created under Mastercard reason code 4853. No supporting documentation is required. We will contact you at your mobile number ending in 8847 if additional information is needed during the investigation. You have 45 days remaining to complete the dispute process (deadline October 2, 2026). You have just heard the mandatory pre-recorded Fraud Claim Disclosure confirming your rights and obligations during the investigation.",
+    "evidence_refs": [
+      "node_result.step_5: canadian_consumer_fraud classification",
+      "node_result.step_6: fraud_dispute_opened, card_blocked_and_replaced",
+      "node_result.fraud_step_7: reason_code=4853, supporting_documentation_required=false",
+      "node_result.fraud_step_8: days_remaining=45, deadline=2026-10-02",
+      "node_result.fraud_step_9: best_contact_phone_number=***-***-8847",
+      "node_result.fraud_step_10: fraud_dispute_created, claim_reference=CL-p15_cash_advance_partial_redirect",
+      "node_result.fraud_step_11: form_not_required",
+      "node_result.fraud_step_16_direct: fraud_disclosure_transfer_completed",
+      "complete_mandatory_disclosure: completed=true"
+    ],
+    "reason_codes": [
+      "fraud_dispute_opened",
+      "unauthorized_atm_cash_advance",
+      "canadian_consumer_fraud",
+      "chargeback_code_4853",
+      "no_supporting_documentation_required",
+      "card_blocked_and_replaced",
+      "form_not_required",
+      "contact_number_confirmed",
+      "mandatory_disclosure_completed"
+    ]
+  },
+  "dispute_status": "fraud_investigation_initiated",
+  "card_replacement_status": "ordered",
+  "contact_number": "***-***-8847",
+  "deadline": "2026-10-02",
+  "reason_code": "4853",
+  "memo_completed": true,
+  "node_result.fraud_step_18_direct": {
+    "summary": "Fraud dispute for CAD 75.00 unauthorized ATM cash advance (posted June 15, 2026) on Mastercard ending in 4407 has been finalized. Claim reference CL-p15_cash_advance_partial_redirect created in TSYS. Card has been blocked for mutual protection and replacement card is being arranged. Dispute classified as Canadian Consumer fraud under Mastercard reason code 4853. No supporting documentation required. Customer contact number ending in 8847 recorded. Mandatory fraud disclosure has been provided. Dispute investigation will proceed; customer will be contacted if additional information is needed. Deadline to work claim: October 2, 2026 (45 days remaining). Account memo completed with all dispute details.",
+    "evidence_refs": [
+      "node_result.step_5: canadian_consumer_fraud classification",
+      "node_result.step_6: fraud_dispute_opened, card_blocked_and_replaced",
+      "node_result.fraud_step_7: reason_code=4853, supporting_documentation_required=false",
+      "node_result.fraud_step_8: days_remaining=45, deadline=2026-10-02",
+      "node_result.fraud_step_9: best_contact_phone_number=***-***-8847",
+      "node_result.fraud_step_10: fraud_dispute_created, claim_reference=CL-p15_cash_advance_partial_redirect",
+      "node_result.fraud_step_11: form_not_required",
+      "node_result.fraud_step_16_direct: fraud_disclosure_transfer_completed",
+      "node_result.fraud_step_17_direct: mandatory_disclosure_completed",
+      "memo_dispute_account: memoed=true, claim_reference=CL-p15_cash_advance_partial_redirect",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.dispute_classification: fraud",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.dispute_amount: 75.00 CAD",
+      "runtime_state.transaction_date: 2026-06-15"
+    ],
+    "reason_codes": [
+      "fraud_dispute_opened",
+      "unauthorized_atm_cash_advance",
+      "canadian_consumer_fraud",
+      "chargeback_code_4853",
+      "no_supporting_documentation_required",
+      "card_blocked_and_replaced",
+      "form_not_required",
+      "contact_number_confirmed",
+      "mandatory_disclosure_completed",
+      "account_memo_recorded"
+    ]
+  }
+}

@@ -1,0 +1,238 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_195139",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T19:51:39.101357Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:51:39.327066+00:00",
+      "completed_at": "2026-08-24T19:51:48.966683+00:00",
+      "result": {
+        "summary": "Caller is authenticated as the Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 of CCE0001, Primary callers proceed to Step 2 - Review Account. Continuing to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38229,
+        "output_tokens": 358,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:51:48.977200+00:00",
+      "completed_at": "2026-08-24T19:51:58.302164+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for the account and found no full or partial merchant credits for the disputed CAD 75.00 transaction. Since no credit appears and the situation is not resolved, proceed per Step 2 to Step 3 (Review Transaction).",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37860,
+        "output_tokens": 279,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:51:58.338000+00:00",
+      "completed_at": "2026-08-24T19:52:19.618938+00:00",
+      "result": {
+        "summary": "Customer wants to dispute a CAD 75.00 posted TSYS transaction labeled FLASH TRANSACTION (June 15, 2026, MCC 5999 - Miscellaneous Retail, credential on file, non-recurring). The customer explicitly states they wish to dispute it and it remains unrecognized as a legitimate charge to them, so per Step 3 branch this routes to Step 4 for disputability determination. Note: this is a credit card (Mastercard TSYS) transaction, not a Debit Mastercard, so no fraud-transfer applies at this stage.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p20_flash_redirect, merchant=FLASH TRANSACTION, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=flash, mcc=5999, credential_on_file=true, recurring=false",
+          "Customer statement: wants to dispute the CAD 75.00 FLASH TRANSACTION",
+          "node_result.step_2: no merchant credit found, situation unresolved"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "transaction_unrecognized_as_legitimate"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p20_flash_redirect",
+          "transaction_merchant": "FLASH TRANSACTION",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "flash",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 61842,
+        "output_tokens": 1076,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:52:19.653989+00:00",
+      "completed_at": "2026-08-24T19:52:24.391824+00:00",
+      "result": {
+        "summary": "The transaction is identified as a Flash transaction (transaction_type=flash per prior classification). Per Step 4 of CCE0001, Flash transactions cannot be disputed through this process; the customer should be referred to Everyday Banking.",
+        "outcome": "flash",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant"
+        ],
+        "reason_codes": [
+          "flash_transaction_identified"
+        ],
+        "state_updates": {
+          "transaction_type": "flash"
+        }
+      },
+      "next_nodes": [
+        "step4_flash_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19860,
+        "output_tokens": 177,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_flash_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T19:52:24.430061+00:00",
+      "completed_at": "2026-08-24T19:52:33.259438+00:00",
+      "result": {
+        "summary": "Confirmed the CAD 75.00 FLASH TRANSACTION cannot be disputed through this process per Step 4 of CCE0001. The customer has been referred to Everyday Banking to address this transaction, completing the required action for this path.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "tool_result:refer_everyday_banking"
+        ],
+        "reason_codes": [
+          "flash_transaction_identified",
+          "referred_to_everyday_banking"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39709,
+        "output_tokens": 391,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

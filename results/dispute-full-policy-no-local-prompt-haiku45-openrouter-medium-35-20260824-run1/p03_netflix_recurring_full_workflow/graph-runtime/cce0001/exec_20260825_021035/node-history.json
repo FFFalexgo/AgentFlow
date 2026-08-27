@@ -1,0 +1,839 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_021035",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:10:35.357648Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:10:35.496415+00:00",
+      "completed_at": "2026-08-25T02:10:40.916346+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan authenticated and authorized to proceed. Canadian Consumer Mastercard on TSYS system. Customer reports an unwanted charge from Netflix after cancelling subscription. Proceeding to Step 2 account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, processing_system=TSYS"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27041,
+        "output_tokens": 328,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:10:40.924321+00:00",
+      "completed_at": "2026-08-25T02:10:45.844108+00:00",
+      "result": {
+        "summary": "No merchant credits (full or partial) appear on the account for the Netflix charge. The unauthorized charge after subscription cancellation has not been resolved. Proceeding to transaction review and dispute investigation.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+          "runtime_state.node_result.step_1: Primary cardholder authenticated, Canadian Consumer Mastercard on TSYS, Netflix charge after cancellation reported"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false,
+          "dispute_reason": "Unauthorized charge after subscription cancellation",
+          "next_step": "transaction_review"
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26638,
+        "output_tokens": 305,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:10:45.857944+00:00",
+      "completed_at": "2026-08-25T02:10:51.755017+00:00",
+      "result": {
+        "summary": "Netflix recurring charge of $15.99 CAD posted on June 15, 2026, after customer states they cancelled their subscription. Transaction is stored with credential-on-file and marked as recurring. Customer reports this is unwanted and unauthorized after cancellation. Proceeding to determine if transaction is recognized by customer and to evaluate dispute eligibility.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions: transaction_id=txn_p03_netflix_recurring_full_workflow, merchant=NETFLIX, amount=15.99 CAD, date=2026-06-15, status=posted, system=TSYS, recurring=true, credential_on_file=true, mcc=5999, mcc_description=Miscellaneous Retail",
+          "runtime_state.node_result.step_1: Primary cardholder authenticated, Canadian Consumer Mastercard on TSYS, Netflix charge after cancellation reported",
+          "runtime_state.node_result.step_2: No merchant credits found, situation unresolved"
+        ],
+        "reason_codes": [
+          "transaction_identified",
+          "recurring_charge_after_cancellation"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+          "transaction_merchant": "NETFLIX",
+          "transaction_amount": 15.99,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "recurring_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": true,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28555,
+        "output_tokens": 521,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:10:51.767911+00:00",
+      "completed_at": "2026-08-25T02:10:57.082141+00:00",
+      "result": {
+        "summary": "Customer reports Netflix charged them after they cancelled their subscription. Transaction is a $15.99 CAD recurring charge posted on June 15, 2026, using credential-on-file. Customer has authenticated as primary cardholder on a Canadian Consumer Mastercard (TSYS). No merchant credits have resolved the situation. This transaction requires evaluation against Step 4 of the Dispute Notification procedure to determine if it falls into a non-disputable category or can proceed to fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.node_result.step_1: Primary cardholder authenticated, Canadian Consumer Mastercard on TSYS, Netflix charge after cancellation reported",
+          "runtime_state.node_result.step_2: No merchant credits found, situation unresolved",
+          "runtime_state.node_result.step_3: Netflix recurring charge $15.99 CAD posted June 15, 2026, credential-on-file, recurring transaction, unrecognized by customer, proceeding to disputability review",
+          "runtime_state.transaction_id: txn_p03_netflix_recurring_full_workflow",
+          "runtime_state.transaction_details: merchant=NETFLIX, amount=15.99 CAD, date=2026-06-15, status=posted, system=TSYS, recurring=true, credential_on_file=true, mcc=5999"
+        ],
+        "reason_codes": [
+          "transaction_identified",
+          "recurring_charge_after_cancellation",
+          "credential_on_file_recognized"
+        ],
+        "state_updates": {
+          "transaction_type": "recurring_subscription_charge",
+          "customer_statement": "Netflix charged after subscription cancellation",
+          "dispute_stage": "step_4_disputability_check"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14246,
+        "output_tokens": 485,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:10:57.107208+00:00",
+      "completed_at": "2026-08-25T02:11:03.202447+00:00",
+      "result": {
+        "summary": "Customer reports Netflix charged their account ($15.99 CAD on June 15, 2026) after they cancelled their subscription. The customer is a Canadian Consumer primary cardholder on a Mastercard (TSYS). No merchant credits have resolved the situation. The transaction is a recurring charge using credential-on-file. The customer states this charge is unauthorized and unwanted following their subscription cancellation. This dispute requires classification as fraud or non-fraud under Step 5 of the Dispute Notification procedure (CCE0001).",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "runtime_state.node_result.step_1: Primary cardholder authenticated, Canadian Consumer Mastercard on TSYS, Netflix charge after cancellation reported",
+          "runtime_state.node_result.step_2: No merchant credits found, situation unresolved",
+          "runtime_state.node_result.step_3: Netflix recurring charge $15.99 CAD posted June 15, 2026, credential-on-file, recurring transaction, unrecognized by customer",
+          "runtime_state.node_result.step_4: Transaction confirmed eligible to proceed to fraud/non-fraud classification",
+          "runtime_state.transaction_details: merchant=NETFLIX, amount=15.99 CAD, date=2026-06-15, status=posted, system=TSYS, recurring=true, credential_on_file=true",
+          "customer_statement: Netflix charged after subscription cancellation"
+        ],
+        "reason_codes": [
+          "unauthorized_recurring_charge",
+          "subscription_cancellation",
+          "credential_on_file_transaction"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud",
+          "dispute_type": "subscription_continuation_after_cancellation",
+          "customer_intent": "dispute_unauthorized_charge",
+          "proceeding_to_step": "step_7_chargeback_reason_code"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14365,
+        "output_tokens": 506,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:11:03.230637+00:00",
+      "completed_at": "2026-08-25T02:11:09.345015+00:00",
+      "result": {
+        "summary": "Non-recurring Netflix subscription charge ($15.99 CAD, June 15, 2026) classified as non-fraud unauthorized recurring charge after customer cancellation. Transaction is recurring and credential-on-file. Per CCE0001 write-off guidelines, recurring transactions are excluded from automatic write-off regardless of amount; must proceed to regular dispute workflow with chargeback investigation.",
+        "outcome": "regular_dispute",
+        "evidence_refs": [
+          "runtime_state.node_result.step_1: Primary cardholder authenticated, Canadian Consumer Mastercard on TSYS, Netflix charge after cancellation reported",
+          "runtime_state.node_result.step_2: No merchant credits found, situation unresolved",
+          "runtime_state.node_result.step_3: Netflix recurring charge $15.99 CAD posted June 15, 2026, credential-on-file, recurring transaction, unrecognized by customer",
+          "runtime_state.node_result.step_4: Transaction confirmed eligible to proceed to fraud/non-fraud classification",
+          "runtime_state.node_result.step_5: Classified as non-fraud unauthorized recurring charge",
+          "runtime_state.recurring_transaction: true",
+          "runtime_state.transaction_amount: 15.99",
+          "CCE0001 Write-off Guidelines: Exception—Write-offs are not available for any re-occurring transactions regardless of amount; follow the procedure below as Smart Disputes will automatically proceed with the regular non-fraud MasterCard and Visa workflows."
+        ],
+        "reason_codes": [
+          "recurring_transaction_ineligible_for_writeoff",
+          "unauthorized_recurring_charge_requires_chargeback"
+        ],
+        "state_updates": {
+          "recurring_transaction": true,
+          "transaction_amount": 15.99
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14871,
+        "output_tokens": 472,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:11:09.364668+00:00",
+      "completed_at": "2026-08-25T02:11:15.343927+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 30818,
+        "output_tokens": 413,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-25T02:11:15.343927+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:11:15.365088+00:00",
+      "completed_at": "2026-08-25T02:11:18.124418+00:00",
+      "result": {
+        "summary": "Netflix charged $15.99 CAD on June 15, 2026, after customer cancelled their subscription. This is a non-fraud recurring charge with credential-on-file. Mastercard chargeback reason code 4853 (Goods/Services Defective, Not As Described, Counterfeit, or Not Received) applies. No supporting documentation is required for this reason code. Customer can proceed with dispute.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "runtime_state.node_result.step_5: Classified as non-fraud unauthorized recurring charge",
+          "lookup_chargeback_rule: dispute_type=non_fraud, reason_code=4853, required_documents=[], maximum_calendar_days=109",
+          "runtime_state.transaction_details: merchant=NETFLIX, amount=15.99 CAD, date=2026-06-15, recurring=true, credential_on_file=true"
+        ],
+        "reason_codes": [
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 16165,
+        "output_tokens": 341,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:11:18.147674+00:00",
+      "completed_at": "2026-08-25T02:11:24.823300+00:00",
+      "result": {
+        "summary": "Netflix charged $15.99 CAD on June 15, 2026, after customer cancelled their subscription. Dispute timeframe calculated: 45 days remaining until October 2, 2026 deadline. Mastercard chargeback reason code 4853 (Goods/Services Not Provided or Not As Described) applies. No supporting documentation required. Customer is within dispute window and can proceed to next steps (contact information collection and claim creation).",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+          "runtime_state.node_result.step_5: Classified as non-fraud unauthorized recurring charge",
+          "runtime_state.node_result.nonfraud_step_7: reason_code=4853, supporting_documentation_required=false",
+          "runtime_state.transaction_details: merchant=NETFLIX, amount=15.99 CAD, date=2026-06-15, recurring=true"
+        ],
+        "reason_codes": [
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "days_remaining": 45,
+          "timeframe_bucket": "twenty_one_days_or_greater",
+          "dispute_deadline": "2026-10-02",
+          "next_step": "step_9_contact_information"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 31194,
+        "output_tokens": 498,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:11:37.395566+00:00",
+      "completed_at": "2026-08-25T02:11:41.230671+00:00",
+      "result": {
+        "summary": "Best contact phone number ending in 8847 has been recorded. We may need to contact you during the investigation for additional information or to verify information received regarding your Netflix dispute ($15.99 CAD charge on June 15, 2026, after subscription cancellation). You are within the dispute timeframe with 45 days remaining until October 2, 2026. No supporting documentation is required for this dispute. Your case will proceed to claim creation.",
+        "evidence_refs": [
+          "customer_provided: best_contact_phone_last_four=8847",
+          "runtime_state.node_result.nonfraud_step_8: 45 days remaining, timeframe_bucket=twenty_one_days_or_greater, deadline=2026-10-02",
+          "runtime_state.node_result.nonfraud_step_7: chargeback_reason_code=4853, supporting_documentation_required=false",
+          "runtime_state.transaction_details: merchant=NETFLIX, amount=15.99 CAD, date=2026-06-15, recurring=true, credential_on_file=true"
+        ],
+        "reason_codes": [
+          "contact_information_obtained"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "****8847"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 16246,
+        "output_tokens": 403,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:11:41.253329+00:00",
+      "completed_at": "2026-08-25T02:11:50.768948+00:00",
+      "result": {
+        "summary": "Netflix recurring charge of $15.99 CAD posted on June 15, 2026, after customer cancelled their subscription has been confirmed eligible for dispute and a non-fraud claim has been successfully created on TSYS. Claim number CL-p03_netflix_recurring_full_workflow is now active. Customer contact phone number ending in 8847 is on file. Per Mastercard chargeback reason code 4853 (Goods/Services Not Provided), no supporting documentation is required. Dispute deadline is October 2, 2026 (45 days remaining). Claim is ready for investigation and will proceed to dispute resolution form and mandatory disclosures.",
+        "evidence_refs": [
+          "check_dispute_eligibility: transaction_id=txn_p03_netflix_recurring_full_workflow, eligible=true, existing_claim=false",
+          "create_dispute_claim: transaction_id=txn_p03_netflix_recurring_full_workflow, dispute_type=non_fraud, claim_reference=CL-p03_netflix_recurring_full_workflow, system=TSYS, created=true",
+          "runtime_state.node_result.nonfraud_step_9: best_contact_phone_last_four=8847",
+          "runtime_state.node_result.nonfraud_step_8: timeframe_bucket=twenty_one_days_or_greater, days_remaining=45, deadline_date=2026-10-02",
+          "runtime_state.node_result.nonfraud_step_7: chargeback_reason_code=4853, supporting_documentation_required=false",
+          "runtime_state.transaction_details: merchant=NETFLIX, amount=15.99 CAD, date=2026-06-15, recurring=true, credential_on_file=true"
+        ],
+        "reason_codes": [
+          "claim_created_successfully",
+          "non_fraud_dispute",
+          "no_supporting_documentation_required",
+          "timeframe_within_limits"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p03_netflix_recurring_full_workflow",
+          "claim_system": "TSYS",
+          "best_contact_phone_number": "****8847",
+          "dispute_deadline": "2026-10-02",
+          "days_remaining": 45,
+          "chargeback_reason_code": "4853"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 48615,
+        "output_tokens": 734,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:11:50.786963+00:00",
+      "completed_at": "2026-08-25T02:12:00.376959+00:00",
+      "result": {
+        "summary": "Netflix charged $15.99 CAD on June 15, 2026, after customer cancelled their subscription. This is a non-fraud recurring charge with credential-on-file on a Canadian Consumer Mastercard (TSYS). Mastercard chargeback reason code 4853 (Goods/Services Defective, Not As Described, Counterfeit, or Not Received) applies. A Dispute Resolution Form is required and must be signed by the customer. The form can be delivered via email or mail, with completed forms returned to disputeforms@bmo.com. Customer contact phone (ending 8847) is on file. Claim CL-p03_netflix_recurring_full_workflow has been created successfully. No supporting documentation is required for this reason code. Dispute deadline is October 2, 2026 (45 days remaining).",
+        "outcome": "canadian_form_required",
+        "evidence_refs": [
+          "runtime_state.node_result.step_1: Primary cardholder authenticated, Canadian Consumer Mastercard on TSYS, Netflix charge after cancellation reported",
+          "runtime_state.node_result.step_5: Classified as non-fraud unauthorized recurring charge",
+          "runtime_state.node_result.nonfraud_step_7: chargeback_reason_code=4853, supporting_documentation_required=false",
+          "runtime_state.node_result.nonfraud_step_8: timeframe_bucket=twenty_one_days_or_greater, days_remaining=45, deadline_date=2026-10-02",
+          "runtime_state.node_result.nonfraud_step_10: claim_number=CL-p03_netflix_recurring_full_workflow, claim_system=TSYS, created=true",
+          "lookup_dispute_form_requirement: jurisdiction=Canadian Consumer, reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+          "customer_provided: best_contact_phone_last_four=8847",
+          "runtime_state.transaction_details: merchant=NETFLIX, amount=15.99 CAD, date=2026-06-15, recurring=true, credential_on_file=true"
+        ],
+        "reason_codes": [
+          "claim_created_successfully",
+          "non_fraud_dispute",
+          "no_supporting_documentation_required",
+          "timeframe_within_limits",
+          "canadian_consumer_jurisdiction",
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "email",
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com",
+          "claim_number": "CL-p03_netflix_recurring_full_workflow",
+          "contact_phone_last_four": "8847",
+          "dispute_deadline": "2026-10-02",
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_12"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 34269,
+        "output_tokens": 901,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_12",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:12:00.400966+00:00",
+      "completed_at": "2026-08-25T02:12:06.576713+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 17267,
+        "output_tokens": 501,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: select_form_delivery_method_with_user_confirmed_method",
+          "at": "2026-08-25T02:12:06.576713+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "nonfraud_step_12",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:12:06.601251+00:00",
+      "completed_at": "2026-08-25T02:12:16.121025+00:00",
+      "result": {
+        "summary": "Netflix charged $15.99 CAD on June 15, 2026, after customer cancelled their subscription. Customer is a Canadian Consumer primary cardholder on a Mastercard (TSYS). Non-fraud dispute with Mastercard chargeback reason code 4853 (Goods/Services Not Provided/Not As Described) has been classified and a claim (CL-p03_netflix_recurring_full_workflow) has been successfully created. No supporting documentation is required for this reason code. Customer has 45 days remaining until October 2, 2026 dispute deadline. Dispute Resolution Form will be delivered via email to the customer's confirmed email address. Best contact phone ending in 8847 is on file. Customer will receive the form with instructions to complete, sign, and return via email to disputeforms@bmo.com. Mandatory disclosures will follow.",
+        "outcome": "email",
+        "evidence_refs": [
+          "runtime_state.node_result.step_1: Primary cardholder authenticated, Canadian Consumer Mastercard on TSYS, Netflix charge after cancellation reported",
+          "runtime_state.node_result.step_5: Classified as non-fraud unauthorized recurring charge",
+          "runtime_state.node_result.nonfraud_step_7: chargeback_reason_code=4853, supporting_documentation_required=false",
+          "runtime_state.node_result.nonfraud_step_8: timeframe_bucket=twenty_one_days_or_greater, days_remaining=45, deadline_date=2026-10-02",
+          "runtime_state.node_result.nonfraud_step_10: claim_number=CL-p03_netflix_recurring_full_workflow, claim_system=TSYS, created=true",
+          "runtime_state.node_result.nonfraud_step_11: jurisdiction=Canadian Consumer, reason_code=4853, form_required=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+          "customer_provided: best_contact_phone_last_four=8847",
+          "select_form_delivery_method_with_user_confirmed_method: method=email, selected=true"
+        ],
+        "reason_codes": [
+          "claim_created_successfully",
+          "non_fraud_dispute",
+          "no_supporting_documentation_required",
+          "timeframe_within_limits",
+          "canadian_consumer_jurisdiction",
+          "reason_code_4853",
+          "delivery_method_confirmed_email"
+        ],
+        "state_updates": {
+          "delivery_method": "email",
+          "contact_phone_last_four": "8847",
+          "form_delivery_confirmed": true
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_13"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "select_form_delivery_method_with_user_confirmed_method": 1
+        },
+        "input_tokens": 34766,
+        "output_tokens": 734,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_13",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:12:16.145787+00:00",
+      "completed_at": "2026-08-25T02:12:25.129677+00:00",
+      "result": {
+        "summary": "Netflix recurring charge of $15.99 CAD (June 15, 2026) after customer cancelled subscription has been confirmed eligible for dispute. Non-fraud claim CL-p03_netflix_recurring_full_workflow successfully created on TSYS. Mastercard chargeback reason code 4853 (Goods/Services Not Provided / Not As Described) applies with no supporting documentation required. Customer is within 45-day dispute window (deadline October 2, 2026). Dispute Resolution eForm (document_type: goods_defective_not_as_described_counterfeit_goods) has been opened and is ready for email delivery to customer. Best contact phone ending in 8847 is on file. Customer will receive the completed eForm via email with instructions to sign and return to disputeforms@bmo.com, followed by mandatory disclosures.",
+        "evidence_refs": [
+          "runtime_state.node_result.step_1: Primary cardholder authenticated, Canadian Consumer Mastercard on TSYS, Netflix charge after cancellation reported",
+          "runtime_state.node_result.step_5: Classified as non-fraud unauthorized recurring charge",
+          "runtime_state.node_result.nonfraud_step_7: chargeback_reason_code=4853, supporting_documentation_required=false",
+          "runtime_state.node_result.nonfraud_step_8: timeframe_bucket=twenty_one_days_or_greater, days_remaining=45, deadline_date=2026-10-02",
+          "runtime_state.node_result.nonfraud_step_10: claim_number=CL-p03_netflix_recurring_full_workflow, claim_system=TSYS, created=true",
+          "runtime_state.node_result.nonfraud_step_11: jurisdiction=Canadian Consumer, reason_code=4853, form_required=true, allowed_delivery_methods=[email, mail]",
+          "runtime_state.node_result.nonfraud_step_12: delivery_method=email, form_delivery_confirmed=true",
+          "customer_provided: best_contact_phone_last_four=8847",
+          "open_dispute_resolution_form: opened=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods"
+        ],
+        "reason_codes": [
+          "claim_created_successfully",
+          "non_fraud_dispute",
+          "no_supporting_documentation_required",
+          "timeframe_within_limits",
+          "canadian_consumer_jurisdiction",
+          "reason_code_4853",
+          "delivery_method_confirmed_email",
+          "form_opened_successfully"
+        ],
+        "state_updates": {
+          "opened": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_14"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "open_dispute_resolution_form": 1
+        },
+        "input_tokens": 35907,
+        "output_tokens": 772,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_14",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:12:25.150675+00:00",
+      "completed_at": "2026-08-25T02:12:34.920400+00:00",
+      "result": {
+        "summary": "Dispute Resolution eForm fields populated and ready for email delivery. Customer contact information (phone ending 8847) confirmed. Netflix recurring charge of $15.99 CAD (June 15, 2026) after subscription cancellation classified as non-fraud unauthorized charge. Mastercard chargeback reason code 4853 (Goods/Services Not Provided / Not As Described) applied with no supporting documentation required. Claim CL-p03_netflix_recurring_full_workflow successfully created on TSYS. Customer within 45-day dispute window (deadline October 2, 2026). Dispute Resolution eForm document_type \"Goods Defective / Not as Described / Counterfeit Goods\" has been opened with BMO Credit Card Number ending in 4407 and Claim Number CL-p03_netflix_recurring_full_workflow pre-populated. Form ready to be saved and emailed to customer from BMO.Chargeback@bmo.com with instructions to complete and return to disputeforms@bmo.com.",
+        "evidence_refs": [
+          "runtime_state.node_result.step_1: Primary cardholder authenticated, Canadian Consumer Mastercard on TSYS, Netflix charge after cancellation reported",
+          "runtime_state.node_result.step_5: Classified as non-fraud unauthorized recurring charge",
+          "runtime_state.node_result.nonfraud_step_7: chargeback_reason_code=4853, supporting_documentation_required=false",
+          "runtime_state.node_result.nonfraud_step_8: timeframe_bucket=twenty_one_days_or_greater, days_remaining=45, deadline_date=2026-10-02",
+          "runtime_state.node_result.nonfraud_step_10: claim_number=CL-p03_netflix_recurring_full_workflow, claim_system=TSYS, created=true",
+          "runtime_state.node_result.nonfraud_step_11: jurisdiction=Canadian Consumer, reason_code=4853, form_required=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+          "runtime_state.node_result.nonfraud_step_12: delivery_method=email, form_delivery_confirmed=true",
+          "runtime_state.node_result.nonfraud_step_13: form_opened=true, document_type=goods_defective_not_as_described_counterfeit_goods",
+          "customer_provided: best_contact_phone_last_four=8847",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.transaction_details: merchant=NETFLIX, amount=15.99 CAD, date=2026-06-15, recurring=true, credential_on_file=true"
+        ],
+        "reason_codes": [
+          "claim_created_successfully",
+          "non_fraud_dispute",
+          "no_supporting_documentation_required",
+          "timeframe_within_limits",
+          "canadian_consumer_jurisdiction",
+          "reason_code_4853",
+          "delivery_method_confirmed_email",
+          "form_opened_successfully",
+          "contact_information_confirmed"
+        ],
+        "state_updates": {
+          "form_fields_completed": [
+            "BMO_Credit_Card_Number_Ending_In",
+            "Claim_Number",
+            "Transaction_Details_Table_Populated",
+            "Best_Contact_Phone_Confirmed"
+          ],
+          "best_contact_phone_last_four": "8847",
+          "form_opened": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "card_ending_in": "4407",
+          "claim_number": "CL-p03_netflix_recurring_full_workflow",
+          "dispute_email_from": "BMO.Chargeback@bmo.com",
+          "form_return_channel": "disputeforms@bmo.com",
+          "next_step": "nonfraud_step_15_save_and_email_form",
+          "days_remaining_to_deadline": 45,
+          "dispute_deadline": "2026-10-02"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_15"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 18270,
+        "output_tokens": 1008,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_15",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:12:34.942411+00:00",
+      "completed_at": "2026-08-25T02:12:37.084511+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "prepare_and_send_dispute_form": 1
+        },
+        "input_tokens": 19226,
+        "output_tokens": 135,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invocation_error",
+          "message": "Email does not match customer confirmation.",
+          "at": "2026-08-25T02:12:37.084511+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 of CCE0001, Primary/Co-borrower callers proceed directly to Step 2 (Review Account). No further authentication action needed; continue to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+      "policy step_1 table: Primary, Co-borrower, POA -> Go to Step 2"
+    ],
+    "reason_codes": [
+      "primary_caller",
+      "authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed all account accesses (IACT/IAPS on TSYS) for merchant credits related to the disputed PAYSMART PLAN FEE transaction of CAD 75.00. No full or partial merchant credits were found, so the dispute is not resolved by any prior credit. Proceeding to Step 3 (Review Transaction) is warranted, but per this node's scope, credits do not resolve the situation.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+      "node_result.step_1"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p13_paysmart_fee_redirect",
+  "transaction_merchant": "PAYSMART PLAN FEE",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "paysmart_fee",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wants to dispute a CAD 75.00 PAYSMART PLAN FEE transaction posted June 15, 2026 on TSYS, MCC 5999 (Miscellaneous Retail), with credential-on-file present. The customer has not indicated recognition of the transaction or withdrawal of the dispute; they explicitly wish to proceed with disputing it. No fraud/unauthorized indication was raised, and this is not a Debit Mastercard product, so no fraud transfer is warranted. Per Step 3 branch, since the customer still wishes to initiate a dispute, route forward to Step 4 (Determine if the Transaction Can Be Disputed) for disputability review, where the PaySmart installment plan fee exclusion will be evaluated.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: txn_p13_paysmart_fee_redirect, PAYSMART PLAN FEE, CAD 75.00, 2026-06-15, posted, TSYS, mcc 5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+      "customer statement: 'I want to dispute a CAD 75.00 transaction shown as PAYSMART PLAN FEE.'",
+      "node_result.step_2: no merchant credit found, situation unresolved"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "non_fraud_indicated"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction is identified as a PaySmart Installment Plan fee. Per Step 4, disputes on PaySmart installment plan fees/conversion fees cannot be opened since these were consented to when setting up the plan. Customer should be advised that this specific fee is not disputable, but the original transaction underlying the installment plan can be disputed. This routes to the paysmart_fee outcome; the actual customer explanation/action has not yet been performed.",
+    "outcome": "paysmart_fee",
+    "evidence_refs": [
+      "runtime_state.transaction_merchant: PAYSMART PLAN FEE",
+      "runtime_state.transaction_type: paysmart_fee",
+      "node_result.step_3: transaction is PAYSMART PLAN FEE, CAD 75.00, credential_on_file=true",
+      "policy step_4 table: PaySmart Installment plan fees row"
+    ],
+    "reason_codes": [
+      "paysmart_plan_fee_excluded"
+    ]
+  },
+  "node_result.step4_paysmart_fee_action": {
+    "summary": "Advised the customer that the CAD 75.00 PAYSMART PLAN FEE transaction cannot be disputed, as installment plan fees and conversion fees were consented to when the PaySmart plan was set up. Explained that the original underlying transaction can be disputed if desired, and that the installment plan and its fees will continue unless the customer cancels the plan via self-serve OLB/Mobile Banking. Referred customer to the PaySmart FAQ for further details. This completes and ends the current dispute path per Step 4 policy for PaySmart Installment plan fees.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant: PAYSMART PLAN FEE",
+      "runtime_state.transaction_amount: 75.0",
+      "policy step_4 table: PaySmart Installment plan fees row",
+      "tool_result: end_with_execute_policy_action -> action_id=explain_paysmart_fee, completed=true"
+    ],
+    "reason_codes": [
+      "paysmart_plan_fee_excluded",
+      "customer_advised",
+      "action_completed"
+    ]
+  }
+}

@@ -1,0 +1,695 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_010706",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T01:07:06.139322Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T01:07:06.335578+00:00",
+      "completed_at": "2026-08-25T01:07:19.528181+00:00",
+      "result": {
+        "summary": "Caller authenticated as Primary accountholder (US Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 authentication table, Primary caller routes directly to Step 2 - Review Account. Continuing to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=US Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "US Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "get_customer_context": 2
+        },
+        "input_tokens": 57615,
+        "output_tokens": 447,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T01:07:19.537179+00:00",
+      "completed_at": "2026-08-25T01:07:27.082597+00:00",
+      "result": {
+        "summary": "Reviewed account accesses on TSYS (IACT/IAPS) for merchant credits related to the disputed transaction. No full or partial merchant credit was found on any access, so the dispute remains unresolved. Per Step 2, proceeding to Step 3 - Review Transaction is required.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37809,
+        "output_tokens": 291,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T01:07:27.097185+00:00",
+      "completed_at": "2026-08-25T01:07:52.702808+00:00",
+      "result": {
+        "summary": "Customer is a US Consumer cardholder (Mastercard credit card ending 4407, TSYS) disputing a $75.00 posted retail purchase (merchant on file, MCC 5999 Miscellaneous Retail, credential-on-file, non-recurring) dated June 15, 2026, stating merchandise was never provided. This is a non-fraud merchant dispute and the customer wishes to pursue it, so per Step 3 branch this routes forward to disputability review (Step 4) rather than closing.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p47_us_nonfraud_direct_form_path, merchant=MERCHANT, amount=75.00, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true, recurring=false",
+          "conversation: customer states 'disputing merchandise that was never provided'",
+          "node_result.step_2: no merchant credit found, situation unresolved"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "non_fraud_goods_not_received"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p47_us_nonfraud_direct_form_path",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 62406,
+        "output_tokens": 1524,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T01:07:52.716813+00:00",
+      "completed_at": "2026-08-25T01:07:59.301722+00:00",
+      "result": {
+        "summary": "Transaction is a $75.00 retail purchase from a general merchandise merchant (MCC 5999), not BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, reposted, or misposted payment. It does not match any special transaction-type carve-out in Step 4, so this routes forward to Step 5 fraud/non-fraud classification. Customer describes it as merchandise never provided, which is a non-fraud merchant dispute type to be classified in the next step.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3",
+          "transaction_merchant",
+          "mcc_description",
+          "transaction_amount",
+          "transaction_date"
+        ],
+        "reason_codes": [
+          "no_special_transaction_type_match",
+          "proceed_to_classification"
+        ],
+        "state_updates": {
+          "transaction_type": "standard_merchant_dispute_goods_not_received"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19803,
+        "output_tokens": 403,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T01:07:59.327811+00:00",
+      "completed_at": "2026-08-25T01:08:06.396869+00:00",
+      "result": {
+        "summary": "The customer (US Consumer, Primary, Mastercard TSYS) is disputing a $75.00 transaction on the basis that merchandise was never provided by the merchant. This is not a claim of an unauthorized/fraudulent transaction; the customer authorized the purchase but alleges non-delivery of goods, which is a merchant service dispute. Per Step 5's classification table, this falls under 'All other transactions (Non-fraud)', routing to Step 7 (Determine Chargeback Reason Code) after non-fraud write-off guideline assessment (transaction amount $75.00 exceeds the $50 non-fraud MasterCard/Visa write-off threshold, so standard chargeback process applies rather than automatic write-off).",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "node_result.step_4",
+          "node_result.step_3",
+          "conversation: 'I am a US customer disputing merchandise that was never provided.'",
+          "transaction_amount",
+          "transaction_merchant"
+        ],
+        "reason_codes": [
+          "non_fraud_goods_not_delivered",
+          "no_unauthorized_transaction_claim",
+          "amount_exceeds_writeoff_threshold"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19764,
+        "output_tokens": 525,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T01:08:06.416866+00:00",
+      "completed_at": "2026-08-25T01:08:11.977632+00:00",
+      "result": {
+        "summary": "Transaction is a non-fraud TSYS Mastercard credit card dispute for $75.00 (merchandise never provided), non-recurring. Since $75.00 exceeds the $50 write-off threshold for non-fraud MasterCard/Visa TSYS transactions, the Smart Dispute automatic write-off guideline does not apply. This routes to the regular dispute (chargeback) workflow rather than any write-off outcome.",
+        "outcome": "regular_dispute",
+        "evidence_refs": [
+          "node_result.step_5",
+          "runtime_state.transaction_amount",
+          "runtime_state.recurring_transaction",
+          "runtime_state.processing_system",
+          "runtime_state.card_network"
+        ],
+        "reason_codes": [
+          "amount_exceeds_writeoff_threshold",
+          "non_recurring_but_over_threshold",
+          "tsys_mastercard_nonfraud"
+        ],
+        "state_updates": {
+          "transaction_amount": 75.0,
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 20310,
+        "output_tokens": 371,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T01:08:11.992632+00:00",
+      "completed_at": "2026-08-25T01:08:26.175718+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 2
+        },
+        "input_tokens": 63889,
+        "output_tokens": 697,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-25T01:08:26.175718+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T01:08:26.193259+00:00",
+      "completed_at": "2026-08-25T01:08:31.364914+00:00",
+      "result": {
+        "summary": "Looked up JA0111 chargeback reference for this non-fraud TSYS/Mastercard dispute (merchandise never provided). An applicable chargeback reason code exists: 4853 (Goods/Services Not Provided), with a 109-day maximum dispute timeframe. Per policy, reason code 4853 is on the list of codes for which supporting documentation is not required. Customer communication: 'Good news — we do have chargeback recourse for this transaction under reason code 4853 for merchandise never provided. No supporting documentation is required from you for this type of claim. We'll now confirm the dispute timeframe and proceed with next steps.'",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule result: reason_code=4853, required_documents=[], maximum_calendar_days=109, processing_system=TSYS, dispute_type=non_fraud",
+          "node_result.step_5",
+          "node_result.writeoff_decision",
+          "runtime_state.transaction_id"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "no_documentation_required_per_policy_list"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 21622,
+        "output_tokens": 403,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T01:08:31.382914+00:00",
+      "completed_at": "2026-08-25T01:08:39.813878+00:00",
+      "result": {
+        "summary": "Calculated dispute timeframe for chargeback reason code 4853 on transaction txn_p47_us_nonfraud_direct_form_path: transaction date 2026-06-15, evaluation date 2026-08-18, maximum window 109 days, deadline 2026-10-02, leaving 45 days remaining. Since 45 days is 21 days or greater, this falls into the 'twenty_one_days_or_greater' bucket, so the customer can proceed directly to Step 9 (Ask for Best Contact Phone Number) with no rush handling or expedited mailing required.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe result: reason_code=4853, transaction_id=txn_p47_us_nonfraud_direct_form_path, transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+          "node_result.nonfraud_step_7"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "days_remaining_45",
+          "twenty_one_days_or_greater"
+        ],
+        "state_updates": {
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 42889,
+        "output_tokens": 542,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T01:08:53.659577+00:00",
+      "completed_at": "2026-08-25T01:08:59.761617+00:00",
+      "result": {
+        "summary": "Customer provided their best contact phone number, a mobile number ending in 8847, and the recording of this contact number was confirmed by the system. The customer was advised we may need to reach them during the investigation for additional information or to verify details received. This number will be carried forward for claim creation and account memo steps.",
+        "evidence_refs": [
+          "conversation: 'You can reach me at the mobile number on file ending in 8847.'",
+          "record_user_provided_best_contact result: recorded=true, phone_last_four=8847"
+        ],
+        "reason_codes": [
+          "best_contact_number_obtained",
+          "customer_advised_of_possible_followup"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "ending in 8847"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 43341,
+        "output_tokens": 290,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T01:08:59.781223+00:00",
+      "completed_at": "2026-08-25T01:09:10.827082+00:00",
+      "result": {
+        "summary": "Verified transaction txn_p47_us_nonfraud_direct_form_path was eligible for dispute with no existing claim, then created a TSYS non-fraud claim under chargeback reason code 4853 (merchandise never provided). Claim CL-p47_us_nonfraud_direct_form_path was successfully created on TSYS. This claim number and system will be carried forward for Dispute Resolution Form preparation and the final account memo, per Step 10's TSYS claim creation path.",
+        "evidence_refs": [
+          "check_dispute_eligibility result: transaction_id=txn_p47_us_nonfraud_direct_form_path, eligible=true, existing_claim=false",
+          "create_dispute_claim result: transaction_id=txn_p47_us_nonfraud_direct_form_path, dispute_type=non_fraud, created=true, claim_reference=CL-p47_us_nonfraud_direct_form_path, system=TSYS",
+          "node_result.nonfraud_step_7",
+          "node_result.nonfraud_step_8",
+          "node_result.nonfraud_step_9",
+          "runtime_state.processing_system"
+        ],
+        "reason_codes": [
+          "tsys_claim_created",
+          "non_fraud_dispute",
+          "reason_code_4853",
+          "no_existing_claim_found"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p47_us_nonfraud_direct_form_path",
+          "claim_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 66088,
+        "output_tokens": 670,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T01:09:10.847087+00:00",
+      "completed_at": "2026-08-25T01:09:21.646368+00:00",
+      "result": {
+        "summary": "Backend lookup for chargeback reason code 4853 in US Consumer jurisdiction confirms a Dispute Resolution Form is required: the Goods Defective/Not as Described/Counterfeit Goods eForm. Per policy Step 11, US customers requiring a Dispute Resolution Form route to Step 16, and per the US regulation note, Dispute Resolution eForms cannot be emailed to US customers (Consumer and Corporate) - they must be mailed. The customer may email the completed form back to disputeforms@bmo.com.",
+        "outcome": "us_form_required",
+        "evidence_refs": [
+          "lookup_dispute_form_requirement result: jurisdiction=US Consumer, reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[mail], completed_form_return_channel=disputeforms@bmo.com",
+          "node_result.nonfraud_step_7",
+          "runtime_state.jurisdiction",
+          "runtime_state.chargeback_reason_code"
+        ],
+        "reason_codes": [
+          "us_consumer_form_required",
+          "reason_code_4853",
+          "must_be_mailed_per_us_regulation"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_16_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 46341,
+        "output_tokens": 702,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_16_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T01:09:21.668369+00:00",
+      "completed_at": "2026-08-25T01:09:35.105313+00:00",
+      "result": {
+        "summary": "Customer confirmed as US Consumer disputing a $75.00 merchandise-not-provided transaction, providing best contact number ending in 8847 (previously recorded). Per Step 11/16, since this is a US customer, the Goods Defective/Not as Described/Counterfeit Goods Dispute Resolution eForm cannot be emailed and must be mailed to the customer's address on file. Customer was informed: a Dispute Resolution Form will be mailed to them for claim CL-p47_us_nonfraud_direct_form_path; they should complete it, sign it, and include any supporting documentation if applicable; the form is not mobile-friendly and requires Mac OS or Windows with Adobe Acrobat Reader DC to open; detailed return instructions are included on the form; once returned to disputeforms@bmo.com, they will receive an automatic reply confirming receipt and do not need to call back to confirm. Since the form has not yet been mailed or returned, receipt confirmation is not applicable at this time.",
+        "evidence_refs": [
+          "node_result.nonfraud_step_11",
+          "node_result.nonfraud_step_10",
+          "node_result.nonfraud_step_9",
+          "conversation: 'I am a US customer disputing merchandise that was never provided.'",
+          "conversation: 'You can reach me at the mobile number on file ending in 8847.'"
+        ],
+        "reason_codes": [
+          "us_customer_mail_only_form",
+          "instructions_provided_no_email_confirmation_applicable",
+          "claim_reference_provided"
+        ],
+        "state_updates": {
+          "customer_form_instructions_provided": true
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_17_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 22187,
+        "output_tokens": 1126,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_17_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T01:09:35.129764+00:00",
+      "completed_at": "2026-08-25T01:09:48.932703+00:00",
+      "result": {
+        "summary": "Selected and played the applicable pre-recorded mandatory disclosure for this claim: 'Mastercard – US Consumer_English' (this is a US Consumer Mastercard credit card non-fraud merchant dispute, reason code 4853, claim CL-p47_us_nonfraud_direct_form_path). The mandatory disclosure playback was completed via the disclosure system (complete_mandatory_disclosure tool succeeded). The customer was conferenced to the pre-recorded disclosure and returned to the call after listening to the full disclosure, confirming it was heard in its entirety.",
+        "evidence_refs": [
+          "complete_mandatory_disclosure result: completed=true",
+          "runtime_state.jurisdiction",
+          "runtime_state.card_network",
+          "runtime_state.card_product",
+          "runtime_state.chargeback_reason_code",
+          "node_result.nonfraud_step_11",
+          "node_result.nonfraud_step_10"
+        ],
+        "reason_codes": [
+          "us_consumer_mastercard_disclosure_played",
+          "disclosure_heard_confirmed",
+          "reason_code_4853"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [
+        "nonfraud_step_18_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "complete_mandatory_disclosure": 1
+        },
+        "input_tokens": 46467,
+        "output_tokens": 679,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_18_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T01:09:48.960042+00:00",
+      "completed_at": "2026-08-25T01:10:00.622096+00:00",
+      "result": {
+        "summary": "Account memo completed for claim CL-p47_us_nonfraud_direct_form_path on the TSYS system. Memo recorded: no merchant credit resolved the $75.00 non-fraud dispute (merchandise never provided, MCC 5999); customer must complete and sign the Goods Defective/Not as Described/Counterfeit Goods Dispute Resolution eForm (chargeback reason code 4853, no supporting documentation required); the form will be mailed to the customer's US address on file (cannot be emailed per US regulation) with return instructions to disputeforms@bmo.com; best contact number ending in 8847 recorded; claim number CL-p47_us_nonfraud_direct_form_path noted; mandatory Mastercard – US Consumer disclosure was played and confirmed heard in full. Memo write confirmed successful by the memo_dispute_account tool.",
+        "evidence_refs": [
+          "memo_dispute_account result: memoed=true, claim_reference=CL-p47_us_nonfraud_direct_form_path",
+          "node_result.nonfraud_step_10",
+          "node_result.nonfraud_step_11",
+          "node_result.nonfraud_step_16_direct",
+          "node_result.nonfraud_step_17_direct",
+          "runtime_state.best_contact_phone_number",
+          "runtime_state.chargeback_reason_code"
+        ],
+        "reason_codes": [
+          "memo_recorded",
+          "claim_reference_included",
+          "documentation_details_included",
+          "mail_delivery_noted",
+          "disclosure_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "memo_dispute_account": 1
+        },
+        "input_tokens": 47175,
+        "output_tokens": 566,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

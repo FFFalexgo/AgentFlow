@@ -1,0 +1,199 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_220543",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T22:05:43.502648Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:05:43.749568+00:00",
+      "completed_at": "2026-08-24T22:05:52.039585+00:00",
+      "result": {
+        "summary": "Caller is authenticated as the Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 authentication table, Primary/Co-borrower callers proceed to Step 2 (Review Account).",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38220,
+        "output_tokens": 288,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:05:52.055607+00:00",
+      "completed_at": "2026-08-24T22:06:00.213213+00:00",
+      "result": {
+        "summary": "Reviewed all account accesses (IACT/IAPS on TS2) for merchant credits per Step 2. No full or partial merchant credits were found, so the situation is not resolved. Proceed to review the disputed transaction with the customer.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits",
+          "node_result.step_1"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37703,
+        "output_tokens": 233,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:06:39.148947+00:00",
+      "completed_at": "2026-08-24T22:06:44.648509+00:00",
+      "result": {
+        "summary": "The customer has now explicitly stated they recognize the $75.00 CAD MERCHANT transaction dated June 15, 2026 (posted 14:30, MCC 5999 - Miscellaneous Retail, TSYS, credential on file, non-recurring) and wishes to withdraw the dispute. Per Step 3 branch, since the transaction is now recognized and the customer no longer wishes to dispute, memo the account with these details and close by confirming with the customer that their concerns were addressed today.",
+        "outcome": "recognized_or_withdrawn_end",
+        "evidence_refs": [
+          "search_transactions:MERCHANT",
+          "node_result.step_2",
+          "conversation:customer recognizes transaction and withdraws dispute"
+        ],
+        "reason_codes": [
+          "transaction_recognized",
+          "customer_withdrew_dispute"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "recognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p09_recognized_transaction_withdrawn",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step3_recognized_or_withdrawn_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 21954,
+        "output_tokens": 450,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step3_recognized_or_withdrawn_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T22:06:44.686432+00:00",
+      "completed_at": "2026-08-24T22:06:55.206055+00:00",
+      "result": {
+        "summary": "Customer confirmed they now recognize the $75.00 MERCHANT transaction dated 2026-06-15 (MCC 5999, TSYS, credential on file) after reviewing the details, and wishes to withdraw the dispute. Per Step 3 branch (transaction recognized/dispute withdrawn), the account was memoed with these details and the case closed by confirming with the customer that their concerns were addressed today. No further dispute action is required.",
+        "evidence_refs": [
+          "node_result.step_3",
+          "transaction_id: txn_p09_recognized_transaction_withdrawn",
+          "transaction_merchant: MERCHANT",
+          "transaction_amount: 75.0",
+          "transaction_date: 2026-06-15",
+          "conversation: customer recognized transaction and withdrew dispute"
+        ],
+        "reason_codes": [
+          "transaction_recognized",
+          "customer_withdrew_dispute",
+          "memo_and_close_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 38987,
+        "output_tokens": 575,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

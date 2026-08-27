@@ -1,0 +1,393 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_023141",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:31:41.960310Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:31:42.185816+00:00",
+      "completed_at": "2026-08-25T02:31:51.485267+00:00",
+      "result": {
+        "summary": "Customer (Primary, authenticated, Canadian Consumer) does not recognize a store name on a transaction but may recall it after reviewing the transaction details. Proceeding with Step 3 transaction review where MCC description and transaction details will be discussed to help customer recognize the merchant.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context call result showing Primary, authenticated caller",
+          "Procedure Step 3 - Review Transaction probing questions phase"
+        ],
+        "reason_codes": [
+          "transaction_recognition_pending"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27055,
+        "output_tokens": 308,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:31:51.500049+00:00",
+      "completed_at": "2026-08-25T02:31:58.463917+00:00",
+      "result": {
+        "summary": "No merchant credits appear on the account. The customer does not recognize the store name on the transaction but may recall it after reviewing transaction details. Proceeding to Step 3 detailed transaction review phase where MCC description, merchant type, and transaction circumstances will be discussed to help the customer identify the merchant.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: no full or partial credits found on IACT/IAPS",
+          "runtime_state.node_result.step_1: customer may recognize transaction after reviewing details",
+          "Procedure Step 2: Review Account - conditional branch outcome"
+        ],
+        "reason_codes": [
+          "transaction_recognition_pending",
+          "no_merchant_credit"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26614,
+        "output_tokens": 286,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:31:58.480603+00:00",
+      "completed_at": "2026-08-25T02:32:06.167414+00:00",
+      "result": {
+        "summary": "Customer indicates they did not initially recognize the store name but may recall it after reviewing transaction details. I have retrieved the transaction: $75.00 CAD posted on June 15, 2026 to a merchant classified under MCC 5999 (Miscellaneous Retail). To help the customer recognize the merchant, I will now discuss the MCC description and transaction circumstances. Please proceed to Step 3 detailed transaction review where we will discuss the merchant type, transaction details, and circumstances to help you identify whether you recognize this transaction.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: merchant=MERCHANT, mcc=5999, mcc_description=Miscellaneous Retail, amount=$75.00, date=2026-06-15, credential_on_file=true",
+          "runtime_state.node_result.step_2: transaction_recognition_pending outcome",
+          "customer statement: may recognize transaction after reviewing details"
+        ],
+        "reason_codes": [
+          "transaction_recognition_pending"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p09_recognized_transaction_withdrawn",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28533,
+        "output_tokens": 526,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:32:06.181376+00:00",
+      "completed_at": "2026-08-25T02:32:11.370572+00:00",
+      "result": {
+        "summary": "Customer has reviewed transaction details and indicates they may recognize the merchant after discussing the transaction circumstances. The transaction is a $75.00 CAD retail purchase (MCC 5999 - Miscellaneous Retail) posted on June 15, 2026. Credential-on-file is present, indicating this may be a recurring or authorized merchant relationship. Customer is now in Step 4 of the dispute procedure where we determine if the transaction can be disputed based on its type and characteristics.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.node_result.step_3: transaction details retrieved and reviewed with customer",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.mcc_description: Miscellaneous Retail",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.transaction_status: posted",
+          "customer statement: may recognize transaction after reviewing details"
+        ],
+        "reason_codes": [
+          "transaction_recognition_pending",
+          "credential_on_file_present"
+        ],
+        "state_updates": {
+          "transaction_review_status": "customer_reviewing_details",
+          "transaction_recognition_status": "pending_after_detail_review"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14188,
+        "output_tokens": 353,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:32:19.808453+00:00",
+      "completed_at": "2026-08-25T02:32:22.912709+00:00",
+      "result": {
+        "summary": "Customer confirmed they now recognize the $75.00 CAD transaction posted on June 15, 2026 to a Miscellaneous Retail merchant (MCC 5999) after reviewing the transaction details. The customer has decided they no longer wish to dispute this transaction. Per Step 3 Branch outcome, the dispute is resolved and the call is being closed.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "runtime_state.transaction_amount: $75.00",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.mcc_description: Miscellaneous Retail",
+          "runtime_state.credential_on_file: true",
+          "customer statement: recognized transaction after reviewing details and no longer wishes to dispute"
+        ],
+        "reason_codes": [
+          "transaction_recognized",
+          "customer_withdrew_dispute_request"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud",
+          "transaction_recognition_final": "recognized_and_resolved"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14764,
+        "output_tokens": 305,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:32:22.930961+00:00",
+      "completed_at": "2026-08-25T02:32:26.983934+00:00",
+      "result": {
+        "summary": "Customer confirmed recognition of the $75.00 CAD transaction posted on June 15, 2026 to a Miscellaneous Retail merchant after reviewing transaction details. Customer has withdrawn the dispute request and no longer wishes to proceed. No dispute action is required. Call is resolved.",
+        "outcome": "regular_dispute",
+        "evidence_refs": [
+          "runtime_state.transaction_amount: $75.00",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.mcc_description: Miscellaneous Retail",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.node_result.step_5: customer confirmed transaction recognition and withdrew dispute",
+          "customer statement: recognized transaction after reviewing details and no longer wishes to dispute"
+        ],
+        "reason_codes": [
+          "transaction_recognized",
+          "customer_withdrew_dispute_request"
+        ],
+        "state_updates": {
+          "transaction_amount": 75.0,
+          "recurring_transaction": false,
+          "transaction_recognition_final": "recognized_and_resolved",
+          "dispute_withdrawn": true
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14498,
+        "output_tokens": 321,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:32:26.999560+00:00",
+      "completed_at": "2026-08-25T02:32:34.165170+00:00",
+      "result": {
+        "summary": "Customer has confirmed recognition of the $75.00 CAD transaction posted on June 15, 2026 (MCC 5999 - Miscellaneous Retail) after reviewing transaction details. Customer explicitly stated they no longer wish to dispute this transaction. Per CCE0001 Step 3 Branch outcome, the dispute is resolved and the call is being closed without raising a dispute claim.",
+        "outcome": "no_reason_code_end",
+        "evidence_refs": [
+          "runtime_state.transaction_amount: $75.00",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.mcc_description: Miscellaneous Retail",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.node_result.step_5: customer confirmed transaction recognition and withdrew dispute request",
+          "customer statement: 'Yes, I recognize this purchase after reviewing the details, and I no longer want to dispute it.'",
+          "CCE0001 Procedure Step 3 Branch - Transaction Recognition Outcome: 'transaction is now recognized, or customer no longer wishes to dispute'"
+        ],
+        "reason_codes": [
+          "transaction_recognized",
+          "customer_withdrew_dispute_request"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": null,
+          "supporting_documentation_required": false,
+          "dispute_status": "withdrawn_by_customer",
+          "call_disposition": "resolved_no_dispute_raised"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step7_no_reason_code_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 29738,
+        "output_tokens": 481,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step7_no_reason_code_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:32:34.181171+00:00",
+      "completed_at": "2026-08-25T02:32:40.565615+00:00",
+      "result": {
+        "summary": "Customer confirmed they recognize the $75.00 CAD transaction posted on June 15, 2026 to a Miscellaneous Retail merchant after reviewing the transaction details. Customer explicitly stated they no longer wish to dispute this transaction. Per CCE0001 Step 3 Branch outcome, the dispute is resolved and the call has been closed. Closing statement delivered: \"Were we able to address your concerns regarding the transaction, today?\"",
+        "evidence_refs": [
+          "runtime_state.transaction_amount: $75.00",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.mcc_description: Miscellaneous Retail",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.node_result.step_5: customer confirmed transaction recognition and withdrew dispute request",
+          "customer statement: 'Yes, I recognize this purchase after reviewing the details, and I no longer want to dispute it.'",
+          "CCE0001 Procedure Step 3 Branch - Transaction Recognition Outcome: 'transaction is now recognized, or customer no longer wishes to dispute'"
+        ],
+        "reason_codes": [
+          "transaction_recognized",
+          "customer_withdrew_dispute_request"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 29878,
+        "output_tokens": 485,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

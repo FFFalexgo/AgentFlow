@@ -1,0 +1,80 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary accountholder (Alex Morgan), Canadian Consumer, Mastercard credit card ending 4407 on TSYS. Per Step 1 authentication table, Primary/Co-borrower/POA callers proceed to Step 2 (Review Account).",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account and found no full or partial merchant credits related to the disputed CAD 75.00 ONGUARD transaction. Since no credit appears, the situation is not resolved and the call should proceed to Step 3 (Review Transaction).",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p14_onguard_redirect",
+  "transaction_merchant": "ONGUARD",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "onguard",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wants to dispute the CAD 75.00 ONGUARD transaction (txn_p14_onguard_redirect, posted June 15, 2026, TSYS, MCC 5999 Miscellaneous Retail, COF present, non-recurring). No credits resolved the situation per Step 2, and the customer has not indicated they now recognize or wish to withdraw the dispute, so per Step 3 branch logic the call proceeds to Step 4 disputability review.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions: merchant=ONGUARD, amount=75.00, transaction_id=txn_p14_onguard_redirect, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true, recurring=false",
+      "node_result.step_2: no merchant credit found, situation unresolved",
+      "conversation: customer states intent to dispute CAD 75.00 ONGUARD transaction"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "transaction_unresolved"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction merchant is ONGUARD, which per Step 4 policy cannot be disputed by Dispute Consultation; customer must be referred directly to OnGuard (1-866-327-3078).",
+    "outcome": "onguard",
+    "evidence_refs": [
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "merchant_onguard_excluded"
+    ]
+  },
+  "node_result.step4_onguard_action": {
+    "summary": "Per Step 4 policy, the CAD 75.00 ONGUARD transaction cannot be disputed by Dispute Consultation. The customer was referred directly to OnGuard's dedicated line (1-866-327-3078) to resolve the transaction, and no dispute claim was opened. This action has been executed and the process path is now complete.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount"
+    ],
+    "reason_codes": [
+      "merchant_onguard_excluded",
+      "referred_to_merchant"
+    ]
+  }
+}

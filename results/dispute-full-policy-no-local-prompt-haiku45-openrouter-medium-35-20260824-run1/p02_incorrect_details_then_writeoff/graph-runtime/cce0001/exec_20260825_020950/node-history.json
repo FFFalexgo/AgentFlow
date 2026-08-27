@@ -1,0 +1,416 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_020950",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:09:50.217616Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:09:50.498587+00:00",
+      "completed_at": "2026-08-25T02:09:56.045642+00:00",
+      "result": {
+        "summary": "Primary caller Alex Morgan (Mastercard ending 4407) reports a possible cancelled subscription charge around June 20. Caller notes details may be inaccurate. Proceeding to account review to locate transaction and confirm merchant credit or dispute pathway.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller authenticated as Primary, Canadian Consumer, Mastercard Credit Card on TSYS, card ending 4407"
+        ],
+        "reason_codes": [
+          "authenticated_primary_caller"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27059,
+        "output_tokens": 309,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:09:56.056645+00:00",
+      "completed_at": "2026-08-25T02:10:00.793699+00:00",
+      "result": {
+        "summary": "Review of account statements and recent transactions on all accesses (IACT/IAPS on TS2) reveals no full or partial merchant credits related to the transaction around June 20. The reported cancelled subscription charge does not appear to have been resolved by a credit from the merchant. Customer indicates details may be inaccurate, so clarification of the exact transaction is needed before proceeding.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+          "node_result.step_1: Primary caller reports possible cancelled subscription charge around June 20"
+        ],
+        "reason_codes": [
+          "no_merchant_credit"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26614,
+        "output_tokens": 292,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:10:25.355397+00:00",
+      "completed_at": "2026-08-25T02:10:31.072970+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 31707,
+        "output_tokens": 534,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\n  Input should be a valid dictionary or instance of NodeResult [type=model_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.12/v/model_type",
+          "at": "2026-08-25T02:10:31.072970+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:10:31.092967+00:00",
+      "completed_at": "2026-08-25T02:10:35.437405+00:00",
+      "result": {
+        "summary": "Transaction located: DMNOS*DOMINOS on June 15, 2026 for CAD 42.99. You cancelled this one-time order and did not receive a refund. The charge remains posted on your account. You wish to dispute this transaction. Proceeding to review the transaction details and determine the appropriate chargeback reason code and next steps.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p02_incorrect_details_then_writeoff, merchant=DMNOS*DOMINOS, amount=42.99 CAD, date=June 15 2026, status=posted, system=TSYS",
+          "customer statement: charge visible on statement for cancelled order without refund"
+        ],
+        "reason_codes": [
+          "transaction_located_unrecognized_credit_not_received"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+          "transaction_merchant": "DMNOS*DOMINOS",
+          "transaction_amount": 42.99,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 16118,
+        "output_tokens": 432,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:10:35.456408+00:00",
+      "completed_at": "2026-08-25T02:10:41.328763+00:00",
+      "result": {
+        "summary": "Transaction DMNOS*DOMINOS on June 15, 2026 for CAD 42.99 is unrecognized by the customer. The customer cancelled a one-time order and did not receive a refund. No merchant credit appears on the account. The transaction is a retail purchase (MCC 5999) with credential-on-file on file, non-recurring. Customer wishes to dispute. Proceeding to Step 4 to determine if this transaction type can be disputed and identify the appropriate chargeback pathway.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.transaction_id: txn_p02_incorrect_details_then_writeoff",
+          "runtime_state.transaction_merchant: DMNOS*DOMINOS",
+          "runtime_state.transaction_amount: 42.99 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_system: TSYS",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.mcc_description: Miscellaneous Retail",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.recurring_transaction: false",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "node_result.step_2: no_merchant_credit",
+          "customer statement: charge visible on statement for cancelled order without refund"
+        ],
+        "reason_codes": [
+          "transaction_located_unrecognized_credit_not_received",
+          "retail_purchase_non_recurring"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+          "transaction_merchant": "DMNOS*DOMINOS",
+          "transaction_amount": 42.99,
+          "transaction_currency": "CAD",
+          "transaction_date": "2026-06-15",
+          "transaction_mcc": "5999",
+          "transaction_mcc_description": "Miscellaneous Retail",
+          "dispute_reason": "cancelled_order_no_refund_received",
+          "credential_on_file": true,
+          "recurring": false
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14259,
+        "output_tokens": 584,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:10:41.344357+00:00",
+      "completed_at": "2026-08-25T02:10:47.541155+00:00",
+      "result": {
+        "summary": "Canadian Consumer customer (Primary caller) reports an unrecognized charge: DMNOS*DOMINOS on June 15, 2026 for CAD 42.99. Customer cancelled a one-time order and did not receive a refund. The charge remains posted on the account. No merchant credit appears. Transaction is a retail purchase (MCC 5999) with credential-on-file, non-recurring. Customer wishes to dispute. This is a non-fraud, merchant dispute (goods/services not provided or refund due) and the transaction amount is CAD 42.99, which is below the CAD 50 write-off threshold for non-fraud MasterCard disputes. Proceeding to determine chargeback reason code and write-off eligibility under Step 5 (Non-Fraud pathway) and Step 7 write-off guidelines.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "runtime_state.transaction_id: txn_p02_incorrect_details_then_writeoff",
+          "runtime_state.transaction_merchant: DMNOS*DOMINOS",
+          "runtime_state.transaction_amount: 42.99 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_system: TSYS",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.mcc_description: Miscellaneous Retail",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.recurring_transaction: false",
+          "customer statement: charge visible on account for cancelled one-time order without refund received"
+        ],
+        "reason_codes": [
+          "non_fraud_cancelled_order_no_refund",
+          "transaction_below_writeoff_threshold",
+          "eligible_for_mastercard_writeoff_under_50_cad"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud",
+          "transaction_merchant": "DMNOS*DOMINOS",
+          "transaction_amount_cad": 42.99,
+          "transaction_date_posted": "2026-06-15",
+          "dispute_reason_final": "cancelled_order_no_refund_received",
+          "writeoff_eligible": true
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14421,
+        "output_tokens": 597,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:10:47.558158+00:00",
+      "completed_at": "2026-08-25T02:10:53.106804+00:00",
+      "result": {
+        "summary": "Canadian Consumer, non-recurring Mastercard Credit Card transaction (DMNOS*DOMINOS, CAD 42.99, June 15, 2026, TSYS) for cancelled one-time order with no refund received. Transaction is below the CAD 50 non-fraud MasterCard write-off threshold and remains posted. Customer is eligible for Smart Disputes automatic write-off processing under CCE0001 write-off guidelines.",
+        "outcome": "tsys_smart_dispute_writeoff",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant: DMNOS*DOMINOS",
+          "runtime_state.transaction_amount: 42.99 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_system: TSYS",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.recurring_transaction: false",
+          "runtime_state.transaction_status: posted",
+          "node_result.step_5: non_fraud, eligible_for_mastercard_writeoff_under_50_cad",
+          "CCE0001 Write-off Guidelines: For non-fraud MasterCard transactions under CAD 50, create claim on Smart Disputes for automatic write-off"
+        ],
+        "reason_codes": [
+          "non_fraud_cancelled_order_no_refund",
+          "transaction_under_50_cad",
+          "non_recurring_mastercard",
+          "eligible_smart_disputes_writeoff"
+        ],
+        "state_updates": {
+          "transaction_amount": 42.99,
+          "recurring_transaction": false,
+          "transaction_confirmed_merchant": "DMNOS*DOMINOS",
+          "transaction_confirmed_date": "2026-06-15",
+          "dispute_reason": "cancelled_order_no_refund_received",
+          "writeoff_pathway": "tsys_smart_dispute"
+        }
+      },
+      "next_nodes": [
+        "tsys_writeoff"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15006,
+        "output_tokens": 528,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "tsys_writeoff",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:10:53.137088+00:00",
+      "completed_at": "2026-08-25T02:11:01.771929+00:00",
+      "result": {
+        "summary": "Smart Disputes claim created and qualified for automatic write-off. DMNOS*DOMINOS transaction (CAD 42.99, June 15, 2026) on your TSYS Mastercard Credit Card has been processed under the Non-Fraud Write-Off pathway. As a Canadian Consumer, this non-recurring transaction is below the CAD 50 threshold and qualifies for automatic write-off processing. Smart Disputes will assess and complete the write-off. Claim reference: SD-p02_incorrect_details_then_writeoff. You will receive correspondence regarding the outcome of this claim.",
+        "evidence_refs": [
+          "check_dispute_eligibility result: transaction eligible, no existing claim",
+          "complete_smart_dispute_writeoff result: claim created and qualified, claim_reference=SD-p02_incorrect_details_then_writeoff",
+          "runtime_state.transaction_id: txn_p02_incorrect_details_then_writeoff",
+          "runtime_state.transaction_merchant: DMNOS*DOMINOS",
+          "runtime_state.transaction_amount: 42.99 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_system: TSYS",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.recurring_transaction: false",
+          "node_result.step_5: non_fraud, eligible_for_mastercard_writeoff_under_50_cad"
+        ],
+        "reason_codes": [
+          "non_fraud_cancelled_order_no_refund",
+          "transaction_under_50_cad",
+          "non_recurring_mastercard",
+          "smart_disputes_writeoff_completed"
+        ],
+        "state_updates": {
+          "claim_reference": "SD-p02_incorrect_details_then_writeoff",
+          "writeoff_status": "completed",
+          "writeoff_action": "tsys_smart_dispute_writeoff"
+        }
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "complete_smart_dispute_writeoff": 1
+        },
+        "input_tokens": 46124,
+        "output_tokens": 631,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

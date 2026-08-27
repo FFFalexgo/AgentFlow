@@ -1,0 +1,346 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_024156",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:41:56.083424Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:41:56.180173+00:00",
+      "completed_at": "2026-08-25T02:42:01.042629+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan has been authenticated and is eligible to dispute a CAD 50.00 transaction on their Mastercard Credit Card (TSYS). Proceeding to account review step to identify merchant credits and transaction details.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true"
+        ],
+        "reason_codes": [
+          "authenticated_primary"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS",
+          "dispute_amount": "50.00 CAD"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27047,
+        "output_tokens": 305,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:42:01.050144+00:00",
+      "completed_at": "2026-08-25T02:42:06.242282+00:00",
+      "result": {
+        "summary": "Account review completed for CAD 50.00 disputed transaction on Mastercard (TSYS). No merchant credits appear on the account statements across IACT/IAPS. The situation remains unresolved. Proceeding to transaction review to gather details about the disputed purchase.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.dispute_amount: 50.00 CAD",
+          "runtime_state.caller_authenticated: true"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26596,
+        "output_tokens": 308,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:42:06.263307+00:00",
+      "completed_at": "2026-08-25T02:42:11.767235+00:00",
+      "result": {
+        "summary": "Transaction CAD 50.00 (Merchant: MERCHANT, MCC: 5999 Miscellaneous Retail, Date: June 15, 2026) has been located on the account. The customer has not yet indicated whether they recognize this transaction or wish to proceed with a dispute. Please confirm: Do you recognize this transaction, or would you like to dispute it?",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p35_tsys_50_regular_boundary, merchant=MERCHANT, amount=50.0 CAD, date=2026-06-15, mcc=5999, credential_on_file=true, recurring=false",
+          "runtime_state.dispute_amount: 50.00 CAD",
+          "node_result.step_2: no_merchant_credit_found"
+        ],
+        "reason_codes": [
+          "transaction_located_awaiting_recognition_status"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p35_tsys_50_regular_boundary",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 50.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28526,
+        "output_tokens": 513,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:42:11.779739+00:00",
+      "completed_at": "2026-08-25T02:42:17.677895+00:00",
+      "result": {
+        "summary": "Customer wishes to dispute a CAD 50.00 transaction. Proceeding to Step 4 of CCE0001 to determine if this transaction type can be disputed according to BMO's dispute policy. Transaction details: amount CAD 50.00, merchant \"MERCHANT\", MCC 5999 (Miscellaneous Retail), posted on TSYS, credential-on-file indicator present, non-recurring. No special transaction-type restrictions (e.g., BMO Life, AIMIA, D&H, PaySmart fees, OnGuard, cash advance issues, card-to-bank transfers, Identity Check, airport lounge, cheque, flash, reposted, or payment unrecognized) have been identified. Transaction is eligible to proceed to fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.dispute_amount: 50.00 CAD",
+          "runtime_state.transaction_id: txn_p35_tsys_50_regular_boundary",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 50.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.mcc_description: Miscellaneous Retail",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.recurring_transaction: false",
+          "runtime_state.transaction_system: TSYS",
+          "node_result.step_3: transaction_located_awaiting_recognition_status"
+        ],
+        "reason_codes": [
+          "transaction_type_eligible_for_dispute"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "dispute_status": "proceeding_to_fraud_classification",
+          "step_4_transaction_review_complete": true
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14194,
+        "output_tokens": 513,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:42:26.203759+00:00",
+      "completed_at": "2026-08-25T02:42:30.073160+00:00",
+      "result": {
+        "summary": "Customer confirms the CAD 50.00 transaction was authorized but disputes the merchant. This is classified as a non-fraud dispute. Per CCE0001 Step 5, the transaction proceeds under non-fraud merchant dispute rules. The customer must now proceed through chargeback reason-code determination, timeframe verification, and claim creation. Given the amount (CAD 50.00), write-off eligibility will be assessed after reason code and timeframe are confirmed.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "runtime_state.dispute_amount: 50.00 CAD",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS",
+          "node_result.step_4: transaction_type_eligible_for_dispute",
+          "customer_statement: authorized_transaction_merchant_dispute"
+        ],
+        "reason_codes": [
+          "non_fraud_merchant_dispute_confirmed"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud",
+          "dispute_type": "merchant_dispute",
+          "customer_authorization_status": "authorized_by_customer"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14940,
+        "output_tokens": 352,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:42:30.095942+00:00",
+      "completed_at": "2026-08-25T02:42:35.354280+00:00",
+      "result": {
+        "summary": "Non-recurring TSYS Mastercard credit-card transaction of CAD 50.00, authorized by the customer but disputed with the merchant. Transaction qualifies for TSYS Smart Dispute write-off: amount equals write-off threshold (CAD 50.00 = non-fraud MasterCard write-off limit), is non-recurring, and is still posted on TSYS. Per CCE0001 Write-off Guidelines, non-fraud MasterCard transactions under CAD 50.00 are automatically written off through Smart Disputes after assessment. Proceeding with Smart Disputes claim creation and write-off path.",
+        "outcome": "tsys_smart_dispute_writeoff",
+        "evidence_refs": [
+          "runtime_state.dispute_amount: 50.00 CAD",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.recurring_transaction: false",
+          "runtime_state.transaction_status: posted",
+          "node_result.step_5: non_fraud_merchant_dispute_confirmed",
+          "CCE0001 Write-off Guidelines: non-fraud MasterCard transactions less than CAD 50.00 written off via Smart Disputes"
+        ],
+        "reason_codes": [
+          "non_fraud_merchant_dispute",
+          "smart_dispute_eligible",
+          "amount_under_writeoff_threshold",
+          "non_recurring_transaction"
+        ],
+        "state_updates": {
+          "transaction_amount": 50.0,
+          "recurring_transaction": false,
+          "dispute_classification": "non_fraud",
+          "dispute_type": "merchant_dispute",
+          "writeoff_route": "tsys_smart_dispute"
+        }
+      },
+      "next_nodes": [
+        "tsys_writeoff"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14713,
+        "output_tokens": 470,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "tsys_writeoff",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:42:35.376294+00:00",
+      "completed_at": "2026-08-25T02:42:39.732320+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "complete_smart_dispute_writeoff": 1
+        },
+        "input_tokens": 29918,
+        "output_tokens": 114,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invocation_error",
+          "message": "Smart Disputes write-off requires a non-recurring amount under $50.",
+          "at": "2026-08-25T02:42:39.732320+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

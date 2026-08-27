@@ -1,0 +1,153 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_023506",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:35:06.212293Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:35:06.368025+00:00",
+      "completed_at": "2026-08-25T02:35:12.362505+00:00",
+      "result": {
+        "summary": "The customer is a Primary authenticated cardholder with a Canadian Consumer Mastercard (TSYS) and wants to dispute a CAD 75.00 transaction that is classified as a FLASH transaction. Per Step 4 of CCE0001 procedure, Flash transactions cannot be disputed and the customer must be referred to Everyday Banking for resolution.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: Primary, authenticated, Canadian Consumer, Mastercard, TSYS",
+          "CCE0001 Step 4: Flash transaction row — 'These cannot be disputed, refer the customer to Everyday Banking.'"
+        ],
+        "reason_codes": [
+          "flash_transaction_non_disputable"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27059,
+        "output_tokens": 338,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:35:12.373511+00:00",
+      "completed_at": "2026-08-25T02:35:18.398703+00:00",
+      "result": {
+        "summary": "The customer is a Primary authenticated Canadian Consumer cardholder with a Mastercard (TSYS) seeking to dispute a CAD 75.00 FLASH transaction. Per CCE0001 Step 4, Flash transactions cannot be disputed and must be referred to Everyday Banking. Review of IACT/IAPS confirms no merchant credits appear on the account for this transaction. The dispute cannot proceed through the chargeback process.",
+        "outcome": "resolved_end",
+        "evidence_refs": [
+          "check_merchant_credits result: no full or partial credits found",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "CCE0001 Step 4: Flash transaction row — 'These cannot be disputed, refer the customer to Everyday Banking.'"
+        ],
+        "reason_codes": [
+          "flash_transaction_non_disputable",
+          "no_chargeback_recourse"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false,
+          "transaction_type": "flash",
+          "dispute_eligible": false
+        }
+      },
+      "next_nodes": [
+        "step2_resolved_credit_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26708,
+        "output_tokens": 360,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step2_resolved_credit_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:35:18.425624+00:00",
+      "completed_at": "2026-08-25T02:35:24.150647+00:00",
+      "result": {
+        "summary": "Your CAD 75.00 Flash transaction cannot be disputed through the chargeback process. Per BMO policy (CCE0001), Flash transactions are not eligible for dispute resolution. Please contact Everyday Banking for assistance with this transaction. They will be able to review your options and help resolve your concern directly.",
+        "evidence_refs": [
+          "runtime_state.transaction_type: flash",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "CCE0001 Step 4: Flash transaction row — 'These cannot be disputed, refer the customer to Everyday Banking.'",
+          "node_result.step_2: Confirmed no merchant credits found and dispute ineligible"
+        ],
+        "reason_codes": [
+          "flash_transaction_non_disputable",
+          "no_chargeback_recourse",
+          "refer_to_everyday_banking"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 27271,
+        "output_tokens": 421,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

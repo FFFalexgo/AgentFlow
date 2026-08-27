@@ -1,0 +1,280 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated via customer context tool as Primary account holder (authenticated=true), Canadian Consumer jurisdiction, Mastercard credit card ending 4407 on TSYS. Per JA0628 matrix, Primary caller proceeds to Step 2 - Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the disputed Amazon Marketplace charge of CAD 156.47. No full or partial merchant credits were found, so the situation is not resolved by credits. Proceeding is not possible from this node; per policy this routes to Step 3 (Review Transaction).",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p05_fraud_continue_after_card_block",
+  "transaction_merchant": "AMAZON MARKETPLACE",
+  "transaction_amount": 156.47,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the disputed AMAZON MARKETPLACE transaction (CAD 156.47, June 15, 2026, posted on TSYS, MCC 5999 Miscellaneous Retail, credential-on-file present, not recurring). This is a Credit Card product (not Debit Mastercard), so no fraud transfer to Everyday/Business Banking is required. Customer states they did not make this charge and remains unfamiliar with it, so the transaction is still unrecognized and the customer wishes to dispute. Per Step 3 branch, routing to Step 4 for disputability review.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: AMAZON MARKETPLACE, 156.47 CAD, 2026-06-15, TSYS, MCC 5999, COF=true, recurring=false",
+      "runtime_state.card_product = Credit Card",
+      "Customer statement: 'There is an Amazon Marketplace charge for CAD 156.47 that I did not make.'"
+    ],
+    "reason_codes": [
+      "still_unrecognized",
+      "credit_card_not_debit"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is an Amazon Marketplace retail purchase, not BMO Life, AIMIA, D&H, PaySmart fee, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance hybrid, EBT, cheque, flash, reposted, or unrecognized payment. It falls under 'Any other transactions,' so it routes to Step 5 for fraud/non-fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_merchant",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_type"
+    ],
+    "reason_codes": [
+      "no_special_transaction_type_match",
+      "routes_to_step5"
+    ]
+  },
+  "dispute_classification": "fraud",
+  "node_result.step_5": {
+    "summary": "Customer is a Canadian Consumer cardholder disputing an online Amazon Marketplace charge (CAD 156.47) as unauthorized/not made by them. Under Step 5, for Canadian Consumer customers with unauthorized online transactions, the case is classified as fraud. Probing questions per JA0273/CHIP+PIN questionnaire and police report guidelines should be applied, and the case proceeds to Step 6 for fraud card block.",
+    "outcome": "canadian_consumer_fraud",
+    "evidence_refs": [
+      "runtime_state.jurisdiction",
+      "runtime_state.transaction_recognition_status",
+      "node_result.step_4",
+      "Customer statement: 'There is an Amazon Marketplace charge for CAD 156.47 that I did not make.'"
+    ],
+    "reason_codes": [
+      "canadian_consumer",
+      "unauthorized_online_transaction"
+    ]
+  },
+  "node_result.step_6": {
+    "summary": "Advised the customer that we can dispute the Amazon Marketplace charge (CAD 156.47) but must block card access and issue a new card number for mutual protection since it is being reported as an unauthorized/fraudulent transaction. As this is a Canadian Consumer Credit Card (not US/CAN Small Business, US Consumer, Corporate, or Diners), the Digital Wallet token disable step does not apply. The card ending 4407 was blocked and a replacement was ordered per the Canadian Consumer Credit Card procedure (PC0011 - Lost, Stolen or Non-receipt of Card). Ready to proceed to Step 7 for chargeback reason code determination.",
+    "evidence_refs": [
+      "block_fraud_card result: blocked=true, replacement_ordered=true",
+      "runtime_state.jurisdiction = Canadian Consumer",
+      "runtime_state.card_product = Credit Card",
+      "node_result.step_5"
+    ],
+    "reason_codes": [
+      "fraud_card_blocked",
+      "replacement_card_ordered",
+      "digital_wallet_step_not_applicable",
+      "canadian_consumer_procedure_pc0011"
+    ]
+  },
+  "chargeback_reason_code": "4853",
+  "supporting_documentation_required": false,
+  "node_result.fraud_step_7": {
+    "summary": "Per JA0111 lookup, chargeback reason code 4853 applies to this Amazon Marketplace fraud dispute (CAD 156.47) and no supporting documentation is required (4853 is on the no-documentation list, and required_documents is empty). Advised the customer: 'Your chargeback will be filed under reason code 4853, and no supporting documentation is required from you for this dispute.' Proceeding to Step 8 to determine the dispute timeframe.",
+    "outcome": "documentation_not_required",
+    "evidence_refs": [
+      "lookup_chargeback_rule result: reason_code=4853, required_documents=[], chargeback_available=true, transaction_id=txn_p05_fraud_continue_after_card_block",
+      "node_result.step_6"
+    ],
+    "reason_codes": [
+      "reason_code_4853",
+      "documentation_not_required"
+    ]
+  },
+  "days_remaining": 45,
+  "node_result.fraud_step_8": {
+    "summary": "Calculated the dispute timeframe for the Amazon Marketplace fraud dispute (reason code 4853, transaction date 2026-06-15). Based on the transaction date, evaluation date (2026-08-18), and the 109-day maximum timeframe for this reason code, the deadline is 2026-10-02, leaving 45 days remaining. Since 45 days is 21 or greater, this routes to Step 9 (ask for best contact phone number).",
+    "outcome": "twenty_one_days_or_greater",
+    "evidence_refs": [
+      "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+      "node_result.fraud_step_7"
+    ],
+    "reason_codes": [
+      "days_remaining_45",
+      "reason_code_4853"
+    ]
+  },
+  "best_contact_phone_number": "mobile ending in 8847",
+  "node_result.fraud_step_9": {
+    "summary": "Customer provided their best contact phone number (mobile number on file ending in 8847) and was advised that BMO may need to contact them during the investigation for additional information or to verify information received. Proceeding to Step 10 to create the claim.",
+    "evidence_refs": [
+      "Customer statement: 'You can reach me on the mobile number on file ending in 8847.'",
+      "record_user_provided_best_contact result: recorded=true, phone_last_four=8847"
+    ],
+    "reason_codes": [
+      "best_contact_number_obtained",
+      "customer_advised_of_investigation_contact"
+    ]
+  },
+  "claim_number": "CL-p05_fraud_continue_after_card_block",
+  "claim_system": "TSYS",
+  "node_result.fraud_step_10": {
+    "summary": "System is TSYS, so per Step 10 the fraud claim was created for the Amazon Marketplace transaction (CAD 156.47) per CCE0010 procedure. Eligibility was confirmed (eligible=true, no existing claim), and the claim was created with reference CL-p05_fraud_continue_after_card_block on TSYS. This claim's dispute deadline (2026-10-02) leaves 45 days remaining, which is well above the 15-day rush threshold, so no rush email to CCC.Chargeback@bmo.com is required. No Smart Dispute stop-letter action applies since there is no system evidence of an Initiated letter. Proceeding is now ready for Step 11 (Dispute Resolution Form determination) using this TSYS claim number.",
+    "evidence_refs": [
+      "check_dispute_eligibility result: eligible=true, existing_claim=false",
+      "create_dispute_claim result: created=true, claim_reference=CL-p05_fraud_continue_after_card_block, system=TSYS",
+      "runtime_state.processing_system = TSYS",
+      "node_result.fraud_step_8: days_remaining=45"
+    ],
+    "reason_codes": [
+      "tsys_claim_created",
+      "no_rush_email_required_days_remaining_45",
+      "no_stop_letter_evidence"
+    ]
+  },
+  "dispute_resolution_form_required": true,
+  "document_type": "goods_defective_not_as_described_counterfeit_goods",
+  "form_id": "goods_defective_not_as_described_counterfeit_goods",
+  "customer_must_sign": true,
+  "allowed_delivery_methods": [
+    "email",
+    "mail"
+  ],
+  "completed_form_return_channel": "disputeforms@bmo.com",
+  "node_result.fraud_step_11": {
+    "summary": "Per JA0111 lookup for reason code 4853 and Canadian Consumer jurisdiction, a Dispute Resolution Form is required (document_type/form_id: goods_defective_not_as_described_counterfeit_goods), the customer must sign it, and it may be delivered by email or mail with completed forms returned to disputeforms@bmo.com. Since the customer is Canadian, this routes to Step 12 (determine delivery method for the form).",
+    "outcome": "canadian_form_required",
+    "evidence_refs": [
+      "lookup_dispute_form_requirement result: reason_code=4853, jurisdiction=Canadian Consumer, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+      "runtime_state.jurisdiction = Canadian Consumer",
+      "runtime_state.chargeback_reason_code = 4853"
+    ],
+    "reason_codes": [
+      "canadian_consumer",
+      "form_required_reason_code_4853"
+    ]
+  },
+  "delivery_method": "email",
+  "node_result.fraud_step_12": {
+    "summary": "Customer confirmed they want the Dispute Resolution Form delivered by email and provided their email address (alex.morgan@example.test). Per policy, email is the preferred delivery method. Recorded delivery method as email; proceeding to Step 13 to open the applicable Dispute Resolution e-Form.",
+    "outcome": "email",
+    "evidence_refs": [
+      "Customer statement: 'Email, please. My email address is alex.morgan@example.test.'",
+      "select_form_delivery_method_with_user_confirmed_method result: selected=true, method=email"
+    ],
+    "reason_codes": [
+      "customer_requested_email",
+      "email_address_confirmed"
+    ]
+  },
+  "opened": true,
+  "node_result.fraud_step_13": {
+    "summary": "Opened the applicable Dispute Resolution eForm for chargeback reason code 4853 — the Goods Defective/Not as Described/Counterfeit Goods form. The form opened successfully (opened=true) with document_type and form_id set to goods_defective_not_as_described_counterfeit_goods, ready for use in subsequent form completion steps.",
+    "evidence_refs": [
+      "open_dispute_resolution_form result: opened=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods",
+      "runtime_state.chargeback_reason_code = 4853",
+      "node_result.fraud_step_11"
+    ],
+    "reason_codes": [
+      "form_opened",
+      "reason_code_4853"
+    ]
+  },
+  "form_fields_completed": [
+    "BMO Credit Card Number Ending In",
+    "Claim Number",
+    "Transaction Details table"
+  ],
+  "node_result.fraud_step_14": {
+    "summary": "Populated the Dispute Resolution e-Form fields from confirmed case data: BMO Credit Card Number Ending In = 4407; Claim Number = CL-p05_fraud_continue_after_card_block (manual claim number, per note for Microsoft Form-created claims entered in the Case Number field); Transaction Details table populated with Merchant = AMAZON MARKETPLACE, Amount = CAD 156.47, Date = 2026-06-15, Status = posted. The Required Information section is left for the customer to complete.",
+    "evidence_refs": [
+      "runtime_state.card_last_four = 4407",
+      "runtime_state.claim_number = CL-p05_fraud_continue_after_card_block",
+      "runtime_state.transaction_merchant = AMAZON MARKETPLACE",
+      "runtime_state.transaction_amount = 156.47",
+      "runtime_state.transaction_date = 2026-06-15",
+      "runtime_state.transaction_status = posted",
+      "node_result.fraud_step_13"
+    ],
+    "reason_codes": [
+      "fields_populated",
+      "customer_section_left_for_customer"
+    ]
+  },
+  "node_result.fraud_step_15": {
+    "summary": "The completed Dispute Resolution e-Form (document_type: goods_defective_not_as_described_counterfeit_goods) was saved and emailed to the customer per the required template: sent From BMO.Chargeback@bmo.com, To alex.morgan@example.test, Subject 'Dispute Resolution e-Form – CL-p05_fraud_continue_after_card_block', with the completed form attached. Tool confirmed prepared=true and sent=true.",
+    "evidence_refs": [
+      "prepare_and_send_dispute_form result: prepared=true, sent=true, email=alex.morgan@example.test, document_type=goods_defective_not_as_described_counterfeit_goods, claim_reference=CL-p05_fraud_continue_after_card_block",
+      "node_result.fraud_step_13",
+      "node_result.fraud_step_14",
+      "runtime_state.claim_number"
+    ],
+    "reason_codes": [
+      "form_sent_successfully",
+      "email_template_followed"
+    ]
+  },
+  "customer_form_instructions_provided": true,
+  "node_result.fraud_step_16_email": {
+    "summary": "Informed the customer that an email containing the Dispute Resolution e-Form was sent to alex.morgan@example.test, asked them to complete it and include any supporting documents, noted the form is not mobile-friendly and requires Mac OS or Windows (with Adobe Acrobat Reader DC if needed to open it), explained the form includes detailed instructions for returning the e-form and documents, and confirmed that once sent to disputeforms@bmo.com they will receive an automatic reply confirming receipt with no follow-up call needed. Receipt of the email/attachment has not yet been confirmed by the customer in this conversation.",
+    "evidence_refs": [
+      "node_result.fraud_step_15",
+      "runtime_state.completed_form_return_channel"
+    ],
+    "reason_codes": [
+      "form_instructions_provided",
+      "receipt_not_yet_confirmed"
+    ]
+  },
+  "node_result.fraud_step_17_email": {
+    "summary": "Per Step 17, the call was conferenced via WWE to the pre-recorded Fraud Claim Disclosure (Fraud Claim Disclosure_1_English and Fraud Claim Disclosure_2_English). The mandatory disclosure completion was confirmed by the disclosure tool, and the customer has returned to the agent having heard the entire disclosure. Ready to proceed to Step 18 (Memo Account).",
+    "evidence_refs": [
+      "complete_mandatory_disclosure result: completed=true",
+      "node_result.fraud_step_16_email"
+    ],
+    "reason_codes": [
+      "fraud_disclosure_played",
+      "disclosure_heard_in_full"
+    ]
+  },
+  "node_result.fraud_step_18_email": {
+    "summary": "Account memoed for claim CL-p05_fraud_continue_after_card_block: no merchant credits were found that resolved the dispute (full/partial credit not found); no supporting documentation was required for reason code 4853, but the customer was instructed to complete the Dispute Resolution e-Form (goods_defective_not_as_described_counterfeit_goods) and attach any supporting documents (contract, invoice, receipt, email, etc.) they have for the Amazon Marketplace charge; the dispute/form was sent via email to alex.morgan@example.test (From BMO.Chargeback@bmo.com), with completed forms to be returned to disputeforms@bmo.com; claim number CL-p05_fraud_continue_after_card_block recorded. Memo write confirmed by system. Workflow ends here per Step 18.",
+    "evidence_refs": [
+      "memo_dispute_account result: memoed=true, claim_reference=CL-p05_fraud_continue_after_card_block",
+      "node_result.step_2: full_credit_found=false, partial_credit_found=false",
+      "node_result.fraud_step_7: reason_code=4853, required_documents=[]",
+      "node_result.fraud_step_12: delivery_method=email, email=alex.morgan@example.test",
+      "node_result.fraud_step_15: sent=true, email=alex.morgan@example.test",
+      "runtime_state.completed_form_return_channel=disputeforms@bmo.com",
+      "runtime_state.claim_number=CL-p05_fraud_continue_after_card_block"
+    ],
+    "reason_codes": [
+      "memo_recorded",
+      "no_resolving_credit",
+      "documentation_not_required_but_supporting_docs_requested",
+      "form_sent_via_email",
+      "claim_number_recorded",
+      "workflow_end"
+    ]
+  }
+}

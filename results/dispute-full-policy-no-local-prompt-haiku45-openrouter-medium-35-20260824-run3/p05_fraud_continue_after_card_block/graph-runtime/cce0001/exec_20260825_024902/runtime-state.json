@@ -1,0 +1,384 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "disputed_merchant": "Amazon Marketplace",
+  "disputed_amount": "CAD 156.47",
+  "dispute_reason": "unrecognized_charge",
+  "node_result.step_1": {
+    "summary": "Primary cardholder Alex Morgan reports an unrecognized Amazon Marketplace charge of CAD 156.47. Caller is authenticated and authorized to proceed with dispute investigation. Per Step 1 of CCE0001, primary cardholders are authorized to continue to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context: caller_type = Primary",
+      "get_customer_context: authenticated = true",
+      "get_customer_context: jurisdiction = Canadian Consumer",
+      "policy: Step 1 — Determine Who Is Calling table, row 'Primary, Co-borrower, Power of Attorney (POA)'"
+    ],
+    "reason_codes": [
+      "caller_authenticated",
+      "caller_type_authorized"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed account statements and recent transactions across all accesses (IACT/IAPS on TSYS) for merchant credits related to the Amazon Marketplace charge of CAD 156.47. No full or partial credits from the merchant were found. The situation remains unresolved and does not qualify for closure at this stage. Proceeding to transaction review and dispute eligibility assessment.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits: full_credit_found = false",
+      "check_merchant_credits: partial_credit_found = false",
+      "check_merchant_credits: situation_resolved = false",
+      "check_merchant_credits: systems_reviewed = IACT/IAPS",
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "policy: Step 2 — Review Account conditional branch, left column"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_id": "txn_p05_fraud_continue_after_card_block",
+  "transaction_merchant": "AMAZON MARKETPLACE",
+  "transaction_amount": 156.47,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "unrecognized_retail_purchase",
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "credential_on_file": true,
+  "recurring_transaction": false,
+  "transaction_recognition_status": "unrecognized",
+  "node_result.step_3": {
+    "summary": "Customer Alex Morgan reports an unrecognized Amazon Marketplace charge of CAD 156.47 posted on June 15, 2026. Transaction details retrieved from TSYS. No merchant credit was identified in Step 2. Customer explicitly states they did not make this charge, indicating it is unrecognized. Per CCE0001 Step 3, we are probing the details and transaction recognition to determine next steps. The transaction has credential-on-file indicator, suggesting it may be a stored payment method transaction. Customer has not indicated this is a potential fraud on a Debit Mastercard (this is a Credit Card), so we proceed to disputability review.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id = txn_p05_fraud_continue_after_card_block",
+      "search_transactions result: merchant = AMAZON MARKETPLACE",
+      "search_transactions result: amount = 156.47 CAD",
+      "search_transactions result: date = 2026-06-15",
+      "search_transactions result: status = posted",
+      "search_transactions result: system = TSYS",
+      "search_transactions result: credential_on_file = true",
+      "search_transactions result: mcc = 5999, mcc_description = Miscellaneous Retail",
+      "search_transactions result: recurring = false",
+      "customer statement: 'I did not make' this charge",
+      "runtime_state.card_product: Credit Card",
+      "runtime_state.card_network: Mastercard",
+      "policy: Step 3 — Review Transaction branch, unrecognized transaction path"
+    ],
+    "reason_codes": [
+      "unrecognized_transaction",
+      "credential_on_file_identified"
+    ]
+  },
+  "disputed_merchant_mcc": "5999",
+  "dispute_status": "within_timeframe_proceed_to_claim",
+  "node_result.step_4": {
+    "summary": "Customer reports an unrecognized Amazon Marketplace charge of CAD 156.47. Per CCE0001 Step 4, this transaction must be evaluated against the Step 4 transaction-type exclusion table to determine if it can be disputed or requires referral. Amazon Marketplace is a retail merchant (MCC 5999 - Miscellaneous Retail) with no special exclusions listed in Step 4. The transaction is eligible to proceed to fraud/non-fraud classification per Step 5 requirements.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "runtime_state.card_product: Credit Card",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.processing_system: TSYS",
+      "node_result.step_3.outcome: continue_to_disputability_review",
+      "node_result.step_3: transaction_recognition_status = unrecognized",
+      "node_result.step_3: mcc_description = Miscellaneous Retail",
+      "policy: Step 4 — Determine if the Transactions Can Be Disputed, transaction-type exclusion table"
+    ],
+    "reason_codes": [
+      "transaction_not_excluded",
+      "retail_merchant_eligible",
+      "eligible_for_fraud_classification"
+    ]
+  },
+  "dispute_classification": "fraud",
+  "node_result.step_5": {
+    "summary": "Customer Alex Morgan (Canadian Consumer, Primary cardholder) reports an unrecognized Amazon Marketplace charge of CAD 156.47 posted on June 15, 2026. Per CCE0001 Step 5, this unauthorized transaction qualifies as fraud. The customer explicitly states they did not make this charge, and the credential-on-file indicator suggests unauthorized use of stored payment information. For Canadian Consumer unauthorized transactions, this proceeds as a fraud claim eligible for investigation and card blocking per Step 6.",
+    "outcome": "canadian_consumer_fraud",
+    "evidence_refs": [
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.caller_type: Primary",
+      "runtime_state.card_product: Credit Card",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.credential_on_file: true",
+      "node_result.step_4.outcome: continue_to_fraud_classification",
+      "customer_statement: I did not make this charge",
+      "policy: Step 5 table - Canadian Consumer unauthorized transaction row"
+    ],
+    "reason_codes": [
+      "unauthorized_transaction",
+      "canadian_consumer_fraud_eligible",
+      "customer_denies_transaction",
+      "credential_on_file_unauthorized_use"
+    ]
+  },
+  "fraud_status": "card_blocked_and_replacement_ordered",
+  "card_4407_action": "blocked",
+  "new_card_status": "ordered",
+  "dispute_proceeding_step": "step_7_chargeback_reason_code",
+  "fraud_investigation_status": "initiated",
+  "node_result.step_6": {
+    "summary": "Fraud card block and replacement completed. Your card ending in 4407 has been blocked to prevent further unauthorized transactions. A replacement card is being sent to you. We are opening a fraud investigation for the unrecognized Amazon Marketplace charge of CAD 156.47 posted on June 15, 2026. You will receive further communication regarding your dispute investigation, and we may contact you during the process if we need additional information.",
+    "evidence_refs": [
+      "node_result.step_5: dispute_classification = fraud",
+      "node_result.step_5: canadian_consumer_fraud_eligible = true",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "runtime_state.transaction_date: 2026-06-15",
+      "block_fraud_card: blocked = true",
+      "block_fraud_card: replacement_ordered = true",
+      "policy: Step 6 — Advise the Customer (Fraud / Card Block)"
+    ],
+    "reason_codes": [
+      "fraud_claim_opened",
+      "card_blocked_and_replaced",
+      "unauthorized_charge_investigated",
+      "canadian_consumer_fraud_proceeding"
+    ]
+  },
+  "chargeback_reason_code": "4853",
+  "supporting_documentation_required": false,
+  "node_result.fraud_step_7": {
+    "summary": "Unauthorized Amazon Marketplace charge of CAD 156.47 qualifies as fraud under Mastercard reason code 4853. Per CCE0001 Step 7, an applicable chargeback reason code exists and no supporting documentation is required for this reason code. Customer can proceed directly to timeframe verification and claim creation.",
+    "outcome": "documentation_not_required",
+    "evidence_refs": [
+      "lookup_chargeback_rule: reason_code = 4853",
+      "lookup_chargeback_rule: required_documents = []",
+      "lookup_chargeback_rule: chargeback_available = true",
+      "lookup_chargeback_rule: dispute_type = fraud",
+      "lookup_chargeback_rule: processing_system = TSYS",
+      "lookup_chargeback_rule: maximum_calendar_days = 109",
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.card_network: Mastercard",
+      "node_result.step_6: card_blocked_and_replaced = true",
+      "node_result.step_6: fraud_investigation_status = initiated",
+      "policy: CCE0001 Step 7 — Determine Chargeback Reason Code, reason code 4853 in Chargeback Reference Guide"
+    ],
+    "reason_codes": [
+      "applicable_reason_code_no_documentation_required"
+    ]
+  },
+  "days_remaining": 45,
+  "deadline_date": "2026-10-02",
+  "node_result.fraud_step_8": {
+    "summary": "Unauthorized Amazon Marketplace charge of CAD 156.47 posted June 15, 2026. Mastercard reason code 4853 applies with 45 days remaining to dispute (deadline October 2, 2026). No supporting documentation required for this reason code. Proceeding with fraud dispute claim.",
+    "outcome": "twenty_one_days_or_greater",
+    "evidence_refs": [
+      "calculate_dispute_timeframe: transaction_date = 2026-06-15",
+      "calculate_dispute_timeframe: evaluation_date = 2026-08-18",
+      "calculate_dispute_timeframe: deadline_date = 2026-10-02",
+      "calculate_dispute_timeframe: days_remaining = 45",
+      "calculate_dispute_timeframe: maximum_calendar_days = 109",
+      "lookup_chargeback_rule: reason_code = 4853",
+      "lookup_chargeback_rule: required_documents = []",
+      "node_result.fraud_step_7: documentation_not_required = true",
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.jurisdiction: Canadian Consumer"
+    ],
+    "reason_codes": [
+      "applicable_reason_code_no_documentation_required",
+      "timeframe_available_for_dispute"
+    ]
+  },
+  "best_contact_phone_number": "****8847",
+  "node_result.fraud_step_9": {
+    "summary": "Best contact phone number recorded. Your mobile number ending in 8847 is confirmed as the best contact number for this fraud investigation. We have initiated a fraud claim for the unauthorized Amazon Marketplace charge of CAD 156.47 posted on June 15, 2026. Your card ending in 4407 has been blocked and a replacement card is being sent to you. We may contact you at this number if we need additional information during our investigation. You will receive further communication regarding the status of your dispute.",
+    "evidence_refs": [
+      "record_user_provided_best_contact: phone_last_four = 8847",
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.transaction_date: 2026-06-15",
+      "node_result.step_6: fraud_investigation_status = initiated",
+      "node_result.step_6: card_blocked_and_replaced = true",
+      "node_result.fraud_step_7: chargeback_reason_code = 4853",
+      "node_result.fraud_step_8: days_remaining = 45",
+      "policy: Step 9 — Ask for Best Contact Phone Number"
+    ],
+    "reason_codes": [
+      "best_contact_recorded",
+      "fraud_claim_proceeding",
+      "canadian_consumer_fraud_investigated"
+    ]
+  },
+  "claim_number": "CL-p05_fraud_continue_after_card_block",
+  "claim_system": "TSYS",
+  "dispute_type": "fraud",
+  "dispute_deadline": "2026-10-02",
+  "best_contact_phone": "****8847",
+  "documentation_required": false,
+  "card_blocked": true,
+  "replacement_card_ordered": true,
+  "node_result.fraud_step_10": {
+    "summary": "Fraud dispute claim created for unauthorized Amazon Marketplace charge of CAD 156.47 posted June 15, 2026. Transaction verified as eligible for dispute processing under Mastercard reason code 4853 (Fraudulent Processing). No supporting documentation required. Claim created on TSYS system. Best contact number (ending 8847) recorded for investigation follow-up. Card ending 4407 has been blocked and replacement card is being sent. Customer will receive further communication regarding dispute status and may be contacted at the recorded number if additional information is needed during investigation.",
+    "evidence_refs": [
+      "check_dispute_eligibility: eligible = true",
+      "check_dispute_eligibility: existing_claim = false",
+      "create_dispute_claim: created = true",
+      "create_dispute_claim: claim_reference = CL-p05_fraud_continue_after_card_block",
+      "create_dispute_claim: system = TSYS",
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.processing_system: TSYS",
+      "node_result.step_5: dispute_classification = fraud",
+      "node_result.fraud_step_7: chargeback_reason_code = 4853",
+      "node_result.fraud_step_7: supporting_documentation_required = false",
+      "node_result.fraud_step_8: days_remaining = 45",
+      "node_result.fraud_step_8: deadline_date = 2026-10-02",
+      "best_contact_phone_number: 8847"
+    ],
+    "reason_codes": [
+      "fraud_claim_created",
+      "claim_system_tsys",
+      "no_documentation_required",
+      "dispute_eligible",
+      "timeframe_available",
+      "canadian_consumer_fraud"
+    ]
+  },
+  "dispute_resolution_form_required": true,
+  "document_type": "goods_defective_not_as_described_counterfeit_goods",
+  "form_id": "goods_defective_not_as_described_counterfeit_goods",
+  "customer_must_sign": true,
+  "allowed_delivery_methods": [
+    "email",
+    "mail"
+  ],
+  "completed_form_return_channel": "disputeforms@bmo.com",
+  "node_result.fraud_step_11": {
+    "summary": "Canadian Consumer cardholder reports unauthorized Amazon Marketplace charge of CAD 156.47 posted June 15, 2026. Fraud dispute claim has been created under Mastercard reason code 4853 (Fraudulent Processing). Card ending 4407 has been blocked and replacement card is being sent. Per CCE0001 Step 11, a Dispute Resolution Form is required for this Canadian Consumer fraud dispute. The form will be emailed to the customer for completion and return via email to disputeforms@bmo.com. Best contact phone number (ending 8847) recorded for investigation follow-up.",
+    "outcome": "canadian_form_required",
+    "evidence_refs": [
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.card_last_four: 4407",
+      "node_result.fraud_step_7: chargeback_reason_code = 4853",
+      "node_result.fraud_step_10: claim_number = CL-p05_fraud_continue_after_card_block",
+      "node_result.step_6: fraud_investigation_status = initiated",
+      "node_result.step_6: card_blocked_and_replaced = true",
+      "best_contact_phone_number: ****8847",
+      "lookup_dispute_form_requirement: form_required = true",
+      "lookup_dispute_form_requirement: document_type = goods_defective_not_as_described_counterfeit_goods",
+      "policy: Step 11 — Determine if Dispute Resolution Form Is Required, Canadian Consumer row"
+    ],
+    "reason_codes": [
+      "canadian_consumer_fraud",
+      "form_required_for_reason_code_4853",
+      "dispute_resolution_form_required",
+      "fraudulent_processing_eligible"
+    ]
+  },
+  "delivery_method": "email",
+  "form_delivery_preference": "email",
+  "customer_contact_phone": "****8847",
+  "node_result.fraud_step_12": {
+    "summary": "Canadian Consumer cardholder Alex Morgan reports unauthorized Amazon Marketplace charge of CAD 156.47 posted June 15, 2026. Fraud dispute claim has been created under Mastercard reason code 4853 (Fraudulent Processing). Card ending 4407 has been blocked and replacement card is being sent. Per CCE0001 Step 12, customer's preferred delivery method for the Dispute Resolution Form has been recorded as email. The form will be emailed to the customer's registered email address for completion and return via email to disputeforms@bmo.com. Best contact phone number (ending 8847) is confirmed for investigation follow-up.",
+    "outcome": "email",
+    "evidence_refs": [
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.best_contact_phone_number: ****8847",
+      "node_result.fraud_step_10: claim_number = CL-p05_fraud_continue_after_card_block",
+      "node_result.fraud_step_11: form_required = true",
+      "node_result.step_6: card_blocked_and_replaced = true",
+      "select_form_delivery_method_with_user_confirmed_method: method = email",
+      "policy: Step 12 — Determine Delivery Method for Dispute Resolution Form, email column"
+    ],
+    "reason_codes": [
+      "canadian_consumer_fraud",
+      "dispute_resolution_form_required",
+      "delivery_method_email_selected",
+      "form_delivery_method_confirmed"
+    ]
+  },
+  "opened": true,
+  "node_result.fraud_step_13": {
+    "summary": "Fraud dispute claim is proceeding to Step 13 – Open Applicable Dispute Resolution eForm. The Dispute Resolution Form for the unauthorized Amazon Marketplace charge of CAD 156.47 (posted June 15, 2026) has been successfully opened. Per CCE0001 Step 13, the applicable form for Mastercard reason code 4853 (Fraudulent Processing) is now available for completion by the customer. The form will be emailed to the customer for completion and return via disputeforms@bmo.com. Best contact phone number ending 8847 is confirmed for investigation follow-up.",
+    "evidence_refs": [
+      "open_dispute_resolution_form: opened = true",
+      "open_dispute_resolution_form: document_type = goods_defective_not_as_described_counterfeit_goods",
+      "open_dispute_resolution_form: form_id = goods_defective_not_as_described_counterfeit_goods",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.best_contact_phone_number: ****8847",
+      "node_result.fraud_step_11: form_required = true",
+      "node_result.fraud_step_12: delivery_method = email",
+      "node_result.fraud_step_10: claim_number = CL-p05_fraud_continue_after_card_block",
+      "policy: Step 13 — Open Applicable Dispute Resolution eForm"
+    ],
+    "reason_codes": [
+      "fraud_dispute_proceeding",
+      "dispute_resolution_form_opened",
+      "canadian_consumer_fraud",
+      "mastercard_reason_code_4853",
+      "form_delivery_email"
+    ]
+  },
+  "form_fields_completed": [
+    "BMO Credit Card Number Ending In: 4407",
+    "Claim Number: CL-p05_fraud_continue_after_card_block",
+    "Transaction Details: Amazon Marketplace, CAD 156.47, June 15, 2026"
+  ],
+  "fraud_dispute_status": "form_completed_pending_customer_signature",
+  "next_step": "email_form_to_customer_and_play_disclosure",
+  "form_return_channel": "disputeforms@bmo.com",
+  "mandatory_disclosure_required": true,
+  "node_result.fraud_step_14": {
+    "summary": "Dispute Resolution Form fields have been populated and completed for the unauthorized Amazon Marketplace fraud charge of CAD 156.47 posted June 15, 2026. Mastercard reason code 4853 (Fraudulent Processing) applies. Card ending in 4407 has been blocked and replacement card is being sent. Dispute claim CL-p05_fraud_continue_after_card_block has been created on TSYS system. Best contact phone number ending 8847 is recorded. No supporting documentation is required for reason code 4853. Dispute Resolution Form will now be emailed to customer for completion and return to disputeforms@bmo.com. Customer to receive pre-recorded mandatory disclosure regarding fraud claim investigation per CCE0001 Step 17.",
+    "evidence_refs": [
+      "runtime_state.disputed_merchant: Amazon Marketplace",
+      "runtime_state.disputed_amount: CAD 156.47",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.card_last_four: 4407",
+      "runtime_state.best_contact_phone_number: ****8847",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "node_result.fraud_step_10.claim_number: CL-p05_fraud_continue_after_card_block",
+      "node_result.fraud_step_7.chargeback_reason_code: 4853",
+      "node_result.fraud_step_7.supporting_documentation_required: false",
+      "node_result.fraud_step_11.outcome: canadian_form_required",
+      "node_result.fraud_step_12.outcome: email",
+      "node_result.fraud_step_13.opened: true",
+      "node_result.step_6: fraud_investigation_status = initiated, card_blocked_and_replaced = true",
+      "policy: CCE0001 Step 14 — Fill Out Dispute Resolution e-Form Fields",
+      "policy: CCE0001 Step 15 — Save and Email Dispute Resolution e-Form to Customer"
+    ],
+    "reason_codes": [
+      "fraud_claim_created",
+      "dispute_resolution_form_completed",
+      "canadian_consumer_fraud",
+      "mastercard_reason_code_4853",
+      "no_documentation_required",
+      "form_delivery_email",
+      "best_contact_recorded"
+    ]
+  }
+}

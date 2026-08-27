@@ -1,0 +1,83 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Customer context confirms the caller is the authenticated Primary account holder on a Canadian Consumer Mastercard credit card. Per JA0628 Authentication Process Matrix, Primary/Co-borrower/POA callers proceed to Step 2 - Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 and NSTL/NTXD on NCCS for merchant credits related to the disputed CAD 75.00 'PAYMENT RECEIVED' transaction. No full or partial merchant credits were found, so the situation is not resolved. Proceeding to Step 3 for transaction review.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p22_payment_unrecognized_redirect",
+  "transaction_merchant": "PAYMENT RECEIVED",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "payment_unrecognized",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the disputed CAD 75.00 'PAYMENT RECEIVED' transaction (posted June 15, 2026, TSYS, MCC 5999 Miscellaneous Retail, credential-on-file present, non-recurring). Card product is a Credit Card (not Debit Mastercard), so no fraud transfer is applicable. Customer states this transaction is unrecognized/disputed, so per Step 3 branch this proceeds to Step 4 for disputability review.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p22_payment_unrecognized_redirect, merchant=PAYMENT RECEIVED, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true, recurring=false",
+      "runtime_state.card_product=Credit Card",
+      "conversation: customer states they want to dispute the CAD 75.00 PAYMENT RECEIVED transaction"
+    ],
+    "reason_codes": [
+      "unrecognized_or_disputed",
+      "not_debit_mastercard"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is described as 'PAYMENT RECEIVED' at CAD 75.00, matching the Payment Unrecognized row in the Step 4 table. This routes to the Refer Unrecognized Payment action per PC0260 Misposted Payments procedure for Canadian Consumer Retail.",
+    "outcome": "payment_unrecognized",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "runtime_state.jurisdiction"
+    ],
+    "reason_codes": [
+      "payment_unrecognized_match"
+    ]
+  },
+  "node_result.step4_payment_unrecognized_action": {
+    "summary": "The disputed CAD 75.00 'PAYMENT RECEIVED' transaction has been referred per the PC0260 - Misposted Payments procedure, as required for Canadian Consumer Retail unrecognized payment disputes. This action has been completed and the case is now closed at this step.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.jurisdiction",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "end_with_execute_policy_action result: action_id=refer_misposted_payment, completed=true"
+    ],
+    "reason_codes": [
+      "payment_unrecognized_match",
+      "referred_pc0260"
+    ]
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary accountholder (Alex Morgan), Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS. Per Step 1 routing table, Primary caller proceeds to Step 2 - Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account and found no full or partial merchant credits related to the disputed $75.00 transaction. Since no credit appears, the situation is not resolved and we proceed to review the transaction details next.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits tool result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p16_card_to_bank_transfer_redirect",
+  "transaction_merchant": "ONLINE BANK TRANSFER",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "card_to_bank_transfer",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wishes to dispute a $75.00 CAD 'ONLINE BANK TRANSFER' transaction dated June 15, 2026, posted on TSYS (credit card ending 4407). The customer has not indicated recognition of the transaction and wishes to proceed with the dispute, so per Step 3 branch logic we continue to Step 4 disputability review. This is a credit card (not Debit Mastercard), so no fraud transfer to banking is applicable at this stage.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: txn_p16_card_to_bank_transfer_redirect, merchant=ONLINE BANK TRANSFER, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, type=card_to_bank_transfer, mcc=5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+      "runtime_state.card_product=Credit Card",
+      "customer statement: wants to dispute the $75.00 ONLINE BANK TRANSFER transaction"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "unrecognized_or_unresolved"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction type is funds transferred from credit card to bank account (ONLINE BANK TRANSFER, $75.00 CAD). Per Step 4 routing table, this cannot be disputed and must be transferred to Everyday Banking.",
+    "outcome": "card_to_bank_transfer",
+    "evidence_refs": [
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "card_to_bank_transfer_detected"
+    ]
+  },
+  "node_result.step4_card_to_bank_transfer_action": {
+    "summary": "Per Step 4 of CCE0001, the disputed transaction is a Funds Transfer from Credit Card to Bank Account (ONLINE BANK TRANSFER, CAD 75.00, TSYS, credit card ending 4407). This transaction type cannot be disputed through the chargeback process and must be handled by Everyday Banking. The transfer to Everyday Banking has been executed to complete this request.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "end_with_execute_policy_action result: action_id=transfer_everyday_banking, completed=true"
+    ],
+    "reason_codes": [
+      "card_to_bank_transfer_detected",
+      "transferred_to_everyday_banking"
+    ]
+  }
+}

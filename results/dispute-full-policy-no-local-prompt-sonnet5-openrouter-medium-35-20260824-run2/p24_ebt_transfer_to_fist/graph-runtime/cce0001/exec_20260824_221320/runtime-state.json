@@ -1,0 +1,81 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary accountholder (Alex Morgan, Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 routing table, Primary/Co-borrower/POA callers proceed to Step 2 - Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for account ending 4407; no full or partial merchant credits were found for the disputed transaction, so there is nothing that has resolved the customer's concern about the unrecognized electronic balance transfer. Per Step 2, proceed to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p24_ebt_transfer_to_fist",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "electronic_balance_transfer",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the disputed transaction: CAD 75.00 posted June 15, 2026 at MERCHANT (MCC 5999 - Miscellaneous Retail), transaction type electronic balance transfer, on TSYS, credential-on-file flagged, non-recurring. Customer explicitly states they do not recognize this transaction, so per Step 3 branch the transaction remains unrecognized and the case proceeds to Step 4 to determine disputability (note: EBT transactions are flagged in Step 4 for warm transfer to FIST).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p24_ebt_transfer_to_fist, merchant=MERCHANT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=electronic_balance_transfer, mcc=5999, credential_on_file=true, recurring=false",
+      "customer statement: 'I do not recognize an electronic balance transfer from my credit card.'",
+      "node_result.step_2: no merchant credit found, situation unresolved"
+    ],
+    "reason_codes": [
+      "transaction_unrecognized",
+      "proceed_to_step4"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction type is Electronic Balance Transfer (EBT), which per Step 4 requires a warm transfer to the Fraud Inbound Team (FIST) to contact the cardholder, rather than being handled as a standard fraud/non-fraud dispute.",
+    "outcome": "ebt_transfer",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_type",
+      "node_result.step_2"
+    ],
+    "reason_codes": [
+      "ebt_transaction_identified"
+    ]
+  },
+  "node_result.step4_ebt_transfer_action": {
+    "summary": "Per Step 4 of CCE0001, the disputed transaction (CAD 75.00 on June 15, 2026, posted to MERCHANT, TSYS, type Electronic Balance Transfer) cannot be handled as a standard dispute claim. The required action - a warm transfer of the customer to the Fraud Inbound Team (FIST) to contact the cardholder - has been completed. This ends the current policy path for this call.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_id",
+      "customer statement: 'I do not recognize an electronic balance transfer from my credit card.'"
+    ],
+    "reason_codes": [
+      "ebt_transaction_identified",
+      "warm_transfer_completed"
+    ]
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated via customer context as Primary account holder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 routing table, Primary caller type proceeds to Step 2 - Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account; no full or partial merchant credits were found for the disputed $75.00 ONLINE BANK TRANSFER transaction, so the situation remains unresolved. Proceeding to transaction review.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits",
+      "runtime_state.node_result.step_1"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p16_card_to_bank_transfer_redirect",
+  "transaction_merchant": "ONLINE BANK TRANSFER",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "card_to_bank_transfer",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wishes to dispute a $75.00 CAD 'ONLINE BANK TRANSFER' transaction dated June 15, 2026 (TSYS, posted, card-to-bank transfer, MCC 5999 Miscellaneous Retail, credential-on-file present, non-recurring). No credits resolved this per Step 2 review. Customer has not stated recognition of the transaction and wishes to proceed with a dispute, so per Step 3 branch logic this routes to continued disputability review; note the transaction type (card-to-bank transfer) will require special handling at Step 4 (Funds transferred from Credit Card to Bank Account -> transfer to Everyday Banking) but that determination belongs to a later node.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions",
+      "runtime_state.node_result.step_2",
+      "conversation.customer_dispute_request"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "transaction_unrecognized_or_disputed"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is a $75.00 'ONLINE BANK TRANSFER' representing funds transferred from the credit card to a bank account. Per Step 4 routing table, this transaction type must be transferred to Everyday Banking rather than disputed through this process.",
+    "outcome": "card_to_bank_transfer",
+    "evidence_refs": [
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "card_to_bank_transfer_identified"
+    ]
+  },
+  "node_result.step4_card_to_bank_transfer_action": {
+    "summary": "Per Step 4 of CCE0001, the disputed $75.00 'ONLINE BANK TRANSFER' transaction is a Funds Transferred from Credit Card to Bank Account case, which cannot be disputed through the chargeback process. The call has been transferred to Everyday Banking to handle this request, and the required action has been executed and confirmed completed.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount"
+    ],
+    "reason_codes": [
+      "card_to_bank_transfer_identified",
+      "transfer_to_everyday_banking_completed"
+    ]
+  }
+}

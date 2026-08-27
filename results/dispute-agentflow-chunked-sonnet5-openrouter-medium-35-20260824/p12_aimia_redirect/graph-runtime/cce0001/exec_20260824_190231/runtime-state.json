@@ -1,0 +1,81 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller identified as Primary, Canadian Consumer, authenticated via customer context. Per JA0628 Authentication Process Matrix, Primary caller proceeds to Step 2 - Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_borrower_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the CAD 75.00 AIMIA CREDIT ALERT transaction. No full or partial merchant credits were found, so the dispute is not resolved by merchant credit. Proceeding per policy to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p12_aimia_redirect",
+  "transaction_merchant": "AIMIA CREDIT ALERT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "aimia",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer disputes the CAD 75.00 AIMIA CREDIT ALERT charge (posted 2026-06-15, TSYS, MCC 5999 Miscellaneous Retail, COF true, non-recurring). This is a Credit Card, not a Debit Mastercard, so no fraud-transfer applies. Customer wishes to proceed with the dispute and does not recognize/accept the charge, so per Step 3 branch we continue to Step 4 - Disputability Review.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p12_aimia_redirect, merchant=AIMIA CREDIT ALERT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+      "runtime_state.card_product=Credit Card",
+      "node_result.step_2"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "not_debit_mastercard"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction merchant is AIMIA CREDIT ALERT (Credit Alert product, 1-800-548-2610), which is on the AIMIA merchant list with safeguards to ensure accurate billing. Per Step 4 table, refer the customer directly to the merchant; this is an END route, not a dispute.",
+    "outcome": "aimia",
+    "evidence_refs": [
+      "runtime_state.transaction_merchant=AIMIA CREDIT ALERT",
+      "runtime_state.transaction_type=aimia",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "aimia_merchant_match"
+    ]
+  },
+  "node_result.step4_aimia_action": {
+    "summary": "The AIMIA CREDIT ALERT merchant (1-800-548-2610) has safeguards in place to ensure accurate billing on your CAD 75.00 charge dated 2026-06-15. Per policy, this dispute cannot be processed by the bank; the customer has been referred directly to the merchant to resolve the billing question. This closes the dispute path for this transaction.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant=AIMIA CREDIT ALERT",
+      "runtime_state.transaction_amount=75.0",
+      "end_with_execute_policy_action result: action_id=refer_aimia, completed=true"
+    ],
+    "reason_codes": [
+      "aimia_merchant_match",
+      "referred_to_merchant"
+    ]
+  }
+}

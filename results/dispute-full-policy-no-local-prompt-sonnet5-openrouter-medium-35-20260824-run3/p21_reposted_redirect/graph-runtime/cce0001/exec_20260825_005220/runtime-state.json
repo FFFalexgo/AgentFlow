@@ -1,0 +1,81 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 authentication table, Primary customers proceed to Step 2 - Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context"
+    ],
+    "reason_codes": [
+      "primary_caller",
+      "authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account and found no full or partial merchant credits for the $75.00 disputed transaction. Since no credit appears, the situation is not resolved and the call should proceed to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p21_reposted_redirect",
+  "transaction_merchant": "REPOSTED MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "reposted",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wants to dispute a $75.00 CAD transaction from 'REPOSTED MERCHANT' dated June 15, 2026, posted on TSYS (Mastercard, MCC 5999 Miscellaneous Retail, credential-on-file, transaction type reposted, not recurring). The customer has not stated they now recognize the transaction; they still wish to pursue a dispute, so per Step 3 branch logic the call proceeds to Step 4 disputability review rather than closing.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions",
+      "node_result.step_2"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "still_unrecognized_or_disputing"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The transaction is identified as a reposted transaction (transaction_type: reposted, TSYS system). Per Step 4 table, reposted transactions require explaining the reason for reposting using TS2/NCCS, Customer Connect and Smart Disputes information rather than opening a dispute claim.",
+    "outcome": "reposted",
+    "evidence_refs": [
+      "runtime_state.transaction_type",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "reposted_transaction"
+    ]
+  },
+  "node_result.step4_reposted_action": {
+    "summary": "The $75.00 CAD transaction from 'REPOSTED MERCHANT' dated June 15, 2026 was identified as a reposted transaction on TSYS. Per Step 4 policy, this cannot be opened as a dispute claim; instead the customer was informed that this is a repost of a prior transaction, with the explanation drawn from TS2/Customer Connect/Smart Disputes records. The required action has been executed and the call is closed on this path.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "runtime_state.transaction_date"
+    ],
+    "reason_codes": [
+      "reposted_transaction",
+      "action_completed"
+    ]
+  }
+}

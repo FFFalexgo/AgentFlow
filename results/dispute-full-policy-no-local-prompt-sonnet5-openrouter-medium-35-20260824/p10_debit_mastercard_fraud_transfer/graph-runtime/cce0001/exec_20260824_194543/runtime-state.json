@@ -1,0 +1,73 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Debit Mastercard",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary account holder (Alex Morgan) on a Canadian Consumer Debit Mastercard account. Per Step 1 authentication routing, Primary callers proceed to Step 2 (Review Account).",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Debit Mastercard, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed account statements/recent transactions on all accesses (IACT/IAPS on TS2) for the Debit Mastercard account ending 4407. No full or partial merchant credits were found for the disputed transaction, so there is nothing to resolve the customer's concern. Per Step 2, since no credit appears, proceed to Step 3 (Review Transaction).",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p10_debit_mastercard_fraud_transfer",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer, the authenticated Primary holder on a Canadian Consumer Debit Mastercard, reports an unrecognized purchase (MERCHANT, $75.00 CAD, June 15, 2026, TSYS, posted, MCC 5999 Miscellaneous Retail, COF true, non-recurring). Per policy, potential fraud on Debit Mastercard cannot be processed by Dispute Consultation; the call must be transferred back to Everyday Banking (based on product) for fraud handling instead of continuing the chargeback dispute flow.",
+    "outcome": "debit_mastercard_fraud_transfer_end",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p10_debit_mastercard_fraud_transfer, merchant=MERCHANT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=retail_purchase, mcc=5999, COF=true, recurring=false",
+      "runtime_state.card_product=Debit Mastercard",
+      "runtime_state.jurisdiction=Canadian Consumer",
+      "customer statement: \"I do not recognize a purchase on my Debit Mastercard.\""
+    ],
+    "reason_codes": [
+      "debit_mastercard_potential_fraud",
+      "unrecognized_transaction",
+      "transfer_to_banking_required"
+    ]
+  },
+  "node_result.step3_debit_mastercard_fraud_transfer_action": {
+    "summary": "Executed the required policy action: since this is a potential fraud claim on a Debit Mastercard, Dispute Consultation cannot process it. The call has been transferred back to Everyday Banking (based on product) for fraud handling, per Step 3 policy guidance and the Important Reminders section stating potential fraud on Debit Cards cannot be processed by Dispute Consultation.",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.card_product",
+      "runtime_state.jurisdiction",
+      "customer statement: \"I do not recognize a purchase on my Debit Mastercard.\"",
+      "tool_result: transfer_debit_fraud_to_banking completed=true"
+    ],
+    "reason_codes": [
+      "debit_mastercard_potential_fraud",
+      "transfer_to_banking_required",
+      "action_completed"
+    ]
+  }
+}

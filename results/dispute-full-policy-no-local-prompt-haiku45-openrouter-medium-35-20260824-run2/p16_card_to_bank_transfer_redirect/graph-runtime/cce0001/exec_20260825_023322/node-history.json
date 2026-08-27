@@ -1,0 +1,251 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_023322",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:33:22.591347Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:33:22.723953+00:00",
+      "completed_at": "2026-08-25T02:33:27.911677+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan authenticated and authorized to proceed. Transaction type \"ONLINE BANK TRANSFER\" indicates funds transferred from credit card to bank account, which requires escalation to Everyday Banking per Step 4 policy routing.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true",
+          "Policy Step 4 routing table: Funds transferred from Credit Card to Bank Account → Transfer to Everyday Banking"
+        ],
+        "reason_codes": [
+          "transaction_type_requires_redirect"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27063,
+        "output_tokens": 310,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:33:27.918677+00:00",
+      "completed_at": "2026-08-25T02:33:33.278641+00:00",
+      "result": {
+        "summary": "No merchant credits appear on the account for this transaction. Per Step 4 of the Dispute Notification policy, transactions showing as \"Funds transferred from Credit Card to Bank Account\" cannot be processed through this dispute channel and must be transferred to Everyday Banking for handling.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+          "runtime_state.node_result.step_1: transaction type 'ONLINE BANK TRANSFER' requires escalation per Step 4 policy routing table",
+          "Policy Step 4: Funds transferred from Credit Card to Bank Account → Transfer to Everyday Banking"
+        ],
+        "reason_codes": [
+          "transaction_type_requires_redirect",
+          "no_merchant_credit"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false,
+          "dispute_reason": "transaction_type_exceeds_dispute_scope"
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26638,
+        "output_tokens": 330,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:33:33.297546+00:00",
+      "completed_at": "2026-08-25T02:33:40.830158+00:00",
+      "result": {
+        "summary": "You've indicated you want to dispute a CAD $75.00 transaction showing as \"ONLINE BANK TRANSFER\" that posted on June 15, 2026.\n\nPer BMO's dispute policy (Step 4 – Dispute Notification CCE0001), transactions involving funds transferred from a credit card to a bank account cannot be processed through the dispute channel. This type of transaction requires specialized handling and must be transferred to Everyday Banking for investigation.\n\nWe are unable to proceed with a chargeback on this transaction through our current dispute process. Please contact Everyday Banking, who will be able to assist you with this transaction inquiry.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p16_card_to_bank_transfer_redirect, merchant=ONLINE BANK TRANSFER, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, transaction_type=card_to_bank_transfer",
+          "Policy CCE0001 Step 4 routing table: 'Funds transferred from Credit Card to Bank Account → Transfer to Everyday Banking'",
+          "node_result.step_1: transaction type identified as funds transfer requiring escalation",
+          "node_result.step_2: no merchant credits found; transaction type exceeds dispute scope"
+        ],
+        "reason_codes": [
+          "transaction_type_requires_redirect",
+          "no_dispute_recourse_available"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p16_card_to_bank_transfer_redirect",
+          "transaction_merchant": "ONLINE BANK TRANSFER",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "card_to_bank_transfer",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28647,
+        "output_tokens": 626,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:33:40.843452+00:00",
+      "completed_at": "2026-08-25T02:33:45.086414+00:00",
+      "result": {
+        "summary": "Transaction identified as funds transfer from credit card to bank account (ONLINE BANK TRANSFER, CAD $75.00, posted June 15, 2026). Per Step 4 of Dispute Notification policy (CCE0001), this transaction type cannot be disputed through the chargeback channel and must be transferred to Everyday Banking for handling.",
+        "outcome": "card_to_bank_transfer",
+        "evidence_refs": [
+          "runtime_state.transaction_type: card_to_bank_transfer",
+          "runtime_state.transaction_merchant: ONLINE BANK TRANSFER",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "Policy CCE0001 Step 4 routing table: 'Funds transferred from Credit Card to Bank Account → Transfer to Everyday Banking'",
+          "node_result.step_3: transaction type exceeds dispute scope and requires redirect"
+        ],
+        "reason_codes": [
+          "transaction_type_requires_redirect"
+        ],
+        "state_updates": {
+          "transaction_type": "card_to_bank_transfer",
+          "dispute_outcome": "requires_everyday_banking_transfer"
+        }
+      },
+      "next_nodes": [
+        "step4_card_to_bank_transfer_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14362,
+        "output_tokens": 349,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_card_to_bank_transfer_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:33:45.119416+00:00",
+      "completed_at": "2026-08-25T02:33:51.806636+00:00",
+      "result": {
+        "summary": "Your CAD $75.00 transaction showing as \"ONLINE BANK TRANSFER\" (posted June 15, 2026) has been identified as a funds transfer from your credit card to a bank account. Per BMO's dispute policy, this transaction type cannot be processed through the chargeback channel. Your call has been transferred to Everyday Banking, who will assist you with this transaction inquiry. Please remain on the line to connect with an Everyday Banking specialist.",
+        "evidence_refs": [
+          "Policy CCE0001 Step 4 routing table: Funds transferred from Credit Card to Bank Account → Transfer to Everyday Banking",
+          "node_result.step_4: transaction type card_to_bank_transfer identified as requiring Everyday Banking transfer",
+          "runtime_state.transaction_type: card_to_bank_transfer",
+          "runtime_state.transaction_merchant: ONLINE BANK TRANSFER",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "end_with_execute_policy_action: transfer completed to Everyday Banking"
+        ],
+        "reason_codes": [
+          "transaction_type_requires_redirect",
+          "card_to_bank_transfer_exceeds_dispute_scope"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 28686,
+        "output_tokens": 548,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

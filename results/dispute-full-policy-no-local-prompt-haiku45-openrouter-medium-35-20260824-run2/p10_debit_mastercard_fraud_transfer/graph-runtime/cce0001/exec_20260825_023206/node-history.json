@@ -1,0 +1,203 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_023206",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:32:06.450886Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:32:06.544481+00:00",
+      "completed_at": "2026-08-25T02:32:13.603990+00:00",
+      "result": {
+        "summary": "Alex Morgan, authenticated Primary cardholder, has reported an unrecognized transaction on their Debit Mastercard (ending 4407). As the caller is Primary and authenticated, they may proceed to account review and dispute consultation. However, per Step 3 of CCE0001, potential fraud on Debit Cards cannot be processed by Dispute Consultation and must be transferred back to Everyday Banking based on product.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true",
+          "CCE0001 Step 3 Note: Potential fraud on Debit Cards cannot be processed by Dispute Consultation"
+        ],
+        "reason_codes": [
+          "debit_card_fraud_requires_banking_team_transfer"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Debit Mastercard",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27055,
+        "output_tokens": 375,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:32:13.611164+00:00",
+      "completed_at": "2026-08-25T02:32:18.421832+00:00",
+      "result": {
+        "summary": "Review of account statements and recent transactions on all accesses shows no full or partial merchant credits. The unrecognized transaction has not been resolved through a merchant credit.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+          "systems_reviewed: IACT/IAPS on TSYS",
+          "runtime_state.card_product: Debit Mastercard",
+          "runtime_state.card_last_four: 4407"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26738,
+        "output_tokens": 273,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:32:18.435839+00:00",
+      "completed_at": "2026-08-25T02:32:26.094469+00:00",
+      "result": {
+        "summary": "Customer reports an unrecognized purchase of $75.00 CAD at MERCHANT (Miscellaneous Retail, MCC 5999) posted on June 15, 2026 on their Debit Mastercard ending 4407. Per CCE0001 Step 3, potential fraud on Debit Mastercard cannot be processed by Dispute Consultation; the call must be transferred to Everyday Banking for investigation and handling.",
+        "outcome": "debit_mastercard_fraud_transfer_end",
+        "evidence_refs": [
+          "search_transactions result: merchant=MERCHANT, amount=$75.00, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true",
+          "runtime_state.card_product: Debit Mastercard",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.caller_type: Primary, authenticated=true",
+          "CCE0001 Step 3 Note: Potential fraud on Debit Cards cannot be processed by Dispute Consultation. Banking teams should only transfer non-fraud dispute calls. If the call is for a potential fraud transaction, transfer back to Everyday Banking or Business Banking based on product."
+        ],
+        "reason_codes": [
+          "debit_mastercard_fraud_requires_banking_team_transfer"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p10_debit_mastercard_fraud_transfer",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step3_debit_mastercard_fraud_transfer_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28639,
+        "output_tokens": 603,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step3_debit_mastercard_fraud_transfer_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:32:26.108001+00:00",
+      "completed_at": "2026-08-25T02:32:33.755937+00:00",
+      "result": {
+        "summary": "Your unrecognized Debit Mastercard transaction cannot be processed through our Dispute Consultation team. I am transferring you to Everyday Banking, who specialize in fraud investigations on Debit Cards and will be able to assist you with this matter right away. They will investigate your claim and help protect your account.",
+        "evidence_refs": [
+          "node_result.step_3: debit_mastercard_fraud_transfer_end outcome",
+          "runtime_state.card_product: Debit Mastercard",
+          "runtime_state.caller_type: Primary, authenticated=true",
+          "runtime_state.transaction_id: txn_p10_debit_mastercard_fraud_transfer",
+          "CCE0001 Step 3 Note on Debit Mastercard fraud transfers"
+        ],
+        "reason_codes": [
+          "debit_mastercard_fraud_requires_banking_team_transfer",
+          "transfer_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 28128,
+        "output_tokens": 505,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

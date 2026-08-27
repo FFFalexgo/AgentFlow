@@ -1,0 +1,83 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 of CCE0001, Primary customers proceed to Step 2 - Review Account. No CAN/MAN escalation or Authorized User restriction applies.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS for the account and found no full or partial merchant credits related to the disputed $75.00 AIMIA CREDIT ALERT transaction. Since no credit appears and the situation is not resolved, this proceeds to transaction review rather than closing the call.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p12_aimia_redirect",
+  "transaction_merchant": "AIMIA CREDIT ALERT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "aimia",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the disputed transaction: AIMIA CREDIT ALERT, CAD $75.00, posted June 15, 2026 on TSYS, MCC 5999 (Miscellaneous Retail), credential-on-file was used, non-recurring. The customer wishes to dispute this transaction and has not stated they now recognize it. The card product is a credit card (not a Debit Mastercard), so no fraud transfer to Banking applies. Per Step 3, since the transaction remains unrecognized/disputed, proceed to Step 4 disputability review (note: AIMIA is a listed merchant with billing safeguards to be addressed at that step).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: AIMIA CREDIT ALERT, $75.00 CAD, 2026-06-15, TSYS, MCC 5999, COF=true, recurring=false",
+      "conversation: customer states intent to dispute the $75.00 AIMIA CREDIT ALERT transaction",
+      "node_result.step_2: no merchant credit found, situation unresolved"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "transaction_unrecognized_or_disputed",
+      "not_debit_mastercard"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is billed by AIMIA (Credit Alert), a merchant with safeguards in place to ensure accurate billings. Per Step 4 of CCE0001, this cannot be opened as a dispute; the customer must be referred directly to AIMIA Credit Alert at 1-800-548-2610.",
+    "outcome": "aimia",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type"
+    ],
+    "reason_codes": [
+      "merchant_has_billing_safeguards",
+      "aimia_transaction"
+    ]
+  },
+  "node_result.step4_aimia_action": {
+    "summary": "The disputed $75.00 AIMIA CREDIT ALERT transaction cannot be opened as a chargeback because AIMIA is a merchant with billing safeguards in place. The customer has been referred directly to AIMIA Credit Alert at 1-800-548-2610 to resolve the billing concern. The referral action was executed and the dispute process ends here per Step 4 of CCE0001.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount"
+    ],
+    "reason_codes": [
+      "merchant_has_billing_safeguards",
+      "aimia_transaction",
+      "referral_completed"
+    ]
+  }
+}

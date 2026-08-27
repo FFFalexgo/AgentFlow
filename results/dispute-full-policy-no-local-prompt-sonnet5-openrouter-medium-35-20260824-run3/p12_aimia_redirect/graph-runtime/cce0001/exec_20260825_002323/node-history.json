@@ -1,0 +1,239 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_002323",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T00:23:23.217941Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:23:23.766805+00:00",
+      "completed_at": "2026-08-25T00:23:32.791567+00:00",
+      "result": {
+        "summary": "Caller is authenticated as the Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407 on TSYS), so per the authentication routing table the call proceeds to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38245,
+        "output_tokens": 343,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:23:32.809145+00:00",
+      "completed_at": "2026-08-25T00:23:41.533992+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TSYS for the account; no full or partial merchant credits were found for the disputed $75.00 AIMIA CREDIT ALERT transaction, so the situation is not resolved and the call should proceed to Step 3 (Review Transaction).",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37822,
+        "output_tokens": 287,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:23:41.582711+00:00",
+      "completed_at": "2026-08-25T00:24:00.162793+00:00",
+      "result": {
+        "summary": "Customer wants to dispute a $75.00 CAD AIMIA CREDIT ALERT transaction posted June 15, 2026 on TSYS. No merchant credit resolved the issue (per Step 2), and the customer has not indicated recognition of the transaction or withdrawn the dispute request—they explicitly wish to proceed. Per Step 3 branch, since the transaction remains unrecognized/disputed, the call proceeds to Step 4 (Determine if the Transaction Can Be Disputed), which will separately address the AIMIA merchant-specific handling.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: merchant=AIMIA CREDIT ALERT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "node_result.step_2: merchant_credit_found=false, situation unresolved",
+          "conversation: customer states intent to dispute the $75.00 AIMIA CREDIT ALERT transaction"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "transaction_unrecognized_or_disputed"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p12_aimia_redirect",
+          "transaction_merchant": "AIMIA CREDIT ALERT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "aimia",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 61662,
+        "output_tokens": 1036,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T00:24:00.212363+00:00",
+      "completed_at": "2026-08-25T00:24:07.093366+00:00",
+      "result": {
+        "summary": "The disputed transaction is with AIMIA CREDIT ALERT, a merchant listed in Step 4's table as having safeguards in place to ensure accurate billings. Per policy, this cannot be disputed through us; the customer must be referred directly to the merchant (AIMIA Credit Alert, 1-800-548-2610).",
+        "outcome": "aimia",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_type",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "merchant_match_aimia"
+        ],
+        "state_updates": {
+          "transaction_type": "aimia"
+        }
+      },
+      "next_nodes": [
+        "step4_aimia_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19843,
+        "output_tokens": 210,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_aimia_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T00:24:07.152209+00:00",
+      "completed_at": "2026-08-25T00:24:22.524297+00:00",
+      "result": {
+        "summary": "The disputed $75.00 CAD transaction is with AIMIA CREDIT ALERT, a merchant identified in policy Step 4 as having safeguards in place to ensure accurate billings. Per procedure, this transaction cannot be disputed through BMO; the customer has been referred directly to the merchant, AIMIA Credit Alert, at 1-800-548-2610, to resolve the billing concern. The referral action has been completed and the call is closed.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_amount",
+          "end_with_execute_policy_action result: action_id=refer_aimia, completed=true"
+        ],
+        "reason_codes": [
+          "merchant_match_aimia",
+          "referred_to_merchant",
+          "action_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39706,
+        "output_tokens": 445,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

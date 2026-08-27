@@ -1,0 +1,81 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary cardholder (Alex Morgan), Canadian Consumer, Mastercard credit card ending 4407 on TSYS. Per Step 1 authentication table, Primary/Co-borrower callers proceed to Step 2 (Review Account); routing continues to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account and no full or partial merchant credits were found for the disputed $75.00 DragonPass transaction, so the customer's concern remains unresolved. Proceed to the next step of the dispute process.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+      "node_result.step_1"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p17_airport_lounge_redirect",
+  "transaction_merchant": "DRAGONPASS",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "airport_lounge",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wants to dispute a $75.00 CAD DragonPass transaction dated June 15, 2026, posted on TSYS. The customer has not indicated recognizing the transaction—they explicitly want to dispute it—so per Step 3's branch, since the transaction is still unrecognized/being disputed, this routes to disputability review. Note: this transaction's MCC (5999) and merchant name match the Airport Lounge (Mastercard Travel Pass/DragonPass billing) category noted in Step 4, which the policy states cannot be disputed and should be referred to Cards Customer Service — this determination belongs to the next step.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: DRAGONPASS $75.00 CAD, 2026-06-15, TSYS, mcc=5999, credential_on_file=true, recurring=false",
+      "node_result.step_2: no merchant credit found, situation unresolved",
+      "conversation: customer states they want to dispute the $75.00 DragonPass transaction"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "transaction_unrecognized_or_disputed"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The DragonPass transaction matches the Airport Lounge (Mastercard Travel Pass) billing category identified in Step 4; this transaction type cannot be disputed and the customer must be referred to Cards Customer Service.",
+    "outcome": "airport_lounge",
+    "evidence_refs": [
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "merchant_matches_dragonpass_airport_lounge"
+    ]
+  },
+  "node_result.step4_airport_lounge_action": {
+    "summary": "The $75.00 DragonPass transaction (Airport Lounge/Mastercard Travel Pass billing) cannot be disputed under this procedure. The customer was referred to Cards Customer Service to resolve the matter directly, and the referral action has been completed and logged, ending this dispute path.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type"
+    ],
+    "reason_codes": [
+      "merchant_matches_dragonpass_airport_lounge",
+      "non_disputable_transaction_type"
+    ]
+  }
+}

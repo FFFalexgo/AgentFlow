@@ -1,0 +1,202 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_194508",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T19:45:08.251382Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:45:08.525267+00:00",
+      "completed_at": "2026-08-24T19:45:18.170608+00:00",
+      "result": {
+        "summary": "Caller is authenticated as the Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1, Primary/Co-borrower callers proceed to Step 2 - Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38217,
+        "output_tokens": 349,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:45:18.179172+00:00",
+      "completed_at": "2026-08-24T19:45:26.859854+00:00",
+      "result": {
+        "summary": "Reviewed all account accesses (IACT/IAPS on TS2) for merchant credits related to the customer's disputed transaction. No full or partial merchant credits were found, so there is nothing to resolve the situation. Proceeding to Step 3 - Review Transaction is warranted.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37831,
+        "output_tokens": 289,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T19:45:59.692213+00:00",
+      "completed_at": "2026-08-24T19:46:11.042760+00:00",
+      "result": {
+        "summary": "After being reminded of the MCC description (Miscellaneous Retail), amount (CAD 75.00), and date (June 15, 2026), the customer now recognizes the transaction and explicitly stated they no longer wish to dispute it. Per Step 3 branch, this transaction is now recognized and the dispute is withdrawn. The account should be memoed with these details and the call closed by confirming the customer's concerns were addressed today.",
+        "outcome": "recognized_or_withdrawn_end",
+        "evidence_refs": [
+          "conversation: customer stated 'Yes, seeing the CAD 75.00 charge from June 15 under Miscellaneous Retail helps—I recognize the purchase and no longer want to dispute it.'",
+          "search_transactions result: transaction_id=txn_p09_recognized_transaction_withdrawn, merchant=MERCHANT, amount=75.00 CAD, date=2026-06-15, mcc=5999 (Miscellaneous Retail), status=posted, system=TSYS, credential_on_file=true, recurring=false"
+        ],
+        "reason_codes": [
+          "customer_recognized_transaction",
+          "dispute_withdrawn"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "recognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p09_recognized_transaction_withdrawn",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step3_recognized_or_withdrawn_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 44960,
+        "output_tokens": 704,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step3_recognized_or_withdrawn_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T19:46:11.078849+00:00",
+      "completed_at": "2026-08-24T19:46:23.585271+00:00",
+      "result": {
+        "summary": "Customer, after being reminded of the transaction details (CAD 75.00 charge on June 15, 2026 under Miscellaneous Retail, merchant 'MERCHANT'), confirmed they now recognize the purchase and no longer wish to dispute it. Per Step 3 branch (recognized/withdrawn path), the account was memoed with these details and the call closed by confirming with the customer that their concerns regarding the transaction were addressed today. Terminal policy action executed successfully.",
+        "evidence_refs": [
+          "node_result.step_3",
+          "conversation: customer stated 'Yes, seeing the CAD 75.00 charge from June 15 under Miscellaneous Retail helps—I recognize the purchase and no longer want to dispute it.'",
+          "runtime_state.transaction_id",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_date",
+          "runtime_state.mcc_description",
+          "tool_result: end_with_execute_policy_action action_id=memo_and_close_recognized_transaction completed=true"
+        ],
+        "reason_codes": [
+          "customer_recognized_transaction",
+          "dispute_withdrawn",
+          "memo_completed",
+          "call_closed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39502,
+        "output_tokens": 703,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

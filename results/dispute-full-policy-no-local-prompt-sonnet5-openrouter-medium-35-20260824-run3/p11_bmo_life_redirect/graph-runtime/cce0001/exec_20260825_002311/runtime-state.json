@@ -1,0 +1,84 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary accountholder on a Canadian Consumer Mastercard credit card (TSYS). Per Step 1, Primary callers proceed to Step 2 (Review Account). No CAN/MAN escalation or Authorized User restriction applies, so the caller is routed to continue to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for merchant credits related to the disputed BMO LIFE ASSURANT transaction. No full or partial merchant credits were found on any access, so the dispute is not resolved and the call should proceed to Step 3 (Review Transaction).",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p11_bmo_life_redirect",
+  "transaction_merchant": "BMO LIFE ASSURANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "bmo_life",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer explicitly wishes to dispute the CAD 75.00 BMO LIFE ASSURANT transaction posted 2026-06-15 on the TSYS credit card ending 4407. The transaction was located via search_transactions (txn_p11_bmo_life_redirect, MCC 5999 Miscellaneous Retail, credential-on-file true, non-recurring, posted status). The card product is a Credit Card (not Debit Mastercard), so no potential-fraud Debit Mastercard transfer applies. Since the customer has not indicated recognition of the charge and explicitly wants to dispute it, the call proceeds to disputability review (Step 4), where the BMO Life Charge - Assurant merchant-specific handling will apply.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: merchant=BMO LIFE ASSURANT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true, recurring=false",
+      "runtime_state.card_product=Credit Card",
+      "runtime_state.processing_system=TSYS",
+      "node_result.step_2 (no merchant credit found, unresolved)"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "not_debit_mastercard"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is identified as a BMO LIFE ASSURANT charge (Assurant insurance billing). Per Step 4, BMO Life Charge transactions have merchant safeguards in place to ensure accurate billings and must be referred directly to the merchant (Assurant, 1-800-268-5962); this cannot be disputed through the chargeback process. This routes to the bmo_life outcome; the referral itself is a separate action not yet completed.",
+    "outcome": "bmo_life",
+    "evidence_refs": [
+      "runtime_state.transaction_merchant=BMO LIFE ASSURANT",
+      "runtime_state.transaction_type=bmo_life",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "bmo_life_merchant_safeguard",
+      "non_disputable_merchant"
+    ]
+  },
+  "node_result.step4_bmo_life_action": {
+    "summary": "The disputed CAD 75.00 BMO LIFE ASSURANT charge cannot be disputed through the chargeback process, as this merchant (Assurant) has safeguards in place to ensure accurate billings. The customer has been referred directly to the merchant, Assurant, at 1-800-268-5962, to resolve the billing concern. The call is now closed for this transaction.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant=BMO LIFE ASSURANT",
+      "runtime_state.transaction_type=bmo_life",
+      "action_result.refer_bmo_life"
+    ],
+    "reason_codes": [
+      "bmo_life_merchant_safeguard",
+      "non_disputable_merchant",
+      "referral_completed"
+    ]
+  }
+}

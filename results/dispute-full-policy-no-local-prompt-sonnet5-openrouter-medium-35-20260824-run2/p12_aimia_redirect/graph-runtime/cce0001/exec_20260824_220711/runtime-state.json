@@ -1,0 +1,85 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS), so per Step 1 the caller type routes to Step 2 - Review Account and may continue in the dispute process.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the CAD 75.00 AIMIA Credit Alert transaction; no full or partial merchant credit was found on any access, so the dispute remains unresolved and the call should proceed to Step 3 (Review Transaction).",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits",
+      "runtime_state.card_last_four",
+      "runtime_state.processing_system"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p12_aimia_redirect",
+  "transaction_merchant": "AIMIA CREDIT ALERT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "aimia",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wants to dispute the CAD 75.00 AIMIA CREDIT ALERT transaction (June 15, 2026, TSYS, MCC 5999 - Miscellaneous Retail, credential-on-file present, non-recurring). The customer has not indicated recognition of the transaction or withdrawal of the dispute, and this is not a Debit Mastercard fraud scenario, so per the Step 3 branch the call proceeds to the disputability review to determine next handling (Step 4 will identify AIMIA-specific redirect requirements).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions:txn_p12_aimia_redirect",
+      "node_result.step_2",
+      "runtime_state.card_network",
+      "runtime_state.processing_system"
+    ],
+    "reason_codes": [
+      "still_wishes_to_dispute",
+      "not_debit_mastercard_fraud"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is AIMIA CREDIT ALERT (CAD 75.00), which matches the AIMIA merchant category in Step 4's routing table. This merchant has safeguards in place to ensure accurate billings, so the customer should be referred directly to the merchant (AIMIA contact numbers per product: Credit Alert 1-800-548-2610, etc.) rather than opening a dispute claim.",
+    "outcome": "aimia",
+    "evidence_refs": [
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "aimia_merchant_match"
+    ]
+  },
+  "node_result.step4_aimia_action": {
+    "summary": "Per Step 4 of CCE0001, the disputed CAD 75.00 transaction from AIMIA CREDIT ALERT cannot be disputed through BMO because this merchant has safeguards in place to ensure accurate billings. The customer was referred directly to AIMIA Credit Alert at 1-800-548-2610 to resolve the billing concern. The referral action has been completed and this dispute path is now closed.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "end_with_execute_policy_action:refer_aimia"
+    ],
+    "reason_codes": [
+      "aimia_merchant_match",
+      "referred_to_merchant",
+      "policy_end_reached"
+    ]
+  }
+}

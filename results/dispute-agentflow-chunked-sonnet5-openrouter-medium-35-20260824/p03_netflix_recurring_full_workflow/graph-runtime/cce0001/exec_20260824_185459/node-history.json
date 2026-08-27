@@ -1,0 +1,689 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_185459",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T18:54:59.920269Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:55:00.588221+00:00",
+      "completed_at": "2026-08-24T18:55:11.649372+00:00",
+      "result": {
+        "summary": "Customer context retrieved: caller is the Primary account holder and has been authenticated. Per JA0628 authentication matrix, Primary/Co-borrower/POA callers proceed directly to Step 2 (Review Account) for the Netflix chargeback dispute.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9265,
+        "output_tokens": 358,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:55:11.657355+00:00",
+      "completed_at": "2026-08-24T18:55:19.817876+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the Netflix charge; no full or partial merchant credits were found, so the dispute is not resolved by credits. Proceeding is not this node's job, but the outcome indicates unresolved per policy.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8266,
+        "output_tokens": 276,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:55:19.838882+00:00",
+      "completed_at": "2026-08-24T18:55:31.895381+00:00",
+      "result": {
+        "summary": "Customer states Netflix charged them after cancelling their subscription - this is a still-unrecognized/unauthorized recurring charge dispute, not a Debit Mastercard fraud case (card is a Mastercard Credit Card). Transaction located via search: NETFLIX $15.99 CAD posted 2026-06-15 on TSYS, recurring purchase, MCC 5999 (Miscellaneous Retail), credential-on-file present (recurring billing agreement). Customer wishes to dispute the charge since they had cancelled the subscription prior to billing, so routing continues to disputability review per Step 3 branch.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "conversation: 'Netflix charged me after I cancelled my monthly subscription.'",
+          "search_transactions result: transaction_id=txn_p03_netflix_recurring_full_workflow, merchant=NETFLIX, amount=15.99, date=2026-06-15, status=posted, system=TSYS, type=recurring_purchase, mcc=5999, mcc_description=Miscellaneous Retail, credential_on_file=true, recurring=true",
+          "runtime_state.card_network=Mastercard, card_product=Credit Card"
+        ],
+        "reason_codes": [
+          "still_wishes_to_dispute",
+          "credit_card_not_debit"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+          "transaction_merchant": "NETFLIX",
+          "transaction_amount": 15.99,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "recurring_purchase",
+          "recurring_transaction": true
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 13631,
+        "output_tokens": 724,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:55:31.942360+00:00",
+      "completed_at": "2026-08-24T18:55:37.896133+00:00",
+      "result": {
+        "summary": "This Netflix recurring charge does not match any of the excluded/redirect categories in Step 4 (not BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, reposted, or misposted payment). It is a standard unrecognized recurring merchant charge, so the case proceeds to Step 5 for fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_merchant",
+          "runtime_state.mcc_description",
+          "runtime_state.recurring_transaction"
+        ],
+        "reason_codes": [
+          "no_excluded_category_matched",
+          "recurring_merchant_dispute"
+        ],
+        "state_updates": {
+          "transaction_type": "recurring_purchase_unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6868,
+        "output_tokens": 311,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:55:37.912463+00:00",
+      "completed_at": "2026-08-24T18:55:45.613359+00:00",
+      "result": {
+        "summary": "The customer's dispute concerns a recurring Netflix charge billed after they claim to have cancelled the subscription—this is a billing/service dispute with a known merchant relationship (credential-on-file recurring transaction), not an unauthorized CHIP/PIN, contactless, or online transaction with no merchant relationship. It does not meet the fraud/unauthorized-transaction criteria for Canadian Consumer or other customer categories in Step 5. This is classified as non-fraud and must proceed through provincial-law and write-off checks before Step 7.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "conversation: 'Netflix charged me after I cancelled my monthly subscription.'",
+          "runtime_state.credential_on_file",
+          "runtime_state.recurring_transaction",
+          "node_result.step_3",
+          "node_result.step_4"
+        ],
+        "reason_codes": [
+          "known_merchant_recurring_billing_dispute",
+          "not_unauthorized_transaction"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5743,
+        "output_tokens": 561,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:55:45.696689+00:00",
+      "completed_at": "2026-08-24T18:55:51.823757+00:00",
+      "result": {
+        "summary": "Non-fraud Mastercard credit card dispute on TSYS, recurring transaction (Netflix subscription billing). Although the $15.99 amount is under $50, the recurring-transaction exception applies: write-offs are not available for recurring transactions regardless of amount, so Smart Disputes will proceed with the regular non-fraud Mastercard workflow instead of a write-off.",
+        "outcome": "regular_dispute",
+        "evidence_refs": [
+          "runtime_state.recurring_transaction",
+          "runtime_state.transaction_amount",
+          "runtime_state.card_network",
+          "runtime_state.processing_system",
+          "node_result.step_5"
+        ],
+        "reason_codes": [
+          "recurring_transaction_exception",
+          "non_fraud_mastercard"
+        ],
+        "state_updates": {
+          "transaction_amount": 15.99,
+          "recurring_transaction": true
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6414,
+        "output_tokens": 298,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:55:51.845656+00:00",
+      "completed_at": "2026-08-24T18:56:06.928264+00:00",
+      "result": {
+        "summary": "Per JA0111 lookup, an applicable chargeback reason code exists for this Netflix recurring-charge dispute: reason code 4853 (goods/services not provided or cancelled recurring transaction), with no required supporting documents. Since 4853 is on the list of codes for which supporting documentation is not required, I advised the customer: 'Good news — a chargeback reason code applies to your situation (reason code 4853), and no supporting documentation is required from you for this dispute. We can proceed with the chargeback.' Proceeding to Step 8 to determine dispute timeframe.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule result: reason_code=4853, required_documents=[], chargeback_available=true, maximum_calendar_days=109",
+          "node_result.step_5",
+          "node_result.writeoff_decision"
+        ],
+        "reason_codes": [
+          "reason_code_4853_no_documentation_required"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 2
+        },
+        "input_tokens": 20650,
+        "output_tokens": 601,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:56:06.945243+00:00",
+      "completed_at": "2026-08-24T18:56:16.011322+00:00",
+      "result": {
+        "summary": "Calculated the dispute timeframe using the transaction date (2026-06-15), evaluation date (2026-08-18), and the reason code 4853 maximum timeframe of 109 calendar days. This yields a deadline of 2026-10-02 with 45 days remaining, which is well above the 21-day threshold, so the case proceeds to Step 9 (ask for best contact phone number) with no rush handling required.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe result: transaction_id=txn_p03_netflix_recurring_full_workflow, reason_code=4853, transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+          "node_result.nonfraud_step_7"
+        ],
+        "reason_codes": [
+          "twenty_one_days_or_greater"
+        ],
+        "state_updates": {
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 14496,
+        "output_tokens": 468,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:56:30.210118+00:00",
+      "completed_at": "2026-08-24T18:56:37.319597+00:00",
+      "result": {
+        "summary": "Customer provided their best contact phone number (mobile on file, ending in 8847) and was advised we may need to contact them during the investigation for additional information or to verify information received. This has been recorded for the claim and memo steps. Proceeding to Step 10 to create the claim.",
+        "evidence_refs": [
+          "conversation: 'My best contact number is the mobile number on file ending 8847.'",
+          "record_user_provided_best_contact result: recorded=true, phone_last_four=8847"
+        ],
+        "reason_codes": [
+          "contact_number_obtained"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "mobile on file ending 8847"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 12997,
+        "output_tokens": 271,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:56:37.347192+00:00",
+      "completed_at": "2026-08-24T18:56:50.421009+00:00",
+      "result": {
+        "summary": "Since the processing system is TSYS, per the Step 10 TSYS column a claim was created for the non-fraud Netflix dispute (CCE0010 procedure). check_dispute_eligibility confirmed the transaction is eligible with no existing claim, and create_dispute_claim succeeded, returning claim reference CL-p03_netflix_recurring_full_workflow. With 45 days remaining (well above the 15-day rush threshold), no rush email to CCC.Chargeback@bmo.com is required. No Initiated stop-letter evidence was returned by the system, so no letter-cancellation action applies. Proceeding to Step 11 to determine if a Dispute Resolution Form is required.",
+        "evidence_refs": [
+          "check_dispute_eligibility result: eligible=true, existing_claim=false",
+          "create_dispute_claim result: created=true, claim_reference=CL-p03_netflix_recurring_full_workflow, system=TSYS",
+          "runtime_state.processing_system",
+          "node_result.nonfraud_step_8"
+        ],
+        "reason_codes": [
+          "tsys_claim_created",
+          "rush_email_not_required",
+          "no_stop_letter_evidence"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p03_netflix_recurring_full_workflow",
+          "claim_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 23929,
+        "output_tokens": 641,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:56:50.442044+00:00",
+      "completed_at": "2026-08-24T18:57:01.426534+00:00",
+      "result": {
+        "summary": "Per JA0111 lookup for reason code 4853 and jurisdiction Canadian Consumer, a Dispute Resolution Form is required. Backend returned document type 'goods_defective_not_as_described_counterfeit_goods' (form_id same), requiring customer signature, deliverable by email or mail, with completed forms returned to disputeforms@bmo.com. Since customer is Canadian, proceeding to Step 12 to determine delivery method.",
+        "outcome": "canadian_form_required",
+        "evidence_refs": [
+          "lookup_dispute_form_requirement result: jurisdiction=Canadian Consumer, reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+          "runtime_state.jurisdiction",
+          "runtime_state.chargeback_reason_code"
+        ],
+        "reason_codes": [
+          "canadian_customer_form_required",
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "email",
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_12"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 16651,
+        "output_tokens": 647,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_12",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:57:23.143606+00:00",
+      "completed_at": "2026-08-24T18:57:30.917045+00:00",
+      "result": {
+        "summary": "Customer explicitly requested the Dispute Resolution Form be delivered by email, which aligns with the preferred delivery method. The delivery method has been recorded as email via the confirmation tool. Next step is to confirm the customer's email address and proceed to Step 13 to open the applicable Dispute Resolution e-Form.",
+        "outcome": "email",
+        "evidence_refs": [
+          "conversation: 'Please email it to me.'",
+          "select_form_delivery_method_with_user_confirmed_method result: method=email, selected=true"
+        ],
+        "reason_codes": [
+          "customer_confirmed_email",
+          "preferred_delivery_method"
+        ],
+        "state_updates": {
+          "delivery_method": "email"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_13"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "select_form_delivery_method_with_user_confirmed_method": 1
+        },
+        "input_tokens": 17057,
+        "output_tokens": 316,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_13",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:57:30.946081+00:00",
+      "completed_at": "2026-08-24T18:57:41.642852+00:00",
+      "result": {
+        "summary": "Based on chargeback reason code 4853 (goods/services not provided or cancelled recurring transaction), the applicable Dispute Resolution eForm — Goods Defective/Not as Described/Counterfeit Goods — was opened successfully. This form will be emailed to the customer per their confirmed delivery preference, to be signed and returned to disputeforms@bmo.com.",
+        "evidence_refs": [
+          "open_dispute_resolution_form result: opened=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods",
+          "runtime_state.chargeback_reason_code",
+          "node_result.nonfraud_step_11",
+          "node_result.nonfraud_step_12"
+        ],
+        "reason_codes": [
+          "form_opened_successfully",
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "opened": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_14"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "open_dispute_resolution_form": 1
+        },
+        "input_tokens": 17136,
+        "output_tokens": 394,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_14",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:57:41.662854+00:00",
+      "completed_at": "2026-08-24T18:57:49.557353+00:00",
+      "result": {
+        "summary": "Dispute Resolution e-Form fields populated from case data: BMO Credit Card Number Ending In = 4407; Claim Number = CL-p03_netflix_recurring_full_workflow; Transaction Details table completed with merchant NETFLIX, amount $15.99 CAD, transaction date 2026-06-15, status posted (transaction_id txn_p03_netflix_recurring_full_workflow). The Required Information section is left blank for the customer to complete.",
+        "evidence_refs": [
+          "runtime_state.card_last_four",
+          "runtime_state.claim_number",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_date",
+          "runtime_state.transaction_status",
+          "runtime_state.transaction_id",
+          "node_result.nonfraud_step_10",
+          "node_result.nonfraud_step_13"
+        ],
+        "reason_codes": [
+          "fields_populated_from_case_data",
+          "customer_section_left_blank"
+        ],
+        "state_updates": {
+          "form_fields_completed": [
+            "BMO Credit Card Number Ending In",
+            "Claim Number",
+            "Transaction Details table"
+          ]
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_15"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 7583,
+        "output_tokens": 554,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_15",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-24T18:57:49.584348+00:00",
+      "completed_at": "2026-08-24T18:57:55.783290+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "prepare_and_send_dispute_form": 1
+        },
+        "input_tokens": 8504,
+        "output_tokens": 202,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invocation_error",
+          "message": "Email does not match customer confirmation.",
+          "at": "2026-08-24T18:57:55.783290+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

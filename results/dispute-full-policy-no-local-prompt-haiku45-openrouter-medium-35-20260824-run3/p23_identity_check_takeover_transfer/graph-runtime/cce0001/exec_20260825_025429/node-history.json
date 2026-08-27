@@ -1,0 +1,276 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_025429",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:54:29.681175Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:54:29.857325+00:00",
+      "completed_at": "2026-08-25T02:54:35.045566+00:00",
+      "result": {
+        "summary": "Primary caller authenticated and authorized to proceed. Customer reports an unrecognized online purchase involving an authentication code (consistent with Mastercard Identity Check transaction). Proceeding to Step 3 transaction review with targeted probing questions regarding authentication code receipt, use, and account security.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true",
+          "node_prompt: customer reports unrecognized online purchase with authentication code involvement"
+        ],
+        "reason_codes": [
+          "authenticated_primary_caller"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27049,
+        "output_tokens": 318,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:54:35.053567+00:00",
+      "completed_at": "2026-08-25T02:54:40.294786+00:00",
+      "result": {
+        "summary": "Account reviewed for merchant credits on IACT/IAPS (TS2). No full or partial credits appear for this transaction. The situation is unresolved. Proceeding with dispute investigation for unrecognized online purchase involving an authentication code (Mastercard Identity Check transaction).",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+          "systems_reviewed: IACT/IAPS (TS2)",
+          "node_result.step_1: customer reports unrecognized online purchase with authentication code involvement",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.jurisdiction: Canadian Consumer"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26626,
+        "output_tokens": 327,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:54:40.311733+00:00",
+      "completed_at": "2026-08-25T02:54:47.401347+00:00",
+      "result": {
+        "summary": "You reported an unrecognized online purchase of $75.00 CAD on June 15, 2026, involving an authentication code. I can see this transaction in our system as a Mastercard Identity Check transaction. Before we proceed with a dispute, I need to ask you a few important security questions:\n\n(a) Did you receive any authentication code (such as a One-Time Password) during this transaction?\n(b) Were you ever instructed to provide this code to anyone or take any action once you received it?\n(c) Did you enter a code into a website?\n\nYour answers to these questions will help us determine whether to proceed with a dispute or escalate this for fraud investigation.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p23_identity_check_takeover_transfer, merchant=MERCHANT, amount=75.0, date=2026-06-15, transaction_type=mastercard_identity_check, credential_on_file=true",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.processing_system: TSYS",
+          "node_result.step_2: no merchant credit found, situation unresolved"
+        ],
+        "reason_codes": [
+          "unrecognized_mastercard_identity_check_transaction"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p23_identity_check_takeover_transfer",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "mastercard_identity_check",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28629,
+        "output_tokens": 622,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:54:47.418380+00:00",
+      "completed_at": "2026-08-25T02:54:52.797041+00:00",
+      "result": {
+        "summary": "Customer reports an unrecognized online purchase involving an authentication code on Mastercard credit card ending in 4407. Based on the transaction details in the system (Mastercard Identity Check transaction, $75.00 CAD, posted June 15, 2026), this matches the Identity Check transaction profile. Before proceeding with a dispute route determination, I need to clarify three critical security questions to determine whether this is a simple unrecognized transaction or a potential account takeover:\n\n(a) Did you receive any authentication code (such as a One-Time Password) during the transaction process?\n(b) Were you ever instructed to provide this code to anyone, or did you take any action after receiving it?\n(c) Did you enter a code into a website yourself?\n\nYour answers will determine whether we proceed with a standard dispute or escalate this to our fraud investigation team for account security review.",
+        "outcome": "identity_check_recognized",
+        "evidence_refs": [
+          "runtime_state.transaction_type: mastercard_identity_check",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "node_result.step_3: Mastercard Identity Check transaction identified; probing questions required per CCE0001 Step 4 conditional branch"
+        ],
+        "reason_codes": [
+          "identity_check_transaction_requires_account_takeover_screening"
+        ],
+        "state_updates": {
+          "transaction_type": "mastercard_identity_check",
+          "customer_statement": "does not recognize online purchase involving authentication code",
+          "next_action_required": "answer_three_security_questions_to_determine_account_takeover_risk"
+        }
+      },
+      "next_nodes": [
+        "step4_identity_check_recognized_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14334,
+        "output_tokens": 498,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_identity_check_recognized_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:54:52.814039+00:00",
+      "completed_at": "2026-08-25T02:54:57.607862+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14351,
+        "output_tokens": 408,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: end_with_execute_policy_action",
+          "at": "2026-08-25T02:54:57.607862+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step4_identity_check_recognized_action",
+      "attempt": 2,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:54:57.624839+00:00",
+      "completed_at": "2026-08-25T02:55:02.379073+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14416,
+        "output_tokens": 419,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: end_with_execute_policy_action",
+          "at": "2026-08-25T02:55:02.379073+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

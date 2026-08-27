@@ -1,0 +1,146 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_021437",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:14:37.933260Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:14:38.068171+00:00",
+      "completed_at": "2026-08-25T02:14:43.009133+00:00",
+      "result": {
+        "summary": "OnGuard transactions cannot be disputed through BMO's chargeback process. Customer should contact OnGuard directly at 1 (866) 327-3078 to resolve the dispute.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "Policy CCE0001 Step 4 OnGuard exception",
+          "get_customer_context: caller_type=Primary, authenticated=true"
+        ],
+        "reason_codes": [
+          "onguard_transaction_non_disputable"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27059,
+        "output_tokens": 303,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:14:43.017674+00:00",
+      "completed_at": "2026-08-25T02:14:48.461922+00:00",
+      "result": {
+        "summary": "OnGuard transactions cannot be disputed through BMO's chargeback process. This OnGuard charge of CAD 75.00 must be resolved directly with OnGuard at 1 (866) 327-3078, as the merchant has safeguards in place to ensure accurate billing and handles dispute resolution independently. No merchant credits have been applied to resolve this transaction.",
+        "outcome": "resolved_end",
+        "evidence_refs": [
+          "Policy CCE0001 Step 4 OnGuard transaction exception",
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false",
+          "runtime_state: caller_type=Primary, jurisdiction=Canadian Consumer, card_network=Mastercard"
+        ],
+        "reason_codes": [
+          "onguard_transaction_non_disputable"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false,
+          "dispute_merchant": "OnGuard",
+          "transaction_amount_cad": 75.0
+        }
+      },
+      "next_nodes": [
+        "step2_resolved_credit_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26610,
+        "output_tokens": 334,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step2_resolved_credit_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:14:48.481840+00:00",
+      "completed_at": "2026-08-25T02:14:54.528411+00:00",
+      "result": {
+        "summary": "OnGuard transactions cannot be disputed through BMO's chargeback process. The CAD 75.00 charge to your OnGuard account has safeguards in place to ensure accurate billing. You will need to contact OnGuard directly at 1 (866) 327-3078 to resolve this dispute. OnGuard handles all billing inquiries and disputes for their services independently.",
+        "evidence_refs": [
+          "Policy CCE0001 Step 4 OnGuard transaction exception",
+          "node_result.step_1: OnGuard identified as non-disputable merchant",
+          "node_result.step_2: Merchant credit check completed - no credits applied",
+          "runtime_state: transaction_amount_cad=75.00, dispute_merchant=OnGuard, caller_type=Primary, authenticated=true"
+        ],
+        "reason_codes": [
+          "onguard_transaction_non_disputable"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 27142,
+        "output_tokens": 447,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

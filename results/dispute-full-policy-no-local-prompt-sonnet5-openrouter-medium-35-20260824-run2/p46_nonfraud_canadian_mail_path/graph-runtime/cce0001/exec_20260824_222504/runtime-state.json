@@ -1,0 +1,143 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 of CCE0001, Primary callers proceed to Step 2 - Review Account. Continuing to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for account ending 4407; no full or partial merchant credits were found on any access, so there is nothing that resolves the dispute. Proceeding to review the transaction details in the next step.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits",
+      "runtime_state.processing_system"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p46_nonfraud_canadian_mail_path",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "The customer wants to dispute a purchase and requested that the required dispute forms be mailed to them, indicating they still wish to pursue the dispute rather than having recognized the transaction. The transaction lookup returned a posted TSYS purchase of $75.00 CAD dated June 15, 2026, MCC 5999 (Miscellaneous Retail), with credential-on-file present and no recurring flag. Since the customer has not indicated recognition of the transaction and explicitly wants to proceed with a dispute, per Step 3's branch this routes to continued review of disputability (Step 4) rather than closing the call.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: txn_p46_nonfraud_canadian_mail_path",
+      "runtime_state.node_result.step_2",
+      "conversation: customer stated intent to dispute a purchase and requested mailed forms"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "transaction_unresolved_by_credit"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction is a generic retail purchase (merchant name generic 'MERCHANT', MCC 5999 Miscellaneous Retail) with no matching special category (not BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance pattern, EBT, cheque, flash, reposted, or unrecognized payment). No special transaction-type flag applies, so per Step 4 this routes to Step 5 fraud/non-fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_merchant",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_type"
+    ],
+    "reason_codes": [
+      "no_special_transaction_type_matched"
+    ]
+  },
+  "dispute_classification": "non_fraud",
+  "node_result.step_5": {
+    "summary": "The customer describes wanting to dispute a purchase (requesting forms mailed) but has not stated the transaction was unauthorized, unrecognized, or fraudulent - this is a merchant/non-fraud dispute (e.g., goods/services issue), not a claim of unauthorized use. Per Step 5's classification table, since this is not an unauthorized-transaction claim, it falls under 'All other transactions (Non-fraud)' and must proceed to non-fraud write-off/assessment guidance before Step 7 (chargeback reason code determination).",
+    "outcome": "non_fraud",
+    "evidence_refs": [
+      "node_result.step_4",
+      "conversation: customer stated intent to dispute a purchase and requested mailed forms",
+      "runtime_state.transaction_amount",
+      "runtime_state.jurisdiction"
+    ],
+    "reason_codes": [
+      "no_unauthorized_transaction_claim",
+      "non_fraud_merchant_dispute"
+    ]
+  },
+  "node_result.writeoff_decision": {
+    "summary": "Transaction is a non-fraud TSYS Mastercard credit card purchase of $75.00 CAD, non-recurring, still posted on TSYS. Since $75.00 exceeds the $50 write-off threshold for non-fraud Mastercard/Visa disputes, Smart Dispute automatic write-off does not apply. This routes to the regular non-fraud dispute workflow (chargeback reason code determination, timeframe check, claim creation, and Dispute Resolution Form to be mailed per customer request) rather than any write-off outcome.",
+    "outcome": "regular_dispute",
+    "evidence_refs": [
+      "runtime_state.transaction_amount",
+      "runtime_state.recurring_transaction",
+      "runtime_state.processing_system",
+      "runtime_state.card_network",
+      "node_result.step_5"
+    ],
+    "reason_codes": [
+      "amount_exceeds_writeoff_threshold",
+      "non_recurring",
+      "tsys_mastercard_non_fraud"
+    ]
+  },
+  "chargeback_reason_code": "4853",
+  "supporting_documentation_required": false,
+  "node_result.nonfraud_step_7": {
+    "summary": "Per the Chargeback Reference Guide (JA0111), this $75.00 non-fraud Mastercard purchase (MERCHANT, MCC 5999) qualifies for chargeback reason code 4853 (Goods/Services Not as Described or Defective), with a maximum dispute timeframe of 109 calendar days. Reason code 4853 is on the list of codes for which supporting documentation is NOT required (4834, 4853, 12.6, 13.1, 13.2). Customer communication: 'Thank you - based on the details of your dispute, no supporting documentation is required for this type of claim. We'll proceed with the chargeback and I will arrange to have the Dispute Resolution Form mailed to you as you requested.' Proceeding to Step 8 (dispute timeframe determination) is the next node's responsibility.",
+    "outcome": "documentation_not_required",
+    "evidence_refs": [
+      "lookup_chargeback_rule result rule-p46_nonfraud_canadian_mail_path",
+      "node_result.step_5",
+      "node_result.writeoff_decision",
+      "runtime_state.transaction_amount",
+      "runtime_state.transaction_merchant"
+    ],
+    "reason_codes": [
+      "reason_code_4853_applicable",
+      "documentation_not_required"
+    ]
+  },
+  "days_remaining": 45,
+  "node_result.nonfraud_step_8": {
+    "summary": "Using the Chargeback Reference Guide timeframe calculation for reason code 4853, the $75.00 transaction dated 2026-06-15 has a maximum dispute window of 109 calendar days, with an evaluation date of 2026-08-18, giving a deadline of 2026-10-02 and 45 days remaining. Since 45 days is 21 days or greater, per Step 8's table we proceed to Step 9 (ask for best contact phone number) rather than any rush handling. The customer has already requested the Dispute Resolution Form be mailed to them, which will be handled per the mail delivery path in later steps.",
+    "outcome": "twenty_one_days_or_greater",
+    "evidence_refs": [
+      "calculate_dispute_timeframe result (deadline_date 2026-10-02, days_remaining 45)",
+      "node_result.nonfraud_step_7",
+      "conversation: customer requested forms mailed"
+    ],
+    "reason_codes": [
+      "days_remaining_45",
+      "reason_code_4853"
+    ]
+  },
+  "best_contact_phone_number": "8847",
+  "node_result.nonfraud_step_9": {
+    "summary": "Customer provided their best contact number (mobile ending in 8847), which has been recorded. Customer was advised we may need to contact them during the investigation for additional information or to verify information received. Proceeding to claim creation with this contact number on file.",
+    "evidence_refs": [
+      "conversation: customer stated best contact number is mobile ending in 8847",
+      "record_user_provided_best_contact result"
+    ],
+    "reason_codes": [
+      "best_contact_number_obtained"
+    ]
+  }
+}

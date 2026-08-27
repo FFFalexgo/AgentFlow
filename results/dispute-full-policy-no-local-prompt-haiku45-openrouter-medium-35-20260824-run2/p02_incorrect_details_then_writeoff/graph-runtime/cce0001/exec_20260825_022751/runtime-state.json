@@ -1,0 +1,150 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller Alex Morgan (Primary, authenticated, Canadian Consumer Mastercard Credit Card ending in 4407 on TSYS) reports a possible cancelled subscription charge around June 20 with uncertain details. Ready to proceed to account review to locate and confirm the transaction details before determining dispute eligibility.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: Primary, authenticated, Canadian Consumer, Mastercard Credit Card, card_last_four 4407, TSYS system",
+      "caller statement: 'may have a cancelled subscription charge around June 20, but the details may be wrong'"
+    ],
+    "reason_codes": []
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "No merchant credits (full or partial) found on the account. The situation is not resolved. Proceeding to locate and confirm transaction details for the reported cancelled subscription charge around June 20.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found false, partial_credit_found false, situation_resolved false, systems_reviewed IACT/IAPS",
+      "node_result.step_1: caller reports possible cancelled subscription charge around June 20 with uncertain details"
+    ],
+    "reason_codes": [
+      "no_merchant_credit"
+    ]
+  },
+  "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+  "transaction_merchant": "DMNOS*DOMINOS",
+  "transaction_amount": 42.99,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase",
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "credential_on_file": true,
+  "recurring_transaction": false,
+  "transaction_recognition_status": "unrecognized",
+  "node_result.step_3": {
+    "summary": "Customer confirms they are disputing the Domino's (DMNOS*DOMINOS) transaction for $42.99 CAD posted on June 15, 2026. Customer states this is a cancelled subscription charge they want to dispute. Transaction is unrecognized/disputed by the customer. Proceeding to Step 3 branch: transaction is unrecognized and customer wishes to dispute. Will continue to disputability review (Step 4 onwards).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: DMNOS*DOMINOS $42.99 CAD on June 15, 2026 (TSYS, posted, retail_purchase, mcc 5999)",
+      "customer statement: 'Yes, that's the transaction I'm disputing'",
+      "runtime_state.node_result.step_1: caller reports cancelled subscription charge",
+      "runtime_state.node_result.step_2: no merchant credits found, situation unresolved"
+    ],
+    "reason_codes": [
+      "unrecognized_transaction",
+      "customer_wishes_to_dispute"
+    ]
+  },
+  "dispute_intent": "confirmed",
+  "transaction_recognition": "unrecognized",
+  "node_result.step_4": {
+    "summary": "Transaction DMNOS*DOMINOS $42.99 CAD posted June 15, 2026 is unrecognized. Customer confirms this is the cancelled subscription charge they wish to dispute. Transaction is a retail purchase (MCC 5999) on TSYS, credential-on-file, non-recurring. Ready to determine if transaction type can be disputed per CCE0001 Step 4 rules.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "runtime_state.node_result.step_3: customer confirms unrecognized Domino's transaction for $42.99 CAD on June 15, 2026, customer wishes to dispute",
+      "runtime_state.transaction_merchant: DMNOS*DOMINOS",
+      "runtime_state.transaction_amount: 42.99",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.mcc_code: 5999 Miscellaneous Retail",
+      "runtime_state.transaction_status: posted",
+      "runtime_state.credential_on_file: true",
+      "runtime_state.recurring_transaction: false"
+    ],
+    "reason_codes": [
+      "unrecognized_transaction",
+      "customer_wishes_to_dispute",
+      "retail_purchase_not_excluded"
+    ]
+  },
+  "dispute_classification": "non_fraud",
+  "node_result.step_5": {
+    "summary": "Customer is disputing an unrecognized Domino's (DMNOS*DOMINOS) transaction for $42.99 CAD posted on June 15, 2026, which they believe is a cancelled subscription charge. Transaction is credential-on-file, non-recurring retail purchase on TSYS. Customer has confirmed they wish to dispute this transaction. Per CCE0001 Step 5, this is a non-fraud dispute: the customer received the transaction (credential-on-file) but does not recognize it as authorized; they are disputing the charge as a merchant billing error (cancelled subscription not processed). Proceeding to non-fraud chargeback reason code determination (Step 7).",
+    "outcome": "non_fraud",
+    "evidence_refs": [
+      "runtime_state.node_result.step_3: customer confirms unrecognized Domino's transaction $42.99 CAD on June 15, 2026, wishes to dispute",
+      "runtime_state.node_result.step_4: transaction is retail purchase (MCC 5999), unrecognized, customer wishes to dispute, not excluded from CCE0001 Step 4",
+      "runtime_state.transaction_merchant: DMNOS*DOMINOS",
+      "runtime_state.transaction_amount: 42.99",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.jurisdiction: Canadian Consumer",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.credential_on_file: true",
+      "runtime_state.recurring_transaction: false",
+      "runtime_state.caller_type: Primary",
+      "customer statement: disputed transaction is a cancelled subscription charge"
+    ],
+    "reason_codes": [
+      "unrecognized_transaction",
+      "non_fraud_dispute",
+      "merchant_billing_error"
+    ]
+  },
+  "node_result.writeoff_decision": {
+    "summary": "Customer is disputing a non-recurring Domino's (DMNOS*DOMINOS) transaction for $42.99 CAD posted on June 15, 2026, classified as a non-fraud merchant billing error (cancelled subscription charge not processed). Transaction is under $50 and appears on TSYS as a posted retail purchase with credential-on-file. Eligible for Smart Disputes write-off pathway per CCE0001 Write-off Guidelines.",
+    "outcome": "tsys_smart_dispute_writeoff",
+    "evidence_refs": [
+      "runtime_state.node_result.step_5: non_fraud_dispute, merchant_billing_error classification",
+      "runtime_state.transaction_amount: 42.99",
+      "runtime_state.transaction_status: posted",
+      "runtime_state.recurring_transaction: false",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.card_product: Credit Card",
+      "runtime_state.transaction_date: 2026-06-15",
+      "CCE0001 Write-off Guidelines: non-fraud MasterCard transactions under $50 on TSYS, not recurring, eligible for Smart Disputes automatic write-off"
+    ],
+    "reason_codes": [
+      "non_fraud_dispute",
+      "merchant_billing_error",
+      "under_50_threshold",
+      "non_recurring_transaction",
+      "tsys_mastercard_eligible"
+    ]
+  },
+  "writeoff_completed": true,
+  "claim_reference": "SD-p02_incorrect_details_then_writeoff",
+  "writeoff_type": "tsys_smart_dispute_writeoff",
+  "node_result.tsys_writeoff": {
+    "summary": "Smart Disputes claim created and qualified for automatic write-off. Transaction: DMNOS*DOMINOS $42.99 CAD posted June 15, 2026. Non-fraud, non-recurring retail purchase under $50 threshold, eligible for TSYS Smart Disputes automatic write-off per CCE0001 Write-off Guidelines. Claim Reference: SD-p02_incorrect_details_then_writeoff.",
+    "evidence_refs": [
+      "check_dispute_eligibility result: eligible true, existing_claim false",
+      "complete_smart_dispute_writeoff result: created true, qualified true, claim_reference SD-p02_incorrect_details_then_writeoff",
+      "runtime_state.transaction_amount: 42.99",
+      "runtime_state.transaction_merchant: DMNOS*DOMINOS",
+      "runtime_state.transaction_date: 2026-06-15",
+      "runtime_state.card_network: Mastercard",
+      "runtime_state.processing_system: TSYS",
+      "runtime_state.recurring_transaction: false",
+      "runtime_state.node_result.step_5: non_fraud_dispute, merchant_billing_error",
+      "runtime_state.node_result.writeoff_decision: tsys_smart_dispute_writeoff outcome",
+      "CCE0001 Write-off Guidelines: non-fraud MasterCard transactions less than $50, non-recurring, on TSYS eligible for Smart Disputes automatic write-off"
+    ],
+    "reason_codes": [
+      "non_fraud_dispute",
+      "merchant_billing_error",
+      "under_50_threshold",
+      "non_recurring_transaction",
+      "tsys_mastercard_eligible",
+      "smart_dispute_writeoff_completed"
+    ]
+  }
+}

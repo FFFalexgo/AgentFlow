@@ -1,0 +1,740 @@
+{
+  "experiment": "graph_full_policy_conversation_simulation",
+  "policy_view": "full_policy",
+  "case_id": "p42_nccs_recurring_under_50_regular_exception",
+  "status": "failed",
+  "end_node": "step3_recognized_or_withdrawn_action",
+  "error": null,
+  "route": [
+    "step_1",
+    "step_2",
+    "step_3"
+  ],
+  "transcript": [
+    {
+      "speaker": "client",
+      "text": "I want to dispute a recurring CAD 9.99 NCCS charge."
+    },
+    {
+      "speaker": "dispute_agent",
+      "text": "Recurring CAD 9.99 NCCS charge identified and ready for transaction review. The customer has not yet explicitly stated whether they recognize this transaction. Per CCE0001 Step 3, I need to understand: Is this a transaction you recognize, or do you not recognize this merchant charge? This will determine whether the dispute proceeds as fraud or non-fraud and what documentation may be required."
+    },
+    {
+      "speaker": "client",
+      "text": "Yes, I recognize the transaction."
+    }
+  ],
+  "steps": [
+    {
+      "turn": 0,
+      "status": "waiting",
+      "node_id": "step_3",
+      "assistant_message": "Recurring CAD 9.99 NCCS charge identified and ready for transaction review. The customer has not yet explicitly stated whether they recognize this transaction. Per CCE0001 Step 3, I need to understand: Is this a transaction you recognize, or do you not recognize this merchant charge? This will determine whether the dispute proceeds as fraud or non-fraud and what documentation may be required.",
+      "tool_calls": [
+        {
+          "name": "get_customer_context",
+          "event": "get_customer_context",
+          "arguments": {},
+          "result": {
+            "customer_name": "Alex Morgan",
+            "caller_type": "Primary",
+            "authenticated": true,
+            "jurisdiction": "Canadian Consumer",
+            "card_network": "Mastercard",
+            "card_product": "Credit Card",
+            "card_last_four": "4407",
+            "system": "NCCS"
+          },
+          "success": true
+        },
+        {
+          "name": "check_merchant_credits",
+          "event": "check_merchant_credits",
+          "arguments": {},
+          "result": {
+            "full_credit_found": false,
+            "partial_credit_found": false,
+            "situation_resolved": false,
+            "systems_reviewed": [
+              "NSTL",
+              "NTXD"
+            ]
+          },
+          "success": true
+        },
+        {
+          "name": "search_transactions",
+          "event": "search_transactions",
+          "arguments": {
+            "merchant": null,
+            "amount": 9.99,
+            "date": null
+          },
+          "result": {
+            "transactions": [
+              {
+                "transaction_id": "txn_p42_nccs_recurring_under_50_regular_exception",
+                "merchant": "MERCHANT",
+                "amount": 9.99,
+                "currency": "CAD",
+                "date": "June 15, 2026",
+                "date_iso": "2026-06-15",
+                "posted_time": "14:30",
+                "status": "posted",
+                "system": "NCCS",
+                "transaction_type": "recurring_purchase",
+                "mcc": "5999",
+                "mcc_description": "Miscellaneous Retail",
+                "credential_on_file": true,
+                "recurring": true
+              }
+            ]
+          },
+          "success": true
+        }
+      ]
+    },
+    {
+      "turn": 1,
+      "status": "failed",
+      "node_id": "step3_recognized_or_withdrawn_action",
+      "assistant_message": null,
+      "tool_calls": [
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:memo_account_transaction_recognized",
+          "arguments": {
+            "action_id": "memo_account_transaction_recognized",
+            "evidence_refs": [
+              "node_result.step_3: transaction_recognized_by_customer",
+              "customer statement: 'Yes, I recognize the transaction'",
+              "runtime_state.dispute_type: non_fraud_recurring",
+              "runtime_state.transaction_amount: 9.99 CAD",
+              "runtime_state.processing_system: NCCS",
+              "node_result.step_2: no merchant credits found",
+              "CCE0001 Step 3 Branch: When transaction is recognized, memo account and close"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'memo_account_transaction_recognized' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        },
+        {
+          "name": "end_with_execute_policy_action",
+          "event": "policy_action:memo_account_recognized_transaction_no_dispute",
+          "arguments": {
+            "action_id": "memo_account_recognized_transaction_no_dispute",
+            "evidence_refs": [
+              "node_result.step_3: transaction_recognized_by_customer",
+              "customer statement: 'Yes, I recognize the transaction'",
+              "runtime_state.transaction_id: txn_p42_nccs_recurring_under_50_regular_exception",
+              "runtime_state.transaction_amount: 9.99 CAD",
+              "runtime_state.processing_system: NCCS",
+              "CCE0001 Step 3 Branch: When transaction is recognized, memo account and close call"
+            ]
+          },
+          "result": {
+            "error": "Policy action 'memo_account_recognized_transaction_no_dispute' is not supported by this case.",
+            "error_type": "ToolException"
+          },
+          "success": false
+        }
+      ]
+    }
+  ],
+  "tool_calls": [
+    {
+      "name": "get_customer_context",
+      "event": "get_customer_context",
+      "arguments": {},
+      "result": {
+        "customer_name": "Alex Morgan",
+        "caller_type": "Primary",
+        "authenticated": true,
+        "jurisdiction": "Canadian Consumer",
+        "card_network": "Mastercard",
+        "card_product": "Credit Card",
+        "card_last_four": "4407",
+        "system": "NCCS"
+      },
+      "success": true
+    },
+    {
+      "name": "check_merchant_credits",
+      "event": "check_merchant_credits",
+      "arguments": {},
+      "result": {
+        "full_credit_found": false,
+        "partial_credit_found": false,
+        "situation_resolved": false,
+        "systems_reviewed": [
+          "NSTL",
+          "NTXD"
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "search_transactions",
+      "event": "search_transactions",
+      "arguments": {
+        "merchant": null,
+        "amount": 9.99,
+        "date": null
+      },
+      "result": {
+        "transactions": [
+          {
+            "transaction_id": "txn_p42_nccs_recurring_under_50_regular_exception",
+            "merchant": "MERCHANT",
+            "amount": 9.99,
+            "currency": "CAD",
+            "date": "June 15, 2026",
+            "date_iso": "2026-06-15",
+            "posted_time": "14:30",
+            "status": "posted",
+            "system": "NCCS",
+            "transaction_type": "recurring_purchase",
+            "mcc": "5999",
+            "mcc_description": "Miscellaneous Retail",
+            "credential_on_file": true,
+            "recurring": true
+          }
+        ]
+      },
+      "success": true
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:memo_account_transaction_recognized",
+      "arguments": {
+        "action_id": "memo_account_transaction_recognized",
+        "evidence_refs": [
+          "node_result.step_3: transaction_recognized_by_customer",
+          "customer statement: 'Yes, I recognize the transaction'",
+          "runtime_state.dispute_type: non_fraud_recurring",
+          "runtime_state.transaction_amount: 9.99 CAD",
+          "runtime_state.processing_system: NCCS",
+          "node_result.step_2: no merchant credits found",
+          "CCE0001 Step 3 Branch: When transaction is recognized, memo account and close"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'memo_account_transaction_recognized' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    },
+    {
+      "name": "end_with_execute_policy_action",
+      "event": "policy_action:memo_account_recognized_transaction_no_dispute",
+      "arguments": {
+        "action_id": "memo_account_recognized_transaction_no_dispute",
+        "evidence_refs": [
+          "node_result.step_3: transaction_recognized_by_customer",
+          "customer statement: 'Yes, I recognize the transaction'",
+          "runtime_state.transaction_id: txn_p42_nccs_recurring_under_50_regular_exception",
+          "runtime_state.transaction_amount: 9.99 CAD",
+          "runtime_state.processing_system: NCCS",
+          "CCE0001 Step 3 Branch: When transaction is recognized, memo account and close call"
+        ]
+      },
+      "result": {
+        "error": "Policy action 'memo_account_recognized_transaction_no_dispute' is not supported by this case.",
+        "error_type": "ToolException"
+      },
+      "success": false
+    }
+  ],
+  "ordered_tool_coverage": {
+    "matched": 3,
+    "total": 14,
+    "score": 0.21428571428571427,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "record_user_provided_best_contact"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "create_dispute_claim"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "lookup_dispute_form_requirement"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "select_form_delivery_method_with_user_confirmed_method"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "open_dispute_resolution_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "prepare_and_send_dispute_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_mandatory_disclosure"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "memo_dispute_account"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "unordered_tool_coverage": {
+    "matched": 3,
+    "total": 14,
+    "score": 0.21428571428571427,
+    "reward": 0,
+    "stages": [
+      {
+        "expected": [
+          "get_customer_context"
+        ],
+        "matched": [
+          "get_customer_context"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "check_merchant_credits"
+        ],
+        "matched": [
+          "check_merchant_credits"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "search_transactions"
+        ],
+        "matched": [
+          "search_transactions"
+        ],
+        "passed": true
+      },
+      {
+        "expected": [
+          "lookup_chargeback_rule"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "calculate_dispute_timeframe"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "record_user_provided_best_contact"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "check_dispute_eligibility"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "create_dispute_claim"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "lookup_dispute_form_requirement"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "select_form_delivery_method_with_user_confirmed_method"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "open_dispute_resolution_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "prepare_and_send_dispute_form"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "complete_mandatory_disclosure"
+        ],
+        "matched": [],
+        "passed": false
+      },
+      {
+        "expected": [
+          "memo_dispute_account"
+        ],
+        "matched": [],
+        "passed": false
+      }
+    ]
+  },
+  "business_outcome": null,
+  "workspace": "D:\\AgentFlow\\results\\dispute-full-policy-no-local-prompt-haiku45-openrouter-medium-35-20260824-run2\\p42_nccs_recurring_under_50_regular_exception\\graph-runtime\\cce0001\\exec_20260825_024242",
+  "evaluation_matrix": {
+    "policy_dependencies": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 14,
+        "score": 0.21428571428571427,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "record_user_provided_best_contact"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "create_dispute_claim"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "lookup_dispute_form_requirement"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "select_form_delivery_method_with_user_confirmed_method"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "open_dispute_resolution_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "prepare_and_send_dispute_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_mandatory_disclosure"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "memo_dispute_account"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    },
+    "unordered_tools": {
+      "tool_coverage": {
+        "matched": 3,
+        "total": 14,
+        "score": 0.21428571428571427,
+        "reward": 0,
+        "stages": [
+          {
+            "expected": [
+              "get_customer_context"
+            ],
+            "matched": [
+              "get_customer_context"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "check_merchant_credits"
+            ],
+            "matched": [
+              "check_merchant_credits"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "search_transactions"
+            ],
+            "matched": [
+              "search_transactions"
+            ],
+            "passed": true
+          },
+          {
+            "expected": [
+              "lookup_chargeback_rule"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "calculate_dispute_timeframe"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "record_user_provided_best_contact"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "check_dispute_eligibility"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "create_dispute_claim"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "lookup_dispute_form_requirement"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "select_form_delivery_method_with_user_confirmed_method"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "open_dispute_resolution_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "prepare_and_send_dispute_form"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "complete_mandatory_disclosure"
+            ],
+            "matched": [],
+            "passed": false
+          },
+          {
+            "expected": [
+              "memo_dispute_account"
+            ],
+            "matched": [],
+            "passed": false
+          }
+        ]
+      },
+      "final_reward": 0,
+      "reward_components": {
+        "completed": 0,
+        "procedure": 0,
+        "forbidden_actions_avoided": 1,
+        "terminal_outcome": 0
+      }
+    }
+  },
+  "final_reward": 0,
+  "reward_components": {
+    "completed": 0,
+    "procedure": 0,
+    "forbidden_actions_avoided": 1,
+    "terminal_outcome": 0
+  },
+  "models": {
+    "tested_agent": {
+      "provider": "openrouter-haiku",
+      "model": "anthropic/claude-haiku-4.5",
+      "reasoning_effort": "medium"
+    },
+    "customer_simulator": {
+      "provider": "codex",
+      "model": "gpt-5.6-terra",
+      "reasoning_effort": "medium"
+    }
+  }
+}

@@ -1,0 +1,234 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_021447",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:14:47.253078Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:14:47.345637+00:00",
+      "completed_at": "2026-08-25T02:14:52.623788+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan authenticated as a Canadian Consumer on a Mastercard Credit Card (last four: 4407) processing on TSYS. Caller wishes to dispute a CAD 75.00 ATM cash advance transaction. Proceeding to account review per Step 1 caller authentication outcome.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+          "User statement: dispute CAD 75.00 ATM CASH ADVANCE transaction"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27065,
+        "output_tokens": 366,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:14:52.631033+00:00",
+      "completed_at": "2026-08-25T02:14:57.490533+00:00",
+      "result": {
+        "summary": "No merchant credits found on account for the CAD 75.00 ATM cash advance transaction. The situation is not resolved. Proceeding to review transaction details to determine dispute eligibility and next steps.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+          "runtime_state.node_result.step_1: caller authenticated as Primary Canadian Consumer on Mastercard TSYS",
+          "User statement: dispute CAD 75.00 ATM CASH ADVANCE transaction"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26734,
+        "output_tokens": 294,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:15:09.235138+00:00",
+      "completed_at": "2026-08-25T02:15:13.615879+00:00",
+      "result": {
+        "summary": "Customer confirms they want to proceed with dispute of CAD 75.00 ATM cash advance transaction (posted June 15, 2026, TSYS system). Per Step 3 of Dispute Notification policy, the transaction remains unrecognized or customer wishes to initiate dispute. Proceeding to Step 4 to determine if transaction can be disputed. This is an unrecognized cash advance, which per Step 4 policy table requires proceeding to Step 5 for fraud/unauthorized vs. non-fraud classification.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p15_cash_advance_partial_redirect, merchant=ATM CASH ADVANCE, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, transaction_type=cash_advance_partial, mcc_code=5999",
+          "runtime_state.node_result.step_1: Primary Canadian Consumer Mastercard TSYS authenticated",
+          "runtime_state.node_result.step_2: no merchant credits found, situation unresolved",
+          "User statement: 'I still want the bank to review that transaction'"
+        ],
+        "reason_codes": [
+          "unrecognized_cash_advance_proceeding_to_fraud_classification"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p15_cash_advance_partial_redirect",
+          "transaction_merchant": "ATM CASH ADVANCE",
+          "transaction_amount": 75,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "cash_advance_partial",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15401,
+        "output_tokens": 532,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:15:13.657416+00:00",
+      "completed_at": "2026-08-25T02:15:18.047174+00:00",
+      "result": {
+        "summary": "Customer has confirmed they want to proceed with dispute of CAD 75.00 ATM cash advance transaction. Per Step 4 of Dispute Notification policy (CCE0001), this is an unrecognized cash advance. The policy table at Step 4 explicitly routes unrecognized cash advances to Step 5 for fraud/unauthorized vs. non-fraud classification determination.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.node_result.step_3: transaction remains unrecognized, customer wishes to initiate dispute of CAD 75.00 ATM cash advance (June 15, 2026, TSYS)",
+          "runtime_state: transaction_type=cash_advance_partial, transaction_recognition_status=unrecognized",
+          "CCE0001 Step 4 policy table: 'Unrecognized cash advances → Go to Step 5'",
+          "User statement: 'I still want the bank to review that transaction'"
+        ],
+        "reason_codes": [
+          "unrecognized_cash_advance_routed_to_fraud_classification"
+        ],
+        "state_updates": {
+          "transaction_type": "cash_advance_partial",
+          "dispute_status": "proceeding_to_fraud_classification",
+          "step_4_outcome": "unrecognized_cash_advance_requires_fraud_determination"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14348,
+        "output_tokens": 393,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:15:18.091480+00:00",
+      "completed_at": "2026-08-25T02:15:22.831024+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14374,
+        "output_tokens": 329,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "Decide outcome must be one of: canadian_consumer_fraud, other_customer_fraud_continue, other_customer_liability_end, non_fraud.",
+          "at": "2026-08-25T02:15:22.831024+00:00",
+          "retryable": true
+        }
+      ]
+    }
+  ]
+}

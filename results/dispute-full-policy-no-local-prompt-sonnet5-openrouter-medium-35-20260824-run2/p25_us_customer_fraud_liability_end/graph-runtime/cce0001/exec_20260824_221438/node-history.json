@@ -1,0 +1,290 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_221438",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T22:14:39.024582Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:14:39.447652+00:00",
+      "completed_at": "2026-08-24T22:14:49.179240+00:00",
+      "result": {
+        "summary": "Caller is authenticated as the Primary accountholder (US Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 authentication table, Primary caller type proceeds to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=US Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "US Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38224,
+        "output_tokens": 344,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:14:49.191594+00:00",
+      "completed_at": "2026-08-24T22:14:57.825184+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS for account activity: no full or partial merchant credits were found on the account, so the dispute remains unresolved. Proceeding to transaction review.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37797,
+        "output_tokens": 246,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:14:57.861330+00:00",
+      "completed_at": "2026-08-24T22:15:28.012540+00:00",
+      "result": {
+        "summary": "Customer, a US Consumer Primary cardholder, states card details were knowingly shared with the merchant (credential-on-file) for the disputed purchase, but the customer still wishes to dispute the transaction (not a recognition/withdrawal of the dispute). Per Step 3 branch, since the customer still wishes to initiate a dispute, we proceed to disputability review (Step 4/5) rather than closing as recognized. Transaction located on TSYS: $75.00 retail purchase (MCC 5999 - Miscellaneous Retail), posted June 15, 2026, credential-on-file confirmed, non-recurring.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p25_us_customer_fraud_liability_end, merchant=MERCHANT, amount=75.00, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true, recurring=false",
+          "conversation: customer states 'card details I knowingly shared' and is disputing the purchase",
+          "node_result.step_2: no merchant credit found, situation unresolved"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "credential_on_file_present",
+          "non_fraud_indicator"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p25_us_customer_fraud_liability_end",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 4,
+        "tool_call_counts": {
+          "search_transactions": 3
+        },
+        "input_tokens": 83809,
+        "output_tokens": 1658,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:15:28.059048+00:00",
+      "completed_at": "2026-08-24T22:15:34.361748+00:00",
+      "result": {
+        "summary": "The disputed transaction is a standard $75.00 retail purchase (MCC 5999 - Miscellaneous Retail) with no match to any special category in Step 4's table (not BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, or reposted transaction, and no payment posting issue). Since the customer knowingly shared card details (credential-on-file) but still wishes to dispute, and it falls under 'any other transactions,' proceed to Step 5 fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.mcc_code",
+          "runtime_state.mcc_description",
+          "runtime_state.transaction_type",
+          "runtime_state.credential_on_file"
+        ],
+        "reason_codes": [
+          "no_special_category_match",
+          "standard_retail_purchase"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19811,
+        "output_tokens": 487,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T22:15:34.403633+00:00",
+      "completed_at": "2026-08-24T22:15:44.695184+00:00",
+      "result": {
+        "summary": "Customer is a US Consumer (not Canadian Consumer), so the 'all other customers' row of Step 5 applies. The customer states they knowingly shared their card details with the merchant, which constitutes knowing compromise of card confidentiality. Per policy, when the customer knowingly compromised confidentiality of the card, liability is determined against continuing the fraud investigation path; the outcome is to advise the customer of the liability outcome and close by asking if they have further questions.",
+        "outcome": "other_customer_liability_end",
+        "evidence_refs": [
+          "conversation: customer states 'card details I knowingly shared'",
+          "node_result.step_4",
+          "runtime_state.jurisdiction",
+          "runtime_state.credential_on_file"
+        ],
+        "reason_codes": [
+          "us_consumer_not_canadian",
+          "customer_knowingly_compromised_card_confidentiality",
+          "liability_review_ends"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud"
+        }
+      },
+      "next_nodes": [
+        "step5_other_customer_liability_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19790,
+        "output_tokens": 813,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step5_other_customer_liability_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T22:15:44.734575+00:00",
+      "completed_at": "2026-08-24T22:15:56.446603+00:00",
+      "result": {
+        "summary": "Since the customer (US Consumer, not Canadian Consumer) knowingly shared their card details/confidentiality with the merchant, per Step 5 'all other customers' liability determination, the transaction cannot proceed as an unauthorized/fraud dispute on this basis. The customer was advised of this liability outcome and the call was closed by asking if they had any further questions. No further investigation or chargeback claim was opened. Action completed via policy tool.",
+        "evidence_refs": [
+          "node_result.step_5",
+          "node_result.step_4",
+          "conversation: customer states card details were knowingly shared with merchant",
+          "runtime_state.jurisdiction",
+          "runtime_state.credential_on_file",
+          "end_with_execute_policy_action: action_id=advise_customer_liability_outcome_close_no_dispute, completed=true"
+        ],
+        "reason_codes": [
+          "us_consumer_not_canadian",
+          "customer_knowingly_compromised_card_confidentiality",
+          "liability_review_ends",
+          "policy_action_executed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 40724,
+        "output_tokens": 638,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

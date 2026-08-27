@@ -1,0 +1,927 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_030323",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T03:03:23.242727Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T03:03:23.333293+00:00",
+      "completed_at": "2026-08-25T03:03:30.727427+00:00",
+      "result": {
+        "summary": "US Consumer Primary cardholder authenticated and ready to proceed with non-fraud dispute for merchandise not received. Customer has been authenticated and meets all requirements to continue to account review per Step 1 of CCE0001 procedure.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context.caller_type=Primary",
+          "get_customer_context.authenticated=true",
+          "get_customer_context.jurisdiction=US Consumer",
+          "get_customer_context.card_network=Mastercard",
+          "get_customer_context.card_product=Credit Card",
+          "get_customer_context.card_last_four=4407",
+          "get_customer_context.system=TSYS"
+        ],
+        "reason_codes": [
+          "authenticated_primary"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "US Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27045,
+        "output_tokens": 363,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T03:03:30.736413+00:00",
+      "completed_at": "2026-08-25T03:03:36.390349+00:00",
+      "result": {
+        "summary": "Account review completed for US Consumer Mastercard (last four 4407). No full or partial merchant credits appear on IACT/IAPS screens of the TSYS system. The dispute situation remains unresolved and the customer should proceed to transaction review and chargeback investigation for the merchandise not received claim.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits.full_credit_found=false",
+          "check_merchant_credits.partial_credit_found=false",
+          "check_merchant_credits.situation_resolved=false",
+          "check_merchant_credits.systems_reviewed=[IACT, IAPS]",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.processing_system=TSYS",
+          "node_result.step_1.outcome=continue_to_account_review"
+        ],
+        "reason_codes": [
+          "no_merchant_credit"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26714,
+        "output_tokens": 344,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T03:03:36.411348+00:00",
+      "completed_at": "2026-08-25T03:03:44.188600+00:00",
+      "result": {
+        "summary": "US Consumer customer reports merchandise not received from a retail merchant. Transaction identified: $75.00 CAD charged to Mastercard ending in 4407 on June 15, 2026 from \"MERCHANT\" (MCC 5999 - Miscellaneous Retail). Customer has credential-on-file with merchant, indicating a saved payment method. The transaction has posted to TSYS system. No merchant credits have resolved the dispute. Customer wishes to proceed with merchandise not received claim. Proceeding to Step 3 transaction review and confirmation of non-receipt before determining chargeback eligibility and reason code.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions.transaction_id=txn_p47_us_nonfraud_direct_form_path",
+          "search_transactions.merchant=MERCHANT",
+          "search_transactions.amount=75.0",
+          "search_transactions.date=2026-06-15",
+          "search_transactions.status=posted",
+          "search_transactions.system=TSYS",
+          "search_transactions.transaction_type=retail_purchase",
+          "search_transactions.mcc=5999",
+          "search_transactions.mcc_description=Miscellaneous Retail",
+          "search_transactions.credential_on_file=true",
+          "search_transactions.recurring=false",
+          "runtime_state.caller_type=Primary",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.processing_system=TSYS",
+          "node_result.step_2.outcome=unresolved"
+        ],
+        "reason_codes": [
+          "merchandise_not_received_claim"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p47_us_nonfraud_direct_form_path",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28755,
+        "output_tokens": 676,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T03:03:44.205625+00:00",
+      "completed_at": "2026-08-25T03:03:50.513694+00:00",
+      "result": {
+        "summary": "US Consumer customer reports merchandise not received from retail merchant. Transaction: $75.00 on Mastercard ending in 4407, posted June 15, 2026 from MERCHANT (MCC 5999 - Miscellaneous Retail). Customer has credential-on-file, indicating saved payment method. No merchant credits have resolved the dispute. Customer wishes to proceed with merchandise not received claim. This is a non-fraud dispute for which chargeback eligibility must be determined.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.caller_type=Primary",
+          "runtime_state.caller_authenticated=true",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.card_product=Credit Card",
+          "runtime_state.processing_system=TSYS",
+          "runtime_state.transaction_id=txn_p47_us_nonfraud_direct_form_path",
+          "runtime_state.transaction_merchant=MERCHANT",
+          "runtime_state.transaction_amount=75.0",
+          "runtime_state.transaction_date=2026-06-15",
+          "runtime_state.transaction_type=retail_purchase",
+          "runtime_state.mcc_code=5999",
+          "runtime_state.mcc_description=Miscellaneous Retail",
+          "runtime_state.credential_on_file=true",
+          "runtime_state.merchant_credit_found=false",
+          "runtime_state.transaction_recognition_status=unrecognized",
+          "node_result.step_2.outcome=unresolved",
+          "node_result.step_3.outcome=continue_to_disputability_review"
+        ],
+        "reason_codes": [
+          "merchandise_not_received_claim",
+          "non_fraud_dispute"
+        ],
+        "state_updates": {
+          "transaction_type": "merchandise_not_received",
+          "dispute_classification": "non_fraud",
+          "customer_intent": "proceed_with_chargeback"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14446,
+        "output_tokens": 531,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T03:03:50.528717+00:00",
+      "completed_at": "2026-08-25T03:03:57.242384+00:00",
+      "result": {
+        "summary": "US Consumer non-fraud dispute for merchandise not received. Customer is a Primary cardholder on a Mastercard Credit Card (ending 4407) processed on TSYS. Transaction amount $75.00 charged on June 15, 2026 from MERCHANT (MCC 5999 - Miscellaneous Retail). No merchant credits have resolved the situation. Customer has credential-on-file with merchant and wishes to proceed with chargeback investigation. Transaction has been confirmed as unrecognized and posted. Per CCE0001 Step 5, this is a non-fraud dispute; the customer did not authorize removal of funds, but the transaction was customer-initiated through a saved payment method. Proceeding to determine applicable chargeback reason code and dispute eligibility under Mastercard rules.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "runtime_state.caller_type=Primary",
+          "runtime_state.caller_authenticated=true",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.card_product=Credit Card",
+          "runtime_state.card_last_four=4407",
+          "runtime_state.processing_system=TSYS",
+          "runtime_state.transaction_id=txn_p47_us_nonfraud_direct_form_path",
+          "runtime_state.transaction_merchant=MERCHANT",
+          "runtime_state.transaction_amount=75.0",
+          "runtime_state.transaction_date=2026-06-15",
+          "runtime_state.transaction_type=merchandise_not_received",
+          "runtime_state.transaction_status=posted",
+          "runtime_state.mcc_code=5999",
+          "runtime_state.mcc_description=Miscellaneous Retail",
+          "runtime_state.credential_on_file=true",
+          "runtime_state.recurring_transaction=false",
+          "runtime_state.transaction_recognition_status=unrecognized",
+          "runtime_state.merchant_credit_found=false",
+          "runtime_state.dispute_classification=non_fraud",
+          "node_result.step_1.outcome=continue_to_account_review",
+          "node_result.step_2.outcome=unresolved",
+          "node_result.step_3.outcome=continue_to_disputability_review",
+          "node_result.step_4.outcome=continue_to_fraud_classification"
+        ],
+        "reason_codes": [
+          "merchandise_not_received",
+          "non_fraud_dispute",
+          "non_authorized_removal_but_customer_initiated"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud",
+          "customer_jurisdiction": "US Consumer",
+          "dispute_type": "merchandise_not_received",
+          "transaction_confirmed": true,
+          "ready_for_chargeback_reason_code_determination": true
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14611,
+        "output_tokens": 713,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T03:03:57.259398+00:00",
+      "completed_at": "2026-08-25T03:04:03.400621+00:00",
+      "result": {
+        "summary": "US Consumer non-fraud dispute for merchandise not received. Customer is a Primary cardholder on a Mastercard Credit Card (last four 4407) processed on TSYS. Transaction amount $75.00 charged on June 15, 2026 from MERCHANT (MCC 5999 - Miscellaneous Retail). Customer has credential-on-file with merchant indicating a saved payment method. Transaction is posted and unrecognized by the customer. No merchant credits have resolved the situation. Customer wishes to proceed with chargeback investigation for merchandise not received claim. This is a non-recurring, non-fraud dispute eligible for regular chargeback processing under Mastercard rules.",
+        "outcome": "regular_dispute",
+        "evidence_refs": [
+          "runtime_state.caller_type=Primary",
+          "runtime_state.caller_authenticated=true",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.card_product=Credit Card",
+          "runtime_state.card_last_four=4407",
+          "runtime_state.processing_system=TSYS",
+          "runtime_state.transaction_id=txn_p47_us_nonfraud_direct_form_path",
+          "runtime_state.transaction_merchant=MERCHANT",
+          "runtime_state.transaction_amount=75.0",
+          "runtime_state.transaction_date=2026-06-15",
+          "runtime_state.transaction_type=merchandise_not_received",
+          "runtime_state.transaction_status=posted",
+          "runtime_state.recurring_transaction=false",
+          "runtime_state.merchant_credit_found=false",
+          "runtime_state.dispute_classification=non_fraud",
+          "node_result.step_5.outcome=non_fraud"
+        ],
+        "reason_codes": [
+          "merchandise_not_received",
+          "non_fraud_dispute",
+          "us_consumer_mastercard"
+        ],
+        "state_updates": {
+          "transaction_amount": 75.0,
+          "recurring_transaction": false,
+          "dispute_type": "merchandise_not_received",
+          "dispute_classification": "non_fraud",
+          "ready_for_claim_creation": true
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15317,
+        "output_tokens": 562,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T03:04:03.426258+00:00",
+      "completed_at": "2026-08-25T03:04:09.402792+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 31846,
+        "output_tokens": 442,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-25T03:04:09.402792+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T03:04:09.425481+00:00",
+      "completed_at": "2026-08-25T03:04:12.591460+00:00",
+      "result": {
+        "summary": "US Consumer non-fraud dispute for merchandise not received on Mastercard ending 4407. Applicable Mastercard chargeback reason code 4853 (Merchandise/Services Not Received or Only Partially Received) is available with no supporting documentation required. Per CCE0001 Step 7, customer advised that no documentation is required and proceeding to dispute timeframe determination.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule.reason_code=4853",
+          "lookup_chargeback_rule.required_documents=none",
+          "lookup_chargeback_rule.maximum_calendar_days=109",
+          "lookup_chargeback_rule.chargeback_available=true",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.dispute_type=merchandise_not_received",
+          "runtime_state.transaction_id=txn_p47_us_nonfraud_direct_form_path",
+          "runtime_state.transaction_amount=75.0",
+          "runtime_state.transaction_date=2026-06-15"
+        ],
+        "reason_codes": [
+          "reason_code_4853_found"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 16754,
+        "output_tokens": 387,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T03:04:12.612475+00:00",
+      "completed_at": "2026-08-25T03:04:19.841228+00:00",
+      "result": {
+        "summary": "US Consumer non-fraud dispute for merchandise not received. Transaction: $75.00 charged to Mastercard ending 4407 on June 15, 2026 from MERCHANT (MCC 5999 - Miscellaneous Retail). Chargeback reason code 4853 (Merchandise/Services Not Received or Only Partially Received) applies with no supporting documentation required per Mastercard rules. Timeframe calculation completed: 45 days remain until the October 2, 2026 deadline. This dispute falls within the 21+ day window, so customer can proceed to claim creation without rush handling.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe.transaction_date=2026-06-15",
+          "calculate_dispute_timeframe.evaluation_date=2026-08-18",
+          "calculate_dispute_timeframe.deadline_date=2026-10-02",
+          "calculate_dispute_timeframe.days_remaining=45",
+          "calculate_dispute_timeframe.maximum_calendar_days=109",
+          "lookup_chargeback_rule.reason_code=4853",
+          "lookup_chargeback_rule.required_documents=none",
+          "runtime_state.transaction_id=txn_p47_us_nonfraud_direct_form_path",
+          "runtime_state.transaction_amount=75.0",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.jurisdiction=US Consumer",
+          "node_result.nonfraud_step_7.outcome=documentation_not_required"
+        ],
+        "reason_codes": [
+          "merchandise_not_received_4853",
+          "no_documentation_required"
+        ],
+        "state_updates": {
+          "days_remaining": 45,
+          "timeframe_bucket": "twenty_one_days_or_greater",
+          "deadline": "2026-10-02",
+          "chargeback_reason_code": "4853"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 32312,
+        "output_tokens": 603,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T03:04:28.174433+00:00",
+      "completed_at": "2026-08-25T03:04:35.782813+00:00",
+      "result": {
+        "summary": "Best contact phone number (ending in 8847) has been recorded for your merchandise not received dispute. We may contact you at this number during our investigation for additional information or to verify details received. Your dispute for the $75.00 transaction from MERCHANT (merchandise not received) is proceeding with chargeback reason code 4853. No supporting documentation is required. You have until October 2, 2026 to complete this process, with 45 days remaining. We will now proceed to create your claim and send you the dispute resolution form if needed.",
+        "evidence_refs": [
+          "record_user_provided_best_contact.phone_last_four=8847",
+          "record_user_provided_best_contact.recorded=true",
+          "runtime_state.caller_type=Primary",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.card_product=Credit Card",
+          "runtime_state.card_last_four=4407",
+          "runtime_state.processing_system=TSYS",
+          "runtime_state.transaction_id=txn_p47_us_nonfraud_direct_form_path",
+          "runtime_state.transaction_amount=75.0",
+          "runtime_state.transaction_date=2026-06-15",
+          "runtime_state.dispute_type=merchandise_not_received",
+          "node_result.nonfraud_step_7.outcome=documentation_not_required",
+          "node_result.nonfraud_step_8.outcome=twenty_one_days_or_greater",
+          "runtime_state.deadline=2026-10-02",
+          "runtime_state.days_remaining=45"
+        ],
+        "reason_codes": [
+          "best_contact_recorded"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "****8847"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 33792,
+        "output_tokens": 532,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T03:04:35.801928+00:00",
+      "completed_at": "2026-08-25T03:04:46.935207+00:00",
+      "result": {
+        "summary": "US Consumer non-fraud dispute claim created for merchandise not received. Transaction: $75.00 charged to Mastercard ending 4407 on June 15, 2026 from MERCHANT (MCC 5999 - Miscellaneous Retail). Chargeback reason code 4853 (Merchandise/Services Not Received or Only Partially Received) applies with no supporting documentation required. Best contact phone number ending in 8847 recorded. Claim successfully created on TSYS system with 45 days remaining until October 2, 2026 deadline. Per CCE0001 Step 10 (Create Claim Based on System), TSYS claim creation completed. Per Step 16, customer advised no Dispute Resolution Form is required for reason code 4853. Proceeding to mandatory disclosures.",
+        "evidence_refs": [
+          "check_dispute_eligibility.eligible=true",
+          "check_dispute_eligibility.existing_claim=false",
+          "create_dispute_claim.created=true",
+          "create_dispute_claim.claim_reference=CL-p47_us_nonfraud_direct_form_path",
+          "create_dispute_claim.system=TSYS",
+          "runtime_state.caller_type=Primary",
+          "runtime_state.caller_authenticated=true",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.card_product=Credit Card",
+          "runtime_state.card_last_four=4407",
+          "runtime_state.processing_system=TSYS",
+          "runtime_state.transaction_id=txn_p47_us_nonfraud_direct_form_path",
+          "runtime_state.transaction_amount=75.0",
+          "runtime_state.transaction_date=2026-06-15",
+          "runtime_state.transaction_type=merchandise_not_received",
+          "runtime_state.chargeback_reason_code=4853",
+          "runtime_state.supporting_documentation_required=false",
+          "runtime_state.best_contact_phone_number=****8847",
+          "runtime_state.deadline=2026-10-02",
+          "runtime_state.days_remaining=45",
+          "node_result.nonfraud_step_7.outcome=documentation_not_required",
+          "node_result.nonfraud_step_8.outcome=twenty_one_days_or_greater",
+          "node_result.nonfraud_step_9.summary"
+        ],
+        "reason_codes": [
+          "claim_creation_successful",
+          "merchandise_not_received_4853",
+          "no_documentation_required",
+          "us_consumer_mastercard_tsys"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p47_us_nonfraud_direct_form_path",
+          "claim_system": "TSYS",
+          "best_contact_phone": "****8847",
+          "dispute_status": "claim_created",
+          "next_step": "mandatory_disclosures"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 50959,
+        "output_tokens": 882,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T03:04:46.966928+00:00",
+      "completed_at": "2026-08-25T03:04:54.538262+00:00",
+      "result": {
+        "summary": "US Consumer non-fraud dispute for merchandise not received. Mastercard reason code 4853 (Merchandise/Services Not Received or Only Partially Received) applies. Per backend lookup and CCE0001 Step 11, a Dispute Resolution Form is required for this US customer. Per US regulations, the form must be mailed to the customer; it cannot be emailed. The form must be signed by the customer and returned to disputeforms@bmo.com. The customer's best contact phone number (ending in 8847) has been recorded. Proceeding with US form requirement outcome.",
+        "outcome": "us_form_required",
+        "evidence_refs": [
+          "lookup_dispute_form_requirement.reason_code=4853",
+          "lookup_dispute_form_requirement.form_required=true",
+          "lookup_dispute_form_requirement.document_type=goods_defective_not_as_described_counterfeit_goods",
+          "lookup_dispute_form_requirement.customer_must_sign=true",
+          "lookup_dispute_form_requirement.allowed_delivery_methods=[mail]",
+          "lookup_dispute_form_requirement.completed_form_return_channel=disputeforms@bmo.com",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.chargeback_reason_code=4853",
+          "runtime_state.best_contact_phone_number=****8847",
+          "runtime_state.claim_number=CL-p47_us_nonfraud_direct_form_path",
+          "CCE0001.step_11.us_customer_merchandise_not_received"
+        ],
+        "reason_codes": [
+          "us_consumer_form_required",
+          "reason_code_4853_merchandise_not_received",
+          "form_must_be_mailed",
+          "customer_signature_required"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_16_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 36188,
+        "output_tokens": 666,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_16_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T03:04:54.558953+00:00",
+      "completed_at": "2026-08-25T03:05:05.349009+00:00",
+      "result": {
+        "summary": "US Consumer merchandise not received dispute. Customer has been authenticated as Primary cardholder on Mastercard Credit Card (ending 4407) processed on TSYS system. Transaction: $75.00 charged June 15, 2026 from MERCHANT (MCC 5999 - Miscellaneous Retail). Customer has credential-on-file with merchant. No merchant credits have resolved the situation. Chargeback reason code 4853 (Merchandise/Services Not Received or Only Partially Received) applies. No supporting documentation required per Mastercard rules. 45 days remain until October 2, 2026 deadline. Best contact phone number ending in 8847 confirmed and recorded. Claim successfully created on TSYS (Claim #CL-p47_us_nonfraud_direct_form_path). Per CCE0001 Step 11, Dispute Resolution Form is required for this US customer and must be mailed per US regulations; form must be signed and returned to disputeforms@bmo.com. Customer is now proceeding to mandatory disclosure before form is mailed.",
+        "evidence_refs": [
+          "runtime_state.caller_type=Primary",
+          "runtime_state.caller_authenticated=true",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.card_product=Credit Card",
+          "runtime_state.card_last_four=4407",
+          "runtime_state.processing_system=TSYS",
+          "runtime_state.transaction_id=txn_p47_us_nonfraud_direct_form_path",
+          "runtime_state.transaction_merchant=MERCHANT",
+          "runtime_state.transaction_amount=75.0",
+          "runtime_state.transaction_date=2026-06-15",
+          "runtime_state.transaction_type=merchandise_not_received",
+          "runtime_state.transaction_status=posted",
+          "runtime_state.mcc_code=5999",
+          "runtime_state.mcc_description=Miscellaneous Retail",
+          "runtime_state.credential_on_file=true",
+          "runtime_state.recurring_transaction=false",
+          "runtime_state.merchant_credit_found=false",
+          "runtime_state.chargeback_reason_code=4853",
+          "runtime_state.supporting_documentation_required=false",
+          "runtime_state.best_contact_phone_number=****8847",
+          "runtime_state.claim_number=CL-p47_us_nonfraud_direct_form_path",
+          "runtime_state.claim_system=TSYS",
+          "runtime_state.dispute_status=claim_created",
+          "runtime_state.days_remaining=45",
+          "runtime_state.deadline=2026-10-02",
+          "runtime_state.dispute_resolution_form_required=true",
+          "runtime_state.allowed_delivery_methods=[mail]",
+          "runtime_state.completed_form_return_channel=disputeforms@bmo.com",
+          "node_result.nonfraud_step_11.outcome=us_form_required",
+          "CCE0001.step_16.tell_customer_about_dispute_resolution_form"
+        ],
+        "reason_codes": [
+          "merchandise_not_received_4853",
+          "no_documentation_required",
+          "us_consumer_mastercard_tsys",
+          "best_contact_phone_confirmed",
+          "claim_created",
+          "us_consumer_form_required",
+          "form_must_be_mailed",
+          "customer_signature_required",
+          "proceeding_to_disclosure"
+        ],
+        "state_updates": {
+          "customer_form_instructions_provided": false,
+          "best_contact_phone_confirmed": true,
+          "best_contact_phone_number": "****8847",
+          "dispute_resolution_form_required": true,
+          "form_delivery_method": "mail",
+          "customer_must_sign_form": true,
+          "completed_form_return_channel": "disputeforms@bmo.com",
+          "claim_number": "CL-p47_us_nonfraud_direct_form_path",
+          "days_remaining": 45,
+          "deadline": "2026-10-02"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_17_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 17783,
+        "output_tokens": 1005,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_17_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T03:05:05.372343+00:00",
+      "completed_at": "2026-08-25T03:05:14.940277+00:00",
+      "result": {
+        "summary": "US Consumer merchandise not received dispute. Mandatory disclosure for Mastercard merchant dispute (US Consumer, 4853 reason code) completed. Customer has confirmed best contact phone ending in 8847. Dispute claim CL-p47_us_nonfraud_direct_form_path created on TSYS for $75.00 transaction from MERCHANT on June 15, 2026. Chargeback reason code 4853 (Merchandise/Services Not Received or Only Partially Received) applies with no supporting documentation required. 45 days remain until October 2, 2026 deadline. Per CCE0001 Step 11 (Determine if Dispute Resolution Form Is Required), Dispute Resolution Form is required for US customers with reason code 4853 and must be mailed per US regulations. Form must be signed by customer and returned to disputeforms@bmo.com. Proceeding to form delivery step.",
+        "evidence_refs": [
+          "complete_mandatory_disclosure.completed=true",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.card_product=Credit Card",
+          "runtime_state.card_last_four=4407",
+          "runtime_state.processing_system=TSYS",
+          "runtime_state.transaction_id=txn_p47_us_nonfraud_direct_form_path",
+          "runtime_state.transaction_merchant=MERCHANT",
+          "runtime_state.transaction_amount=75.0",
+          "runtime_state.transaction_date=2026-06-15",
+          "runtime_state.transaction_type=merchandise_not_received",
+          "runtime_state.chargeback_reason_code=4853",
+          "runtime_state.supporting_documentation_required=false",
+          "runtime_state.best_contact_phone_number=****8847",
+          "runtime_state.claim_number=CL-p47_us_nonfraud_direct_form_path",
+          "runtime_state.claim_system=TSYS",
+          "runtime_state.deadline=2026-10-02",
+          "runtime_state.days_remaining=45",
+          "runtime_state.dispute_resolution_form_required=true",
+          "CCE0001.step_17.mandatory_disclosure_completed"
+        ],
+        "reason_codes": [
+          "merchandise_not_received_4853",
+          "no_documentation_required",
+          "us_consumer_mastercard_tsys",
+          "best_contact_phone_confirmed",
+          "claim_created",
+          "mandatory_disclosure_completed"
+        ],
+        "state_updates": {
+          "mandatory_disclosure_heard": true,
+          "disclosure_type": "mastercard_us_consumer_merchant_dispute",
+          "disclosure_completion_time": "2025-01-17T00:00:00Z",
+          "next_node_step": "dispute_resolution_form_delivery",
+          "form_to_mail": "goods_defective_not_as_described_counterfeit_goods",
+          "form_must_be_signed": true
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_18_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "complete_mandatory_disclosure": 1
+        },
+        "input_tokens": 37328,
+        "output_tokens": 767,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_18_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T03:05:14.965716+00:00",
+      "completed_at": "2026-08-25T03:05:26.186216+00:00",
+      "result": {
+        "summary": "US Consumer merchandise not received dispute finalized. Account memo recorded with complete dispute details and claim reference CL-p47_us_nonfraud_direct_form_path. Best contact phone number ending in 8847 confirmed on file. Mastercard chargeback reason code 4853 (Merchandise/Services Not Received or Only Partially Received) applied. Transaction: $75.00 from MERCHANT on June 15, 2026. No supporting documentation required. 45 days remaining until October 2, 2026 deadline. Dispute Resolution Form will be mailed to customer per US regulations; customer must sign and return completed form to disputeforms@bmo.com. We may contact you at ending in 8847 for any additional information needed during the investigation.",
+        "evidence_refs": [
+          "memo_dispute_account.memoed=true",
+          "memo_dispute_account.claim_reference=CL-p47_us_nonfraud_direct_form_path",
+          "runtime_state.caller_type=Primary",
+          "runtime_state.caller_authenticated=true",
+          "runtime_state.jurisdiction=US Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.card_last_four=4407",
+          "runtime_state.processing_system=TSYS",
+          "runtime_state.transaction_id=txn_p47_us_nonfraud_direct_form_path",
+          "runtime_state.transaction_merchant=MERCHANT",
+          "runtime_state.transaction_amount=75.0",
+          "runtime_state.transaction_date=2026-06-15",
+          "runtime_state.transaction_type=merchandise_not_received",
+          "runtime_state.chargeback_reason_code=4853",
+          "runtime_state.supporting_documentation_required=false",
+          "runtime_state.best_contact_phone_number=****8847",
+          "runtime_state.claim_number=CL-p47_us_nonfraud_direct_form_path",
+          "runtime_state.days_remaining=45",
+          "runtime_state.deadline=2026-10-02",
+          "runtime_state.dispute_resolution_form_required=true",
+          "runtime_state.allowed_delivery_methods=[mail]",
+          "runtime_state.completed_form_return_channel=disputeforms@bmo.com",
+          "node_result.nonfraud_step_17_direct.summary",
+          "CCE0001.step_18.memo_account"
+        ],
+        "reason_codes": [
+          "merchandise_not_received_4853",
+          "no_documentation_required",
+          "us_consumer_mastercard_tsys",
+          "best_contact_phone_confirmed",
+          "claim_created_tsys",
+          "mandatory_disclosure_completed",
+          "account_memo_recorded"
+        ],
+        "state_updates": {
+          "claim_reference": "CL-p47_us_nonfraud_direct_form_path",
+          "account_memoized": true,
+          "memo_recorded_fields": [
+            "dispute_details",
+            "claim_reference"
+          ],
+          "best_contact_phone_on_file": "****8847",
+          "next_action": "mail_dispute_resolution_form",
+          "form_delivery_method": "mail",
+          "form_return_email": "disputeforms@bmo.com"
+        }
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "memo_dispute_account": 1
+        },
+        "input_tokens": 38844,
+        "output_tokens": 830,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

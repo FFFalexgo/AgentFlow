@@ -1,0 +1,539 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260825_022118",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-25T02:21:18.056990Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:21:18.146452+00:00",
+      "completed_at": "2026-08-25T02:21:23.145863+00:00",
+      "result": {
+        "summary": "US Consumer primary cardholder authenticated and reporting unauthorized transaction. Caller indicates willingness to cooperate fully with investigation. Proceeding to account review per Step 1 outcome.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context.caller_type: Primary",
+          "get_customer_context.authenticated: true",
+          "get_customer_context.jurisdiction: US Consumer",
+          "user_statement: willing to cooperate with investigation"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "US Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 27053,
+        "output_tokens": 311,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:21:23.155751+00:00",
+      "completed_at": "2026-08-25T02:21:27.965285+00:00",
+      "result": {
+        "summary": "Account review completed on all accesses. No full or partial merchant credits appear on IACT/IAPS for the reported unauthorized transaction. The situation remains unresolved. Proceeding to transaction review and dispute determination per policy Step 3.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false",
+          "check_merchant_credits result: partial_credit_found=false",
+          "check_merchant_credits result: situation_resolved=false",
+          "check_merchant_credits result: systems_reviewed=[IACT, IAPS]",
+          "node_result.step_1: authenticated US Consumer primary cardholder",
+          "runtime_state.jurisdiction: US Consumer"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 26620,
+        "output_tokens": 308,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:21:27.982288+00:00",
+      "completed_at": "2026-08-25T02:21:34.354750+00:00",
+      "result": {
+        "summary": "US Consumer primary cardholder reports unauthorized transaction. No merchant credits found during account review. Transaction remains unrecognized. Customer willing to cooperate fully with investigation. Proceeding to transaction recognition determination per Step 3 of CCE0001.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "node_result.step_1: authenticated US Consumer primary cardholder",
+          "node_result.step_2: no merchant credits found, situation unresolved",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.caller_authenticated: true",
+          "search_transactions result: unauthorized transaction identified",
+          "user_statement: willing to cooperate with investigation"
+        ],
+        "reason_codes": [
+          "transaction_unrecognized",
+          "fraud_unauthorized_claim",
+          "customer_cooperation_confirmed"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p30_us_fraud_direct_form_path",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 28581,
+        "output_tokens": 503,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:21:34.370917+00:00",
+      "completed_at": "2026-08-25T02:21:39.027854+00:00",
+      "result": {
+        "summary": "US Consumer primary cardholder has reported an unauthorized transaction and confirmed willingness to cooperate fully with investigation. Transaction ($75.00, posted on 2026-06-15) remains unrecognized. No merchant credits found during account review. Per CCE0001 Step 4, transaction type is a retail purchase (MCC 5999) with credential-on-file indicator present. Proceeding to Step 4 transaction-type routing to determine if transaction can be disputed or requires special handling.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_1: authenticated US Consumer primary cardholder",
+          "node_result.step_2: no merchant credits found",
+          "node_result.step_3: transaction unrecognized, fraud_unauthorized_claim",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.credential_on_file: true",
+          "user_statement: willing to cooperate with investigation"
+        ],
+        "reason_codes": [
+          "transaction_unrecognized",
+          "fraud_unauthorized_claim",
+          "customer_cooperation_confirmed",
+          "retail_purchase_mcc_5999"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "credential_on_file": true,
+          "customer_cooperation_status": "confirmed",
+          "step_4_routing_required": true
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14162,
+        "output_tokens": 463,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:21:39.043402+00:00",
+      "completed_at": "2026-08-25T02:21:44.159981+00:00",
+      "result": {
+        "summary": "US Consumer primary cardholder with confirmed authentication and willingness to cooperate with investigation is reporting an unauthorized transaction. Per CCE0001 Step 5, the applicable rule for US Consumer unauthorized transactions determines liability based on whether the cardholder compromised confidentiality of the card or PIN/password, or had no knowledge/control of the compromise. The customer has confirmed cooperation, which satisfies the investigation prerequisite. Per policy Step 5, the outcome for US Consumer unauthorized transactions (non-Canadian) when the customer will cooperate fully with investigation is to proceed with liability determination and, if appropriate, referral for further investigation under applicable lost/stolen/non-receipt procedures.",
+        "outcome": "other_customer_fraud_continue",
+        "evidence_refs": [
+          "node_result.step_1: authenticated US Consumer primary cardholder",
+          "node_result.step_2: no merchant credits found, situation unresolved",
+          "node_result.step_3: transaction unrecognized, fraud_unauthorized_claim",
+          "node_result.step_4: transaction type is retail purchase, continues to fraud classification",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.customer_cooperation_status: confirmed",
+          "user_statement: willing to cooperate with investigation"
+        ],
+        "reason_codes": [
+          "unauthorized_transaction_us_consumer",
+          "cardholder_cooperation_confirmed",
+          "investigation_prerequisite_satisfied"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 14242,
+        "output_tokens": 414,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-25T02:21:44.181965+00:00",
+      "completed_at": "2026-08-25T02:21:51.207080+00:00",
+      "result": {
+        "summary": "US Consumer primary cardholder has reported an unauthorized transaction and confirmed willingness to cooperate fully with investigation. Per CCE0001 Step 6, the card ending in 4407 has been blocked and a replacement card has been ordered for mutual protection. The cardholder has been advised that we can dispute the unauthorized transaction and that we need to block card access and issue a new card number to prevent further fraudulent activity. Proceeding to chargeback reason code determination and dispute timeframe assessment.",
+        "evidence_refs": [
+          "node_result.step_5: outcome other_customer_fraud_continue",
+          "block_fraud_card result: blocked=true, replacement_ordered=true",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.customer_cooperation_status: confirmed",
+          "user_statement: willing to cooperate with investigation",
+          "policy_step: CCE0001 Step 6 - Advise Customer (Fraud/Card Block)"
+        ],
+        "reason_codes": [
+          "unauthorized_transaction_us_consumer",
+          "card_blocked_replacement_ordered",
+          "customer_cooperation_confirmed",
+          "fraud_claim_initiated"
+        ],
+        "state_updates": {
+          "step_6_completed": true,
+          "card_blocked": true,
+          "replacement_card_ordered": true,
+          "fraud_advice_given": true,
+          "dispute_type": "fraud",
+          "next_step": "determine_chargeback_reason_code",
+          "card_action_status": "completed"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 28687,
+        "output_tokens": 447,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-25T02:21:51.238112+00:00",
+      "completed_at": "2026-08-25T02:21:58.319447+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 30344,
+        "output_tokens": 580,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-25T02:21:58.319447+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:21:58.337816+00:00",
+      "completed_at": "2026-08-25T02:22:01.780938+00:00",
+      "result": {
+        "summary": "US Consumer primary cardholder reporting unauthorized transaction ($75.00 posted 2026-06-15) has confirmed willingness to cooperate fully with investigation. Card ending in 4407 has been blocked and replacement card ordered per Step 6. Chargeback lookup for fraud dispute on TSYS system returned Mastercard reason code 4853 with no supporting documentation required. Per CCE0001 Step 7 policy guidance, an applicable chargeback reason code exists and no documentation is required for this fraud claim. Customer has 109 calendar days from transaction date to pursue this dispute.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "node_result.step_6: card blocked, replacement ordered, Step 6 completed",
+          "lookup_chargeback_rule result: reason_code=4853, required_documents=[], chargeback_available=true",
+          "runtime_state.dispute_type: fraud",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.jurisdiction: US Consumer",
+          "policy_step: CCE0001 Step 7 - Determine Chargeback Reason Code",
+          "policy_guidance: Supporting documentation not required for reason code 4853"
+        ],
+        "reason_codes": [
+          "fraud_unauthorized_transaction",
+          "documentation_not_required_reason_code"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false,
+          "maximum_dispute_days": 109,
+          "dispute_classification": "fraud",
+          "card_status": "blocked_replacement_ordered"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 16273,
+        "output_tokens": 498,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-25T02:22:01.797920+00:00",
+      "completed_at": "2026-08-25T02:22:09.487514+00:00",
+      "result": {
+        "summary": "US Consumer primary cardholder reporting unauthorized transaction ($75.00 posted 2026-06-15) has confirmed willingness to cooperate fully with investigation. Card ending in 4407 has been blocked and replacement card ordered per CCE0001 Step 6. Chargeback reason code 4853 (fraud/unauthorized) applies with no supporting documentation required. Dispute timeframe calculation: Transaction posted 2026-06-15, evaluation date 2026-08-18, deadline 2026-10-02. Days remaining: 45 calendar days. Proceeding to contact information collection and claim creation per Step 9.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "node_result.step_6: card blocked, replacement ordered",
+          "lookup_chargeback_rule result: reason_code=4853, required_documents=[], documentation_not_required=true",
+          "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, days_remaining=45",
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.card_network: Mastercard",
+          "user_statement: willing to cooperate with investigation"
+        ],
+        "reason_codes": [
+          "fraud_unauthorized_transaction",
+          "documentation_not_required",
+          "us_consumer_unauthorized",
+          "cooperation_confirmed"
+        ],
+        "state_updates": {
+          "days_remaining": 45,
+          "dispute_deadline": "2026-10-02",
+          "chargeback_reason_code": "4853",
+          "timeframe_category": "twenty_one_days_or_greater"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 31021,
+        "output_tokens": 599,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:22:09.519626+00:00",
+      "completed_at": "2026-08-25T02:22:14.791054+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 15626,
+        "output_tokens": 396,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: record_user_provided_best_contact",
+          "at": "2026-08-25T02:22:14.791054+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_9",
+      "attempt": 2,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-25T02:22:14.815882+00:00",
+      "completed_at": "2026-08-25T02:22:16.570047+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 15690,
+        "output_tokens": 49,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invocation_error",
+          "message": "Contact number does not match customer confirmation.",
+          "at": "2026-08-25T02:22:16.570047+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

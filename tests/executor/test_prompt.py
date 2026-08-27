@@ -129,6 +129,20 @@ def test_instruction_preserves_graph_owned_text() -> None:
     assert PROCESS_NODE["result_requirement"] in assembled
 
 
+def test_instruction_supports_policy_text_heading() -> None:
+    assembled = assemble_node_instruction(
+        node_id="process",
+        attempt=1,
+        node=PROCESS_NODE,
+        graph_guidance=None,
+        node_guidance=None,
+        prompt_heading="Policy text",
+    )
+
+    assert "## Policy text\n\nPrepare the comparison." in assembled
+    assert "## Node instruction" not in assembled
+
+
 def test_instruction_includes_required_output_schema() -> None:
     schema = {
         "type": "object",

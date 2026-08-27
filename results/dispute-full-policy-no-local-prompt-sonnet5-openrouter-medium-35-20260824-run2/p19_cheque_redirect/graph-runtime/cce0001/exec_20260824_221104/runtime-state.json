@@ -1,0 +1,80 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary accountholder (Canadian Consumer, Mastercard TSYS credit card ending 4407). Per Step 1 routing table, Primary/Co-borrower/POA callers proceed to Step 2 – Review Account. Caller may continue to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS for the account and no full or partial merchant credits were found for the disputed CAD 75.00 transaction, so the situation remains unresolved. Proceeding to Step 3 – Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p19_cheque_redirect",
+  "transaction_merchant": "CREDIT CARD CHEQUE",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "cheque",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wants to dispute a CAD 75.00 'CREDIT CARD CHEQUE' transaction dated June 15, 2026 (TSYS, posted, MCC 5999 Miscellaneous Retail, COF on file, non-recurring). Customer has not stated recognition of the transaction and wishes to proceed with a dispute, so per Step 3 branch the case moves to Step 4 to determine if the transaction can be disputed (cheque-type transactions have special handling).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p19_cheque_redirect, merchant=CREDIT CARD CHEQUE, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=cheque, mcc=5999, credential_on_file=true, recurring=false",
+      "node_result.step_2: no merchant credit found, situation unresolved",
+      "customer statement: wants to dispute the CAD 75.00 transaction"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "transaction_unresolved"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed item is a CREDIT CARD CHEQUE transaction (CAD 75.00, Mastercard TSYS). Per Step 4 routing table, cheque transactions must be referred to the Web IR - Cheque Retrieval (CCE0075) procedure rather than processed as a standard dispute.",
+    "outcome": "cheque",
+    "evidence_refs": [
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "transaction_type_cheque"
+    ]
+  },
+  "node_result.step4_cheque_action": {
+    "summary": "The disputed CAD 75.00 'CREDIT CARD CHEQUE' transaction cannot be processed as a standard credit card dispute. Per Step 4 of CCE0001, cheque transactions (not applicable to Visa) must be referred to the Web IR - Cheque Retrieval procedure (CCE0075). This referral action has been completed and the case is closed per this path.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant"
+    ],
+    "reason_codes": [
+      "transaction_type_cheque",
+      "referred_to_cheque_retrieval"
+    ]
+  }
+}

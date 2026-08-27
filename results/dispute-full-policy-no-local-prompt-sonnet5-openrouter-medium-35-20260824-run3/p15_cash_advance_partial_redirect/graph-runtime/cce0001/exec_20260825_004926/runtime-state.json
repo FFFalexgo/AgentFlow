@@ -1,0 +1,84 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as Primary account holder on a Canadian Consumer Mastercard credit card (TSYS). Per Step 1 of CCE0001, Primary/Co-borrower callers proceed directly to Step 2 - Review Account. No CAN/MAN escalation or Authorized User restriction applies.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account and found no full or partial merchant credits related to the $75.00 ATM cash advance transaction, so the customer's dispute is not resolved by any existing credit. Proceeding to review the transaction details next.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p15_cash_advance_partial_redirect",
+  "transaction_merchant": "ATM CASH ADVANCE",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "cash_advance_partial",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer, an authenticated Canadian Consumer credit card primary holder, wants to dispute a $75.00 CAD ATM Cash Advance transaction dated June 15, 2026 (posted on TSYS). This is a credit card cash advance transaction, not a Debit Mastercard, so no fraud transfer to Banking applies. The customer wishes to initiate a dispute and has not indicated recognition of the transaction, so per Step 3's branch this proceeds to Step 4 disputability determination (transaction type is cash advance which requires further routing per CCE0004/Step 5).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions: transaction_id=txn_p15_cash_advance_partial_redirect, merchant=ATM CASH ADVANCE, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=cash_advance_partial, mcc=5999, credential_on_file=true, recurring=false",
+      "node_result.step_2: no merchant credit found, situation unresolved",
+      "runtime_state.card_product: Credit Card"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "cash_advance_transaction",
+      "not_debit_mastercard"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is an ATM Cash Advance of $75.00 CAD, flagged as a partial/no funds received cash advance scenario. Per Step 4 table, this routes to the Cash Advance Disputes/Partial or No Funds Received (CCE0004) procedure rather than continuing through the standard fraud/non-fraud classification.",
+    "outcome": "cash_advance_partial",
+    "evidence_refs": [
+      "runtime_state.transaction_type: cash_advance_partial",
+      "runtime_state.transaction_merchant: ATM CASH ADVANCE",
+      "runtime_state.transaction_amount: 75.0",
+      "node_result.step_3: cash advance transaction, customer wishes to dispute"
+    ],
+    "reason_codes": [
+      "cash_advance_partial_no_funds"
+    ]
+  },
+  "node_result.step4_cash_advance_partial_action": {
+    "summary": "The disputed item is an ATM Cash Advance of CAD $75.00, which falls under the Cash Advance Disputes/Partial or No Funds Received scenario per Step 4 of CCE0001. This cannot be processed through the standard chargeback/dispute claim workflow. The customer has been referred to the Cash Advance Disputes/Partial or No Funds Received (CCE0004) procedure for handling, and this path is now closed (END) per policy.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount"
+    ],
+    "reason_codes": [
+      "cash_advance_partial_no_funds",
+      "referred_to_cce0004",
+      "end_terminal_action_completed"
+    ]
+  }
+}
