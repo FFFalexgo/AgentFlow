@@ -86,7 +86,7 @@
 
 \begin{abstract}
 
-Policy-governed agents must interpret case evidence while following an authorized procedure. We present \textsc{Stage}, an executable-graph framework that confines model judgment to policy-scoped nodes while placing procedural control in deterministic code. At each node, the model receives task-relevant policy context and returns a typed result, while the coordinator enforces the reviewed execution contract. We evaluate \textsc{Stage} on SOP-Bench Referral Abuse, two $\tau^2$-bench domains, and Smart Dispute, a proprietary banking benchmark. Compared with monolithic full-policy execution, \textsc{Stage} generally improves task success and repeated-run reliability across workflows of varying procedural complexity. The largest observed gains are concentrated on the deeper Telecom and Smart Dispute workflows. Across models, the $\mathrm{Pass}^3$ gains range from 7.5 to 55.0 percentage points on Telecom and from 57.2 to 65.7 points on Smart Dispute. These results show that combining policy-scoped context with deterministic procedural control can improve the reliability of policy execution.
+Policy-governed agents must interpret case evidence while following an authorized procedure. We present \textsc{Stage}, an executable-graph framework that confines model judgment to policy-scoped nodes while placing procedural control in deterministic code. At each node, the model receives task-relevant policy context and returns a typed result, while the coordinator enforces the execution contract. We evaluate \textsc{Stage} on SOP-Bench Referral Abuse, two $\tau^2$-bench domains, and Smart Dispute, a proprietary banking benchmark. Compared with monolithic full-policy execution, \textsc{Stage} generally improves task success and repeated-run reliability across workflows of varying procedural complexity. The largest observed gains are concentrated on the deeper Telecom and Smart Dispute workflows. Across models, the $\mathrm{Pass}^3$ gains range from 7.5 to 55.0 percentage points on Telecom and from 57.2 to 65.7 points on Smart Dispute. These results show that combining policy-scoped context with deterministic procedural control can improve the reliability of policy execution.
 
 \end{abstract}
 
@@ -104,7 +104,7 @@ Our contributions are threefold. First, we identify procedural complexity, inclu
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{STAGE.png}
-\caption{\textsc{Stage} illustration: \textsc{Stage} constructs and freezes a human-reviewed execution graph offline (left), then uses policy-scoped nodes to validate evidence, constrain capabilities, and route decisions online (right). }
+\caption{\textsc{Stage} illustration: \textsc{Stage} constructs, validates, and freezes an execution graph offline (left), then uses policy-scoped nodes to validate evidence, constrain capabilities, and route decisions online (right). }
 \label{fig:dispute-comparison}
 \end{figure}
 
@@ -114,7 +114,7 @@ Our contributions are threefold. First, we identify procedural complexity, inclu
 \paragraph{Executable Policy Graph.}
 \label{sec:typed-graph}
 
-The execution graph is constructed offline from an authoritative policy. An LLM-assisted procedure decomposes the policy into bounded tasks, maps exact source passages to each task, and authors the corresponding nodes and transitions. The candidate graph is then validated, reviewed and frozen before evaluation. The construction procedure is described in Appendix~\ref{sec:policy2graph-construction}.
+The execution graph is constructed offline from an authoritative policy. An LLM-assisted procedure decomposes the policy into bounded tasks, maps exact source passages to each task, and authors the corresponding nodes and transitions. The candidate graph is then validated and frozen before evaluation. The construction procedure is described in Appendix~\ref{sec:policy2graph-construction}.
 
 \paragraph{Compliance-Carrying Execution Nodes.}
 \label{sec:node-execution}
@@ -152,11 +152,11 @@ We evaluate the public workflows with GPT-5.6 Luna, DeepSeek V4 Flash, Claude Ha
 
 \subsection{Experimental Design}
 
-We construct, review, and freeze one execution graph for each workflow before evaluation. All conditions use the same DeepAgent scaffold. Within each comparison, we hold the model, task input, environment, and evaluator fixed. Public workflows retain their original tools and success criteria, while Smart Dispute uses its approved internal evaluation specification.
+We generate, validate, approve, and freeze one execution graph for each workflow before evaluation. All conditions use the same DeepAgent scaffold. Within each comparison, we hold the model, task input, environment, and evaluator fixed. Public workflows retain their original tools and success criteria, while Smart Dispute uses its approved internal evaluation specification.
 
 All reported results use the frozen graphs without post-evaluation manual adjustment.
 
-RQ1 compares two conditions. In the \textbf{baseline}, one agent receives the complete policy and controls both semantic reasoning and procedural progression. In \textbf{\textsc{Stage}}, the reviewed graph controls progression, and each node receives only its task-relevant policy context.
+RQ1 compares two conditions. In the \textbf{baseline}, one agent receives the complete policy and controls both semantic reasoning and procedural progression. In \textbf{\textsc{Stage}}, the graph controls progression, and each node receives only its task-relevant policy context.
 
 RQ2 evaluates two fixed-graph ablations on Telecom and Smart Dispute. \textbf{Full-policy nodes} replace each node's localized policy context with the complete policy while retaining coordinator-owned routing. \textbf{LLM routing} retains node-scoped context but lets the model select any node in the frozen graph, including non-successors. We hold topology, node objectives, case evidence, permitted capabilities, result interfaces, and attempt budgets fixed. Each ablation therefore changes only policy scope or routing ownership. RQ3 stratifies Smart Dispute outcomes by realized execution-chain length.
 
@@ -295,7 +295,7 @@ Table~\ref{tab:fixed_graph_ablation} reports repeated-run reliability for \texts
 Replacing node-scoped context with the complete policy reduces \(\mathrm{Pass}^{3}\) in all four comparisons, with losses ranging from 5.7 to 34.3 percentage points. The magnitude of the reduction varies across models, suggesting that models differ in how effectively they identify and apply the active rule when presented with the full policy. Policy localization also reduces average total token consumption by 37.8\% to 69.1\% relative to full-policy nodes (see Table~\ref{tab:policy_view_detail}). These results show that limiting each node to task-relevant policy context improves reliability while reducing the amount of context processed. Although policy localization reduces token consumption within a fixed graph, end-to-end token use also depends on the number of node executions and the audit artifacts produced. Appendix~\ref{sec:token-consumption-detail} reports this broader operational comparison.
 
 \paragraph{Routing ownership.}
-Allowing the model to select the next node reduces \(\mathrm{Pass}^{3}\) in all four comparisons, with losses ranging from 2.5 to 17.5 percentage points. The magnitude varies across models and workflows, indicating that routing behavior depends on both model capability and procedural complexity. Coordinator-owned routing consistently achieves higher repeated-run reliability by restricting progression to the transitions defined in the reviewed graph.
+Allowing the model to select the next node reduces \(\mathrm{Pass}^{3}\) in all four comparisons, with losses ranging from 2.5 to 17.5 percentage points. The magnitude varies across models and workflows, indicating that routing behavior depends on both model capability and procedural complexity. Coordinator-owned routing consistently achieves higher repeated-run reliability by restricting progression to the transitions defined in the graph.
 
 Together, these ablations suggest that node-scoped policy context and coordinator-owned routing each contribute to the reliability of \textsc{Stage}.
 
@@ -314,7 +314,7 @@ Figure~\ref{fig:rq3-chain-length} shows that \textsc{Stage} achieves higher task
 \section{Related Work}
 \label{sec:related-work}
 
-Prior work on policy-constrained agents primarily verifies whether agent behavior satisfies specified rules. ShieldAgent and AgentLTL check actions or traces against temporal constraints \citep{chen2025shieldagent,elkoussy2026agentltl}, while ToolGuards, solver-aided methods, and AgentSpec gate tool calls using generated or authored policies \citep{zwerdling2025policyguards,winston2026solver,wang2025agentspec}. In these systems, the agent generally selects the next behavior and an enforcement layer determines whether it is permitted. \textsc{Stage} instead uses a reviewed policy graph to determine the active judgment and its valid successors.
+Prior work on policy-constrained agents primarily verifies whether agent behavior satisfies specified rules. ShieldAgent and AgentLTL check actions or traces against temporal constraints \citep{chen2025shieldagent,elkoussy2026agentltl}, while ToolGuards, solver-aided methods, and AgentSpec gate tool calls using generated or authored policies \citep{zwerdling2025policyguards,winston2026solver,wang2025agentspec}. In these systems, the agent generally selects the next behavior and an enforcement layer determines whether it is permitted. \textsc{Stage} instead uses a validated policy graph to determine the active judgment and its valid successors.
 
 Workflow-oriented systems are the closest comparisons. JourneyBench executes reviewed SOP DAGs \citep{balaji2026journeybench}, while Compile, Then Page compiles SOP constraints into executable, paged programs \citep{yu2026compilepage}. Declarative Skills studies phase-based orchestration \citep{lim2026declarativeskills}, and COVENANT compiles natural-language instructions into controller-interpreted WCFGs \citep{wang2026covenant}. \textsc{Stage} extends this direction through a deeper empirical and operational study of graph-based policy execution. Across four workflows of increasing procedural depth, we compare graph execution with monolithic execution, isolate policy localization and routing ownership through fixed-graph ablations, and analyze repeated-run reliability and error composition as execution chains grow. We further implement \textsc{Stage} on Smart Dispute, a production banking workflow that demonstrates the applicability of graph-based policy execution in an industrial setting.
 
@@ -325,7 +325,7 @@ For broader benchmark positioning, Appendix~\ref{sec:cross-paper-comparison} com
 
 We introduced \textsc{Stage}, which separates local model judgment from deterministic graph control for policy-governed agents. Across three public benchmarks and Smart Dispute, \textsc{Stage} improved task success and repeated-run reliability over monolithic full-policy execution, with the largest gains on deeper workflows. Fixed-graph ablations show that node-scoped policy context and coordinator-owned routing each contribute to this improvement. The benefits also persist as execution paths grow.
 
-These findings position source-grounded node contracts as a practical architecture for real-world policies, where procedures are often long and conditional and decisions must remain traceable. \textsc{Stage} transforms monolithic execution into a bounded sequence of validated judgments with explicit state and permitted transitions. This structure supports auditing, human review, targeted refinement, and controlled policy updates in production settings. Although a conforming trace does not guarantee a correct semantic judgment, it makes failures easier to localize and the executed procedure easier to review. Reliable production use therefore depends not only on model capability but also on how policy context, control authority, and oversight are designed around the model.
+These findings position source-grounded node contracts as a practical architecture for real-world policies, where procedures are often long and conditional and decisions must remain traceable. \textsc{Stage} transforms monolithic execution into a bounded sequence of validated judgments with explicit state and permitted transitions. This structure supports auditing, human review, targeted refinement, and controlled policy updates in enterprise settings. Although a conforming trace does not guarantee a correct semantic judgment, it makes failures easier to localize and the executed procedure easier to review. Reliable production use therefore depends not only on model capability but also on how policy context, control authority, and oversight are designed around the model.
 
 \bibliography{custom}
 \clearpage
@@ -336,8 +336,6 @@ These findings position source-grounded node contracts as a practical architectu
 \label{sec:pass1-uncertainty}
 
 We report \(\mathrm{Pass}^1\) to complement the repeated-run \(\mathrm{Pass}^3\) results in the main paper. For each condition, \(\mathrm{Pass}^1\) is the arithmetic mean of the task-success rates from three runs. Brackets report two-sided 90\% Student-\(t\) confidence intervals over these three run-level rates. These intervals describe run-to-run variation rather than task-level sampling uncertainty. Because only three runs are available, the intervals should be interpreted descriptively and may extend beyond the natural \([0,100]\) range.
-
-For six Retail condition--model entries, the arithmetic means recomputed from the three run-level scores differ from the aggregate values reported in Table~\ref{tab:success-reliability}. Table~\ref{tab:pass1-90ci} uses the recomputed values so that each displayed mean and confidence interval is derived from the same run-level observations.
 
 \begin{table*}[t]
 \centering
@@ -376,11 +374,11 @@ Smart Dispute
 \bottomrule
 \end{tabular}%
 }
-\caption{Pass$^{1}$ results. Baseline and \textsc{Stage} values are percentages reported as mean [90\% CI]. Pass$^{1}$ is the average task-success rate across three runs. Confidence intervals are two-sided Student-$t$ intervals across runs. $\Delta$ denotes \textsc{Stage} minus Baseline in percentage points.}
+\caption{Pass$^{1}$ results. Baseline and \textsc{Stage} values are percentages reported as means with 90\% confidence intervals. Pass$^{1}$ is the average task-success rate across three runs. Confidence intervals are two-sided Student-$t$ intervals across runs. $\Delta$ denotes \textsc{Stage} minus Baseline in percentage points.}
 \label{tab:pass1-90ci}
 \end{table*}
 
-\paragraph{Fixed-graph ablations.} Table~\ref{tab:ablation-pass1-90ci} complements the \(\mathrm{Pass}^3\) ablation analysis with single-run success. The baseline uses monolithic full-policy execution, whereas the remaining conditions use the reviewed graph and vary policy scope or routing ownership. \textsc{Stage} has the highest mean in all four benchmark--model comparisons. Given the small number of runs and overlapping intervals in several comparisons, these results provide directional evidence rather than a formal test of statistical separation.
+\paragraph{Fixed-graph ablations.} Table~\ref{tab:ablation-pass1-90ci} complements the \(\mathrm{Pass}^3\) ablation analysis with single-run success. The baseline uses monolithic full-policy execution, whereas the remaining conditions use the same frozen graph and vary policy scope or routing ownership. \textsc{Stage} has the highest mean in all four benchmark--model comparisons. Given the small number of runs and overlapping intervals in several comparisons, these results provide directional evidence rather than a formal test of statistical separation.
 
 \begin{table*}[t]
 \centering
@@ -422,7 +420,7 @@ Smart Dispute
 \bottomrule
 \end{tabular}%
 }
-\caption{Pass$^{1}$ results for the monolithic baseline and fixed-graph ablation conditions. Values are percentages reported as mean [90\% CI], using two-sided Student-$t$ confidence intervals across three runs. The best mean in each benchmark--model row is shown in bold.}
+\caption{Pass$^{1}$ results for the monolithic baseline and fixed-graph ablation conditions. Values are percentages reported as means with 90\% confidence intervals, using two-sided Student-$t$ intervals across three runs. The best mean in each benchmark--model row is shown in bold.}
 \label{tab:ablation-pass1-90ci}
 \end{table*}
 \clearpage
@@ -430,12 +428,12 @@ Smart Dispute
 \section{Policy-to-graph Construction}
 \label{sec:policy2graph-construction}
 
-Figure~\ref{fig:policy2graph-construction} summarizes the offline construction workflow. The LLM-assisted stage segments the policy and jointly extracts procedural tasks while authoring nodes, routing, and shared memory. Candidate fan-in, fan-out, and convergence structures are reorganized through policy-faithful absorption, serialization, or duplication and then rechecked. The resulting plan is deterministically compiled and validated before human review and freezing. If no faithful reorganization is possible, generation stops for review rather than emitting an invented rule.
+Figure~\ref{fig:policy2graph-construction} summarizes the offline construction workflow. The LLM-assisted stage segments the policy and jointly extracts procedural tasks while authoring nodes, routing, and shared memory. Candidate fan-in, fan-out, and convergence structures are reorganized through policy-faithful absorption, serialization, or duplication and then rechecked. The resulting plan is deterministically compiled and validated before human approval and freezing. If no faithful reorganization is possible, generation stops for review rather than emitting an invented rule.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{policy2graph.png}
-\caption{Offline policy-to-graph construction. Semantic authoring produces a source-grounded procedural plan, while topology checks, compilation, and validation constrain the plan before human review.}
+\caption{Offline policy-to-graph construction. Semantic authoring produces a source-grounded procedural plan, while topology checks, compilation, and validation constrain the plan before approval and freezing.}
 \label{fig:policy2graph-construction}
 \end{figure}
 
@@ -473,7 +471,7 @@ Smart Dispute
 & \textbf{88.6} & \textbf{80.0} & 4.65 & \textbf{96.76} & \textbf{101.42} \\
 \bottomrule
 \end{tabular}
-\caption{Fixed-graph policy-localization results. Both conditions use the same reviewed graph and coordinator. Only the policy context supplied to each node changes. Token counts are averages per case in thousands, and total tokens are the sum of input and output tokens.}
+\caption{Fixed-graph policy-localization results. Both conditions use the same graph and coordinator. Only the policy context supplied to each node changes. Token counts are averages per case in thousands, and total tokens are the sum of input and output tokens.}
 \label{tab:policy_view_detail}
 \end{table*}
 
