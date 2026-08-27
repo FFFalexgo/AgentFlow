@@ -14,6 +14,7 @@
 \usepackage{microtype}
 \usepackage{xcolor}
 
+
 \title{\textsc{Stage}: Stateful Translation to Agentic Graph Execution with Policy-Scoped Context and Deterministic Control}
 
 \author{
@@ -59,7 +60,7 @@
 % ============================================================================
 
 \begin{abstract}
-Policy-governed agents must interpret case evidence while reliably following authorized procedures. We present \textsc{Stage}, an executable-graph framework that confines model judgment to policy-scoped nodes while placing procedural control in deterministic code. We evaluate \textsc{Stage} on three public policy-following benchmarks and Smart Dispute, a proprietary banking benchmark. Compared with monolithic full-policy execution, \textsc{Stage} improves task success and repeated-run reliability, with its largest observed gains on the deeper workflows. On \(\tau^2\)-bench Telecom and Smart Dispute, $\mathrm{Pass}^3$ improves by up to 55.0 and 65.7 percentage points, respectively. These results demonstrate the value of combining localized policy reasoning with deterministic procedural control for enterprise use.
+Policy-governed agents must interpret case evidence while reliably following authorized procedures. We present \textsc{Stage}, an executable-graph framework that confines model judgment to policy-scoped nodes while placing procedural control in deterministic code. We evaluate \textsc{Stage} on three public policy-following benchmarks and Smart Dispute, a proprietary banking benchmark. Compared with monolithic full-policy execution, \textsc{Stage} improves task success and repeated-run reliability, with its largest observed gains on the deeper workflows. On \(\tau^2\)-bench Telecom and Smart Dispute, \(\mathrm{Pass}^{3}\) improves by up to 55.0 and 65.7 percentage points, respectively. These results demonstrate the value of combining localized policy reasoning with deterministic procedural control for enterprise use.
 
 \end{abstract}
 
@@ -88,7 +89,7 @@ Our contributions are threefold. First, we identify procedural complexity, inclu
 
 \textbf{Coordinator-Owned Control.} The coordinator executes the generated graph and owns procedural progression. At each step, it tracks the current node and execution state, provides the node contract and available case context to the model, and validates the returned result. Based on that validated result, it applies the node-defined control logic to advance, retry, escalate for review, or terminate.
 
-Having defined the \textsc{Stage} execution model, we next examine its empirical consequences through three research questions: \textbf{RQ1:} Does node-scoped \textsc{Stage} improve task success and repeated-run reliability relative to monolithic full-policy execution? \textbf{RQ2:} Holding the generated graph fixed, how do policy scope and routing ownership independently affect execution reliability? \textbf{RQ3:} How do \textsc{Stage}'s performance advantage and error composition vary with execution-chain length?
+We evaluate \textsc{Stage} through three research questions: \textbf{RQ1:} Does node-scoped \textsc{Stage} improve task success and repeated-run reliability relative to monolithic full-policy execution? \textbf{RQ2:} Holding the generated graph fixed, how do policy scope and routing ownership independently affect execution reliability? \textbf{RQ3:} How do \textsc{Stage}'s performance advantage and error composition vary with execution-chain length?
 
 \section{Experimental Settings}
 \label{sec:experimental-settings}
@@ -104,11 +105,9 @@ We evaluate the public workflows with GPT-5.6 Luna, DeepSeek V4 Flash, Claude Ha
 
 We construct, review, and freeze one execution graph for each workflow before evaluation. All conditions use the same DeepAgent scaffold. Within each comparison, we hold the model, task input, environment, and evaluator fixed. Public workflows retain their original tools and success criteria, while Smart Dispute uses its approved internal evaluation specification. All reported results use the frozen graphs without post-evaluation manual adjustment.
 
-RQ1 compares two conditions. In the \textbf{baseline}, one agent receives the complete policy and controls both semantic reasoning and procedural progression. In \textbf{\textsc{Stage}}, the graph controls progression, and each node receives only its task-relevant policy context.
+RQ1 compares two conditions. In the \textbf{baseline}, one agent receives the complete policy and controls both semantic reasoning and procedural progression. In \textbf{\textsc{Stage}}, the graph controls progression, and each node receives only its task-relevant policy context. RQ2 evaluates two fixed-graph ablations on Telecom and Smart Dispute. \textbf{Full-policy nodes} replace localized context with the complete policy while retaining coordinator-owned routing. \textbf{LLM routing} retains the graph and node-scoped contracts but transfers next-node selection from \textsc{Stage}'s deterministic transition logic to a model given the graph structure and execution state. We hold topology, objectives, evidence, capabilities, and result interfaces fixed so that each ablation isolates policy scope or routing ownership. RQ3 stratifies Smart Dispute outcomes by required execution-chain length.
 
-RQ2 evaluates two fixed-graph ablations on Telecom and Smart Dispute. \textbf{Full-policy nodes} replace localized context with the complete policy while retaining coordinator-owned routing. \textbf{LLM routing} retains the graph and node-scoped contracts but transfers next-node selection from \textsc{Stage}'s deterministic transition logic to a model given the graph structure and execution state. We hold topology, objectives, evidence, capabilities, and result interfaces fixed so that each ablation isolates policy scope or routing ownership. RQ3 stratifies Smart Dispute outcomes by required execution-chain length.
-
-We measure repeated-run reliability with \(\mathrm{Pass}^3\), the proportion of cases completed successfully in all three trials. This metric captures whether the same governed case succeeds consistently across repeated executions, supporting operational predictability and auditability in enterprise settings. For RQ3, each run is assigned one of three outcomes: task success, chain error, or execution or terminal error. Chain errors are completed runs that skip or misorder a required step. All other failures are classified as execution or terminal errors.
+We measure repeated-run reliability with \(\mathrm{Pass}^{3}\), the proportion of cases completed successfully in all three trials. This metric captures whether the same governed case succeeds consistently across repeated executions, supporting operational predictability and auditability in enterprise settings. For RQ3, each run is assigned one of three outcomes: task success, chain error, or execution or terminal error. Chain errors are completed runs that skip or misorder a required step. All other failures are classified as execution or terminal errors.
 
 \section{Results}
 \label{sec:results}
@@ -125,19 +124,19 @@ We measure repeated-run reliability with \(\mathrm{Pass}^3\), the proportion of 
 \toprule
 \textbf{Model} & \textbf{Referral} & \textbf{Retail} & \textbf{Telecom} & \textbf{Smart Dispute} \\
 \midrule
-Luna & 88.0 / \textbf{95.5} (+7.5) & 37.5 / \textbf{60.0} (+22.5) & 32.5 / \textbf{87.5} (+55.0) & N/A \\
-Haiku 4.5 & 79.0 / \textbf{88.5} (+9.5) & 27.5 / \textbf{45.0} (+17.5) & 25.0 / \textbf{50.0} (+25.0) & 11.4 / \textbf{68.6} (+57.2) \\
-Sonnet 5 & \textbf{99.0} / \textbf{99.0} (0.0) & 47.5 / \textbf{62.5} (+15.0) & 70.0 / \textbf{80.0} (+10.0) & 14.3 / \textbf{80.0} (+65.7) \\
-DeepSeek & 95.5 / \textbf{97.0} (+1.5) & 10.0 / \textbf{35.0} (+25.0) & 45.0 / \textbf{52.5} (+7.5) & N/A \\
+GPT-5.6 Luna & 88.0 / \textbf{95.5} (+7.5) & 37.5 / \textbf{60.0} (+22.5) & 32.5 / \textbf{87.5} (+55.0) & N/A \\
+Claude Haiku 4.5 & 79.0 / \textbf{88.5} (+9.5) & 27.5 / \textbf{45.0} (+17.5) & 25.0 / \textbf{50.0} (+25.0) & 11.4 / \textbf{68.6} (+57.2) \\
+Claude Sonnet 5 & \textbf{99.0} / \textbf{99.0} (0.0) & 47.5 / \textbf{62.5} (+15.0) & 70.0 / \textbf{80.0} (+10.0) & 14.3 / \textbf{80.0} (+65.7) \\
+DeepSeek V4 Flash & 95.5 / \textbf{97.0} (+1.5) & 10.0 / \textbf{35.0} (+25.0) & 45.0 / \textbf{52.5} (+7.5) & N/A \\
 \bottomrule
 \end{tabular*}
-\caption{Repeated-run reliability (\(\mathrm{Pass}^3\), \%). Each cell reports Baseline / \textsc{Stage} (\(\Delta\)), where \(\Delta\) is the percentage-point difference. Single-run results and confidence intervals are reported in Appendix~\ref{sec:pass1-uncertainty}.}
+\caption{Repeated-run reliability (\(\mathrm{Pass}^{3}\), \%). Each cell reports Baseline / \textsc{Stage} (\(\Delta\)), where \(\Delta\) is the percentage-point difference. Single-run results and confidence intervals are reported in Appendix~\ref{sec:pass1-uncertainty}.}
 \label{tab:success-reliability}
 \end{table}
 
-\textbf{Public benchmarks.} As shown in Table~\ref{tab:success-reliability}, \textsc{Stage}'s $\mathrm{Pass}^3$ gains generally increase with procedural complexity. Referral Abuse follows a constrained 6-stage sequence, with gains up to 9.5 percentage points. Retail has 5 nodes and 1 decision, with gains of 15.0--25.0 points. Telecom contains 3 stages and 13 nodes with deeper routing and coordination, where gains reach 55.0 points. Although the trend is not monotonic for every model, \textsc{Stage} provides larger benefits as branching and execution depth increase.
+\textbf{Public benchmarks.} As shown in Table~\ref{tab:success-reliability}, \textsc{Stage}'s \(\mathrm{Pass}^{3}\) gains generally increase with procedural complexity. Referral Abuse follows a constrained 6-stage sequence, with gains up to 9.5 percentage points. Retail has 5 nodes and 1 decision, with gains of 15.0--25.0 points. Telecom contains 3 stages and 13 nodes with deeper routing and coordination, where gains reach 55.0 points. Although the trend is not monotonic for every model, \textsc{Stage} provides larger benefits as branching and execution depth increase.
 
-\textbf{Smart Dispute.} The largest gains occur on Smart Dispute, the deepest workflow with 26 nodes, 9 decisions, and paths of up to 15 steps. \textsc{Stage} improves $\mathrm{Pass}^3$ by 57.2 and 65.7 percentage points for Haiku and Sonnet, respectively, motivating the chain-length analysis in RQ3.
+\textbf{Smart Dispute.} The largest gains occur on Smart Dispute, the deepest workflow with 26 nodes, 9 decisions, and paths of up to 15 steps. \textsc{Stage} improves \(\mathrm{Pass}^{3}\) by 57.2 and 65.7 percentage points for Haiku and Sonnet, respectively, motivating the chain-length analysis in RQ3.
 
 \subsection{RQ2: Fixed-Graph Component Ablations}
 \label{sec:fixed-graph-ablation-results}
@@ -149,20 +148,20 @@ DeepSeek & 95.5 / \textbf{97.0} (+1.5) & 10.0 / \textbf{35.0} (+25.0) & 45.0 / \
 \renewcommand{\arraystretch}{1.05}
 \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llccc@{}}
 \toprule
-\textbf{Benchmark} & \textbf{Model} & \textbf{Full-policy} & \textbf{LLM routing} & \textbf{\textsc{Stage}} \\
+\textbf{Benchmark} & \textbf{Model} & \textbf{Full-policy nodes} & \textbf{LLM routing} & \textbf{\textsc{Stage}} \\
 \midrule
-Telecom & Haiku 4.5 & 22.5 (\(-27.5\)) & 32.5 (\(-17.5\)) & \textbf{50.0} \\
-& Sonnet 5 & 57.5 (\(-22.5\)) & 77.5 (\(-2.5\)) & \textbf{80.0} \\
+Telecom & Claude Haiku 4.5 & 22.5 (\(-27.5\)) & 32.5 (\(-17.5\)) & \textbf{50.0} \\
+& Claude Sonnet 5 & 57.5 (\(-22.5\)) & 77.5 (\(-2.5\)) & \textbf{80.0} \\
 \midrule
-Smart Dispute & Haiku 4.5 & 34.3 (\(-34.3\)) & 51.4 (\(-17.2\)) & \textbf{68.6} \\
-& Sonnet 5 & 74.3 (\(-5.7\)) & 65.7 (\(-14.3\)) & \textbf{80.0} \\
+Smart Dispute & Claude Haiku 4.5 & 34.3 (\(-34.3\)) & 51.4 (\(-17.2\)) & \textbf{68.6} \\
+& Claude Sonnet 5 & 74.3 (\(-5.7\)) & 65.7 (\(-14.3\)) & \textbf{80.0} \\
 \bottomrule
 \end{tabular*}
 \caption{Fixed-graph \(\mathrm{Pass}^{3}\) ablations (\%). Parentheses show percentage-point gaps from \textsc{Stage}.}
 \label{tab:fixed_graph_ablation}
 \end{table}
 
-\textbf{Policy localization.} As shown in Table~\ref{tab:fixed_graph_ablation}, replacing node-scoped context with the complete policy reduces \(\mathrm{Pass}^3\) in all four comparisons, with losses of 5.7--34.3 percentage points. The effect varies across models, suggesting differences in their ability to identify the active rule from the full policy. Policy localization also reduces average token consumption by 37.8--69.1\% relative to full-policy nodes (Table~\ref{tab:policy_view_detail}), improving reliability while reducing context processed.
+\textbf{Policy localization.} As shown in Table~\ref{tab:fixed_graph_ablation}, replacing node-scoped context with the complete policy reduces \(\mathrm{Pass}^{3}\) in all four comparisons, with losses of 5.7--34.3 percentage points. The effect varies across models, suggesting differences in their ability to identify the active rule from the full policy. Policy localization also reduces average token consumption by 37.8--69.1\% relative to full-policy nodes (Table~\ref{tab:policy_view_detail}), improving reliability while reducing context processed.
 
 \textbf{Routing ownership.} Allowing the model to select the next node reduces \(\mathrm{Pass}^{3}\) in all four comparisons, with losses ranging from 2.5 to 17.5 percentage points. The magnitude varies across models and workflows, indicating that routing behavior depends on both model capability and procedural complexity. Coordinator-owned routing consistently achieves higher repeated-run reliability by restricting progression to the transitions defined in the graph.
 
@@ -181,7 +180,7 @@ Figure~\ref{fig:rq3-chain-length} shows that \textsc{Stage} improves task succes
 \section{Related Work}
 \label{sec:related-work}
 
-Prior work constrains agent behavior through temporal specifications, policy guards, and solver-backed enforcement \citep{chen2025shieldagent,elkoussy2026agentltl,zwerdling2025policyguards,winston2026solver,wang2025agentspec}, where an agent typically selects an action and an external mechanism determines whether it is permitted. Related workflow systems structure execution through reviewed DAGs, compiled programs, phases, or controller-interpreted representations \citep{balaji2026journeybench,yu2026compilepage,lim2026declarativeskills,wang2026covenant}. \textsc{Stage} builds on this direction by comparing graph and monolithic execution, ablating policy localization and routing ownership, and evaluating reliability across execution depths. Our evaluation covers three public benchmarks and Smart Dispute, a production banking workflow that demonstrates \textit{applicability to enterprise policy execution}. Appendix~\ref{sec:cross-paper-comparison} compares published \(\mathrm{Pass}^1\) results on the \(\tau^2\)-bench Retail and Telecom domains.
+Prior work constrains agent behavior through temporal specifications, policy guards, and solver-backed enforcement \citep{chen2025shieldagent,elkoussy2026agentltl,zwerdling2025policyguards,winston2026solver,wang2025agentspec}, where an agent typically selects an action and an external mechanism determines whether it is permitted. Related workflow systems structure execution through reviewed DAGs, compiled programs, phases, or controller-interpreted representations \citep{balaji2026journeybench,yu2026compilepage,lim2026declarativeskills,wang2026covenant}. \textsc{Stage} builds on this direction by comparing graph and monolithic execution, ablating policy localization and routing ownership, and evaluating reliability across execution depths. Our evaluation covers three public benchmarks and Smart Dispute, a production banking workflow that demonstrates \textit{applicability to enterprise policy execution}. Appendix~\ref{sec:cross-paper-comparison} compares published \(\mathrm{Pass}^{1}\) results on the \(\tau^2\)-bench Retail and Telecom domains.
 
 \section{Conclusion}
 \label{sec:conclusion}
@@ -199,7 +198,7 @@ We presented \textsc{Stage}, which separates local model judgment from determini
 \section{Single-Run Results and Run-to-Run Uncertainty}
 \label{sec:pass1-uncertainty}
 
-We report \(\mathrm{Pass}^1\) to complement the repeated-run \(\mathrm{Pass}^3\) results in the main paper. For each condition, \(\mathrm{Pass}^1\) is the arithmetic mean of the task-success rates from three runs. Brackets report two-sided 90\% Student-\(t\) confidence intervals over these three run-level rates. These intervals describe run-to-run variation rather than task-level sampling uncertainty. Because only three runs are available, the intervals should be interpreted descriptively and may extend beyond the natural \([0,100]\) range.
+We report \(\mathrm{Pass}^{1}\) to complement the repeated-run \(\mathrm{Pass}^{3}\) results in the main paper. For each condition, \(\mathrm{Pass}^{1}\) is the arithmetic mean of the task-success rates from three runs. Brackets report two-sided 90\% Student-\(t\) confidence intervals over these three run-level rates. These intervals describe run-to-run variation rather than task-level sampling uncertainty. Because only three runs are available, the intervals should be interpreted descriptively and may extend beyond the natural \([0,100]\) range.
 
 \begin{table*}[ht]
 \centering
@@ -229,7 +228,7 @@ $\tau^2$-bench Telecom
 $\tau^2$-bench Retail
 & GPT-5.6 Luna & 40 & 55.83 [47.06, 64.61] & 68.33 [65.90, 70.77] & $+12.50$ \\
 & Claude Haiku 4.5 & 40 & 51.67 [41.06, 62.27] & 58.33 [55.90, 60.77] & $+6.67$ \\
-& Claude Sonnet 5 & 40 & 60.25 [46.00, 74.50] & 68.33 [63.47, 73.20] & $+8.08$ \\
+& Claude Sonnet 5 & 40 & 60.83 [47.29, 74.38] & 68.33 [63.47, 73.20] & $+7.50$ \\
 & DeepSeek V4 Flash & 40 & 38.33 [33.47, 43.20] & 55.83 [46.10, 65.57] & $+17.50$ \\
 \midrule
 Smart Dispute
@@ -238,11 +237,11 @@ Smart Dispute
 \bottomrule
 \end{tabular}%
 }
-\caption{Pass$^{1}$ results. Baseline and \textsc{Stage} values are percentages reported as means with 90\% confidence intervals. Pass$^{1}$ is the average task-success rate across three runs. Confidence intervals are two-sided Student-$t$ intervals across runs. $\Delta$ denotes \textsc{Stage} minus Baseline in percentage points.}
+\caption{\(\mathrm{Pass}^{1}\) results. Baseline and \textsc{Stage} values are percentages reported as means with 90\% confidence intervals. \(\mathrm{Pass}^{1}\) is the average task-success rate across three runs. Confidence intervals are two-sided Student-$t$ intervals across runs. $\Delta$ denotes \textsc{Stage} minus Baseline in percentage points.}
 \label{tab:pass1-90ci}
 \end{table*}
 
-\paragraph{Fixed-graph ablations.} Table~\ref{tab:ablation-pass1-90ci} complements the \(\mathrm{Pass}^3\) ablation analysis with single-run success. The baseline uses monolithic full-policy execution, whereas the remaining conditions use the graph and vary policy scope or routing ownership. \textsc{Stage} has the highest mean in all four benchmark--model comparisons. Given the small number of runs and overlapping intervals in several comparisons, these results provide directional evidence rather than a formal test of statistical separation.
+\paragraph{Fixed-graph ablations.} Table~\ref{tab:ablation-pass1-90ci} complements the \(\mathrm{Pass}^{3}\) ablation analysis with single-run success. The baseline uses monolithic full-policy execution, whereas the remaining conditions use the graph and vary policy scope or routing ownership. \textsc{Stage} has the highest mean in all four benchmark--model comparisons. Given the small number of runs and overlapping intervals in several comparisons, these results provide directional evidence rather than a formal test of statistical separation.
 
 \begin{table*}[ht]
 \centering
@@ -259,24 +258,24 @@ Smart Dispute
 & \textbf{\textsc{Stage}} \\
 \midrule
 Telecom
-& Haiku 4.5
+& Claude Haiku 4.5
 & 50.00 [41.57, 58.43]
 & 55.00 [47.70, 62.30]
 & 58.33 [49.56, 67.11]
 & \textbf{71.67 [65.23, 78.10]} \\
-& Sonnet 5
+& Claude Sonnet 5
 & 80.00 [80.00, 80.00]
 & 80.00 [75.79, 84.21]
 & 85.00 [80.79, 89.21]
 & \textbf{91.67 [86.80, 96.53]} \\
 \midrule
 Smart Dispute
-& Haiku 4.5
+& Claude Haiku 4.5
 & 12.37 [9.54, 15.19]
 & 54.29 [54.29, 54.29]
 & 61.90 [56.35, 67.46]
 & \textbf{70.50 [64.95, 76.05]} \\
-& Sonnet 5
+& Claude Sonnet 5
 & 39.07 [27.87, 50.26]
 & 86.67 [79.31, 94.02]
 & 72.38 [69.60, 75.17]
@@ -284,7 +283,7 @@ Smart Dispute
 \bottomrule
 \end{tabular}%
 }
-\caption{Pass$^{1}$ results for the monolithic baseline and fixed-graph ablation conditions. Values are percentages reported as means with 90\% confidence intervals, using two-sided Student-$t$ intervals across three runs. The best mean in each benchmark--model row is shown in bold.}
+\caption{\(\mathrm{Pass}^{1}\) results for the monolithic baseline and fixed-graph ablation conditions. Values are percentages reported as means with 90\% confidence intervals, using two-sided Student-$t$ intervals across three runs. The best mean in each benchmark--model row is shown in bold.}
 \label{tab:ablation-pass1-90ci}
 \end{table*}
 
@@ -292,6 +291,8 @@ Smart Dispute
 \label{sec:policy2graph-construction}
 
 Figure~\ref{fig:policy2graph-construction} summarizes the offline construction workflow. The LLM-assisted stage segments the policy and jointly extracts procedural tasks while authoring nodes, routing, and shared memory. Candidate fan-in, fan-out, and convergence structures are reorganized through policy-faithful absorption, serialization, or duplication and then rechecked. The resulting plan is deterministically compiled and validated before human review and freezing. If no faithful reorganization is possible, generation stops for review rather than emitting an invented rule.
+
+The evaluated graphs were generated with Claude Opus 4.8. The construction prompts, implementation code, and internal state schemas are proprietary artifacts used in the internal policy-to-graph pipeline and cannot be released because of intellectual-property restrictions.
 
 \begin{figure}[t]
 \centering
@@ -303,32 +304,32 @@ Figure~\ref{fig:policy2graph-construction} summarizes the offline construction w
 \begin{table*}[t]
 \centering
 \small
-\setlength{\tabcolsep}{4pt}
+\setlength{\tabcolsep}{3.5pt}
 \renewcommand{\arraystretch}{1.08}
 \begin{tabular}{@{}lllrrrrr@{}}
 \toprule
 \textbf{Benchmark} & \textbf{Model} & \textbf{Graph condition}
-& \(\mathbf{Pass^1}\) & \(\mathbf{Pass^3}\)
+& \(\mathrm{Pass}^{1}\) & \(\mathrm{Pass}^{3}\)
 & \textbf{Avg. output} & \textbf{Avg. input} & \textbf{Avg. total} \\
 & & & \multicolumn{2}{c}{\textbf{(\%)}}
 & \multicolumn{3}{c}{\textbf{(K tokens/case)}} \\
 \midrule
 Telecom
-& Haiku 4.5 & Full-policy nodes
+& Claude Haiku 4.5 & Full-policy nodes
 & 55.0 & 22.5 & 11.44 & 1890.39 & 1901.83 \\
 & & \textsc{Stage}
 & \textbf{71.7} & \textbf{50.0} & \textbf{10.53} & \textbf{1173.36} & \textbf{1183.89} \\
-& Sonnet 5 & Full-policy nodes
+& Claude Sonnet 5 & Full-policy nodes
 & 80.0 & 57.5 & 5.81 & 881.08 & 886.89 \\
 & & \textsc{Stage}
 & \textbf{91.7} & \textbf{80.0} & \textbf{5.52} & \textbf{377.26} & \textbf{382.78} \\
 \midrule
 Smart Dispute
-& Haiku 4.5 & Full-policy nodes
+& Claude Haiku 4.5 & Full-policy nodes
 & 54.3 & 34.3 & 3.85 & 193.44 & 197.29 \\
 & & \textsc{Stage}
 & \textbf{70.5} & \textbf{68.6} & \textbf{3.67} & \textbf{78.91} & \textbf{82.58} \\
-& Sonnet 5 & Full-policy nodes
+& Claude Sonnet 5 & Full-policy nodes
 & 86.7 & 74.3 & \textbf{4.28} & 323.70 & 327.98 \\
 & & \textsc{Stage}
 & \textbf{88.6} & \textbf{80.0} & 4.65 & \textbf{96.76} & \textbf{101.42} \\
@@ -341,7 +342,11 @@ Smart Dispute
 \section{End-to-end Token Consumption}
 \label{sec:token-consumption-detail}
 
-Table~\ref{tab:token-consumption} reports preliminary end-to-end token consumption. These totals do not constitute a controlled efficiency comparison because \textsc{Stage} executes multiple nodes and produces notes, evidence, and source references that the baseline does not generate. Token consumption is therefore higher in most settings. However, \textsc{Stage} uses fewer input and total tokens for Luna on Telecom and Sonnet on Smart Dispute while also improving reliability. A controlled cost comparison with matched output requirements remains future work.
+Table~\ref{tab:token-consumption} reports preliminary end-to-end token consumption. This is not a controlled efficiency comparison because \textsc{Stage} executes multiple nodes and requires schema-valid results, evidence, notes, and source references that the baseline does not generate. 
+
+Two factors can further increase token use. First, an invalid structured result triggers a bounded retry, and each retry adds another prompt and completion. Second, a model may require additional turns after selecting an unhelpful tool or failing to retrieve the required evidence. Token use therefore depends on model and trajectory behavior as well as graph depth. Table~\ref{tab:policy_view_detail} shows a related Telecom pattern for Claude Haiku 4.5 under the full-policy-nodes condition, where the graph and result schema remain fixed but each node receives the complete policy. The Claude Haiku 4.5 model consumes substantially more tokens than Claude Sonnet 5, consistent with additional attempts to satisfy the schema. These mechanisms are also consistent with the high Telecom input totals for Claude Haiku 4.5 and DeepSeek V4 Flash and the elevated Referral Abuse output totals for both models, although the aggregate measurements do not isolate their individual contributions. 
+
+Table~\ref{tab:token-consumption} also does not separately report cache reads and writes or normalize cache accounting across providers, so the cross-model differences cannot be attributed to cache reuse. The pattern is not universal. Claude Sonnet 5 shows substantially smaller increases on Telecom and Retail, and \textsc{Stage} uses fewer input and total tokens with GPT-5.6 Luna on Telecom and Claude Sonnet 5 on Smart Dispute. Engineering improvements to schema validation, retry handling, and tool use could reduce this overhead without changing the policy prompts. Evaluating these improvements through a controlled comparison with matched output requirements and separate reporting of retries, tool calls, and cache-specific usage remains future work.
 
 \begin{table*}[t]
 \centering
@@ -357,39 +362,39 @@ Table~\ref{tab:token-consumption} reports preliminary end-to-end token consumpti
 & \textbf{Base} & \textbf{\textsc{Stage}} \\
 \hline
 Referral Abuse
-& Luna
+& GPT-5.6 Luna
 & 0.68 & 2.70 & 35.39 & 152.21 \\
-& Haiku 4.5
+& Claude Haiku 4.5
 & 1.61 & 15.99 & 9.86 & 81.92 \\
-& Sonnet 5
+& Claude Sonnet 5
 & 1.78 & 3.74 & 14.07 & 70.48 \\
-& DeepSeek
+& DeepSeek V4 Flash
 & 2.68 & 11.29 & 14.15 & 97.36 \\
 \hline
 Telecom
-& Luna
+& GPT-5.6 Luna
 & 2.40 & 5.57 & 253.15 & \textbf{209.47} \\
-& Haiku 4.5
+& Claude Haiku 4.5
 & 2.89 & 10.53 & 254.78 & 1173.36 \\
-& Sonnet 5
+& Claude Sonnet 5
 & 1.85 & 5.52 & 283.09 & 377.26 \\
-& DeepSeek
+& DeepSeek V4 Flash
 & 3.29 & 10.51 & 193.94 & 1344.41 \\
 \hline
 Retail
-& Luna
-& 2.03 & 7.64 & 85.74 & 202.27 \\
-& Haiku 4.5
+& GPT-5.6 Luna
+& 2.11 & 7.64 & 85.64 & 202.27 \\
+& Claude Haiku 4.5
 & 1.90 & 3.58 & 130.72 & 311.15 \\
-& Sonnet 5
+& Claude Sonnet 5
 & 1.58 & 3.22 & 146.80 & 216.67 \\
-& DeepSeek
+& DeepSeek V4 Flash
 & 2.61 & 6.11 & 127.19 & 407.07 \\
 \hline
 Smart Dispute
-& Haiku 4.5
+& Claude Haiku 4.5
 & 3.61 & 3.67 & 68.73 & 78.91 \\
-& Sonnet 5
+& Claude Sonnet 5
 & 1.81 & 4.65 & 153.23 & \textbf{96.76} \\
 \hline
 \end{tabular}
@@ -405,51 +410,11 @@ Figure~\ref{fig:benchmark-graphs-combined} shows the execution graphs used in th
 \section{Cross-Paper Benchmark Comparison}
 \label{sec:cross-paper-comparison}
 
-\begin{table*}[t]
-\centering
-\small
-\setlength{\tabcolsep}{7pt}
-\renewcommand{\arraystretch}{1.08}
-\begin{tabular}{@{}llrr@{}}
-\toprule
-\textbf{System} & \textbf{Backbone}
-& \textbf{Retail \(\mathrm{Pass}^1\)}
-& \textbf{Telecom \(\mathrm{Pass}^1\)} \\
-\midrule
-\textsc{Stage} & GPT-5.6 Luna
-& 68.3 & \textbf{92.5} \\
-\textsc{Stage} & Claude Haiku 4.5
-& 58.3 & 71.7 \\
-\textsc{Stage} & Claude Sonnet 5
-& 68.3 & 91.7 \\
-\textsc{Stage} & DeepSeek V4 Flash
-& 55.8 & 81.7 \\
-\midrule
-PolicyGuard~\citep{kang2026policyguard} & GPT-5.4
-& 64.5 & 40.6 \\
-SkillX~\citep{wang2026skillx} & Qwen3-32B
-& 66.9 & 43.8 \\
-SkillX & Kimi-K2-Instruct-0905
-& 78.1 & 82.5 \\
-SkillX & GLM-4.6
-& \textbf{82.5} & 71.9 \\
-Life-Harness~\citep{xu2026lifeharness} & Mean over 18 backbones
-& 61.8 & 69.0 \\
-PolicyGuide~\citep{kang2026policyguide} & GPT-5.4
-& 80.9 & 86.6 \\
-AREW~\citep{zou2026arew} & Qwen2.5-14B-Instruct
-& n.r. & 50.0 \\
-Matrix P2P-Agent~\citep{wang2025matrix} & GPT-OSS-120B
-& n.r. & 59.2 \\
-EvoSOP~\citep{ding2026evosop} & GPT-4o
-& n.r. & 43.3 \\
-\bottomrule
-\end{tabular}
-\caption{Published \(\mathrm{Pass}^1\) results on the \(\tau^2\)-bench Retail and Telecom domains. Values are percentages rounded to one decimal. Results are reported by their respective sources and are not directly controlled because systems use different backbones, harnesses, and evaluation configurations. Bold values indicate the highest reported score in each column. ``n.r.'' indicates that a result was not reported.}
-\label{tab:cross-paper-comparison}
-\end{table*}
+Table~\ref{tab:cross-paper-comparison} situates \textsc{Stage} among recent systems reporting results on the same \(\tau^2\)-bench domains. On Telecom, \textsc{Stage} achieves the highest score among the systems collected here at 92.5\% with Luna, while Sonnet reaches 91.7\%. On Retail, the strongest \textsc{Stage} result is 68.3\%, below the highest reported results from SkillX and PolicyGuide. This contrast is consistent with our main finding that graph-structured execution provides its largest benefits on deeper workflows that require more routing and coordination. Because the systems differ in backbone, harness, and evaluation configuration, this table provides descriptive benchmark positioning rather than a controlled comparison. The controlled baseline and ablation experiments in Section~\ref{sec:results} remain the primary evidence for the effects of \textsc{Stage}.
 
-\begin{figure*}[t]
+\clearpage
+
+\begin{figure*}[h]
 \centering
 \begin{minipage}[t]{0.17\textwidth}
 \centering
@@ -481,9 +446,52 @@ EvoSOP~\citep{ding2026evosop} & GPT-4o
 \caption{Reconstructed benchmark execution graphs. Referral Abuse is sequential, Retail provides the shallowest routing structure, Telecom adds broader request routing and a nested technical-support decision, and Smart Dispute contains the deepest sequence and most conditional structure. The panels include only non-sensitive node titles and outcome labels.}
 \label{fig:benchmark-graphs-combined}
 \end{figure*}
+
 \clearpage
 
-Table~\ref{tab:cross-paper-comparison} situates \textsc{Stage} among recent systems reporting results on the same \(\tau^2\)-bench domains. On Telecom, \textsc{Stage} achieves the highest score among the systems collected here at 92.5\% with Luna, while Sonnet reaches 91.7\%. On Retail, the strongest \textsc{Stage} result is 68.3\%, below the highest reported results from SkillX and PolicyGuide. This contrast is consistent with our main finding that graph-structured execution provides its largest benefits on deeper workflows that require more routing and coordination. Because the systems differ in backbone, harness, and evaluation configuration, this table provides descriptive benchmark positioning rather than a controlled comparison. The controlled baseline and ablation experiments in Section~\ref{sec:results} remain the primary evidence for the effects of \textsc{Stage}.
+\begin{table*}[h]
+\centering
+\small
+\setlength{\tabcolsep}{7pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+\textbf{System} & \textbf{Backbone}
+& \textbf{Retail \(\mathrm{Pass}^{1}\)}
+& \textbf{Telecom \(\mathrm{Pass}^{1}\)} \\
+\midrule
+\textsc{Stage} & GPT-5.6 Luna
+& 68.3 & \textbf{92.5} \\
+\textsc{Stage} & Claude Haiku 4.5
+& 58.3 & 71.7 \\
+\textsc{Stage} & Claude Sonnet 5
+& 68.3 & 91.7 \\
+\textsc{Stage} & DeepSeek V4 Flash
+& 55.8 & 81.7 \\
+\midrule
+PolicyGuard~\citep{kang2026policyguard} & GPT-5.4
+& 64.5 & 40.6 \\
+SkillX~\citep{wang2026skillx} & Qwen3-32B
+& 66.9 & 43.8 \\
+SkillX & Kimi-K2-Instruct-0905
+& 78.1 & 82.5 \\
+SkillX & GLM-4.6
+& \textbf{82.5} & 71.9 \\
+Life-Harness~\citep{xu2026lifeharness} & Mean over 18 backbones
+& 61.8 & 69.0 \\
+PolicyGuide~\citep{kang2026policyguide} & GPT-5.4
+& 80.9 & 86.6 \\
+AREW~\citep{zou2026arew} & Qwen2.5-14B-Instruct
+& n.r. & 50.0 \\
+Matrix P2P-Agent~\citep{wang2025matrix} & GPT-OSS-120B
+& n.r. & 59.2 \\
+EvoSOP~\citep{ding2026evosop} & GPT-4o
+& n.r. & 43.3 \\
+\bottomrule
+\end{tabular}
+\caption{Published \(\mathrm{Pass}^{1}\) results on the \(\tau^2\)-bench Retail and Telecom domains. Values are percentages rounded to one decimal. Results are reported by their respective sources and are not directly controlled because systems use different backbones, harnesses, and evaluation configurations. Bold values indicate the highest reported score in each column. ``n.r.'' indicates that a result was not reported.}
+\label{tab:cross-paper-comparison}
+\end{table*}
 
 \section{Existing Assets and Licenses}
 \label{sec:asset-licenses}
@@ -493,7 +501,7 @@ SOP-Bench is used under the CC BY-NC 4.0 license, and \(\tau^2\)-bench is used u
 \section{Limitations}
 \label{sec:limitations}
 
-Our evaluation covers four workflows and four models, so the results may not generalize to other policies, domains, models, or distribution shifts. Each condition uses three runs, so the reported confidence intervals describe run-to-run variation and should not be interpreted as establishing formal statistical separation. Smart Dispute is constructed from a proprietary internal banking policy and test dataset that cannot be released publicly. Its results therefore cannot be independently reproduced by external researchers, although the three public benchmarks provide externally accessible evaluation settings. Moreover, procedural conformance does not guarantee correct semantic judgment. An execution can follow the permitted transitions while making an incorrect local interpretation. Finally, the token results are not a controlled end-to-end efficiency comparison. Latency, human-review overhead, and operational maintenance costs were not measured.
+Our evaluation covers four workflows and four models, so the results may not generalize to other policies, domains, models, or distribution shifts. Each condition uses three runs, so the reported confidence intervals describe run-to-run variation and should not be interpreted as establishing formal statistical separation. Smart Dispute is constructed from a proprietary internal banking policy and test dataset that cannot be released publicly. Its results therefore cannot be independently reproduced by external researchers, although the three public benchmarks provide externally accessible evaluation settings. \textsc{Stage} assumes that each frozen graph faithfully represents the governing policy. Construction or validation errors can systematically enforce an incorrect procedure. We do not yet quantify graph-authoring effort, validation cost, or maintenance under policy changes. Moreover, procedural conformance does not guarantee correct semantic judgment. An execution can follow the permitted transitions while making an incorrect local interpretation. Finally, the token results are not a controlled end-to-end efficiency comparison. End-to-end latency was not measured.
 
 \clearpage
 \input{checklist.tex}
