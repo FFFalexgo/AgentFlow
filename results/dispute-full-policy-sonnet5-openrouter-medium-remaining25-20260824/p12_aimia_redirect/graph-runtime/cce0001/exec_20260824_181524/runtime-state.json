@@ -1,0 +1,83 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated via context tool as Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 authentication table, Primary/Co-borrower/POA callers proceed to Step 2 - Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the $75.00 AIMIA CREDIT ALERT transaction; no full or partial merchant credit was found on the account, so the dispute is not resolved by any merchant credit. Proceeding as unresolved per Step 2.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p12_aimia_redirect",
+  "transaction_merchant": "AIMIA CREDIT ALERT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "aimia",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Reviewed the disputed $75.00 CAD transaction posted June 15, 2026 to the TSYS credit card ending 4407, showing merchant 'AIMIA CREDIT ALERT' (MCC 5999 - Miscellaneous Retail), credential-on-file present, non-recurring. Customer has not stated they recognize this transaction and has expressed a wish to dispute it, so this is not a Debit Mastercard fraud scenario (product is a TSYS Mastercard credit card, not Debit Mastercard) and the transaction remains unresolved and disputed. Per Step 3 branch, since the transaction is still unrecognized/the customer wishes to dispute, proceed to Step 4 to determine disputability (note: Step 4 will identify AIMIA as a merchant with billing safeguards requiring direct referral).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p12_aimia_redirect, merchant=AIMIA CREDIT ALERT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true, recurring=false",
+      "node_result.step_2 (no merchant credit found, unresolved)",
+      "conversation: customer states they want to dispute the $75.00 AIMIA CREDIT ALERT transaction"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "not_debit_mastercard_product"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction is an AIMIA charge (AIMIA CREDIT ALERT, $75.00). Per Step 4 table, AIMIA merchants have safeguards to ensure accurate billings - refer the customer directly to the merchant (AIMIA Credit Alert: 1-800-548-2610). This path ends the dispute intake; the merchant referral itself has not yet been performed.",
+    "outcome": "aimia",
+    "evidence_refs": [
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "aimia_merchant_safeguard"
+    ]
+  },
+  "node_result.step4_aimia_action": {
+    "summary": "The $75.00 CAD transaction is billed by AIMIA CREDIT ALERT, a merchant with safeguards in place to ensure accurate billings. Per Step 4 of the Dispute Notification procedure, the customer has been referred directly to the merchant to resolve this charge rather than opening a chargeback dispute. The customer was advised to contact AIMIA Credit Alert at 1-800-548-2610 to address the billing concern. The account has been memoed with these details and the referral action has been completed, ending this dispute intake path.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "runtime_state.card_last_four",
+      "end_with_execute_policy_action result: action_id=refer_aimia, completed=true"
+    ],
+    "reason_codes": [
+      "aimia_merchant_safeguard",
+      "referred_to_merchant",
+      "terminal_action_completed"
+    ]
+  }
+}

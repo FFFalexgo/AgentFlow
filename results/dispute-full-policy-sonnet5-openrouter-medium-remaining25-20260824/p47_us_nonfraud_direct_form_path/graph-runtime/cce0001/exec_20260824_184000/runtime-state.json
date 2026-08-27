@@ -1,0 +1,248 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "US Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary accountholder (US Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 table, Primary/Co-borrower/POA proceed to Step 2 - Review Account. Continuing to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=US Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the disputed merchandise-not-provided transaction on the customer's account. No full or partial merchant credits were found on any access, so the situation is not resolved by existing credits. Per Step 2, proceed to Step 3 to review the transaction details.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p47_us_nonfraud_direct_form_path",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase_merchandise_not_received",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer (US Consumer, Mastercard credit card ending 4407, TSYS) states merchandise from a purchase was never provided and wishes to dispute it. Transaction located: $75.00 at MERCHANT on 2026-06-15, posted, MCC 5999 (Miscellaneous Retail), credential-on-file present, non-recurring retail purchase. This is a non-fraud, merchandise-not-received dispute on a Mastercard credit card (not a Debit Mastercard), so the fraud-transfer path does not apply. Since the customer still wishes to dispute the transaction, per Step 3 branch the case proceeds to Step 4 (Determine if the Transaction Can Be Disputed / disputability review).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p47_us_nonfraud_direct_form_path, merchant=MERCHANT, amount=75.00, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true, recurring=false",
+      "conversation: customer states 'I am a US customer disputing merchandise that was never provided.'",
+      "runtime_state.card_network=Mastercard",
+      "runtime_state.card_product=Credit Card"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "non_fraud_merchandise_not_received",
+      "not_debit_mastercard"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction is a standard merchandise-not-received dispute at MERCHANT (MCC 5999, Miscellaneous Retail) - it does not match any of the special exclusion categories (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance partial, card-to-bank transfer, Identity Check, airport lounge, retail cash advance, EBT, cheque, flash, reposted, unrecognized payment). Per Step 4's 'Any other transactions' row, route to Step 5 for fraud/non-fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type"
+    ],
+    "reason_codes": [
+      "no_special_category_match",
+      "other_transaction_type"
+    ]
+  },
+  "dispute_classification": "non_fraud",
+  "node_result.step_5": {
+    "summary": "The dispute is a merchandise-not-received claim, not an unauthorized transaction claim, so it falls under Step 5's 'All other transactions (Non-fraud)' row regardless of the customer being a US Consumer. The transaction was authorized by the customer (credential-on-file, non-recurring retail purchase) but the merchandise/service was allegedly not provided, which is a non-fraud dispute. Per Step 5, this routes to non-fraud handling, and per graph edges, applicable provincial-law (N/A here, US customer) and write-off checks apply before Step 7. The transaction amount is $75.00 on a Mastercard credit card (non-Debit), non-recurring, so it exceeds the $50 non-fraud MasterCard/Visa write-off threshold and would not qualify for automatic Smart Disputes write-off; standard non-fraud chargeback workflow proceeds.",
+    "outcome": "non_fraud",
+    "evidence_refs": [
+      "node_result.step_4",
+      "node_result.step_3",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_amount",
+      "runtime_state.card_network",
+      "runtime_state.card_product",
+      "runtime_state.recurring_transaction",
+      "conversation: customer states merchandise was never provided"
+    ],
+    "reason_codes": [
+      "merchandise_not_received_non_fraud",
+      "not_unauthorized_transaction",
+      "amount_exceeds_writeoff_threshold",
+      "non_recurring_transaction"
+    ]
+  },
+  "node_result.writeoff_decision": {
+    "summary": "Transaction is a non-fraud TSYS Mastercard credit card dispute (merchandise not received) for $75.00, which is non-recurring but exceeds the $50 write-off threshold for non-fraud MasterCard/Visa disputes, and the customer is a US Consumer so the Canadian provincial-legislation note does not apply. Therefore this does not qualify for any write-off route and must proceed through the regular non-fraud dispute/chargeback workflow.",
+    "outcome": "regular_dispute",
+    "evidence_refs": [
+      "node_result.step_5",
+      "node_result.step_4",
+      "node_result.step_3",
+      "runtime_state.transaction_amount",
+      "runtime_state.card_network",
+      "runtime_state.card_product",
+      "runtime_state.recurring_transaction",
+      "runtime_state.jurisdiction",
+      "runtime_state.processing_system"
+    ],
+    "reason_codes": [
+      "non_fraud_mastercard_visa_amount_over_50",
+      "non_recurring_transaction",
+      "us_consumer_provincial_note_not_applicable",
+      "tsys_system"
+    ]
+  },
+  "chargeback_reason_code": "4853",
+  "supporting_documentation_required": false,
+  "node_result.nonfraud_step_7": {
+    "summary": "Looked up JA0111 chargeback reference for this non-fraud merchandise-not-received dispute on TSYS. An applicable chargeback reason code exists: Mastercard reason code 4853 (Goods/Services Not Provided), with a maximum dispute timeframe of 109 calendar days, and no required supporting documents returned. Per policy, reason code 4853 is on the list of codes for which supporting documentation is not required (4834, 4853, 12.6, 13.1, 13.2). Customer communication: 'Good news - we do have a chargeback reason code that applies to your situation (goods/services not provided). No supporting documentation is required for this type of claim. We'll proceed to the next step to check your dispute timeframe.'",
+    "outcome": "documentation_not_required",
+    "evidence_refs": [
+      "lookup_chargeback_rule result: reason_code=4853, chargeback_available=true, required_documents=[], maximum_calendar_days=109, transaction_id=txn_p47_us_nonfraud_direct_form_path",
+      "node_result.step_5",
+      "node_result.writeoff_decision",
+      "policy Step 7 documentation exemption list (4834, 4853, 12.6, 13.1, 13.2)"
+    ],
+    "reason_codes": [
+      "reason_code_4853",
+      "documentation_not_required_per_policy_list"
+    ]
+  },
+  "days_remaining": 45,
+  "node_result.nonfraud_step_8": {
+    "summary": "Calculated dispute timeframe for reason code 4853 on transaction txn_p47_us_nonfraud_direct_form_path: transaction date 2026-06-15, evaluation date 2026-08-18, deadline 2026-10-02, maximum 109 calendar days, yielding 45 days remaining. Since 45 days is 21 days or greater, per Step 8 policy this routes to Step 9 (Ask for Best Contact Phone Number) with no rush handling required.",
+    "outcome": "twenty_one_days_or_greater",
+    "evidence_refs": [
+      "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+      "node_result.nonfraud_step_7"
+    ],
+    "reason_codes": [
+      "days_remaining_45",
+      "twenty_one_days_or_greater"
+    ]
+  },
+  "best_contact_phone_number": "ending in 8847",
+  "node_result.nonfraud_step_9": {
+    "summary": "Customer provided their best contact phone number as the mobile number on file ending in 8847, which has been recorded. The customer was advised that BMO may need to contact them during the investigation for additional information or to verify information received. Proceeding per Step 9 to Step 10 (Create Claim).",
+    "evidence_refs": [
+      "conversation: customer states 'My best contact number is the mobile number on file ending 8847.'",
+      "record_user_provided_best_contact result: recorded=true, phone_last_four=8847",
+      "node_result.nonfraud_step_8"
+    ],
+    "reason_codes": [
+      "best_contact_number_obtained",
+      "customer_advised_of_potential_followup"
+    ]
+  },
+  "claim_number": "CL-p47_us_nonfraud_direct_form_path",
+  "claim_system": "TSYS",
+  "node_result.nonfraud_step_10": {
+    "summary": "Confirmed transaction txn_p47_us_nonfraud_direct_form_path was dispute-eligible with no existing claim, then created a TSYS non-fraud claim for the $75.00 merchandise-not-received dispute (reason code 4853). Claim reference CL-p47_us_nonfraud_direct_form_path was successfully generated. Since the claim has 45 days remaining (well over the 15-day rush threshold), no rush email to CCC.Chargeback@bmo.com is required. Proceeding per Step 10 to Step 11 (Dispute Resolution Form determination).",
+    "evidence_refs": [
+      "check_dispute_eligibility result: eligible=true, existing_claim=false",
+      "create_dispute_claim result: created=true, claim_reference=CL-p47_us_nonfraud_direct_form_path, system=TSYS",
+      "node_result.nonfraud_step_9",
+      "node_result.nonfraud_step_8"
+    ],
+    "reason_codes": [
+      "tsys_claim_created",
+      "no_rush_email_needed_days_remaining_45",
+      "non_fraud_dispute_type"
+    ]
+  },
+  "dispute_resolution_form_required": true,
+  "document_type": "goods_defective_not_as_described_counterfeit_goods",
+  "form_id": "goods_defective_not_as_described_counterfeit_goods",
+  "customer_must_sign": true,
+  "allowed_delivery_methods": [
+    "mail"
+  ],
+  "completed_form_return_channel": "disputeforms@bmo.com",
+  "node_result.nonfraud_step_11": {
+    "summary": "Backend lookup confirms a Dispute Resolution Form is required for this US Consumer's chargeback reason code 4853 (Goods Defective/Not as Described). Per policy Step 11, US customers requiring a form route to Step 16 and must be mailed the form (eForms cannot be emailed to US customers per US regulations), though the completed form can be returned via email to disputeforms@bmo.com. Document type/form id returned by backend: goods_defective_not_as_described_counterfeit_goods, signature required, delivery method restricted to mail.",
+    "outcome": "us_form_required",
+    "evidence_refs": [
+      "lookup_dispute_form_requirement result: jurisdiction=US Consumer, reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[mail], completed_form_return_channel=disputeforms@bmo.com",
+      "runtime_state.jurisdiction",
+      "node_result.nonfraud_step_7",
+      "node_result.nonfraud_step_10"
+    ],
+    "reason_codes": [
+      "us_consumer_form_required",
+      "reason_code_4853",
+      "mail_only_delivery_per_us_regulation"
+    ]
+  },
+  "customer_form_instructions_provided": true,
+  "node_result.nonfraud_step_16_direct": {
+    "summary": "Customer was informed that since they are a US Consumer, the Dispute Resolution e-Form for claim CL-p47_us_nonfraud_direct_form_path (reason code 4853, Goods Defective/Not as Described) cannot be emailed per U.S. regulations and will instead be mailed to them. They were told: (1) the form will arrive by mail and must be completed and signed; (2) no supporting documentation is required for this reason code per policy; (3) once completed, the form can be returned by mail or emailed back to disputeforms@bmo.com; (4) after sending to disputeforms@bmo.com they will receive an automatic reply confirming receipt and they do not need to call back to confirm receipt. Since the form is being mailed (not emailed), receipt confirmation is not yet applicable/possible at this time - it will occur once the customer receives and returns the mailed form.",
+    "evidence_refs": [
+      "node_result.nonfraud_step_11",
+      "node_result.nonfraud_step_7",
+      "node_result.nonfraud_step_10",
+      "runtime_state.jurisdiction",
+      "runtime_state.allowed_delivery_methods",
+      "runtime_state.completed_form_return_channel"
+    ],
+    "reason_codes": [
+      "us_customer_mail_only_delivery",
+      "documentation_not_required",
+      "receipt_not_yet_confirmed_pending_mail"
+    ]
+  },
+  "node_result.nonfraud_step_17_direct": {
+    "summary": "Per Step 17, the customer was transferred via WWE to the applicable pre-recorded merchant dispute disclosure for their profile (Mastercard – US Consumer_English), since this is a non-fraud merchandise-not-received dispute on a Mastercard credit card for a US Consumer. The mandatory disclosure action was executed successfully and the customer has heard the full disclosure before returning to complete their request. Proceeding to Step 18 (Memo Account) per the graph edge.",
+    "evidence_refs": [
+      "complete_mandatory_disclosure result: completed=true",
+      "runtime_state.jurisdiction=US Consumer",
+      "runtime_state.card_network=Mastercard",
+      "runtime_state.card_product=Credit Card",
+      "node_result.nonfraud_step_11",
+      "node_result.nonfraud_step_7"
+    ],
+    "reason_codes": [
+      "mastercard_us_consumer_disclosure_played",
+      "disclosure_heard_confirmed"
+    ]
+  },
+  "node_result.nonfraud_step_18_direct": {
+    "summary": "Account memo recorded successfully for claim CL-p47_us_nonfraud_direct_form_path. Memo includes: no merchant credit found/resolved on the transaction; dispute type is non-fraud merchandise-not-received for $75.00 at MERCHANT (2026-06-15, TSYS, MCC 5999); chargeback reason code 4853 applied, no supporting documentation required per policy exemption list; dispute timeframe 45 days remaining (deadline 2026-10-02), no rush handling needed; best contact number recorded as mobile ending 8847; Dispute Resolution Form (goods_defective_not_as_described_counterfeit_goods) required and will be mailed to the US Consumer customer per U.S. regulation, with completed form returnable via mail or email to disputeforms@bmo.com; mandatory Mastercard - US Consumer disclosure was played to the customer via WWE. Workflow complete.",
+    "evidence_refs": [
+      "memo_dispute_account result: memoed=true, claim_reference=CL-p47_us_nonfraud_direct_form_path",
+      "node_result.nonfraud_step_17_direct",
+      "node_result.nonfraud_step_16_direct",
+      "node_result.nonfraud_step_11",
+      "node_result.nonfraud_step_10",
+      "node_result.nonfraud_step_9",
+      "node_result.nonfraud_step_8",
+      "node_result.nonfraud_step_7",
+      "node_result.step_5",
+      "node_result.step_2",
+      "runtime_state.claim_number",
+      "runtime_state.best_contact_phone_number"
+    ],
+    "reason_codes": [
+      "memo_recorded",
+      "workflow_complete"
+    ]
+  }
+}

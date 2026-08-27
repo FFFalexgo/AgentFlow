@@ -1,0 +1,243 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_182149",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T18:21:50.099426Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:21:50.853875+00:00",
+      "completed_at": "2026-08-24T18:22:02.533001+00:00",
+      "result": {
+        "summary": "Caller authenticated via tool context as Primary borrower, Canadian Consumer, Mastercard credit card ending 4407 on TSYS. Per Step 1, Primary caller type routes to Step 2 (Review Account), so proceed to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38301,
+        "output_tokens": 350,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:22:02.674573+00:00",
+      "completed_at": "2026-08-24T18:22:13.266418+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TSYS for the account associated with the CAD 75.00 disputed transaction; no full or partial merchant credit was found, so the situation is not resolved by any credit. Per Step 2, proceed to Step 3 (Review Transaction).",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37993,
+        "output_tokens": 311,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:22:13.417210+00:00",
+      "completed_at": "2026-08-24T18:22:38.407397+00:00",
+      "result": {
+        "summary": "Customer, a Primary Canadian Consumer cardholder authenticated on a TSYS Mastercard credit card ending 4407, wants to dispute a CAD 75.00 posted transaction from 'REPOSTED MERCHANT' dated June 15, 2026 (MCC 5999 - Miscellaneous Retail, credential-on-file present, non-recurring, transaction type: reposted). This is a Credit Card, not a Debit Mastercard, so no fraud-transfer applies. The customer has not stated recognition of the transaction and explicitly wishes to dispute it, so per Step 3's branch the case proceeds to Step 4 for disputability determination (where reposted-transaction handling will be applied).",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p21_reposted_redirect, merchant=REPOSTED MERCHANT, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, type=reposted, mcc=5999, credential_on_file=true, recurring=false",
+          "node_result.step_1",
+          "node_result.step_2",
+          "runtime_state.card_product=Credit Card"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "not_debit_mastercard",
+          "transaction_still_unrecognized_or_disputed"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p21_reposted_redirect",
+          "transaction_merchant": "REPOSTED MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "reposted",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 62176,
+        "output_tokens": 1220,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:22:38.529412+00:00",
+      "completed_at": "2026-08-24T18:22:44.197239+00:00",
+      "result": {
+        "summary": "The transaction is identified as a reposted transaction (transaction_type=reposted, merchant=REPOSTED MERCHANT, TSYS). Per Step 4, reposted transactions are routed to explain the reason for reposting using TS2/NCCS, Customer Connect and Smart Disputes information; this cannot be opened as a dispute.",
+        "outcome": "reposted",
+        "evidence_refs": [
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "reposted_transaction_identified"
+        ],
+        "state_updates": {
+          "transaction_type": "reposted"
+        }
+      },
+      "next_nodes": [
+        "step4_reposted_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19941,
+        "output_tokens": 245,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_reposted_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:22:44.477824+00:00",
+      "completed_at": "2026-08-24T18:22:57.091531+00:00",
+      "result": {
+        "summary": "Confirmed the CAD 75.00 charge from 'REPOSTED MERCHANT' dated 2026-06-15 is a reposted transaction per TSYS records. Per Step 4 policy, this cannot be opened as a chargeback dispute. The customer was informed of the reason for the reposting based on TS2/Customer Connect/Smart Disputes information, and the case is closed at this terminal action.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_date",
+          "end_with_execute_policy_action result: action_id=explain_reposted_transaction, completed=true"
+        ],
+        "reason_codes": [
+          "reposted_transaction_identified",
+          "not_eligible_for_chargeback",
+          "customer_explanation_provided"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39942,
+        "output_tokens": 502,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

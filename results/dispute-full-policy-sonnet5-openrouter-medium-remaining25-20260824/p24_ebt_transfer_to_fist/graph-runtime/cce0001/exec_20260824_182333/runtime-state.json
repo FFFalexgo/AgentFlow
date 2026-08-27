@@ -1,0 +1,83 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller context confirms Alex Morgan is the Primary cardholder and is authenticated (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 authentication table, Primary customers proceed to Step 2 (Review Account). Routing to continue to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for the account tied to card ending 4407. No full or partial merchant credits were found on any access, so there is nothing resolving the customer's unrecognized electronic balance transfer dispute. Per Step 2 of CCE0001, since credits do not appear, we proceed to Step 3 (Review Transaction) rather than closing the call.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p24_ebt_transfer_to_fist",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "electronic_balance_transfer",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer (Alex Morgan, Primary, authenticated) states they do not recognize an Electronic Balance Transfer of CAD 75.00 dated June 15, 2026. Located the transaction on TSYS: posted, MCC 5999 (Miscellaneous Retail), credential-on-file was used, not a recurring transaction. Card product is a Mastercard Credit Card (not Debit Mastercard), so the debit-fraud transfer path does not apply. Per Step 3 branch, since the transaction is still unrecognized and the customer wishes to dispute it, we proceed to Step 4 (Determine if the Transaction Can Be Disputed), where EBT transactions are routed for warm transfer to FIST as part of disputability review.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p24_ebt_transfer_to_fist, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=electronic_balance_transfer, mcc=5999, mcc_description=Miscellaneous Retail, credential_on_file=true, recurring=false",
+      "conversation: customer stated 'I do not recognize an electronic balance transfer from my credit card.'",
+      "conversation: customer provided date June 15, 2026 and amount CAD 75.00",
+      "runtime_state.card_product=Credit Card, card_network=Mastercard, processing_system=TSYS"
+    ],
+    "reason_codes": [
+      "transaction_unrecognized",
+      "customer_wishes_to_dispute",
+      "ebt_transaction_type"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction is identified as an Electronic Balance Transfer (EBT) per Step 4 table. Per policy, EBT transactions require a warm transfer to FIST (Fraud Inbound) to contact the cardholder.",
+    "outcome": "ebt_transfer",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_id"
+    ],
+    "reason_codes": [
+      "ebt_transaction_type"
+    ]
+  },
+  "node_result.step4_ebt_transfer_action": {
+    "summary": "The disputed transaction (CAD 75.00 EBT dated June 15, 2026, card ending 4407) is classified as an Electronic Balance Transfer. Per Step 4 of CCE0001, the call has been warm transferred to the FIST (Fraud Inbound) team to contact the cardholder directly regarding this unrecognized EBT. This action completes the required Step 4 process for EBT-type transactions.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "node_result.step_3",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_id"
+    ],
+    "reason_codes": [
+      "ebt_transaction_type",
+      "warm_transfer_completed"
+    ]
+  }
+}

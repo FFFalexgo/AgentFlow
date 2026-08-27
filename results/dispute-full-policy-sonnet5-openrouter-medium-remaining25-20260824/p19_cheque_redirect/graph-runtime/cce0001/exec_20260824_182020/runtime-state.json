@@ -1,0 +1,88 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary cardholder on a Canadian Consumer Mastercard credit card (TSYS). Per Step 1 authentication table, Primary caller type routes directly to Step 2 - Review Account, so the caller may proceed to account review for the CAD 75.00 disputed 'CREDIT CARD CHEQUE' transaction.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller",
+      "authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for the CAD 75.00 'CREDIT CARD CHEQUE' transaction; no full or partial merchant credits were found, so the situation is not resolved. Proceeding to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+      "node_result.step_1"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p19_cheque_redirect",
+  "transaction_merchant": "CREDIT CARD CHEQUE",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "cheque",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wishes to dispute the CAD 75.00 posted TSYS transaction described as 'CREDIT CARD CHEQUE' (June 15, 2026, MCC 5999 Miscellaneous Retail, credential-on-file present, non-recurring). No explicit recognition statement was made, but the customer clearly stated intent to dispute, so per Step 3 branch this routes to Step 4 disputability review. Card product is a Credit Card (not Debit Mastercard), so no fraud-transfer applies.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions: transaction_id=txn_p19_cheque_redirect, merchant=CREDIT CARD CHEQUE, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=cheque, mcc=5999, credential_on_file=true, recurring=false",
+      "node_result.step_2",
+      "node_result.step_1",
+      "conversation: customer stated 'I want to dispute a CAD 75.00 transaction shown as CREDIT CARD CHEQUE.'"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "not_debit_mastercard"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The transaction is described as 'CREDIT CARD CHEQUE' which matches the Cheques row in Step 4's disputability table. Per policy, this routes to the Cheque Retrieval procedure (CCE0075) rather than continuing through the standard dispute workflow. Note: this identifies the applicable route only; the child action (cheque retrieval referral) has not been executed.",
+    "outcome": "cheque",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "runtime_state.card_network"
+    ],
+    "reason_codes": [
+      "cheque_transaction_type",
+      "step4_table_match"
+    ]
+  },
+  "node_result.step4_cheque_action": {
+    "summary": "Since the disputed CAD 75.00 transaction is a 'CREDIT CARD CHEQUE' item, per Step 4 of CCE0001 this is classified as a Cheque transaction. The customer was referred to the Web IR - Cheque Retrieval procedure (CCE0075) for this cheque dispute, and the referral action has been completed successfully. This ends the dispute notification process for this transaction; no chargeback claim is created under this procedure.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "runtime_state.card_network",
+      "end_with_execute_policy_action: action_id=refer_to_cheque_retrieval_CCE0075, completed=true"
+    ],
+    "reason_codes": [
+      "cheque_transaction_type",
+      "referred_to_cce0075",
+      "terminal_action_completed"
+    ]
+  }
+}

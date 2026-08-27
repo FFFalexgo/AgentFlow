@@ -1,0 +1,87 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary account holder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 table, Primary/Co-borrower/POA callers proceed to Step 2 - Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+      "conversation: customer states they do not recognize an online purchase involving an authentication code"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for merchant credits on the account. No full or partial merchant credits were found, so the dispute remains unresolved. Proceeding per Step 2 table: credits do not appear, so continue to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+      "node_result.step_1"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p23_identity_check_takeover_transfer",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "mastercard_identity_check",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer states they do not recognize an online purchase involving an authentication code. Search located a posted TSYS transaction of $75.00 at 'MERCHANT' on June 15, 2026, flagged as a Mastercard Identity Check transaction (COF present, MCC 5999 - Miscellaneous Retail, non-recurring). Since the customer still does not recognize the transaction and wishes to dispute it, per Step 3 branch this proceeds to Step 4 (disputability review) rather than closing as recognized/withdrawn. Card product is a Credit Card (not Debit Mastercard), so the debit fraud transfer path does not apply.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "conversation: customer states they do not recognize an online purchase involving an authentication code",
+      "search_transactions result: txn_p23_identity_check_takeover_transfer, MERCHANT, $75.00 CAD, 2026-06-15, posted, TSYS, mastercard_identity_check, MCC 5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+      "node_result.step_2",
+      "node_result.step_1"
+    ],
+    "reason_codes": [
+      "transaction_still_unrecognized",
+      "customer_wishes_to_dispute",
+      "mastercard_identity_check_transaction"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Customer confirms they received a Mastercard Identity Check authentication code (OTP) and were instructed by someone to provide it, indicating a potential account takeover. Per Step 4 table row for Mastercard Identity Check Transactions, this must be warm transferred to the Fraud Inbound Team (FIST) regarding a potential account takeover.",
+    "outcome": "identity_check_account_takeover",
+    "evidence_refs": [
+      "conversation: customer states they received an authentication code and someone instructed them to provide it",
+      "node_result.step_3: transaction flagged as mastercard_identity_check, COF present, unrecognized, txn_p23_identity_check_takeover_transfer"
+    ],
+    "reason_codes": [
+      "identity_check_otp_shared",
+      "instructed_to_provide_code",
+      "potential_account_takeover"
+    ]
+  },
+  "node_result.step4_identity_check_account_takeover_action": {
+    "summary": "Per Step 4 of CCE0001 (Mastercard Identity Check Transactions), since the customer confirmed they received an authentication code (OTP) and were instructed by someone to provide it, this is treated as a potential account takeover. The call has been warm transferred to the Fraud Inbound Team (FIST) for investigation. This completes and terminates the current process path.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "node_result.step_3",
+      "conversation: customer states they received an authentication code and someone instructed them to provide it"
+    ],
+    "reason_codes": [
+      "identity_check_otp_shared",
+      "instructed_to_provide_code",
+      "potential_account_takeover",
+      "warm_transfer_to_fist_completed"
+    ]
+  }
+}

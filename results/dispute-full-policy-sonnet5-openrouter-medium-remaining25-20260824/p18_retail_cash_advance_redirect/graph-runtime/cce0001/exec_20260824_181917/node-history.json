@@ -1,0 +1,238 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_181917",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T18:19:18.007866Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:19:19.353548+00:00",
+      "completed_at": "2026-08-24T18:19:33.928735+00:00",
+      "result": {
+        "summary": "Caller is authenticated as the Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1 authentication table, Primary caller routes to Step 2 - Review Account, so proceed to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "get_customer_context": 2
+        },
+        "input_tokens": 57700,
+        "output_tokens": 424,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:19:33.939799+00:00",
+      "completed_at": "2026-08-24T18:19:42.736587+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for the account. No full or partial merchant credits were found for the disputed $75.00 RETAIL OLBCOR transaction, so the situation is not resolved by any credit. Proceed to Step 3 - Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37969,
+        "output_tokens": 278,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:19:42.770338+00:00",
+      "completed_at": "2026-08-24T18:20:01.610245+00:00",
+      "result": {
+        "summary": "Reviewed the disputed $75.00 RETAIL OLBCOR transaction (June 15, 2026, TSYS, posted, MCC 5999 - Miscellaneous Retail, credential on file, non-recurring). Customer wishes to dispute it and has not indicated recognition of the charge, so per Step 3 branch the case proceeds to Step 4 to determine disputability.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p18_retail_cash_advance_redirect, merchant=RETAIL OLBCOR, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=retail_cash_advance, mcc=5999, credential_on_file=true, recurring=false",
+          "node_result.step_2"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "transaction_unrecognized_or_disputed"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p18_retail_cash_advance_redirect",
+          "transaction_merchant": "RETAIL OLBCOR",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_cash_advance",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 61812,
+        "output_tokens": 905,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:20:01.638246+00:00",
+      "completed_at": "2026-08-24T18:20:07.566247+00:00",
+      "result": {
+        "summary": "The disputed $75.00 transaction shows merchant name RETAIL with description OLBCOR, matching the retail merchant name with cash advance description / online banking transaction pattern (transaction_type=retail_cash_advance, reference ending OLBCOR). Per Step 4 table, this was made through Online Banking using the credit card and is treated as a cash advance; customer should be referred to EDB/branch/OLB where the transaction was done.",
+        "outcome": "retail_cash_advance",
+        "evidence_refs": [
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "retail_name_cash_advance_description_match"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_cash_advance"
+        }
+      },
+      "next_nodes": [
+        "step4_retail_cash_advance_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19810,
+        "output_tokens": 307,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_retail_cash_advance_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:20:07.588811+00:00",
+      "completed_at": "2026-08-24T18:20:17.835599+00:00",
+      "result": {
+        "summary": "The disputed $75.00 transaction (RETAIL OLBCOR, reference ending in OLBCOR) was identified as a transaction made through Online Banking using the credit card, which is treated as a cash advance and cannot be disputed under this procedure. The customer has been referred to Everyday Banking/branch/OLB (the channel where the transaction was originated) for resolution, per Step 4 of CCE0001. This action completes and ends the dispute process for this transaction.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "end_with_execute_policy_action result: action_id=refer_originating_channel, completed=true"
+        ],
+        "reason_codes": [
+          "retail_name_cash_advance_description_match",
+          "referred_to_originating_channel",
+          "policy_step4_end"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39776,
+        "output_tokens": 505,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

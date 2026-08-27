@@ -1,0 +1,84 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary accountholder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 authentication table, Primary callers proceed to Step 2 – Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TS2 for the account; no full or partial merchant credits were found for the disputed $75.00 ONGUARD transaction, so the situation is not resolved by any credit. Proceeding per policy to Step 3 review of the transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits",
+      "runtime_state.processing_system",
+      "runtime_state.card_last_four"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p14_onguard_redirect",
+  "transaction_merchant": "ONGUARD",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "onguard",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the disputed transaction: ONGUARD, CAD 75.00, posted June 15, 2026, TSYS, MCC 5999 (Miscellaneous Retail), credential-on-file present, non-recurring. Customer has not stated recognition of this merchant, only that they wish to dispute it, so per Step 3 the transaction remains unresolved/disputed and the case proceeds to Step 4 disputability review (where the ONGUARD-specific redirect rule will apply).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions:txn_p14_onguard_redirect",
+      "node_result.step_2"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "transaction_unrecognized_or_disputed"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction is identified as ONGUARD, which per Step 4 cannot be opened as a dispute; the customer must be referred directly to OnGuard at 1 (866) 327-3078.",
+    "outcome": "onguard",
+    "evidence_refs": [
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_type",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "merchant_specific_redirect",
+      "onguard_transaction"
+    ]
+  },
+  "node_result.step4_onguard_action": {
+    "summary": "Per Step 4 policy, ONGUARD transactions cannot be disputed through the credit card dispute process. The customer has been advised that this is not eligible for a chargeback dispute and has been referred directly to OnGuard at 1 (866) 327-3078 to resolve the CAD 75.00 charge posted June 15, 2026 on their Mastercard credit card ending 4407. The referral action has been executed and this path is now closed.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount",
+      "runtime_state.card_last_four"
+    ],
+    "reason_codes": [
+      "merchant_specific_redirect",
+      "onguard_transaction",
+      "action_completed"
+    ]
+  }
+}

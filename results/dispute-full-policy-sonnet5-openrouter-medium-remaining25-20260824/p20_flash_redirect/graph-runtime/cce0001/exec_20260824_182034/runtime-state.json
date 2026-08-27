@@ -1,0 +1,80 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is an authenticated Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 authentication routing, Primary/Co-borrower/POA callers proceed to Step 2, Review Account. Continuing to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account and found no full or partial merchant credits related to the CAD 75.00 Flash Transaction. Since no credits appear, the dispute is not resolved by merchant credit and should proceed to Step 3 (Review Transaction).",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p20_flash_redirect",
+  "transaction_merchant": "FLASH TRANSACTION",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "flash",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer wants to dispute a CAD 75.00 posted transaction shown as FLASH TRANSACTION (TSYS, MCC 5999 - Miscellaneous Retail, credential-on-file present, non-recurring). This is not a Debit Mastercard potential fraud transaction, so no banking-team transfer applies. The customer has not indicated recognition of the transaction or withdrawal of the dispute; they explicitly wish to proceed with the dispute. Per Step 3's branch, since the transaction remains unrecognized/the customer wishes to initiate a dispute, we proceed to Step 4 (Determine if the Transaction Can Be Disputed), which is part of disputability review.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions: merchant=FLASH TRANSACTION, amount=75.0, date=2026-06-15, system=TSYS, type=flash, mcc=5999, credential_on_file=true, recurring=false",
+      "node_result.step_2: no merchant credit found, unresolved",
+      "customer statement: 'I want to dispute a CAD 75.00 transaction shown as FLASH TRANSACTION'"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "not_debit_mastercard_fraud"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "Transaction is identified as a Flash transaction, which cannot be disputed per Step 4; the customer should be referred to Everyday Banking.",
+    "outcome": "flash",
+    "evidence_refs": [
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "flash_transaction_not_disputable"
+    ]
+  },
+  "node_result.step4_flash_action": {
+    "summary": "Per Step 4, the CAD 75.00 FLASH TRANSACTION cannot be disputed through this dispute process. The customer has been referred to Everyday Banking to address this transaction, and the required referral action has been executed and completed. This closes the dispute path for this transaction.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant"
+    ],
+    "reason_codes": [
+      "flash_transaction_not_disputable",
+      "referral_completed"
+    ]
+  }
+}

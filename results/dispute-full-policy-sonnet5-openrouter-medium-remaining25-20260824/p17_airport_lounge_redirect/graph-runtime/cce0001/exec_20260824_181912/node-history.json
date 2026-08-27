@@ -1,0 +1,238 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_181912",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T18:19:12.471771Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:19:13.481227+00:00",
+      "completed_at": "2026-08-24T18:19:23.562880+00:00",
+      "result": {
+        "summary": "Caller is the authenticated Primary account holder on a Canadian Consumer Mastercard credit card (TSYS). Per Step 1, Primary caller type routes directly to Step 2 - Review Account. Note: the DragonPass/Airport Lounge transaction itself cannot be disputed per Step 4 and should be flagged to the customer as not eligible for chargeback, but authentication routing is complete and the caller may proceed to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38295,
+        "output_tokens": 345,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:19:23.574881+00:00",
+      "completed_at": "2026-08-24T18:19:33.379422+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TSYS for the account holding the DragonPass $75.00 transaction. No full or partial merchant credits appear on any access, and the situation is not resolved by any credit. Per Step 2, since no credit appears (or credit does not resolve the situation), proceed to Step 3 - Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits",
+          "node_result.step_1"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37939,
+        "output_tokens": 258,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:19:33.410725+00:00",
+      "completed_at": "2026-08-24T18:19:53.106204+00:00",
+      "result": {
+        "summary": "Customer is disputing the CAD 75.00 DragonPass transaction (June 15, 2026, TSYS, MCC 5999 - Miscellaneous Retail, credential-on-file present, non-recurring, posted). The customer explicitly wishes to dispute this transaction and has not indicated recognition of it, so per Step 3 branch the case proceeds to Step 4 disputability determination. Note: this transaction is billed under DragonPass (Airport Lounge/Mastercard Travel Pass), which Step 4's table flags as non-disputable and requiring referral to Cards Customer Service, but that determination belongs to the disputability review step.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions",
+          "node_result.step_1",
+          "node_result.step_2"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "transaction_unrecognized_or_disputed"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p17_airport_lounge_redirect",
+          "transaction_merchant": "DRAGONPASS",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "airport_lounge",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 61700,
+        "output_tokens": 897,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:19:53.141202+00:00",
+      "completed_at": "2026-08-24T18:19:57.581297+00:00",
+      "result": {
+        "summary": "The transaction is billed under DragonPass, which corresponds to the Airport Lounge (Mastercard Travel Pass/VISA Airport Companion) row in Step 4. This transaction cannot be disputed and the customer should be referred directly to Cards Customer Service.",
+        "outcome": "airport_lounge",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_type"
+        ],
+        "reason_codes": [
+          "dragonpass_airport_lounge_merchant"
+        ],
+        "state_updates": {
+          "transaction_type": "airport_lounge"
+        }
+      },
+      "next_nodes": [
+        "step4_airport_lounge_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19757,
+        "output_tokens": 204,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_airport_lounge_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:19:57.620296+00:00",
+      "completed_at": "2026-08-24T18:20:07.324472+00:00",
+      "result": {
+        "summary": "The DRAGONPASS $75.00 transaction is an Airport Lounge (Mastercard Travel Pass) charge, which per Step 4 cannot be disputed through the chargeback process. The customer has been referred to Cards Customer Service to resolve this billing directly with DragonPass. This ends the process.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_type"
+        ],
+        "reason_codes": [
+          "dragonpass_airport_lounge_merchant",
+          "non_disputable_transaction_type"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39528,
+        "output_tokens": 386,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

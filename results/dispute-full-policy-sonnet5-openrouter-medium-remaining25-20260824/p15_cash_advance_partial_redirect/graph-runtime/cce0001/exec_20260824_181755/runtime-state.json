@@ -1,0 +1,84 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller is authenticated as the Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407 on TSYS). Per Step 1 authentication routing, Primary/Co-borrower/POA callers proceed to Step 2 – Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account; no full or partial merchant credit was found for the disputed $75.00 ATM CASH ADVANCE transaction, so the situation is not resolved by any credit. Proceeding to Step 3 – Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "not_specifically_mentioned",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p15_cash_advance_partial_redirect",
+  "transaction_merchant": "ATM CASH ADVANCE",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "cash_advance_partial",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Located the disputed transaction: a $75.00 CAD ATM CASH ADVANCE posted June 15, 2026 on TSYS (MCC 5999 - Miscellaneous Retail), credential-on-file present, non-recurring. The card product is a Credit Card (not Debit Mastercard), so no fraud transfer to Banking is required. The customer states they wish to dispute this transaction and has not indicated recognition of it or withdrawal of the dispute, so per the Step 3 branch this proceeds to Step 4 (disputability review).",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p15_cash_advance_partial_redirect, merchant=ATM CASH ADVANCE, amount=75.00 CAD, date=2026-06-15, system=TSYS, type=cash_advance_partial, mcc=5999, credential_on_file=true, recurring=false, status=posted",
+      "runtime_state.card_product=Credit Card",
+      "customer statement: 'I want to dispute a CAD 75.00 transaction shown as ATM CASH ADVANCE.'"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "not_debit_mastercard_no_transfer_needed"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is a $75.00 ATM cash advance flagged as a partial/no-funds-received cash advance dispute. Per Step 4, this route is directed to Cash Advance Disputes/Partial or No Funds Received (CCE0004) rather than continuing through the standard chargeback flow.",
+    "outcome": "cash_advance_partial",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount"
+    ],
+    "reason_codes": [
+      "cash_advance_partial_or_no_funds"
+    ]
+  },
+  "node_result.step4_cash_advance_partial_action": {
+    "summary": "Per Step 4 of CCE0001, the $75.00 ATM CASH ADVANCE transaction dated 2026-06-15 is classified as a Cash Advance - Partial/No Funds Received case, which cannot be handled through the standard chargeback flow. The customer was referred to the Cash Advance Disputes/Partial or No Funds Received procedure (CCE0004), and the required referral action was executed successfully. This concludes the current policy path.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "node_result.step_3",
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "runtime_state.transaction_amount"
+    ],
+    "reason_codes": [
+      "cash_advance_partial_or_no_funds",
+      "referred_to_cce0004",
+      "terminal_action_completed"
+    ]
+  }
+}

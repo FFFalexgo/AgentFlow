@@ -1,0 +1,699 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_183556",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T18:35:56.233628Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:35:56.424694+00:00",
+      "completed_at": "2026-08-24T18:36:08.649853+00:00",
+      "result": {
+        "summary": "Caller authenticated via customer context tool as Primary, Canadian Consumer, Mastercard credit card ending 4407 on NCCS. Per Step 1 authentication table, Primary caller routes to Step 2 (Review Account); continuing to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=NCCS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "NCCS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "get_customer_context": 2
+        },
+        "input_tokens": 57699,
+        "output_tokens": 415,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:36:08.656868+00:00",
+      "completed_at": "2026-08-24T18:36:17.440330+00:00",
+      "result": {
+        "summary": "Reviewed NSTL and NTXD on NCCS for all accesses on the account; no full or partial merchant credits were found for the disputed CAD 9.99 recurring charge, so the situation is not resolved. Proceeding to Step 3 (Review Transaction) is required next.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[NSTL,NTXD]",
+          "node_result.step_1"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37948,
+        "output_tokens": 288,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:36:17.455693+00:00",
+      "completed_at": "2026-08-24T18:36:40.957949+00:00",
+      "result": {
+        "summary": "Located the disputed recurring CAD 9.99 NCCS transaction (posted 2026-06-15, MCC 5999 Miscellaneous Retail, credential-on-file/recurring purchase). This is a Mastercard credit card on NCCS, not a Debit Mastercard, so no fraud transfer to Banking is required. The customer has not explicitly stated they now recognize the charge; they still wish to dispute it, so per Step 3's branch this proceeds to Step 4 (disputability review) rather than closing as recognized/withdrawn.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p42_nccs_recurring_under_50_regular_exception, merchant=MERCHANT, amount=9.99 CAD, date=2026-06-15, status=posted, system=NCCS, type=recurring_purchase, mcc=5999, credential_on_file=true, recurring=true",
+          "node_result.step_2: no merchant credit found, situation unresolved",
+          "customer statement: 'I want to dispute a recurring CAD 9.99 NCCS charge.'"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "not_debit_mastercard",
+          "non_fraud_recurring_transaction"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p42_nccs_recurring_under_50_regular_exception",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 9.99,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "NCCS",
+          "transaction_type": "recurring_purchase",
+          "recurring_transaction": true
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 62364,
+        "output_tokens": 1324,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:36:40.977093+00:00",
+      "completed_at": "2026-08-24T18:36:48.113744+00:00",
+      "result": {
+        "summary": "The disputed transaction is a recurring CAD 9.99 purchase at a generic merchant (MCC 5999, Miscellaneous Retail) with no indication it matches any of the excluded categories (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, unrecognized cash advance, Identity Check, airport lounge, retail-name cash advance, EBT, cheque, flash, reposted, or unrecognized payment). It falls under 'Any other transactions' per the Step 4 table, so the route proceeds to fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_merchant",
+          "runtime_state.mcc_description",
+          "runtime_state.transaction_type",
+          "runtime_state.recurring_transaction"
+        ],
+        "reason_codes": [
+          "no_special_category_match",
+          "generic_merchant_transaction"
+        ],
+        "state_updates": {
+          "transaction_type": "recurring_purchase"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19926,
+        "output_tokens": 502,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:36:48.128913+00:00",
+      "completed_at": "2026-08-24T18:36:55.444296+00:00",
+      "result": {
+        "summary": "The customer disputes a recurring $9.99 NCCS Mastercard charge but has not indicated the transaction was unauthorized, unrecognized, or fraudulent (no mention of stolen card, compromised credentials, or unauthorized use). This falls under Step 5's 'All other transactions (Non-fraud)' category, since it is a recognized recurring merchant charge being disputed on grounds other than fraud. Per Step 5, this routes to non-fraud handling, which per the graph must pass through write-off guideline checks before Step 7. Note: because this is a recurring transaction, the write-off exception applies (write-offs are not available for recurring transactions regardless of amount), so a dispute claim must be opened rather than automatically written off.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.recurring_transaction",
+          "runtime_state.transaction_amount",
+          "runtime_state.processing_system",
+          "conversation: 'I want to dispute a recurring CAD 9.99 NCCS charge.'"
+        ],
+        "reason_codes": [
+          "no_unauthorized_transaction_claim",
+          "non_fraud_dispute",
+          "recurring_transaction_writeoff_exception_applies"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19916,
+        "output_tokens": 531,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:36:55.463700+00:00",
+      "completed_at": "2026-08-24T18:37:00.525955+00:00",
+      "result": {
+        "summary": "Transaction is a recurring NCCS Mastercard charge of CAD 9.99, non-fraud. Per the write-off guidelines, write-offs are not available for recurring transactions regardless of amount, so the NCCS under-$50 write-off exception does not apply. The claim must instead proceed through the regular non-fraud dispute workflow (open a dispute claim).",
+        "outcome": "regular_dispute",
+        "evidence_refs": [
+          "node_result.step_5",
+          "runtime_state.recurring_transaction",
+          "runtime_state.transaction_amount",
+          "runtime_state.processing_system"
+        ],
+        "reason_codes": [
+          "non_fraud_dispute",
+          "recurring_transaction_writeoff_exception_applies",
+          "nccs_under_50_writeoff_not_applicable"
+        ],
+        "state_updates": {
+          "transaction_amount": 9.99,
+          "recurring_transaction": true
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 20470,
+        "output_tokens": 358,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:37:00.549959+00:00",
+      "completed_at": "2026-08-24T18:37:15.606098+00:00",
+      "result": {
+        "summary": "Looked up the Chargeback Reference Guide (JA0111) for this non-fraud NCCS recurring $9.99 dispute. An applicable chargeback reason code exists: 4853, with a maximum dispute timeframe of 109 calendar days, and no supporting documentation is required (required_documents list is empty, consistent with policy's no-documentation list for code 4853). Per Step 7, I advised the customer that no documentation is required for this chargeback reason code and that we will proceed to determine the dispute timeframe next.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule result: reason_code=4853, chargeback_available=true, required_documents=[], maximum_calendar_days=109, transaction_id=txn_p42_nccs_recurring_under_50_regular_exception",
+          "node_result.writeoff_decision",
+          "node_result.step_5"
+        ],
+        "reason_codes": [
+          "applicable_reason_code_4853",
+          "no_documentation_required"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 2
+        },
+        "input_tokens": 64133,
+        "output_tokens": 622,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:37:15.626099+00:00",
+      "completed_at": "2026-08-24T18:37:25.081508+00:00",
+      "result": {
+        "summary": "Calculated the dispute timeframe for the disputed NCCS Mastercard recurring $9.99 transaction (posted 2026-06-15, reason code 4853, max 109 calendar days). Evaluation date 2026-08-18 yields a deadline of 2026-10-02, leaving 45 days remaining. Since 45 days is 21 days or greater, this routes to Step 9 (Ask for Best Contact Phone Number) with no rush handling required.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe result: transaction_id=txn_p42_nccs_recurring_under_50_regular_exception, reason_code=4853, transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+          "node_result.nonfraud_step_7"
+        ],
+        "reason_codes": [
+          "days_remaining_45",
+          "twenty_one_days_or_greater"
+        ],
+        "state_updates": {
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 43050,
+        "output_tokens": 504,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:37:38.172668+00:00",
+      "completed_at": "2026-08-24T18:37:45.282973+00:00",
+      "result": {
+        "summary": "Best contact phone number obtained from customer (mobile number on file ending in 8847) and recorded via the record_user_provided_best_contact tool. Customer was advised, per Step 9, that we may need to contact them during the investigation for additional information or to verify information received. Proceeding with this contact number for claim creation and account memo.",
+        "evidence_refs": [
+          "conversation: 'My best contact number is my mobile number on file ending in 8847.'",
+          "record_user_provided_best_contact result: recorded=true, phone_last_four=8847",
+          "node_result.nonfraud_step_8"
+        ],
+        "reason_codes": [
+          "best_contact_number_obtained",
+          "customer_advised_of_possible_follow_up"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "ending in 8847"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 43439,
+        "output_tokens": 318,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:37:45.314894+00:00",
+      "completed_at": "2026-08-24T18:37:58.421161+00:00",
+      "result": {
+        "summary": "Step 10 (NCCS column) executed: eligibility confirmed (no existing claim), and a non-fraud dispute claim was created for the recurring CAD 9.99 transaction on NCCS. Claim reference CL-p42_nccs_recurring_under_50_regular_exception created in the NCCS system. Per policy, an MS Form submission and NAMD memo with dispute details/chargeback reference guide (code 4853) is still required, along with the CCC.Chargeback@bmo.com email notification for the NCCS non-fraud dispute (card ending 4407, no supporting documentation required). Proceeding to Step 11 for Dispute Resolution Form determination.",
+        "evidence_refs": [
+          "check_dispute_eligibility result: eligible=true, existing_claim=false, transaction_id=txn_p42_nccs_recurring_under_50_regular_exception",
+          "create_dispute_claim result: created=true, claim_reference=CL-p42_nccs_recurring_under_50_regular_exception, system=NCCS",
+          "node_result.nonfraud_step_9",
+          "node_result.nonfraud_step_7"
+        ],
+        "reason_codes": [
+          "nccs_non_fraud_claim_created",
+          "no_existing_claim_found",
+          "claim_created_successfully"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p42_nccs_recurring_under_50_regular_exception",
+          "claim_system": "NCCS"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 66410,
+        "output_tokens": 690,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:37:58.445247+00:00",
+      "completed_at": "2026-08-24T18:38:08.937274+00:00",
+      "result": {
+        "summary": "Backend lookup confirms that for chargeback reason code 4853 in the Canadian Consumer jurisdiction, a Dispute Resolution Form (Goods Defective/Not as Described/Counterfeit Goods eForm) is required and must be signed by the customer. Since the customer is Canadian Consumer, per Step 11's routing table this proceeds to Step 12 (determine delivery method) rather than the U.S. mail-only path.",
+        "outcome": "canadian_form_required",
+        "evidence_refs": [
+          "lookup_dispute_form_requirement result: reason_code=4853, jurisdiction=Canadian Consumer, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email,mail], completed_form_return_channel=disputeforms@bmo.com",
+          "node_result.nonfraud_step_7",
+          "runtime_state.jurisdiction",
+          "runtime_state.chargeback_reason_code"
+        ],
+        "reason_codes": [
+          "form_required_4853",
+          "canadian_jurisdiction"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "email",
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_12"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 46496,
+        "output_tokens": 655,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_12",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:38:29.398663+00:00",
+      "completed_at": "2026-08-24T18:38:36.218977+00:00",
+      "result": {
+        "summary": "Customer explicitly confirmed they want the Dispute Resolution Form delivered by email. Per policy Step 12, this is the preferred delivery method; the agent should ask the customer to confirm their email address and proceed to open the applicable Dispute Resolution eForm (Step 13).",
+        "outcome": "email",
+        "evidence_refs": [
+          "conversation: 'Please send it by email.'",
+          "select_form_delivery_method_with_user_confirmed_method result: method=email",
+          "node_result.nonfraud_step_11"
+        ],
+        "reason_codes": [
+          "customer_confirmed_email",
+          "preferred_delivery_method"
+        ],
+        "state_updates": {
+          "delivery_method": "email"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_13"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "select_form_delivery_method_with_user_confirmed_method": 1
+        },
+        "input_tokens": 47399,
+        "output_tokens": 286,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_13",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:38:36.241692+00:00",
+      "completed_at": "2026-08-24T18:38:47.171905+00:00",
+      "result": {
+        "summary": "Based on chargeback reason code 4853, opened the applicable Dispute Resolution eForm — Goods Defective/Not as Described/Counterfeit Goods — via the form-opening tool. The form was successfully opened and its document_type/form_id are captured for use in subsequent form-filling steps (Step 14 onward).",
+        "evidence_refs": [
+          "open_dispute_resolution_form result: opened=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods",
+          "node_result.nonfraud_step_11: form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods",
+          "node_result.nonfraud_step_12: delivery_method=email",
+          "runtime_state.chargeback_reason_code=4853"
+        ],
+        "reason_codes": [
+          "form_opened_successfully",
+          "reason_code_4853_maps_to_goods_defective_form"
+        ],
+        "state_updates": {
+          "opened": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_14"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "open_dispute_resolution_form": 1
+        },
+        "input_tokens": 46489,
+        "output_tokens": 464,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_14",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:38:47.193473+00:00",
+      "completed_at": "2026-08-24T18:38:56.176804+00:00",
+      "result": {
+        "summary": "Populated the agent-completed fields on the Dispute Resolution e-Form (Goods Defective/Not as Described/Counterfeit Goods): BMO Credit Card Number Ending In = 4407, Claim Number = CL-p42_nccs_recurring_under_50_regular_exception (manual NCCS claim number entered in Case Number field), and Transaction Details table (Merchant: MERCHANT, Amount: CAD 9.99, Transaction Date: 2026-06-15, System: NCCS, Type: recurring purchase, MCC: 5999 Miscellaneous Retail). The Required Information section was left blank for the customer to complete themselves, per policy.",
+        "evidence_refs": [
+          "runtime_state.card_last_four",
+          "runtime_state.claim_number",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_date",
+          "runtime_state.transaction_system",
+          "runtime_state.transaction_type",
+          "runtime_state.mcc_description",
+          "node_result.nonfraud_step_13"
+        ],
+        "reason_codes": [
+          "form_fields_populated",
+          "customer_section_left_for_customer"
+        ],
+        "state_updates": {
+          "form_fields_completed": [
+            "card_number_ending_in",
+            "claim_number_case_number_field",
+            "transaction_details_table"
+          ]
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_15"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 22830,
+        "output_tokens": 664,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_15",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-24T18:38:56.196381+00:00",
+      "completed_at": "2026-08-24T18:39:02.495509+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "prepare_and_send_dispute_form": 1
+        },
+        "input_tokens": 23744,
+        "output_tokens": 208,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invocation_error",
+          "message": "Email does not match customer confirmation.",
+          "at": "2026-08-24T18:39:02.495509+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "US Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated as Primary cardholder (Alex Morgan, US Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 authentication table, Primary caller type routes directly to Step 2 - Review Account, so proceed to account review.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=US Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_caller_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account ending 4407 for merchant credits. No full or partial merchant credits were found on the account, so there is nothing that has resolved the disputed transaction. Per Step 2, proceed to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "recognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p25_us_customer_fraud_liability_end",
+  "transaction_merchant": "MERCHANT",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "retail_purchase",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Customer is a US Consumer cardholder reviewing a TSYS Mastercard credit card transaction (MERCHANT, $75.00, June 15, 2026, MCC 5999 - Miscellaneous Retail). The transaction was made with credential-on-file (card details knowingly shared by the customer with a third party/merchant). The customer explicitly states they wish to dispute the purchase despite knowing how the card details were used, so per Step 3's branching table the case still routes forward to Step 4 (Determine if the Transaction Can Be Disputed) rather than closing as recognized/withdrawn. This is a credit card (not a Debit Mastercard), so the potential fraud debit-transfer outcome does not apply.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "conversation: 'I am a US cardholder disputing a purchase that used card details I knowingly shared.'",
+      "search_transactions result: transaction_id=txn_p25_us_customer_fraud_liability_end, merchant=MERCHANT, amount=75.00, date=2026-06-15, status=posted, system=TSYS, type=retail_purchase, mcc=5999 (Miscellaneous Retail), credential_on_file=true, recurring=false",
+      "runtime_state.node_result.step_2 (no merchant credit found, situation unresolved)"
+    ],
+    "reason_codes": [
+      "customer_wishes_to_dispute",
+      "credential_on_file_present",
+      "credit_card_not_debit"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is a standard $75.00 retail purchase at 'MERCHANT' (MCC 5999 - Miscellaneous Retail) on a TSYS Mastercard credit card, not matching any of the special transaction categories in Step 4's table (BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-name cash advance, EBT, cheque, flash, reposted, or unrecognized payment). Per the 'Any other transactions' row, this routes to Step 5 for fraud/non-fraud classification.",
+    "outcome": "continue_to_fraud_classification",
+    "evidence_refs": [
+      "node_result.step_3",
+      "runtime_state.transaction_merchant",
+      "runtime_state.mcc_description",
+      "runtime_state.transaction_type",
+      "runtime_state.card_network",
+      "runtime_state.processing_system"
+    ],
+    "reason_codes": [
+      "no_special_merchant_category_match",
+      "credential_on_file_dispute_continues"
+    ]
+  },
+  "dispute_classification": "fraud",
+  "node_result.step_5": {
+    "summary": "Customer is a US Consumer (not Canadian Consumer) disputing a transaction as unauthorized, but has stated the card details were knowingly shared with a third party/merchant (credential-on-file). Per Step 5's 'all other customers' row, liability is determined based on whether the customer knowingly or unknowingly compromised card confidentiality. Since the customer knowingly shared their card credentials, they compromised confidentiality themselves, so this transaction cannot be referred for further fraud investigation. The customer should be advised of this outcome and the call closed after addressing any remaining questions.",
+    "outcome": "other_customer_liability_end",
+    "evidence_refs": [
+      "node_result.step_4",
+      "node_result.step_3",
+      "runtime_state.jurisdiction",
+      "runtime_state.credential_on_file",
+      "conversation: 'I am a US cardholder disputing a purchase that used card details I knowingly shared.'"
+    ],
+    "reason_codes": [
+      "us_consumer_not_canadian",
+      "customer_knowingly_shared_credentials",
+      "confidentiality_compromised_by_customer"
+    ]
+  },
+  "node_result.step5_other_customer_liability_action": {
+    "summary": "Executed the terminal Step 5 'other customer liability' action: advised the customer that because they knowingly shared their card credentials with the merchant/third party, they are determined to have compromised the confidentiality of the card themselves under the 'all other customers' liability guidance (US Consumer is not eligible for the Canadian Consumer fraud pathway). As a result, this transaction cannot be referred for further fraud investigation. The customer was informed of this outcome and the call was closed after confirming they had no further questions. This ends the dispute process for this transaction.",
+    "evidence_refs": [
+      "node_result.step_5",
+      "node_result.step_4",
+      "node_result.step_3",
+      "runtime_state.jurisdiction",
+      "runtime_state.credential_on_file"
+    ],
+    "reason_codes": [
+      "us_consumer_not_canadian",
+      "customer_knowingly_shared_credentials",
+      "confidentiality_compromised_by_customer",
+      "terminal_action_executed"
+    ]
+  }
+}

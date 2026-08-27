@@ -1,0 +1,236 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260824_181755",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-24T18:17:55.512190Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:17:57.041425+00:00",
+      "completed_at": "2026-08-24T18:18:06.869304+00:00",
+      "result": {
+        "summary": "Caller authenticated as Primary account holder (Canadian Consumer, Mastercard credit card ending 4407, TSYS). Per Step 1 authentication table, Primary caller proceeds to Step 2 – Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 38307,
+        "output_tokens": 276,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:18:06.884299+00:00",
+      "completed_at": "2026-08-24T18:18:22.342232+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TSYS for merchant credits related to the $75.00 disputed transaction. No full or partial merchant credits were found on any account access, so the situation is not resolved by credits. Proceeding beyond Step 2 to Step 3 (transaction review) is required.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 37821,
+        "output_tokens": 241,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:18:22.371773+00:00",
+      "completed_at": "2026-08-24T18:18:39.559124+00:00",
+      "result": {
+        "summary": "Customer wishes to dispute a $75.00 CAD transaction posted as ONLINE BANK TRANSFER (card-to-bank transfer, TSYS, MCC 5999 Miscellaneous Retail, credential-on-file present, non-recurring). Customer has not stated they now recognize the transaction and continues to want it disputed, so per Step 3's branch this proceeds to Step 4 disputability review. This is a credit card (not Debit Mastercard) transaction, so no fraud transfer is applicable at this step.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: txn_p16_card_to_bank_transfer_redirect",
+          "node_result.step_2",
+          "runtime_state.card_product"
+        ],
+        "reason_codes": [
+          "still_unrecognized_or_wishes_to_dispute"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p16_card_to_bank_transfer_redirect",
+          "transaction_merchant": "ONLINE BANK TRANSFER",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "card_to_bank_transfer",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 61444,
+        "output_tokens": 833,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-24T18:18:39.597652+00:00",
+      "completed_at": "2026-08-24T18:18:53.642687+00:00",
+      "result": {
+        "summary": "The disputed $75.00 transaction posted as ONLINE BANK TRANSFER is a funds transfer from the credit card to a bank account. Per Step 4 table, this cannot be handled here and must be transferred to Everyday Banking.",
+        "outcome": "card_to_bank_transfer",
+        "evidence_refs": [
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "funds_transferred_card_to_bank"
+        ],
+        "state_updates": {
+          "transaction_type": "card_to_bank_transfer"
+        }
+      },
+      "next_nodes": [
+        "step4_card_to_bank_transfer_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 19661,
+        "output_tokens": 252,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_card_to_bank_transfer_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-24T18:18:53.662689+00:00",
+      "completed_at": "2026-08-24T18:19:03.301428+00:00",
+      "result": {
+        "summary": "Per Step 4 of CCE0001, the disputed $75.00 transaction (ONLINE BANK TRANSFER, card-to-bank transfer) cannot be disputed via the credit card dispute process; it must be handled by Everyday Banking. The call has been transferred to Everyday Banking to address this transaction, and this policy path is now complete.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant"
+        ],
+        "reason_codes": [
+          "funds_transferred_card_to_bank",
+          "transfer_to_everyday_banking_executed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 39317,
+        "output_tokens": 391,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

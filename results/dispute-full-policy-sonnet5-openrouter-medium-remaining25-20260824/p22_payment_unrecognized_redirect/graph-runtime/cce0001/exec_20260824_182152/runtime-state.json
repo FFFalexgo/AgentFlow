@@ -1,0 +1,81 @@
+{
+  "caller_type": "Primary",
+  "caller_authenticated": true,
+  "jurisdiction": "Canadian Consumer",
+  "card_network": "Mastercard",
+  "card_product": "Credit Card",
+  "card_last_four": "4407",
+  "processing_system": "TSYS",
+  "node_result.step_1": {
+    "summary": "Caller authenticated via customer context tool as Primary cardholder (Canadian Consumer, Mastercard credit card ending 4407, processed on TSYS). Per Step 1, Primary customers proceed to Step 2 - Review Account.",
+    "outcome": "continue_to_account_review",
+    "evidence_refs": [
+      "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+    ],
+    "reason_codes": [
+      "primary_authenticated"
+    ]
+  },
+  "merchant_credit_found": false,
+  "merchant_credit_resolved": false,
+  "node_result.step_2": {
+    "summary": "Reviewed IACT/IAPS on TSYS for the account associated with the disputed $75.00 'PAYMENT RECEIVED' transaction. No full or partial merchant credits were found, so the situation is not resolved by merchant credit. Per Step 2, proceeding is required to Step 3 - Review Transaction.",
+    "outcome": "unresolved",
+    "evidence_refs": [
+      "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+    ],
+    "reason_codes": [
+      "no_merchant_credit_found"
+    ]
+  },
+  "transaction_recognition_status": "unrecognized",
+  "credential_on_file": true,
+  "mcc_code": "5999",
+  "mcc_description": "Miscellaneous Retail",
+  "transaction_id": "txn_p22_payment_unrecognized_redirect",
+  "transaction_merchant": "PAYMENT RECEIVED",
+  "transaction_amount": 75.0,
+  "transaction_date": "2026-06-15",
+  "transaction_status": "posted",
+  "transaction_system": "TSYS",
+  "transaction_type": "payment_unrecognized",
+  "recurring_transaction": false,
+  "node_result.step_3": {
+    "summary": "Reviewed the disputed transaction: a $75.00 CAD 'PAYMENT RECEIVED' posted on TSYS dated June 15, 2026, MCC 5999 (Miscellaneous Retail), credential-on-file present, not recurring, transaction type recorded as payment_unrecognized. Customer is not familiar with a merchant called 'PAYMENT RECEIVED' and wishes to dispute it; this is not a Debit Mastercard fraud scenario (product is Credit Card, not Debit Mastercard), so no transfer to banking is needed. The customer has not stated they now recognize the transaction and continues to wish to dispute it, so per the Step 3 branch this proceeds to Step 4 for disputability determination.",
+    "outcome": "continue_to_disputability_review",
+    "evidence_refs": [
+      "search_transactions result: transaction_id=txn_p22_payment_unrecognized_redirect, merchant=PAYMENT RECEIVED, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=payment_unrecognized, mcc=5999 (Miscellaneous Retail), credential_on_file=true, recurring=false",
+      "runtime_state.card_product=Credit Card",
+      "runtime_state.card_network=Mastercard"
+    ],
+    "reason_codes": [
+      "still_unrecognized_or_wishes_to_dispute",
+      "not_debit_mastercard_product"
+    ]
+  },
+  "node_result.step_4": {
+    "summary": "The disputed transaction is a $75.00 'PAYMENT RECEIVED' entry, which matches the Payment Unrecognized row in the Step 4 table. Per policy, this routes to the Payment Unrecognized referral (PC0260 - Misposted Payments for Canadian Consumer Retail).",
+    "outcome": "payment_unrecognized",
+    "evidence_refs": [
+      "runtime_state.transaction_type",
+      "runtime_state.transaction_merchant",
+      "node_result.step_3"
+    ],
+    "reason_codes": [
+      "payment_unrecognized_match"
+    ]
+  },
+  "node_result.step4_payment_unrecognized_action": {
+    "summary": "The disputed $75.00 'PAYMENT RECEIVED' transaction was identified as a Payment Unrecognized case. Per Step 4 policy for Canadian Consumer Retail, this has been referred to the PC0260 - Misposted Payments procedure for handling, and the dispute call path is now closed. The customer should follow up per that procedure's guidance; no chargeback claim was opened in Smart Disputes for this item.",
+    "evidence_refs": [
+      "node_result.step_4",
+      "runtime_state.transaction_type",
+      "runtime_state.jurisdiction",
+      "runtime_state.transaction_merchant"
+    ],
+    "reason_codes": [
+      "payment_unrecognized_match",
+      "referred_to_pc0260"
+    ]
+  }
+}
