@@ -59,36 +59,36 @@
 % ============================================================================
 
 \begin{abstract}
-Policy-governed agents must interpret case evidence while reliably following authorized procedures. We present \textsc{Stage}, an executable-graph framework that confines model judgment to policy-scoped nodes while placing procedural control in deterministic code. We evaluate \textsc{Stage} on three public policy-following benchmarks and Smart Dispute, a proprietary banking benchmark. Compared with monolithic full-policy execution, \textsc{Stage} improves task success and repeated-run reliability, with the largest gains on deeper workflows. On Telecom and Smart Dispute, $\mathrm{Pass}^3$ improves by up to 55.0 and 65.7 percentage points, respectively. These results demonstrate the value of combining localized policy reasoning with deterministic procedural control.
+Policy-governed agents must interpret case evidence while reliably following authorized procedures. We present \textsc{Stage}, an executable-graph framework that confines model judgment to policy-scoped nodes while placing procedural control in deterministic code. We evaluate \textsc{Stage} on three public policy-following benchmarks and Smart Dispute, a proprietary banking benchmark. Compared with monolithic full-policy execution, \textsc{Stage} improves task success and repeated-run reliability, with its largest observed gains on the deeper workflows. On \(\tau^2\)-bench Telecom and Smart Dispute, $\mathrm{Pass}^3$ improves by up to 55.0 and 65.7 percentage points, respectively. These results demonstrate the value of combining localized policy reasoning with deterministic procedural control for enterprise use.
 
 \end{abstract}
 
 \section{Introduction}
 \label{sec:introduction}
 
-Large language models (LLMs) are increasingly deployed as agents that interleave reasoning with actions, coordinate with users, and automate multi-turn tasks. Recent work has advanced tool use, workflow orchestration, and reliable task completion \citep{erdogan2025planandact,chen2025shieldagent}. However, reliable execution also requires agents to follow the procedures that govern these tasks. In regulated and operational settings, agents must follow heterogeneous instructions such as policies, rules, and manuals, which often define long, branching, and multi-stage procedures. A monolithic agent must handle both semantic reasoning and workflow control while tracking relevant rules and procedural state. As context grows, these requirements compete with other instructions and observations \citep{liu2024lost}, increasing the risk of omitted or misrouted steps and propagating errors. The challenge is therefore not only to reason correctly, but to reliably follow the authorized procedure as context and procedural complexity grow. 
+In enterprise operations and regulated settings such as banking, an agent must interpret case evidence while following approved policies, tools, and escalation paths, with behavior that remains reviewable across repeated runs. Recent work has advanced tool use, workflow orchestration, and reliable task completion \citep{erdogan2025planandact,chen2025shieldagent}, but enterprise deployment adds a distinct requirement: execution must remain within the authorized procedure. Such procedures often contain long dependencies, conditional branches, non-local transitions, and mixed decision and action stages. A monolithic agent must identify the applicable rules while maintaining procedural state. As requirements compete with observations \citep{liu2024lost}, steps may be omitted, misordered, or misrouted. The challenge is therefore not only correct reasoning, but reliable and auditable policy execution as context and procedural complexity grow.
 
-We introduce \textsc{Stage}, a graph-structured framework for the reliable execution of complex policies. \textsc{Stage} separates local semantic reasoning from execution control through \emph{graph-structured execution}, as illustrated in Figure~\ref{fig:dispute-comparison}. It represents a policy as explicit action and decision nodes connected by valid transitions. Each node receives only the context, state, and tools required for its local responsibility. In short, \textit{the LLM owns local meaning, while code owns control}.
+Motivated by these production requirements, we introduce \textsc{Stage}, a graph-structured framework for the reliable execution of complex policies. \textsc{Stage} separates local semantic reasoning from execution control through \emph{graph-structured execution} (Figure~\ref{fig:dispute-comparison}). It represents a policy as explicit action and decision nodes connected by valid transitions. Each node receives only the context, state, and tools required for its local responsibility. In short, \textit{the LLM owns local meaning, while code owns control}.
 
-Our contributions are threefold. First, we identify procedural complexity, including long dependencies, conditional branching, non-local transitions, and mixed decision and action steps, as a central source of unreliability in policy-following agents. Second, we introduce \textsc{Stage}, which externalizes policy control into an executable graph with locally scoped nodes and deterministic coordination. Third, we evaluate \textsc{Stage} against monolithic full-policy execution and use fixed-graph ablations to isolate the effects of policy localization and routing ownership. \textsc{Stage} consistently improves execution reliability, with the largest gains on deeper and more conditional workflows. 
+Our contributions are threefold. First, we identify procedural complexity, including long dependencies, conditional branching, non-local transitions, and mixed decision and action steps, as a central source of unreliability in policy-following agents. Second, we introduce \textsc{Stage}, which externalizes policy control into an executable graph with locally scoped nodes and deterministic coordination. Third, we evaluate \textsc{Stage} against monolithic full-policy execution and use fixed-graph ablations to isolate the effects of policy localization and routing ownership. Our evaluation includes Smart Dispute, a proprietary benchmark derived from a production banking policy, and three public policy-following benchmarks. \textsc{Stage} consistently improves execution reliability, with the largest gains on deeper and more conditional workflows.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{STAGE.png}
-\caption{\textsc{Stage} illustration: \textsc{Stage} constructs and freezes a human-reviewed execution graph offline (left), then uses policy-scoped nodes to validate evidence, constrain capabilities, and route decisions online (right). }
+\caption{\textsc{Stage} constructs and freezes a validated execution graph offline (left), then uses policy-scoped nodes to validate evidence, constrain capabilities, and route decisions online (right).}
 \label{fig:dispute-comparison}
 \end{figure}
 
 \section{\textsc{Stage}}
 \label{sec:framework}
 
-\textbf{Executable Policy Graph.} The execution graph is constructed offline from an authoritative policy. An LLM-assisted procedure decomposes the policy into bounded tasks, maps exact source passages to each task, and authors the corresponding nodes and transitions. The candidate graph is then validated, reviewed and frozen before evaluation. The construction procedure is described in Appendix~\ref{sec:policy2graph-construction}.
+\textbf{Executable Policy Graph.} The execution graph is constructed offline from an authoritative policy. An LLM-assisted procedure decomposes the policy into bounded tasks, maps exact source passages to each task, and authors the corresponding nodes and transitions. The candidate graph is then validated, reviewed, and frozen before evaluation. The construction procedure is described in Appendix~\ref{sec:policy2graph-construction}.
 
 \textbf{Compliance-Carrying Execution Nodes.} Each node in the graph is an executable contract for one bounded policy judgment. It specifies the local task, permitted skills and tools, result validation, and failure behavior. These constraints define both the model's scope and the acceptable results.
 
-\textbf{Coordinator-Owned Control.} The coordinator executes the reviewed graph and owns procedural progression. At each step, it tracks the current node and execution state, provides the node contract and available case context to the model, and validates the returned result. Based on that validated result, it applies the node-defined control logic to advance, retry, escalate for review, or terminate.
+\textbf{Coordinator-Owned Control.} The coordinator executes the generated graph and owns procedural progression. At each step, it tracks the current node and execution state, provides the node contract and available case context to the model, and validates the returned result. Based on that validated result, it applies the node-defined control logic to advance, retry, escalate for review, or terminate.
 
-Having defined the \textsc{Stage} execution model, we next examine its empirical consequences through three research questions: \textbf{RQ1:} Does node-scoped \textsc{Stage} improve task success and repeated-run reliability relative to monolithic full-policy execution? \textbf{RQ2:} Holding the reviewed graph fixed, how do policy scope and routing ownership independently affect execution reliability? \textbf{RQ3:} How do \textsc{Stage}'s performance advantage and error composition vary with execution-chain length?
+Having defined the \textsc{Stage} execution model, we next examine its empirical consequences through three research questions: \textbf{RQ1:} Does node-scoped \textsc{Stage} improve task success and repeated-run reliability relative to monolithic full-policy execution? \textbf{RQ2:} Holding the generated graph fixed, how do policy scope and routing ownership independently affect execution reliability? \textbf{RQ3:} How do \textsc{Stage}'s performance advantage and error composition vary with execution-chain length?
 
 \section{Experimental Settings}
 \label{sec:experimental-settings}
@@ -96,19 +96,19 @@ Having defined the \textsc{Stage} execution model, we next examine its empirical
 \subsection{Benchmarks and Models}
 \label{sec:setup}
 
-We evaluate \textsc{Stage} on four workflows with different levels of procedural complexity. SOP-Bench Referral Abuse tests policy-guided investigation and decision-making with executable tools \citep{nandi2025sopbench}. Retail and Telecom from \(\tau^2\)-bench represent shallower and deeper workflows, respectively \citep{barres2025tau2bench}. Smart Dispute is based on a production banking policy and provides the deepest workflow. The reconstructed graphs are shown in Appendix~\ref{sec:benchmark-graphs}. 
+We evaluate \textsc{Stage} on four workflows with different levels of procedural complexity. SOP-Bench Referral Abuse tests policy-guided investigation and decision-making with executable tools \citep{nandi2025sopbench}. Retail and Telecom from \(\tau^2\)-bench represent shallower and deeper workflows, respectively \citep{barres2025tau2bench}. Smart Dispute is based on a production banking policy and provides the deepest workflow. The reconstructed graphs are shown in Appendix~\ref{sec:benchmark-graphs}.
 
 We evaluate the public workflows with GPT-5.6 Luna, DeepSeek V4 Flash, Claude Haiku 4.5, and Sonnet 5. Because Smart Dispute contains proprietary banking knowledge, we evaluate it only with Claude Haiku 4.5 and Sonnet 5 in the approved internal environment.
 
 \subsection{Experimental Design}
 
-We construct, review, and freeze one execution graph for each workflow before evaluation. All conditions use the same DeepAgent scaffold. Within each comparison, we hold the model, task input, environment, and evaluator fixed. Public workflows retain their original tools and success criteria, while Smart Dispute uses its approved internal evaluation specification. All reported results use the frozen graphs without post-evaluation manual adjustment. 
+We construct, review, and freeze one execution graph for each workflow before evaluation. All conditions use the same DeepAgent scaffold. Within each comparison, we hold the model, task input, environment, and evaluator fixed. Public workflows retain their original tools and success criteria, while Smart Dispute uses its approved internal evaluation specification. All reported results use the frozen graphs without post-evaluation manual adjustment.
 
-RQ1 compares two conditions. In the \textbf{baseline}, one agent receives the complete policy and controls both semantic reasoning and procedural progression. In \textbf{\textsc{Stage}}, the reviewed graph controls progression, and each node receives only its task-relevant policy context.
+RQ1 compares two conditions. In the \textbf{baseline}, one agent receives the complete policy and controls both semantic reasoning and procedural progression. In \textbf{\textsc{Stage}}, the graph controls progression, and each node receives only its task-relevant policy context.
 
-RQ2 evaluates two fixed-graph ablations on Telecom and Smart Dispute. \textbf{Full-policy nodes} replace each node's localized policy context with the complete policy while retaining coordinator-owned routing. \textbf{LLM routing} retains node-scoped context but lets the model select any node in the frozen graph, including non-successors. We hold topology, node objectives, case evidence, permitted capabilities, and result interfaces fixed. Each ablation therefore changes only policy scope or routing ownership. RQ3 stratifies Smart Dispute outcomes by realized execution-chain length.
+RQ2 evaluates two fixed-graph ablations on Telecom and Smart Dispute. \textbf{Full-policy nodes} replace localized context with the complete policy while retaining coordinator-owned routing. \textbf{LLM routing} retains the graph and node-scoped contracts but transfers next-node selection from \textsc{Stage}'s deterministic transition logic to a model given the graph structure and execution state. We hold topology, objectives, evidence, capabilities, and result interfaces fixed so that each ablation isolates policy scope or routing ownership. RQ3 stratifies Smart Dispute outcomes by realized execution-chain length.
 
-We use the proportion of cases completed successfully in all three trials, \(\mathrm{Pass}^3\), as the main reliability metric. Single-run success, \(\mathrm{Pass}^1\), is reported in Table~\ref{tab:single-run-success}. The policy-scope comparison additionally reports token consumption. For RQ3, each run is assigned one of three outcomes: task success, chain error, or execution or terminal error. Chain errors are completed runs that skip or misorder a required step. All other failures are classified as execution or terminal errors.
+We measure repeated-run reliability with \(\mathrm{Pass}^3\), the proportion of cases completed successfully in all three trials. This metric captures whether the same governed case succeeds consistently across repeated executions, supporting operational predictability and auditability in enterprise settings. For RQ3, each run is assigned one of three outcomes: task success, chain error, or execution or terminal error. Chain errors are completed runs that skip or misorder a required step. All other failures are classified as execution or terminal errors.
 
 \section{Results}
 \label{sec:results}
@@ -131,13 +131,13 @@ Sonnet 5 & \textbf{99.0} / \textbf{99.0} (0.0) & 47.5 / \textbf{62.5} (+15.0) & 
 DeepSeek & 95.5 / \textbf{97.0} (+1.5) & 10.0 / \textbf{35.0} (+25.0) & 45.0 / \textbf{52.5} (+7.5) & N/A \\
 \bottomrule
 \end{tabular*}
-\caption{Repeated-run reliability (\(\mathrm{Pass}^3\), \%). Each cell reports Baseline / \textsc{Stage} (\(\Delta\)), where \(\Delta\) is the percentage-point difference. Single-run results (\(\mathrm{Pass}^1\)) are reported in Table~\ref{tab:single-run-success}.}
+\caption{Repeated-run reliability (\(\mathrm{Pass}^3\), \%). Each cell reports Baseline / \textsc{Stage} (\(\Delta\)), where \(\Delta\) is the percentage-point difference. Single-run results and confidence intervals are reported in Appendix~\ref{sec:pass1-uncertainty}.}
 \label{tab:success-reliability}
 \end{table}
 
-\textbf{Public benchmarks.} As shown in Table~\ref{tab:success-reliability}, the observed \(\mathrm{Pass}^3\) gains tend to be larger on workflows with greater procedural complexity. Referral Abuse follows a constrained 6-stage sequence, and \textsc{Stage} provides gains of up to 9.5 percentage points. Retail remains shallow, with 5 nodes and 1 decision, but introduces explicit branching. Its gains range from 15.0 to 25.0 points. Telecom comprises 3 stages and 13 nodes, requiring deeper routing and coordination between agent and user actions, and improvements reach 55.0 points. Although the gains do not increase for every individual model, the overall trend is clear. Graph execution adds little to a simple workflow that is already near ceiling, but becomes more valuable as branching and execution depth grow.
+\textbf{Public benchmarks.} As shown in Table~\ref{tab:success-reliability}, \textsc{Stage}'s $\mathrm{Pass}^3$ gains generally increase with procedural complexity. Referral Abuse follows a constrained 6-stage sequence, with gains up to 9.5 percentage points. Retail has 5 nodes and 1 decision, with gains of 15.0--25.0 points. Telecom contains 3 stages and 13 nodes with deeper routing and coordination, where gains reach 55.0 points. Although the trend is not monotonic for every model, \textsc{Stage} provides larger benefits as branching and execution depth increase.
 
-\textbf{Smart Dispute.} The observed advantage is largest on Smart Dispute, which has 26 nodes, 9 decisions, and paths of up to 15 steps. For Haiku and Sonnet, \textsc{Stage} improves \(\mathrm{Pass}^3\) by 57.2 and 65.7 percentage points, respectively. These results demonstrate substantial gains on the most complex workflow and motivate the chain-length analysis in RQ3.
+\textbf{Smart Dispute.} The largest gains occur on Smart Dispute, the deepest workflow with 26 nodes, 9 decisions, and paths of up to 15 steps. \textsc{Stage} improves $\mathrm{Pass}^3$ by 57.2 and 65.7 percentage points for Haiku and Sonnet, respectively, motivating the chain-length analysis in RQ3.
 
 \subsection{RQ2: Fixed-Graph Component Ablations}
 \label{sec:fixed-graph-ablation-results}
@@ -164,7 +164,7 @@ Smart Dispute & Haiku 4.5 & 34.3 (\(-34.3\)) & 51.4 (\(-17.2\)) & \textbf{68.6} 
 
 \textbf{Policy localization.} As shown in Table~\ref{tab:fixed_graph_ablation}, replacing node-scoped context with the complete policy reduces \(\mathrm{Pass}^3\) in all four comparisons, with losses of 5.7--34.3 percentage points. The effect varies across models, suggesting differences in their ability to identify the active rule from the full policy. Policy localization also reduces average token consumption by 37.8--69.1\% relative to full-policy nodes (Table~\ref{tab:policy_view_detail}), improving reliability while reducing context processed.
 
-\textbf{Routing ownership.} Allowing the model to select the next node reduces \(\mathrm{Pass}^{3}\) in all four comparisons, with losses ranging from 2.5 to 17.5 percentage points. The magnitude varies across models and workflows, indicating that routing behavior depends on both model capability and procedural complexity. Coordinator-owned routing consistently achieves higher repeated-run reliability by restricting progression to the transitions defined in the reviewed graph.
+\textbf{Routing ownership.} Allowing the model to select the next node reduces \(\mathrm{Pass}^{3}\) in all four comparisons, with losses ranging from 2.5 to 17.5 percentage points. The magnitude varies across models and workflows, indicating that routing behavior depends on both model capability and procedural complexity. Coordinator-owned routing consistently achieves higher repeated-run reliability by restricting progression to the transitions defined in the graph.
 
 \subsection{RQ3: Performance by Execution Chain Length}
 \label{sec:rq3-complexity}
@@ -176,46 +176,117 @@ Smart Dispute & Haiku 4.5 & 34.3 (\(-34.3\)) & 51.4 (\(-17.2\)) & \textbf{68.6} 
 \label{fig:rq3-chain-length}
 \end{figure*}
 
-Figure~\ref{fig:rq3-chain-length} shows that \textsc{Stage} achieves higher task success than the baseline for both models in every chain-length group. The gains are largest on medium chains, reaching 73.3 percentage points for Haiku and 66.7 points for Sonnet, and remain substantial on long chains at 43.3 and 46.7 points, respectively. Although task success declines on long chains, \textsc{Stage} limits chain-error rates to 6.7\% for Haiku and 3.3\% for Sonnet. Execution or terminal errors therefore account for most remaining failures. These results indicate that explicit state and coordinator-owned routing improve robustness to procedural depth, although long-horizon completion remains challenging.
+Figure~\ref{fig:rq3-chain-length} shows that \textsc{Stage} improves task success at every chain length for both models. Gains peak on medium chains at 73.3 percentage points for Haiku and 66.7 for Sonnet, remaining large on long chains at 43.3 and 46.7 points, respectively. Despite lower success on long chains, \textsc{Stage} limits chain-error rates to 6.7\% and 3.3\%, so most failures are execution or terminal errors. Explicit state and coordinator-owned routing therefore improve robustness to procedural depth, though long-horizon completion remains challenging.
 
 \section{Related Work}
 \label{sec:related-work}
 
-Prior work constrains agent behavior through temporal specifications, policy guards, and solver-backed enforcement \citep{chen2025shieldagent,elkoussy2026agentltl,zwerdling2025policyguards,winston2026solver,wang2025agentspec}, where an agent typically selects an action and an external mechanism determines whether it is permitted. More closely related workflow-oriented systems structure execution through reviewed DAGs, compiled programs, phases, or controller-interpreted representations \citep{balaji2026journeybench,yu2026compilepage,lim2026declarativeskills,wang2026covenant}. \textsc{Stage} builds on this direction but provides a deeper empirical study of graph-based policy execution: across four workflows of varying procedural complexity, we compare graph execution with monolithic execution, isolate the effects of policy localization and routing ownership through fixed-graph ablations, and examine reliability as execution chains grow. We additionally evaluate \textsc{Stage} on Smart Dispute, a production banking workflow.
-
-
-For broader benchmark positioning, Appendix~\ref{sec:cross-paper-comparison} compares published \(\mathrm{Pass}^1\) results on the \(\tau^2\)-bench Retail and Telecom domains. Because the evaluated systems use different backbones and experimental configurations, we treat this comparison as contextual rather than controlled evidence.
+Prior work constrains agent behavior through temporal specifications, policy guards, and solver-backed enforcement \citep{chen2025shieldagent,elkoussy2026agentltl,zwerdling2025policyguards,winston2026solver,wang2025agentspec}, where an agent typically selects an action and an external mechanism determines whether it is permitted. Related workflow systems structure execution through reviewed DAGs, compiled programs, phases, or controller-interpreted representations \citep{balaji2026journeybench,yu2026compilepage,lim2026declarativeskills,wang2026covenant}. \textsc{Stage} builds on this direction by comparing graph and monolithic execution, ablating policy localization and routing ownership, and evaluating reliability across execution depths. Our evaluation covers three public benchmarks and Smart Dispute, a production banking workflow that demonstrates \textit{applicability to enterprise policy execution}. Appendix~\ref{sec:cross-paper-comparison} compares published \(\mathrm{Pass}^1\) results on the \(\tau^2\)-bench Retail and Telecom domains.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-We introduced \textsc{Stage}, which separates local model judgment from deterministic graph control for policy-governed agents. Across three public benchmarks and Smart Dispute, \textsc{Stage} improves repeated-run reliability over monolithic full-policy execution, with the largest gains on deeper workflows. Fixed-graph ablations further show that both node-scoped policy context and coordinator-owned routing contribute to these improvements.
+We presented \textsc{Stage}, which separates local model judgment from deterministic graph control for policy-governed agents. Across three public benchmarks and Smart Dispute, \textsc{Stage} improves repeated-run reliability over monolithic full-policy execution, with the largest gains on deeper workflows. Fixed-graph ablations further show that both node-scoped policy context and coordinator-owned routing contribute to these improvements.
 
-\textsc{Stage} transforms monolithic execution into a bounded sequence of validated judgments with explicit state and permitted transitions. This structure supports auditing, human review, targeted refinement, and controlled policy updates in production settings. Although a conforming trace does not guarantee a correct semantic judgment, it makes failures easier to localize and the executed procedure easier to review. Reliable production use therefore depends not only on model capability but also on how policy context, control authority, and oversight are designed around the model.
+\textsc{Stage} transforms monolithic execution into a bounded sequence of validated judgments with explicit state and permitted transitions. This structure supports auditing, human review, targeted refinement, and controlled policy updates in enterprise settings. Although a conforming trace does not guarantee a correct semantic judgment, it makes failures easier to localize and the executed procedure easier to review. Reliable production use therefore depends not only on model capability but also on how policy context, control authority, and oversight are designed around the model.
 
 \bibliographystyle{plainnat}
 \bibliography{custom}
+\clearpage
 
 \appendix
 
-\begin{table}[t]
+\section{Single-Run Results and Run-to-Run Uncertainty}
+\label{sec:pass1-uncertainty}
+
+We report \(\mathrm{Pass}^1\) to complement the repeated-run \(\mathrm{Pass}^3\) results in the main paper. For each condition, \(\mathrm{Pass}^1\) is the arithmetic mean of the task-success rates from three runs. Brackets report two-sided 90\% Student-\(t\) confidence intervals over these three run-level rates. These intervals describe run-to-run variation rather than task-level sampling uncertainty. Because only three runs are available, the intervals should be interpreted descriptively and may extend beyond the natural \([0,100]\) range.
+
+\begin{table*}[ht]
 \centering
 \small
-\setlength{\tabcolsep}{2pt}
-\renewcommand{\arraystretch}{1.05}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc@{}}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.08}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrccc@{}}
 \toprule
-\textbf{Model} & \textbf{Referral} & \textbf{Retail} & \textbf{Telecom} & \textbf{Smart Dispute} \\
+\textbf{Benchmark} & \textbf{Model} & \textbf{Tasks}
+& \textbf{Baseline}
+& \textbf{\textsc{Stage}}
+& \textbf{$\Delta$ (pp)} \\
 \midrule
-Luna & 94.3 / \textbf{97.8} (+3.5) & 55.8 / \textbf{68.3} (+12.5) & 45.8 / \textbf{92.5} (+46.7) & -- \\
-Haiku 4.5 & 90.7 / \textbf{96.0} (+5.3) & 51.3 / \textbf{57.5} (+6.3) & 50.0 / \textbf{71.7} (+21.7) & 12.4 / \textbf{70.5} (+58.1) \\
-Sonnet 5 & \textbf{99.7} / 99.5 (\(-0.2\)) & 62.5 / \textbf{67.5} (+5.0) & 80.0 / \textbf{91.7} (+11.7) & 39.0 / \textbf{88.6} (+49.6) \\
-DeepSeek & 98.2 / \textbf{99.0} (+0.8) & 37.5 / \textbf{52.5} (+15.0) & 70.0 / \textbf{81.7} (+11.7) & -- \\
+Referral abuse detection v2
+& GPT-5.6 Luna & 200 & 94.33 [92.58, 96.09] & 97.83 [96.55, 99.12] & $+3.50$ \\
+& Claude Haiku 4.5 & 200 & 90.67 [89.69, 91.64] & 96.00 [91.54, 100.46] & $+5.33$ \\
+& Claude Sonnet 5 & 200 & 99.67 [99.18, 100.15] & 99.50 [99.50, 99.50] & $-0.17$ \\
+& DeepSeek V4 Flash & 200 & 98.17 [97.68, 98.65] & 99.00 [98.16, 99.84] & $+0.83$ \\
+\midrule
+$\tau^2$-bench Telecom
+& GPT-5.6 Luna & 40 & 45.83 [43.40, 48.27] & 92.50 [81.35, 103.65] & $+46.67$ \\
+& Claude Haiku 4.5 & 40 & 50.00 [41.57, 58.43] & 71.67 [65.23, 78.10] & $+21.67$ \\
+& Claude Sonnet 5 & 40 & 80.00 [80.00, 80.00] & 91.67 [86.80, 96.53] & $+11.67$ \\
+& DeepSeek V4 Flash & 40 & 70.00 [62.70, 77.30] & 81.67 [79.23, 84.10] & $+11.67$ \\
+\midrule
+$\tau^2$-bench Retail
+& GPT-5.6 Luna & 40 & 55.83 [47.06, 64.61] & 68.33 [65.90, 70.77] & $+12.50$ \\
+& Claude Haiku 4.5 & 40 & 51.67 [41.06, 62.27] & 58.33 [55.90, 60.77] & $+6.67$ \\
+& Claude Sonnet 5 & 40 & 60.25 [46.00, 74.50] & 68.33 [63.47, 73.20] & $+8.08$ \\
+& DeepSeek V4 Flash & 40 & 38.33 [33.47, 43.20] & 55.83 [46.10, 65.57] & $+17.50$ \\
+\midrule
+Smart Dispute
+& Claude Haiku 4.5 & 35 & 12.37 [9.54, 15.19] & 70.50 [64.95, 76.05] & $+58.13$ \\
+& Claude Sonnet 5 & 35 & 39.07 [27.87, 50.26] & 88.57 [83.76, 93.37] & $+49.50$ \\
 \bottomrule
-\end{tabular*}
-\caption{Single-run success (\(\mathrm{Pass}^1\), \%). Each cell reports Baseline / \textsc{Stage} (\(\Delta\)), where \(\Delta\) is the percentage-point difference.}
-\label{tab:single-run-success}
-\end{table}
+\end{tabular}%
+}
+\caption{Pass$^{1}$ results. Baseline and \textsc{Stage} values are percentages reported as means with 90\% confidence intervals. Pass$^{1}$ is the average task-success rate across three runs. Confidence intervals are two-sided Student-$t$ intervals across runs. $\Delta$ denotes \textsc{Stage} minus Baseline in percentage points.}
+\label{tab:pass1-90ci}
+\end{table*}
+
+\paragraph{Fixed-graph ablations.} Table~\ref{tab:ablation-pass1-90ci} complements the \(\mathrm{Pass}^3\) ablation analysis with single-run success. The baseline uses monolithic full-policy execution, whereas the remaining conditions use the graph and vary policy scope or routing ownership. \textsc{Stage} has the highest mean in all four benchmark--model comparisons. Given the small number of runs and overlapping intervals in several comparisons, these results provide directional evidence rather than a formal test of statistical separation.
+
+\begin{table*}[ht]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.08}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+\textbf{Benchmark} & \textbf{Model}
+& \textbf{Baseline}
+& \textbf{Full-policy nodes}
+& \textbf{LLM routing}
+& \textbf{\textsc{Stage}} \\
+\midrule
+Telecom
+& Haiku 4.5
+& 50.00 [41.57, 58.43]
+& 55.00 [47.70, 62.30]
+& 58.33 [49.56, 67.11]
+& \textbf{71.67 [65.23, 78.10]} \\
+& Sonnet 5
+& 80.00 [80.00, 80.00]
+& 80.00 [75.79, 84.21]
+& 85.00 [80.79, 89.21]
+& \textbf{91.67 [86.80, 96.53]} \\
+\midrule
+Smart Dispute
+& Haiku 4.5
+& 12.37 [9.54, 15.19]
+& 54.29 [54.29, 54.29]
+& 61.90 [56.35, 67.46]
+& \textbf{70.50 [64.95, 76.05]} \\
+& Sonnet 5
+& 39.07 [27.87, 50.26]
+& 86.67 [79.31, 94.02]
+& 72.38 [69.60, 75.17]
+& \textbf{88.57 [83.76, 93.37]} \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Pass$^{1}$ results for the monolithic baseline and fixed-graph ablation conditions. Values are percentages reported as means with 90\% confidence intervals, using two-sided Student-$t$ intervals across three runs. The best mean in each benchmark--model row is shown in bold.}
+\label{tab:ablation-pass1-90ci}
+\end{table*}
 
 \section{Policy-to-graph Construction}
 \label{sec:policy2graph-construction}
@@ -225,12 +296,9 @@ Figure~\ref{fig:policy2graph-construction} summarizes the offline construction w
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{policy2graph.png}
-\caption{Offline policy-to-graph construction. Semantic authoring produces a source-grounded procedural plan, while topology checks, compilation, and validation constrain the plan before human review.}
+\caption{Offline policy-to-graph construction. Semantic authoring produces a source-grounded procedural plan, while topology checks, compilation, and validation constrain the plan before approval and freezing.}
 \label{fig:policy2graph-construction}
 \end{figure}
-
-\paragraph{Diagnostic refinement and human oversight.}
-The main evaluation uses each reviewed graph without post-evaluation manual adjustment. However, node-level traces localize failures to specific judgments and transitions, allowing revisions to target observed failure modes. In a separate Smart Dispute diagnostic, one trace-guided revision round increased task success to more than 94\%. This diagnostic is excluded from the main comparison and is presented only to illustrate the potential for targeted refinement. The same trace structure can support human review of uncertain cases and controlled updates when recurring failures are identified.
 
 \begin{table*}[t]
 \centering
@@ -266,7 +334,7 @@ Smart Dispute
 & \textbf{88.6} & \textbf{80.0} & 4.65 & \textbf{96.76} & \textbf{101.42} \\
 \bottomrule
 \end{tabular}
-\caption{Fixed-graph policy-localization results. Both conditions use the same reviewed graph and coordinator. Only the policy context supplied to each node changes. Token counts are averages per case in thousands, and total tokens are the sum of input and output tokens.}
+\caption{Fixed-graph policy-localization results. Both conditions use the same validated graph and coordinator. Only the policy context supplied to each node changes. Token counts are averages per case in thousands, and total tokens are the sum of input and output tokens.}
 \label{tab:policy_view_detail}
 \end{table*}
 
@@ -332,40 +400,7 @@ Smart Dispute
 \section{Reconstructed Benchmark Graphs}
 \label{sec:benchmark-graphs}
 
-Figures~\ref{fig:sop-bench-referral-graph} and~\ref{fig:benchmark-graphs-combined} show the reviewed execution graphs used in the evaluation. SOP-Bench Referral Abuse contains 6 sequential stages for risk calculation, violation classification, severity assessment, and enforcement. Retail contains 5 nodes and 1 decision, providing a compact routing structure. Telecom contains 13 nodes and 2 decisions, adding wider request routing and a deeper technical-support branch. Smart Dispute contains 26 nodes and 9 decisions, making it the deepest and most highly branched graph.
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.42\columnwidth]{sop-bench-referral-abuse.png}
-\caption{Reconstructed SOP-Bench Referral Abuse execution graph.}
-\label{fig:sop-bench-referral-graph}
-\end{figure}
-
-\begin{figure*}[t]
-\centering
-\begin{minipage}[t]{0.35\textwidth}
-\centering
-\includegraphics[width=\linewidth]{tau-bench-retail.png}
-\par\smallskip
-{\fontsize{8.5pt}{10pt}\selectfont\textbf{(a) Retail}\par}
-\end{minipage}
-\hfill
-\begin{minipage}[t]{0.61\textwidth}
-\centering
-\includegraphics[width=\linewidth]{tau-bench-telecom.png}
-\par\smallskip
-{\fontsize{8.5pt}{10pt}\selectfont\textbf{(b) Telecom}\par}
-\end{minipage}
-\par\vspace{1.2em}
-\begin{minipage}{\textwidth}
-\centering
-\includegraphics[height=0.66\textheight,keepaspectratio]{smart_dispute.png}
-\par\smallskip
-{\fontsize{8.5pt}{10pt}\selectfont\textbf{(c) Smart Dispute}\par}
-\end{minipage}
-\caption{Reconstructed benchmark execution graphs. Retail provides the shallowest routing structure, Telecom adds broader request routing and a nested technical-support decision, and Smart Dispute contains the deepest sequence and most conditional structure. The panels include only non-sensitive node titles and outcome labels.}
-\label{fig:benchmark-graphs-combined}
-\end{figure*}
+Figure~\ref{fig:benchmark-graphs-combined} shows the execution graphs used in the evaluation. SOP-Bench Referral Abuse contains 6 sequential stages for risk calculation, violation classification, severity assessment, and enforcement. Retail contains 5 nodes and 1 decision, providing a compact routing structure. Telecom contains 13 nodes and 2 decisions, adding wider request routing and a deeper technical-support branch. Smart Dispute contains 26 nodes and 9 decisions, making it the deepest and most highly branched graph.
 
 \section{Cross-Paper Benchmark Comparison}
 \label{sec:cross-paper-comparison}
@@ -384,11 +419,11 @@ Figures~\ref{fig:sop-bench-referral-graph} and~\ref{fig:benchmark-graphs-combine
 \textsc{Stage} & GPT-5.6 Luna
 & 68.3 & \textbf{92.5} \\
 \textsc{Stage} & Claude Haiku 4.5
-& 57.5 & 71.7 \\
+& 58.3 & 71.7 \\
 \textsc{Stage} & Claude Sonnet 5
-& 67.5 & 91.7 \\
+& 68.3 & 91.7 \\
 \textsc{Stage} & DeepSeek V4 Flash
-& 52.5 & 81.7 \\
+& 55.8 & 81.7 \\
 \midrule
 PolicyGuard~\citep{kang2026policyguard} & GPT-5.4
 & 64.5 & 40.6 \\
@@ -414,9 +449,53 @@ EvoSOP~\citep{ding2026evosop} & GPT-4o
 \label{tab:cross-paper-comparison}
 \end{table*}
 
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.17\textwidth}
+\centering
+\includegraphics[height=0.11\textheight,keepaspectratio]{sop-bench-referral-abuse.png}
+\par\smallskip
+{\fontsize{8.5pt}{10pt}\selectfont\textbf{(a) Referral Abuse}\par}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.30\textwidth}
+\centering
+\includegraphics[height=0.11\textheight,keepaspectratio]{tau-bench-retail.png}
+\par\smallskip
+{\fontsize{8.5pt}{10pt}\selectfont\textbf{(b) Retail}\par}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.51\textwidth}
+\centering
+\includegraphics[height=0.11\textheight,keepaspectratio]{tau-bench-telecom.png}
+\par\smallskip
+{\fontsize{8.5pt}{10pt}\selectfont\textbf{(c) Telecom}\par}
+\end{minipage}
+\par\vspace{1.2em}
+\begin{minipage}{\textwidth}
+\centering
+\includegraphics[height=0.66\textheight,keepaspectratio]{smart_dispute.png}
+\par\smallskip
+{\fontsize{8.5pt}{10pt}\selectfont\textbf{(d) Smart Dispute}\par}
+\end{minipage}
+\caption{Reconstructed benchmark execution graphs. Referral Abuse is sequential, Retail provides the shallowest routing structure, Telecom adds broader request routing and a nested technical-support decision, and Smart Dispute contains the deepest sequence and most conditional structure. The panels include only non-sensitive node titles and outcome labels.}
+\label{fig:benchmark-graphs-combined}
+\end{figure*}
+\clearpage
+
 Table~\ref{tab:cross-paper-comparison} situates \textsc{Stage} among recent systems reporting results on the same \(\tau^2\)-bench domains. On Telecom, \textsc{Stage} achieves the highest score among the systems collected here at 92.5\% with Luna, while Sonnet reaches 91.7\%. On Retail, the strongest \textsc{Stage} result is 68.3\%, below the highest reported results from SkillX and PolicyGuide. This contrast is consistent with our main finding that graph-structured execution provides its largest benefits on deeper workflows that require more routing and coordination. Because the systems differ in backbone, harness, and evaluation configuration, this table provides descriptive benchmark positioning rather than a controlled comparison. The controlled baseline and ablation experiments in Section~\ref{sec:results} remain the primary evidence for the effects of \textsc{Stage}.
 
-\newpage
+\section{Existing Assets and Licenses}
+\label{sec:asset-licenses}
+
+SOP-Bench is used under the CC BY-NC 4.0 license, and \(\tau^2\)-bench is used under the MIT License. The common agent scaffold uses \texttt{deepagents} version 0.6.12 under the MIT License.
+
+\section{Limitations}
+\label{sec:limitations}
+
+Our evaluation covers four workflows and four models, so the results may not generalize to other policies, domains, models, or distribution shifts. Each condition uses three runs, so the reported confidence intervals describe run-to-run variation and should not be interpreted as establishing formal statistical separation. Smart Dispute is constructed from a proprietary internal banking policy and test dataset that cannot be released publicly. Its results therefore cannot be independently reproduced by external researchers, although the three public benchmarks provide externally accessible evaluation settings. Moreover, procedural conformance does not guarantee correct semantic judgment. An execution can follow the permitted transitions while making an incorrect local interpretation. Finally, the token results are not a controlled end-to-end efficiency comparison. Latency, human-review overhead, and operational maintenance costs were not measured.
+
+\clearpage
 \input{checklist.tex}
 
 \end{document}
