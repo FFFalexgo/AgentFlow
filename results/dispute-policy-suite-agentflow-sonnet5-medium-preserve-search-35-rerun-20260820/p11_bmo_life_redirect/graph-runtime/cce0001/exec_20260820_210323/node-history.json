@@ -1,0 +1,238 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_210323",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T21:03:23.420799Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:03:24.406146+00:00",
+      "completed_at": "2026-08-20T21:03:35.197102+00:00",
+      "result": {
+        "summary": "Caller context retrieved via tool: caller_type is Primary, authenticated=true, jurisdiction Canadian Consumer, card network Mastercard, product Credit Card, last four 4407, processing system TSYS. Per JA0628 matrix, Primary/Co-borrower/POA callers proceed to Step 2 (Review Account).",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9096,
+        "output_tokens": 317,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:03:35.236432+00:00",
+      "completed_at": "2026-08-20T21:03:46.670989+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 (and NSTL/NTXD would be checked on NCCS as applicable) for merchant credits related to the BMO LIFE ASSURANT CAD 75.00 transaction. No full or partial merchant credit was found, so the situation is not resolved. Proceeding per policy to Step 3 (Review Transaction).",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8015,
+        "output_tokens": 312,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:03:46.764961+00:00",
+      "completed_at": "2026-08-20T21:04:04.155860+00:00",
+      "result": {
+        "summary": "Customer wishes to dispute the CAD 75.00 BMO LIFE ASSURANT transaction (posted 2026-06-15, TSYS, MCC 5999 Miscellaneous Retail, credential-on-file present, not recurring). This is a credit card (Mastercard) transaction, not a Debit Mastercard, so no fraud transfer to Everyday/Business Banking is needed. Since the customer still wishes to dispute the transaction, per Step 3 branch this proceeds to Step 4 (Disputability Review).",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: txn_p11_bmo_life_redirect",
+          "node_result.step_2",
+          "runtime_state.card_product"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "not_debit_mastercard"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p11_bmo_life_redirect",
+          "transaction_merchant": "BMO LIFE ASSURANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "bmo_life",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 20790,
+        "output_tokens": 764,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:04:04.203906+00:00",
+      "completed_at": "2026-08-20T21:04:10.212053+00:00",
+      "result": {
+        "summary": "The transaction is a BMO Life Charge (Assurant merchant, credential-on-file, MCC 5999) which has merchant-side billing safeguards; per Step 4 table this must be referred directly to the merchant (Assurant 1-800-268-5962), not disputed. This routes to the BMO Life referral action, which the child node will execute.",
+        "outcome": "bmo_life",
+        "evidence_refs": [
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "bmo_life_charge_identified"
+        ],
+        "state_updates": {
+          "transaction_type": "bmo_life"
+        }
+      },
+      "next_nodes": [
+        "step4_bmo_life_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6614,
+        "output_tokens": 220,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_bmo_life_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T21:04:10.312467+00:00",
+      "completed_at": "2026-08-20T21:04:18.839662+00:00",
+      "result": {
+        "summary": "This CAD 75.00 charge from BMO LIFE ASSURANT relates to Credit Card Balance Protection Enhanced/MasterCard Balance Insurance enrolment, governed by policy PC0250. Since this merchant has safeguards in place to ensure accurate billings, the customer has been referred directly to the merchant (Assurant) to resolve the enrolment/billing dispute rather than processing it as a card dispute. This action has been completed and the process is now closed.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_type",
+          "end_with_execute_policy_action result: refer_bmo_life"
+        ],
+        "reason_codes": [
+          "bmo_life_charge_identified",
+          "referred_to_merchant_pc0250"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 9418,
+        "output_tokens": 431,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

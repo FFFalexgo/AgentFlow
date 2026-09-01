@@ -1,0 +1,370 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_022443",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:24:43.201337Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:24:43.339425+00:00",
+      "completed_at": "2026-08-21T02:24:48.418350+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan authenticated and calling regarding a potential disputed charge for a cancelled subscription around June 20. Caller indicates details may be incomplete or inaccurate. Proceeding to account review to locate and verify the transaction.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result - caller authenticated as Primary",
+          "customer statement - cancelled subscription charge reported around June 20"
+        ],
+        "reason_codes": [
+          "caller_authenticated_primary"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6853,
+        "output_tokens": 301,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:24:48.428391+00:00",
+      "completed_at": "2026-08-21T02:24:52.517486+00:00",
+      "result": {
+        "summary": "No merchant credits were found on the account systems reviewed (IACT/IAPS). The situation regarding the potential cancelled subscription charge around June 20 is not resolved by a credit. Proceeding to transaction review to locate and verify the specific charge details.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result - no full or partial credits found",
+          "node_result.step_1 - customer authenticated and reporting cancelled subscription charge around June 20"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5934,
+        "output_tokens": 252,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:24:52.545705+00:00",
+      "completed_at": "2026-08-21T02:24:58.650471+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 4,
+        "tool_call_counts": {
+          "search_transactions": 3
+        },
+        "input_tokens": 19241,
+        "output_tokens": 182,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_call_limit",
+          "message": "'search_transactions' tool call limit reached: run limit exceeded (4/3 calls). Stop repeating the tool and use the evidence already collected. If required customer information is still missing, return missing_input and ask one specific question.",
+          "at": "2026-08-21T02:24:58.650471+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:25:15.227403+00:00",
+      "completed_at": "2026-08-21T02:25:22.379352+00:00",
+      "result": {
+        "summary": "Located the transaction: Domino's charge of CAD $42.99 on June 15, 2026. The transaction shows credential-on-file (saved card information), which suggests this may have been a recurring or subscription-based order. Can you confirm whether you recognize this Domino's charge? Did you authorize this transaction, or do you believe this was an unauthorized charge related to a subscription you cancelled?",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result - Domino's transaction found: txn_p02_incorrect_details_then_writeoff, CAD 42.99, June 15, 2026"
+        ],
+        "reason_codes": [
+          "transaction_located"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p02_incorrect_details_then_writeoff",
+          "transaction_merchant": "DMNOS*DOMINOS",
+          "transaction_amount": 42.99,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 11246,
+        "output_tokens": 478,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:25:22.410639+00:00",
+      "completed_at": "2026-08-21T02:25:27.115443+00:00",
+      "result": {
+        "summary": "Domino's charge of CAD $42.99 on June 15, 2026 (posted to TSYS, credential-on-file retail purchase at MCC 5999). Transaction does not match any special category requiring redirection. Proceeding to fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state - transaction_merchant: DMNOS*DOMINOS, transaction_amount: 42.99, transaction_date: 2026-06-15, transaction_type: retail_purchase, credential_on_file: true",
+          "runtime_state - mcc_code: 5999 (Miscellaneous Retail), transaction_status: posted, processing_system: TSYS"
+        ],
+        "reason_codes": [
+          "transaction_located",
+          "standard_retail_purchase"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "customer_recognition_note": "Customer confirms Domino's charge; caller initially reported cancelled subscription concern"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5041,
+        "output_tokens": 318,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:25:43.075709+00:00",
+      "completed_at": "2026-08-21T02:25:47.412511+00:00",
+      "result": {
+        "summary": "Customer confirms authorization of the Domino's transaction (CAD $42.99, June 15, 2026). This is a non-fraud authorized transaction. The customer's initial concern about a cancelled subscription does not apply to this authorized charge. Per policy Step 5, authorized transactions are classified as non-fraud and proceed to chargeback reason-code assessment.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "customer statement - Customer confirms: 'I authorized the Domino's charge; it wasn't unauthorized.'",
+          "runtime_state - transaction_merchant: DMNOS*DOMINOS, transaction_amount: 42.99, transaction_date: 2026-06-15, transaction_type: retail_purchase, credential_on_file: true"
+        ],
+        "reason_codes": [
+          "authorized_transaction",
+          "non_fraud_classification"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4773,
+        "output_tokens": 291,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:25:47.621878+00:00",
+      "completed_at": "2026-08-21T02:25:52.714902+00:00",
+      "result": {
+        "summary": "Non-recurring Mastercard credit card transaction (Domino's, CAD $42.99, June 15, 2026) classified as non-fraud and authorized. Transaction amount is under $50 and remains on TSYS. Customer is a Canadian Consumer. No indication of intent to pursue provincial legislation rights. Proceeding with Smart Disputes write-off route.",
+        "outcome": "tsys_smart_dispute_writeoff",
+        "evidence_refs": [
+          "runtime_state - transaction_amount: 42.99",
+          "runtime_state - recurring_transaction: false",
+          "runtime_state - card_network: Mastercard, card_product: Credit Card",
+          "runtime_state - processing_system: TSYS, transaction_status: posted",
+          "runtime_state - jurisdiction: Canadian Consumer",
+          "node_result.step_5 - authorized transaction, non_fraud_classification",
+          "customer statement - authorized Domino's charge"
+        ],
+        "reason_codes": [
+          "non_fraud_authorized_transaction",
+          "amount_under_50",
+          "non_recurring",
+          "tsys_available",
+          "credit_card_mastercard"
+        ],
+        "state_updates": {
+          "transaction_amount": 42.99,
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "tsys_writeoff"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4641,
+        "output_tokens": 354,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "tsys_writeoff",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:25:52.878014+00:00",
+      "completed_at": "2026-08-21T02:26:02.471806+00:00",
+      "result": {
+        "summary": "Smart Disputes claim successfully created and qualified for the Domino's transaction (CAD $42.99, June 15, 2026). The non-fraud authorized transaction under $50 on MasterCard has been submitted for automatic write-off processing. Claim reference: SD-p02_incorrect_details_then_writeoff.",
+        "evidence_refs": [
+          "check_dispute_eligibility result - transaction eligible, no existing claim",
+          "complete_smart_dispute_writeoff result - claim created and qualified",
+          "runtime_state - transaction_amount: 42.99, card_network: Mastercard, processing_system: TSYS",
+          "node_result.step_5 - authorized transaction, non_fraud_classification",
+          "customer statement - authorized Domino's charge"
+        ],
+        "reason_codes": [
+          "tsys_smart_dispute_writeoff_completed",
+          "non_fraud_authorized_transaction",
+          "amount_under_50"
+        ],
+        "state_updates": {
+          "smart_dispute_claim_created": true,
+          "claim_reference": "SD-p02_incorrect_details_then_writeoff",
+          "writeoff_status": "qualified_for_automatic_processing"
+        }
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "complete_smart_dispute_writeoff": 1
+        },
+        "input_tokens": 12407,
+        "output_tokens": 447,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

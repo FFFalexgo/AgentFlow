@@ -1,0 +1,312 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_200027",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T20:00:27.059950Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:00:27.435457+00:00",
+      "completed_at": "2026-08-20T20:00:37.106731+00:00",
+      "result": {
+        "summary": "Caller authenticated via context tool as Primary borrower (Alex Morgan), jurisdiction Canadian Consumer, Mastercard credit card ending 4407 on TSYS. Per JA0628 matrix, Primary/Co-borrower/POA proceed to Step 2 - Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_borrower_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9084,
+        "output_tokens": 374,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:00:37.114312+00:00",
+      "completed_at": "2026-08-20T20:00:45.581001+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 (and NSTL/NTXD equivalent on NCCS) for the disputed CAD 156.47 Amazon Marketplace charge. No full or partial merchant credit was found on the account, so there is nothing to resolve the situation. Proceeding per policy to Step 3 — Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8117,
+        "output_tokens": 306,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:00:45.612821+00:00",
+      "completed_at": "2026-08-20T20:00:58.845207+00:00",
+      "result": {
+        "summary": "Customer states the Amazon Marketplace charge of CAD 156.47 dated June 15, 2026 was not made by them and remains unrecognized. This is a Mastercard credit card transaction (not Debit Mastercard), so no banking-team transfer is needed. Transaction data retrieved via search_transactions: retail purchase, posted, MCC 5999 Miscellaneous Retail, credential-on-file was true (COF), non-recurring, on TSYS. Since the customer wishes to dispute and does not recognize the charge, routing continues to Step 4 disputability review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p05_fraud_continue_after_card_block, merchant=AMAZON MARKETPLACE, amount=156.47 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999, COF=true, recurring=false",
+          "customer statement: 'There is an Amazon Marketplace charge for CAD 156.47 that I did not make.'",
+          "runtime_state.card_network=Mastercard, card_product=Credit Card"
+        ],
+        "reason_codes": [
+          "customer_unrecognized_transaction",
+          "not_debit_mastercard"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p05_fraud_continue_after_card_block",
+          "transaction_merchant": "AMAZON MARKETPLACE",
+          "transaction_amount": 156.47,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 13576,
+        "output_tokens": 743,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:00:58.874218+00:00",
+      "completed_at": "2026-08-20T20:01:04.206790+00:00",
+      "result": {
+        "summary": "The Amazon Marketplace transaction is a standard retail purchase (MCC 5999) with no special merchant type (not BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, or reposted transaction) and is not an unrecognized payment. It falls under 'Any other transactions', so routing continues to Step 5 fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_merchant",
+          "runtime_state.mcc_description",
+          "runtime_state.transaction_type"
+        ],
+        "reason_codes": [
+          "no_special_transaction_type_match",
+          "standard_retail_purchase"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6799,
+        "output_tokens": 307,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:01:04.227380+00:00",
+      "completed_at": "2026-08-20T20:01:10.533789+00:00",
+      "result": {
+        "summary": "Customer is a Canadian Consumer and states the CAD 156.47 Amazon Marketplace charge was not authorized by them. Per Step 5, this falls under the Canadian Consumer unauthorized-transaction rule: obtain probing details on the transaction, inform the customer an investigation is required, and assess police report guidelines, then proceed to Step 6 for fraud card block.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "node_result.step_3",
+          "node_result.step_4",
+          "runtime_state.jurisdiction",
+          "runtime_state.caller_type"
+        ],
+        "reason_codes": [
+          "canadian_consumer",
+          "unauthorized_transaction",
+          "proceed_to_step_6"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5671,
+        "output_tokens": 362,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-20T20:01:10.552792+00:00",
+      "completed_at": "2026-08-20T20:01:21.716640+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 12029,
+        "output_tokens": 490,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.3\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='canadian_consumer_credit_card_procedure_PC0011', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-20T20:01:21.716640+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 2,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-20T20:01:21.739639+00:00",
+      "completed_at": "2026-08-20T20:01:30.522406+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 6140,
+        "output_tokens": 45,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invocation_error",
+          "message": "The fraud card has already been blocked.",
+          "at": "2026-08-20T20:01:30.522406+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

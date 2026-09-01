@@ -1,0 +1,238 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_210508",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T21:05:08.435973Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:05:09.114822+00:00",
+      "completed_at": "2026-08-20T21:05:19.210311+00:00",
+      "result": {
+        "summary": "Caller authenticated via context tool as Primary account holder on a Canadian Consumer Mastercard credit card ending 4407 (TSYS). Per the Authentication Process Matrix, Primary/Co-borrower/POA callers proceed to Step 2 - Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_borrower_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9106,
+        "output_tokens": 373,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:05:19.231310+00:00",
+      "completed_at": "2026-08-20T21:05:28.098818+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the CAD 75.00 ONLINE BANK TRANSFER dispute. No full or partial merchant credits were found, so the situation is not resolved. Proceeding per policy to Step 3 - Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8111,
+        "output_tokens": 286,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:05:28.189152+00:00",
+      "completed_at": "2026-08-20T21:05:45.991382+00:00",
+      "result": {
+        "summary": "Located the disputed transaction: CAD 75.00 ONLINE BANK TRANSFER (card-to-bank transfer), posted June 15, 2026, TSYS, MCC 5999 Miscellaneous Retail, credential-on-file present, not recurring. This is a Credit Card (not Debit Mastercard), so no transfer to Everyday/Business Banking is required. Customer wishes to dispute the transaction and has not indicated recognition, so the call proceeds to Step 4 - Determine if the transaction can be disputed.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p16_card_to_bank_transfer_redirect, merchant=ONLINE BANK TRANSFER, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=card_to_bank_transfer, mcc=5999, credential_on_file=true, recurring=false",
+          "runtime_state.card_product=Credit Card"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "non_debit_card_no_transfer_needed"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p16_card_to_bank_transfer_redirect",
+          "transaction_merchant": "ONLINE BANK TRANSFER",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "card_to_bank_transfer",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 20763,
+        "output_tokens": 836,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:05:46.061926+00:00",
+      "completed_at": "2026-08-20T21:05:50.249305+00:00",
+      "result": {
+        "summary": "The transaction type is Funds transferred from Credit Card to Bank Account (ONLINE BANK TRANSFER, CAD 75.00). Per Step 4 policy, this cannot be disputed and must be transferred to Everyday Banking.",
+        "outcome": "card_to_bank_transfer",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_type"
+        ],
+        "reason_codes": [
+          "card_to_bank_transfer_detected"
+        ],
+        "state_updates": {
+          "transaction_type": "card_to_bank_transfer"
+        }
+      },
+      "next_nodes": [
+        "step4_card_to_bank_transfer_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6751,
+        "output_tokens": 201,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_card_to_bank_transfer_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T21:05:50.297290+00:00",
+      "completed_at": "2026-08-20T21:05:57.483611+00:00",
+      "result": {
+        "summary": "This CAD 75.00 ONLINE BANK TRANSFER is a card-to-bank transfer of funds, not a purchase dispute, so it cannot be disputed through the card dispute process. The call has been transferred to Everyday Banking to assist with this transaction. This completes the required action and ends this process per Step 4 policy.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "end_with_execute_policy_action result: action_id=transfer_everyday_banking, completed=true"
+        ],
+        "reason_codes": [
+          "card_to_bank_transfer_detected",
+          "not_disputable",
+          "transferred_to_everyday_banking"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 9455,
+        "output_tokens": 375,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

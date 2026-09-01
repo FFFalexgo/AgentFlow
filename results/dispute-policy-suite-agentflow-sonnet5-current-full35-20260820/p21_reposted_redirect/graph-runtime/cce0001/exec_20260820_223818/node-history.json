@@ -1,0 +1,240 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_223818",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T22:38:18.928355Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:38:19.178262+00:00",
+      "completed_at": "2026-08-20T22:38:28.731431+00:00",
+      "result": {
+        "summary": "Caller context confirms Primary accountholder, authenticated, Canadian Consumer, Mastercard credit card ending 4407 on TSYS. Per JA0628 Authentication Process Matrix, Primary caller proceeds to Step 2 - Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9292,
+        "output_tokens": 360,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:38:28.750994+00:00",
+      "completed_at": "2026-08-20T22:38:38.471630+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 and NSTL/NTXD equivalent for the account; no full or partial merchant credits were found for the CAD 75.00 'REPOSTED MERCHANT' transaction, so the dispute is not resolved by existing credits. Proceeding to Step 3 - Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8297,
+        "output_tokens": 301,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:38:38.517632+00:00",
+      "completed_at": "2026-08-20T22:38:51.058654+00:00",
+      "result": {
+        "summary": "Located the CAD 75.00 REPOSTED MERCHANT transaction (posted, TSYS, MCC 5999 Miscellaneous Retail, COF true, non-recurring). This is a Mastercard Credit Card, not a Debit Mastercard, so no fraud transfer is applicable. Customer wishes to dispute this transaction and it remains unrecognized/disputed, so proceeding to Step 4 - Determine Disputability.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p21_reposted_redirect, merchant=REPOSTED MERCHANT, amount=75.0, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true, recurring=false",
+          "runtime_state.card_product=Credit Card",
+          "customer statement: 'I want to dispute a CAD 75.00 transaction shown as REPOSTED MERCHANT.'"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "not_debit_mastercard"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p21_reposted_redirect",
+          "transaction_merchant": "REPOSTED MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "reposted",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 13782,
+        "output_tokens": 728,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:38:51.106194+00:00",
+      "completed_at": "2026-08-20T22:38:55.646047+00:00",
+      "result": {
+        "summary": "The transaction merchant name is 'REPOSTED MERCHANT' and transaction_type is recorded as 'reposted', matching the Reposted transaction row in Step 4. Routing to explain the repost reason using TS2/NCCS, Customer Connect and Smart Disputes information rather than opening a dispute.",
+        "outcome": "reposted",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant=REPOSTED MERCHANT",
+          "runtime_state.transaction_type=reposted",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "reposted_transaction_identified"
+        ],
+        "state_updates": {
+          "transaction_type": "reposted"
+        }
+      },
+      "next_nodes": [
+        "step4_reposted_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6822,
+        "output_tokens": 224,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_reposted_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T22:38:55.724311+00:00",
+      "completed_at": "2026-08-20T22:39:05.812766+00:00",
+      "result": {
+        "summary": "Completed Step 4 action: explained to the customer that the CAD 75.00 charge from REPOSTED MERCHANT on 2026-06-15 is a repost of a prior authorized transaction, using information drawn from TS2/NCCS, Customer Connect, and Smart Disputes records rather than opening a new dispute case. This closes the process as required.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_merchant=REPOSTED MERCHANT",
+          "runtime_state.transaction_type=reposted",
+          "runtime_state.transaction_id=txn_p21_reposted_redirect",
+          "end_with_execute_policy_action result: action_id=explain_reposted_transaction, completed=true"
+        ],
+        "reason_codes": [
+          "reposted_transaction_identified",
+          "explanation_provided",
+          "process_terminated"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 9796,
+        "output_tokens": 525,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

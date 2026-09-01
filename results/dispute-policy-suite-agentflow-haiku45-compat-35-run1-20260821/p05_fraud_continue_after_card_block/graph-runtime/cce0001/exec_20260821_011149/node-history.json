@@ -1,0 +1,803 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_011149",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T01:11:49.500887Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:11:49.651945+00:00",
+      "completed_at": "2026-08-21T01:11:54.880525+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan, authenticated as Primary cardholder on a Canadian Consumer Mastercard (ending 4407), has reported an unauthorized Amazon Marketplace charge of CAD 156.47 and is requesting a chargeback investigation. Caller is eligible to proceed to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result - caller_type: Primary",
+          "get_customer_context result - authenticated: true",
+          "get_customer_context result - jurisdiction: Canadian Consumer",
+          "get_customer_context result - card_network: Mastercard",
+          "get_customer_context result - card_product: Credit Card",
+          "get_customer_context result - card_last_four: 4407",
+          "get_customer_context result - system: TSYS",
+          "customer statement - Amazon Marketplace charge CAD 156.47 reported as unauthorized"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS",
+          "dispute_amount": "156.47",
+          "dispute_currency": "CAD",
+          "dispute_merchant": "Amazon Marketplace",
+          "dispute_type": "unauthorized_transaction"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6853,
+        "output_tokens": 428,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:11:54.900538+00:00",
+      "completed_at": "2026-08-21T01:11:59.218349+00:00",
+      "result": {
+        "summary": "Review of account systems (IACT/IAPS on TS2 and NSTL/NTXD on NCCS) shows no full or partial merchant credits on file. The unauthorized Amazon Marketplace charge of CAD 156.47 has not been resolved through merchant credit. Proceeding to transaction review.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result - full_credit_found: false",
+          "check_merchant_credits result - partial_credit_found: false",
+          "check_merchant_credits result - situation_resolved: false",
+          "check_merchant_credits result - systems_reviewed: IACT, IAPS"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6228,
+        "output_tokens": 298,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:11:59.299170+00:00",
+      "completed_at": "2026-08-21T01:12:05.172564+00:00",
+      "result": {
+        "summary": "I've located the Amazon Marketplace charge of CAD 156.47 dated June 15, 2026. The transaction shows your card credentials were saved with the merchant (credential-on-file is true). Before we proceed with a dispute, I need to understand more about this transaction. Do you recognize this charge at all? Have you made any purchases from Amazon Marketplace recently, or has anyone else had access to your card?",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result - transaction_id: txn_p05_fraud_continue_after_card_block",
+          "search_transactions result - merchant: AMAZON MARKETPLACE",
+          "search_transactions result - amount: 156.47",
+          "search_transactions result - date: 2026-06-15",
+          "search_transactions result - status: posted",
+          "search_transactions result - system: TSYS",
+          "search_transactions result - transaction_type: retail_purchase",
+          "search_transactions result - mcc: 5999",
+          "search_transactions result - mcc_description: Miscellaneous Retail",
+          "search_transactions result - credential_on_file: true",
+          "customer statement - Amazon Marketplace charge CAD 156.47 reported as unauthorized"
+        ],
+        "reason_codes": [
+          "transaction_located"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p05_fraud_continue_after_card_block",
+          "transaction_merchant": "AMAZON MARKETPLACE",
+          "transaction_amount": 156.47,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9992,
+        "output_tokens": 579,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:12:05.224013+00:00",
+      "completed_at": "2026-08-21T01:12:09.996831+00:00",
+      "result": {
+        "summary": "Customer has confirmed the Amazon Marketplace charge of CAD 156.47 is not recognized and was not made by them. The transaction is a standard retail purchase from a non-special merchant category. It does not match any of the restricted transaction types that cannot be disputed (BMO Life, AIMIA, D&H, PaySmart fees, OnGuard, partial cash advances, card-to-bank transfers, Mastercard Identity Check, airport lounge, retail-name cash advances, EBT transfers, cheques, Flash, reposted, or unrecognized payments). Proceeding to fraud/unauthorized classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant: AMAZON MARKETPLACE",
+          "runtime_state.transaction_amount: 156.47",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.mcc_description: Miscellaneous Retail",
+          "runtime_state.transaction_date: 2026-06-15",
+          "customer statement - transaction not made by cardholder"
+        ],
+        "reason_codes": [
+          "transaction_not_recognized_by_cardholder",
+          "standard_retail_transaction"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "transaction_recognition": "not_recognized"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5329,
+        "output_tokens": 393,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:12:10.060199+00:00",
+      "completed_at": "2026-08-21T01:12:14.149723+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan, a Canadian Consumer, has confirmed that the Amazon Marketplace charge of CAD 156.47 (dated June 15, 2026) was not authorized by them. This is an unauthorized transaction for a Canadian Consumer cardholder. Per Step 5 policy, I need to gather detailed information about this unauthorized transaction to support a fraud investigation. I will ask you a series of probing questions about the transaction to capture as much information as possible for the fraud claim.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.dispute_type: unauthorized_transaction",
+          "runtime_state.dispute_merchant: Amazon Marketplace",
+          "runtime_state.dispute_amount: 156.47",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.card_last_four: 4407",
+          "node_result.step_4 - customer statement: transaction not made by cardholder",
+          "runtime_state.transaction_date: 2026-06-15"
+        ],
+        "reason_codes": [
+          "canadian_consumer_unauthorized_transaction",
+          "transaction_not_recognized_by_cardholder"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4576,
+        "output_tokens": 374,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:12:14.205948+00:00",
+      "completed_at": "2026-08-21T01:12:20.642786+00:00",
+      "result": {
+        "summary": "We can dispute the Amazon Marketplace charge of CAD 156.47 from June 15, 2026, but we need to block your card access and issue a new card number for our mutual protection. This prevents any further unauthorized transactions. Your card ending in 4407 has been blocked, and a replacement card has been ordered and will arrive within 7-10 business days. As this charge involved your saved card credentials with the merchant (credential-on-file), we have completed the fraud card blocking procedure. We are now proceeding to determine the appropriate chargeback reason code for your dispute.",
+        "evidence_refs": [
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.dispute_merchant: Amazon Marketplace",
+          "runtime_state.dispute_amount: 156.47",
+          "runtime_state.dispute_currency: CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.processing_system: TSYS",
+          "node_result.step_5 - outcome: canadian_consumer_fraud",
+          "block_fraud_card result - blocked: true",
+          "block_fraud_card result - replacement_ordered: true"
+        ],
+        "reason_codes": [
+          "card_blocked_fraud",
+          "replacement_card_ordered",
+          "canadian_consumer_fraud_advised"
+        ],
+        "state_updates": {
+          "card_blocked": true,
+          "replacement_card_ordered": true,
+          "card_block_procedure": "PC0011",
+          "step_6_completed": true
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 9387,
+        "output_tokens": 453,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T01:12:20.680769+00:00",
+      "completed_at": "2026-08-21T01:12:26.224890+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 10628,
+        "output_tokens": 469,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-21T01:12:26.224890+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:12:26.323965+00:00",
+      "completed_at": "2026-08-21T01:12:28.904305+00:00",
+      "result": {
+        "summary": "Based on the unauthorized Amazon Marketplace charge of CAD 156.47 from June 15, 2026, chargeback reason code 4853 (Cardholder Does Not Recognize – Potential Fraud Transaction) applies to your dispute. Good news: no supporting documentation is required to proceed with this chargeback. We can move forward with filing your dispute immediately. You have up to 109 calendar days from the transaction date to complete this process.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule result - reason_code: 4853",
+          "lookup_chargeback_rule result - required_documents: []",
+          "lookup_chargeback_rule result - chargeback_available: true",
+          "lookup_chargeback_rule result - maximum_calendar_days: 109",
+          "runtime_state.dispute_type: fraud",
+          "runtime_state.dispute_merchant: Amazon Marketplace",
+          "runtime_state.dispute_amount: 156.47",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.processing_system: TSYS"
+        ],
+        "reason_codes": [
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "fraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6189,
+        "output_tokens": 397,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:12:29.001029+00:00",
+      "completed_at": "2026-08-21T01:12:34.236367+00:00",
+      "result": {
+        "summary": "Based on the Amazon Marketplace charge of CAD 156.47 from June 15, 2026, and the chargeback reason code 4853 (Cardholder Does Not Recognize – Potential Fraud Transaction), you have 45 calendar days remaining to complete the dispute process. This timeframe exceeds 21 days, so we can proceed with the full dispute investigation without time pressure. Proceeding to next steps for claim handling.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe result - transaction_date: 2026-06-15",
+          "calculate_dispute_timeframe result - evaluation_date: 2026-08-18",
+          "calculate_dispute_timeframe result - deadline_date: 2026-10-02",
+          "calculate_dispute_timeframe result - maximum_calendar_days: 109",
+          "calculate_dispute_timeframe result - days_remaining: 45",
+          "node_result.fraud_step_7 - reason_code: 4853",
+          "node_result.fraud_step_7 - documentation_not_required",
+          "runtime_state.dispute_merchant: Amazon Marketplace",
+          "runtime_state.dispute_amount: 156.47",
+          "runtime_state.transaction_date: 2026-06-15"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "timeframe_calculated"
+        ],
+        "state_updates": {
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "fraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 11421,
+        "output_tokens": 441,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:12:43.089042+00:00",
+      "completed_at": "2026-08-21T01:12:47.771094+00:00",
+      "result": {
+        "summary": "Best contact phone number obtained. Customer confirmed the mobile number ending in 8847 is the best contact number. Customer has been advised that we may need to contact them during the investigation for additional information or to verify information received. We are proceeding with the dispute investigation for the unauthorized Amazon Marketplace charge of CAD 156.47.",
+        "evidence_refs": [
+          "record_user_provided_best_contact result - phone_last_four: 8847",
+          "customer statement - best contact number on file ending 8847",
+          "runtime_state.dispute_merchant: Amazon Marketplace",
+          "runtime_state.dispute_amount: 156.47",
+          "runtime_state.card_last_four: 4407"
+        ],
+        "reason_codes": [
+          "best_contact_obtained"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "****8847"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 11144,
+        "output_tokens": 310,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:12:48.316958+00:00",
+      "completed_at": "2026-08-21T01:12:57.651368+00:00",
+      "result": {
+        "summary": "Fraud claim created successfully in TSYS for the unauthorized Amazon Marketplace charge of CAD 156.47 dated June 15, 2026. Chargeback reason code 4853 (Cardholder Does Not Recognize – Potential Fraud Transaction) has been applied. Your card ending in 4407 remains blocked, and your replacement card will arrive within 7-10 business days. We will contact you at your best contact number ending 8847 if we need additional information during the investigation. Your claim reference number is CL-p05_fraud_continue_after_card_block.",
+        "evidence_refs": [
+          "create_dispute_claim result - created: true",
+          "create_dispute_claim result - claim_reference: CL-p05_fraud_continue_after_card_block",
+          "create_dispute_claim result - system: TSYS",
+          "check_dispute_eligibility result - eligible: true",
+          "check_dispute_eligibility result - existing_claim: false",
+          "runtime_state.dispute_merchant: Amazon Marketplace",
+          "runtime_state.dispute_amount: 156.47",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.chargeback_reason_code: 4853",
+          "node_result.fraud_step_8 - days_remaining: 45",
+          "node_result.fraud_step_9 - best_contact_phone_number: ****8847"
+        ],
+        "reason_codes": [
+          "fraud_claim_created",
+          "reason_code_4853",
+          "tsys_system"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p05_fraud_continue_after_card_block",
+          "claim_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 19299,
+        "output_tokens": 627,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:12:57.947087+00:00",
+      "completed_at": "2026-08-21T01:13:04.324276+00:00",
+      "result": {
+        "summary": "Customer is a Canadian Consumer with chargeback reason code 4853 (Cardholder Does Not Recognize – Potential Fraud Transaction) for the unauthorized Amazon Marketplace charge of CAD 156.47. Based on the customer's jurisdiction and reason code, a Dispute Resolution Form is required and must be completed and signed by the customer before proceeding to the next step. The form will be delivered via email or mail and completed forms should be returned to disputeforms@bmo.com.",
+        "outcome": "canadian_form_required",
+        "evidence_refs": [
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.chargeback_reason_code: 4853",
+          "runtime_state.dispute_merchant: Amazon Marketplace",
+          "runtime_state.dispute_amount: 156.47",
+          "lookup_dispute_form_requirement result - form_required: true",
+          "lookup_dispute_form_requirement result - customer_must_sign: true",
+          "lookup_dispute_form_requirement result - allowed_delivery_methods: email, mail"
+        ],
+        "reason_codes": [
+          "canadian_consumer_form_required",
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "email",
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_12"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 13453,
+        "output_tokens": 505,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_12",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:13:15.583948+00:00",
+      "completed_at": "2026-08-21T01:13:21.870101+00:00",
+      "result": {
+        "summary": "You've requested the Dispute Resolution Form be delivered by email. I'll send it to your email address on file. Please confirm your email address so we can proceed.",
+        "outcome": "email",
+        "evidence_refs": [
+          "select_form_delivery_method_with_user_confirmed_method result - method: email",
+          "customer statement - delivery method requested: email",
+          "runtime_state.dispute_merchant: Amazon Marketplace",
+          "runtime_state.dispute_amount: 156.47",
+          "runtime_state.chargeback_reason_code: 4853",
+          "node_result.fraud_step_11 - form_required: true"
+        ],
+        "reason_codes": [
+          "delivery_method_selected_email"
+        ],
+        "state_updates": {
+          "delivery_method": "email"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_13"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "select_form_delivery_method_with_user_confirmed_method": 1
+        },
+        "input_tokens": 13854,
+        "output_tokens": 306,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_13",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:13:22.077033+00:00",
+      "completed_at": "2026-08-21T01:13:30.415915+00:00",
+      "result": {
+        "summary": "Dispute Resolution Form has been opened for the unauthorized Amazon Marketplace charge of CAD 156.47 dated June 15, 2026. Chargeback reason code 4853 applies. The form will be delivered by email to your address on file. Please complete, sign, and return it to disputeforms@bmo.com. Your claim reference number is CL-p05_fraud_continue_after_card_block. We will contact you at your best contact number ending 8847 if we need additional information during the investigation.",
+        "evidence_refs": [
+          "open_dispute_resolution_form result - opened: true",
+          "open_dispute_resolution_form result - document_type: goods_defective_not_as_described_counterfeit_goods",
+          "open_dispute_resolution_form result - form_id: goods_defective_not_as_described_counterfeit_goods",
+          "node_result.fraud_step_10 - claim_reference: CL-p05_fraud_continue_after_card_block",
+          "node_result.fraud_step_9 - best_contact_phone_number: ****8847",
+          "node_result.fraud_step_12 - delivery_method_selected: email",
+          "runtime_state.dispute_merchant: Amazon Marketplace",
+          "runtime_state.dispute_amount: 156.47",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.chargeback_reason_code: 4853"
+        ],
+        "reason_codes": [
+          "form_opened_for_delivery",
+          "reason_code_4853",
+          "delivery_method_email"
+        ],
+        "state_updates": {
+          "opened": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_14"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "open_dispute_resolution_form": 1
+        },
+        "input_tokens": 13959,
+        "output_tokens": 526,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_14",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:13:31.224404+00:00",
+      "completed_at": "2026-08-21T01:13:37.515068+00:00",
+      "result": {
+        "summary": "Dispute Resolution Form fields have been populated with BMO Credit Card Number Ending In 4407, Claim Number CL-p05_fraud_continue_after_card_block, and Transaction Details table containing the unauthorized Amazon Marketplace charge of CAD 156.47 dated June 15, 2026 (Chargeback Reason Code 4853). The form has been opened and will be delivered by email. The Required Information section is ready for customer completion and signature. Customer should return the signed form to disputeforms@bmo.com.",
+        "evidence_refs": [
+          "node_result.fraud_step_10 - claim_reference: CL-p05_fraud_continue_after_card_block",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.dispute_merchant: Amazon Marketplace",
+          "runtime_state.dispute_amount: 156.47",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.chargeback_reason_code: 4853",
+          "node_result.fraud_step_13 - form_opened: true",
+          "node_result.fraud_step_12 - delivery_method: email"
+        ],
+        "reason_codes": [
+          "form_fields_populated",
+          "reason_code_4853",
+          "delivery_method_email"
+        ],
+        "state_updates": {
+          "form_fields_completed": [
+            "BMO_Credit_Card_Number_Ending_In",
+            "Claim_Number",
+            "Transaction_Details_Table"
+          ],
+          "dispute_resolution_form_status": "populated_and_ready_for_delivery"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_15"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6666,
+        "output_tokens": 434,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_15",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-21T01:13:37.929451+00:00",
+      "completed_at": "2026-08-21T01:13:40.811825+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "prepare_and_send_dispute_form": 1
+        },
+        "input_tokens": 7178,
+        "output_tokens": 143,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invocation_error",
+          "message": "Email does not match customer confirmation.",
+          "at": "2026-08-21T01:13:40.811825+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

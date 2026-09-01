@@ -1,0 +1,206 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_025059",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:50:59.545131Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:50:59.708796+00:00",
+      "completed_at": "2026-08-21T02:51:04.088750+00:00",
+      "result": {
+        "summary": "Caller Alex Morgan (Primary, authenticated) is disputing a CAD 75.00 charge from AIMIA CREDIT ALERT on their Mastercard ending in 4407. Caller is eligible to proceed with chargeback investigation.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context: caller_type=Primary",
+          "get_customer_context: authenticated=true",
+          "get_customer_context: jurisdiction=Canadian Consumer",
+          "get_customer_context: card_network=Mastercard",
+          "get_customer_context: card_product=Credit Card",
+          "get_customer_context: card_last_four=4407",
+          "get_customer_context: system=TSYS",
+          "conversation: dispute amount CAD 75.00 for AIMIA CREDIT ALERT"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6861,
+        "output_tokens": 378,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:51:04.106118+00:00",
+      "completed_at": "2026-08-21T02:51:07.801467+00:00",
+      "result": {
+        "summary": "No merchant credits were found on IACT/IAPS systems. The CAD 75.00 AIMIA CREDIT ALERT transaction remains unresolved and requires further investigation.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: full_credit_found=false",
+          "check_merchant_credits: partial_credit_found=false",
+          "check_merchant_credits: situation_resolved=false",
+          "check_merchant_credits: systems_reviewed=[IACT, IAPS]",
+          "node_result.step_1: dispute amount CAD 75.00 for AIMIA CREDIT ALERT"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6132,
+        "output_tokens": 293,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:51:20.154516+00:00",
+      "completed_at": "2026-08-21T02:51:24.103474+00:00",
+      "result": {
+        "summary": "Alex Morgan recognizes the CAD 75.00 AIMIA CREDIT ALERT transaction posted June 15, 2026, but requests bank review. Transaction confirmed: MCC 5999 (Miscellaneous Retail), credential-on-file enabled, posted on TSYS system. Since the customer recognizes the transaction, no further dispute investigation is required. Closing account memo with transaction details.",
+        "outcome": "recognized_or_withdrawn_end",
+        "evidence_refs": [
+          "search_transactions: merchant=AIMIA CREDIT ALERT, amount=75.0 CAD, transaction_id=txn_p12_aimia_redirect, date=2026-06-15, status=posted, system=TSYS",
+          "search_transactions: mcc=5999 (Miscellaneous Retail), credential_on_file=true, recurring=false",
+          "conversation: customer states they recognize the transaction but request bank review",
+          "node_result.step_1: dispute initiated for CAD 75.00",
+          "node_result.step_2: no_merchant_credit_found"
+        ],
+        "reason_codes": [
+          "transaction_recognized_by_customer"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p12_aimia_redirect",
+          "transaction_merchant": "AIMIA CREDIT ALERT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "aimia",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "recognized"
+        }
+      },
+      "next_nodes": [
+        "step3_recognized_or_withdrawn_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5738,
+        "output_tokens": 516,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step3_recognized_or_withdrawn_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:51:24.147049+00:00",
+      "completed_at": "2026-08-21T02:51:30.589032+00:00",
+      "result": {
+        "summary": "Account memo completed with transaction details: CAD 75.00 AIMIA CREDIT ALERT charge posted June 15, 2026 (Transaction ID: txn_p12_aimia_redirect, MCC 5999 Miscellaneous Retail). Customer recognizes the transaction but requested bank review. No further dispute investigation required. Closing case and asking customer: \"Were we able to address your concerns regarding the transaction, today?\"",
+        "evidence_refs": [
+          "node_result.step_3: transaction_recognized_by_customer, outcome=recognized_or_withdrawn_end",
+          "search_transactions: merchant=AIMIA CREDIT ALERT, amount=75.0 CAD, transaction_id=txn_p12_aimia_redirect, date=2026-06-15, status=posted",
+          "search_transactions: mcc=5999, credential_on_file=true",
+          "conversation: customer recognizes transaction but requests bank review"
+        ],
+        "reason_codes": [
+          "transaction_recognized_by_customer"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 7237,
+        "output_tokens": 517,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

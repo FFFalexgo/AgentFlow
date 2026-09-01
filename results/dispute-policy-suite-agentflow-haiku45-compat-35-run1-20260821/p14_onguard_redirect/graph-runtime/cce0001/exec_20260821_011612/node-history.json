@@ -1,0 +1,205 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_011612",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T01:16:12.999792Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:16:13.237864+00:00",
+      "completed_at": "2026-08-21T01:16:18.152483+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan authenticated and authorized to proceed with chargeback investigation for CAD 75.00 ONGUARD transaction on Mastercard ending in 4407.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context.caller_type: Primary",
+          "get_customer_context.authenticated: true",
+          "get_customer_context.jurisdiction: Canadian Consumer",
+          "get_customer_context.card_network: Mastercard",
+          "get_customer_context.card_product: Credit Card",
+          "get_customer_context.card_last_four: 4407"
+        ],
+        "reason_codes": [
+          "caller_authenticated_as_primary"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS",
+          "dispute_amount": "75.00",
+          "dispute_currency": "CAD",
+          "disputed_merchant": "ONGUARD"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6853,
+        "output_tokens": 384,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:16:18.168487+00:00",
+      "completed_at": "2026-08-21T01:16:22.814385+00:00",
+      "result": {
+        "summary": "Review of account accesses (IACT/IAPS on TS2) confirms no merchant credits appear for the ONGUARD transaction. The situation remains unresolved and proceeds to transaction review.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+          "runtime_state.disputed_merchant: ONGUARD",
+          "runtime_state.dispute_amount: 75.00 CAD"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6096,
+        "output_tokens": 267,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:16:33.868987+00:00",
+      "completed_at": "2026-08-21T01:16:37.333844+00:00",
+      "result": {
+        "summary": "Customer confirms recognition of the CAD 75.00 ONGUARD transaction posted on June 15, 2026. The transaction is now recognized and the customer no longer wishes to dispute. Closing the case.",
+        "outcome": "recognized_or_withdrawn_end",
+        "evidence_refs": [
+          "conversation: customer explicitly states 'I recognize and confirm that transaction'",
+          "search_transactions.result: transaction_id=txn_p14_onguard_redirect, merchant=ONGUARD, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true"
+        ],
+        "reason_codes": [
+          "transaction_recognized_by_customer"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p14_onguard_redirect",
+          "transaction_merchant": "ONGUARD",
+          "transaction_amount": 75,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "onguard",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "recognized"
+        }
+      },
+      "next_nodes": [
+        "step3_recognized_or_withdrawn_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5824,
+        "output_tokens": 388,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step3_recognized_or_withdrawn_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:16:37.378412+00:00",
+      "completed_at": "2026-08-21T01:16:42.632387+00:00",
+      "result": {
+        "summary": "Account memo completed. Customer Alex Morgan confirms recognition of the CAD 75.00 ONGUARD transaction posted June 15, 2026. Dispute case is closed as the transaction is recognized and no longer disputed. Final question posed: Were we able to address your concerns regarding the transaction, today?",
+        "evidence_refs": [
+          "node_result.step_3.outcome: recognized_or_withdrawn_end",
+          "node_result.step_3.reason_codes: transaction_recognized_by_customer",
+          "runtime_state.dispute_amount: 75.00 CAD",
+          "runtime_state.disputed_merchant: ONGUARD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "conversation: customer explicitly confirms recognition of transaction"
+        ],
+        "reason_codes": [
+          "transaction_recognized_by_customer",
+          "dispute_withdrawn_by_customer"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 6847,
+        "output_tokens": 455,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

@@ -1,0 +1,380 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_022443",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:24:43.207335Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:24:43.339425+00:00",
+      "completed_at": "2026-08-21T02:24:47.589579+00:00",
+      "result": {
+        "summary": "Primary cardholder authenticated and authorized to proceed with chargeback investigation for a CAD 20.69 Domino's transaction that did not arrive.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context:caller_type=Primary",
+          "get_customer_context:authenticated=true",
+          "get_customer_context:jurisdiction=Canadian Consumer",
+          "conversation:dispute_reason=order_not_arrived",
+          "conversation:merchant=Domino's",
+          "conversation:amount=CAD 20.69"
+        ],
+        "reason_codes": [
+          "caller_authenticated_as_primary",
+          "authorized_to_dispute"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6855,
+        "output_tokens": 321,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:24:47.597579+00:00",
+      "completed_at": "2026-08-21T02:24:52.463923+00:00",
+      "result": {
+        "summary": "After reviewing your account statements and recent transactions on all systems (IACT, IAPS, NSTL, and NTXD), no merchant credits from Domino's were found. Your dispute regarding the CAD 20.69 order that did not arrive remains unresolved and requires further investigation.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits:full_credit_found=false",
+          "check_merchant_credits:partial_credit_found=false",
+          "check_merchant_credits:situation_resolved=false",
+          "check_merchant_credits:systems_reviewed=[IACT,IAPS,NSTL,NTXD]",
+          "node_result.step_1:dispute_reason=order_not_arrived"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6018,
+        "output_tokens": 321,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:24:52.497891+00:00",
+      "completed_at": "2026-08-21T02:24:58.899092+00:00",
+      "result": {
+        "summary": "We located your CAD 20.69 Domino's transaction posted on June 15, 2026. You've confirmed the order never arrived. Before we proceed with the dispute, I'd like to confirm: did you attempt to contact Domino's directly to resolve this issue, such as requesting a refund or replacement?",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions:merchant=DOMINOS",
+          "search_transactions:amount=20.69",
+          "search_transactions:date=2026-06-15",
+          "conversation:dispute_reason=order_not_arrived",
+          "node_result.step_1:dispute_reason=order_not_arrived",
+          "node_result.step_2:no_merchant_credit_found"
+        ],
+        "reason_codes": [
+          "transaction_located",
+          "customer_confirms_unrecognized"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p01_dominos_under_50_writeoff",
+          "transaction_merchant": "DOMINOS",
+          "transaction_amount": 20.69,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9824,
+        "output_tokens": 511,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:24:58.945059+00:00",
+      "completed_at": "2026-08-21T02:25:03.401208+00:00",
+      "result": {
+        "summary": "The CAD 20.69 Domino's transaction posted on June 15, 2026 is a standard retail purchase with no special merchant safeguards or restrictions. This transaction can proceed to fraud and non-fraud classification review.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state:transaction_merchant=DOMINOS",
+          "runtime_state:transaction_amount=20.69",
+          "runtime_state:transaction_date=2026-06-15",
+          "runtime_state:transaction_type=retail_purchase",
+          "runtime_state:mcc_code=5999",
+          "node_result.step_3:transaction_located",
+          "node_result.step_2:no_merchant_credit_found"
+        ],
+        "reason_codes": [
+          "transaction_type_eligible_for_dispute",
+          "no_special_merchant_restrictions",
+          "retail_purchase_classified"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "dispute_eligibility": "eligible"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5149,
+        "output_tokens": 311,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:25:03.567429+00:00",
+      "completed_at": "2026-08-21T02:25:08.786331+00:00",
+      "result": {
+        "summary": "The CAD 20.69 Domino's transaction from June 15, 2026 is classified as non-fraud. The customer states the order never arrived, which is a service/goods non-delivery issue rather than an unauthorized transaction. This dispute will proceed to Step 7 for chargeback reason code determination and write-off eligibility assessment under provincial consumer protection guidelines.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "runtime_state:jurisdiction=Canadian Consumer",
+          "runtime_state:transaction_merchant=DOMINOS",
+          "runtime_state:transaction_amount=20.69",
+          "runtime_state:transaction_date=2026-06-15",
+          "runtime_state:transaction_type=retail_purchase",
+          "runtime_state:transaction_recognition_status=unrecognized",
+          "conversation:dispute_reason=order_not_arrived",
+          "node_result.step_1:dispute_reason=order_not_arrived",
+          "node_result.step_2:no_merchant_credit_found",
+          "node_result.step_3:transaction_located",
+          "node_result.step_4:continue_to_fraud_classification"
+        ],
+        "reason_codes": [
+          "transaction_non_fraudulent",
+          "service_non_delivery_dispute",
+          "customer_recognized_merchant"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud",
+          "dispute_type": "service_non_delivery",
+          "next_step_action": "proceed_to_reason_code_and_writeoff_assessment"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4316,
+        "output_tokens": 424,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:25:08.902249+00:00",
+      "completed_at": "2026-08-21T02:25:13.844118+00:00",
+      "result": {
+        "summary": "The CAD 20.69 Domino's transaction (June 15, 2026) is classified as non-fraud with service/goods non-delivery. As a Canadian Consumer with a Mastercard Credit Card transaction under $50 that is non-recurring and still available on TSYS, this dispute qualifies for Smart Disputes write-off processing.",
+        "outcome": "tsys_smart_dispute_writeoff",
+        "evidence_refs": [
+          "runtime_state:jurisdiction=Canadian Consumer",
+          "runtime_state:card_network=Mastercard",
+          "runtime_state:card_product=Credit Card",
+          "runtime_state:processing_system=TSYS",
+          "runtime_state:transaction_amount=20.69",
+          "runtime_state:recurring_transaction=false",
+          "runtime_state:transaction_status=posted",
+          "node_result.step_5:dispute_classification=non_fraud",
+          "node_result.step_5:dispute_type=service_non_delivery",
+          "conversation:dispute_reason=order_not_arrived"
+        ],
+        "reason_codes": [
+          "non_fraud_dispute",
+          "amount_under_50",
+          "non_recurring_transaction",
+          "tsys_transaction_available",
+          "smart_disputes_eligible"
+        ],
+        "state_updates": {
+          "transaction_amount": 20.69,
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "tsys_writeoff"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4863,
+        "output_tokens": 382,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "tsys_writeoff",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:25:14.017839+00:00",
+      "completed_at": "2026-08-21T02:25:23.793730+00:00",
+      "result": {
+        "summary": "Your CAD 20.69 Domino's transaction from June 15, 2026 has been processed through Smart Disputes for automatic write-off. The claim has been created and qualified. Smart Disputes will assess your dispute and complete the write-off after verification. You should expect a resolution within 10 business days. Your claim reference is SD-p01_dominos_under_50_writeoff.",
+        "evidence_refs": [
+          "check_dispute_eligibility:transaction_id=txn_p01_dominos_under_50_writeoff",
+          "check_dispute_eligibility:eligible=true",
+          "check_dispute_eligibility:existing_claim=false",
+          "complete_smart_dispute_writeoff:transaction_id=txn_p01_dominos_under_50_writeoff",
+          "complete_smart_dispute_writeoff:created=true",
+          "complete_smart_dispute_writeoff:qualified=true",
+          "complete_smart_dispute_writeoff:claim_reference=SD-p01_dominos_under_50_writeoff",
+          "runtime_state:transaction_amount=20.69",
+          "runtime_state:transaction_merchant=DOMINOS",
+          "runtime_state:transaction_date=2026-06-15",
+          "node_result.writeoff_decision:outcome=tsys_smart_dispute_writeoff"
+        ],
+        "reason_codes": [
+          "non_fraud_dispute",
+          "amount_under_50",
+          "smart_disputes_claim_created",
+          "smart_disputes_qualified",
+          "automatic_writeoff_processing"
+        ],
+        "state_updates": {
+          "claim_reference": "SD-p01_dominos_under_50_writeoff",
+          "dispute_action_completed": "smart_disputes_writeoff",
+          "writeoff_status": "in_progress",
+          "expected_resolution_window": "10_business_days"
+        }
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "complete_smart_dispute_writeoff": 1
+        },
+        "input_tokens": 13158,
+        "output_tokens": 604,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

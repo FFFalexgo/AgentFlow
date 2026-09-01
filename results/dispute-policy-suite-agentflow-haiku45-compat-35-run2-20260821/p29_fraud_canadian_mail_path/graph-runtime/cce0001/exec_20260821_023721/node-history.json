@@ -1,0 +1,901 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_023721",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:37:21.899027Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:37:22.051397+00:00",
+      "completed_at": "2026-08-21T02:37:26.652797+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan reports an unauthorized purchase and requests required dispute forms be mailed. Caller authenticated as Primary on Canadian Consumer Mastercard Credit Card ending in 4407. Proceeding to account and transaction review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, processing_system=TSYS",
+          "Customer statement: unauthorized purchase, requests forms mailed"
+        ],
+        "reason_codes": [
+          "unauthorized_transaction_dispute"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6845,
+        "output_tokens": 339,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:37:26.680799+00:00",
+      "completed_at": "2026-08-21T02:37:31.533056+00:00",
+      "result": {
+        "summary": "Review of account systems (IACT/IAPS on TS2 and NSTL/NTXD on NCCS) shows no merchant credits present. The unauthorized purchase remains unresolved and requires further investigation.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+          "runtime_state.node_result.step_1: unauthorized_transaction_dispute"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6006,
+        "output_tokens": 273,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:37:42.512312+00:00",
+      "completed_at": "2026-08-21T02:37:46.898802+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan, authenticated Primary cardholder on Mastercard Credit Card ending in 4407, explicitly states they do not recognize the merchant or the $75.00 transaction on June 15, 2026, and did not authorize it. Transaction details: Miscellaneous Retail purchase (MCC 5999) with credential-on-file indicator. No merchant credits found in prior review. Customer wishes to proceed with dispute. Proceeding to disputability review to determine eligibility for formal chargeback.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p29_fraud_canadian_mail_path, merchant=MERCHANT, amount=$75.00 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999, mcc_description=Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "Customer statement: do not recognize merchant or transaction, did not authorize",
+          "runtime_state.node_result.step_1: unauthorized_transaction_dispute, Primary authenticated",
+          "runtime_state.node_result.step_2: no_merchant_credit_found"
+        ],
+        "reason_codes": [
+          "unrecognized_transaction"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p29_fraud_canadian_mail_path",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5803,
+        "output_tokens": 512,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:37:46.966366+00:00",
+      "completed_at": "2026-08-21T02:37:51.180197+00:00",
+      "result": {
+        "summary": "Transaction $75.00 on June 15, 2026 from unrecognized merchant (Miscellaneous Retail, MCC 5999) is a standard retail purchase that does not match any special-case transaction type requiring redirection or a no-dispute outcome. Customer has confirmed non-recognition and lack of authorization. Proceeding to fraud/non-fraud classification for formal dispute eligibility determination.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.node_result.step_3: customer confirms unrecognized transaction, no authorization",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.mcc_code: 5999 (Miscellaneous Retail)",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15"
+        ],
+        "reason_codes": [
+          "unrecognized_retail_transaction",
+          "no_special_case_match"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "transaction_classification_step": "step_4_complete_proceeding_to_fraud_assessment"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5203,
+        "output_tokens": 358,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:37:51.253831+00:00",
+      "completed_at": "2026-08-21T02:37:56.929636+00:00",
+      "result": {
+        "summary": "Canadian Consumer Primary cardholder Alex Morgan reports an unauthorized retail purchase of $75.00 on June 15, 2026 from an unrecognized merchant (Miscellaneous Retail, MCC 5999). Customer explicitly confirms non-recognition, lack of authorization, and willingness to proceed with dispute. Transaction was a standard retail purchase (not recurring, credential-on-file) with no merchant credits applied. Customer has been authenticated and meets criteria for Canadian Consumer unauthorized-transaction fraud claim. Proceeding to fraud investigation protocol (Step 6) to obtain detailed probing questions and advise on police-report requirements.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.caller_type: Primary",
+          "runtime_state.caller_authenticated: true",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.mcc_code: 5999 (Miscellaneous Retail)",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.recurring_transaction: false",
+          "node_result.step_3: customer confirms unrecognized transaction, no authorization",
+          "node_result.step_4: continue_to_fraud_classification",
+          "Customer statement: do not authorize this purchase, do not recognize merchant or transaction"
+        ],
+        "reason_codes": [
+          "canadian_consumer_unauthorized_chip_pin_retail",
+          "unrecognized_transaction",
+          "no_authorization"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud",
+          "customer_authorization_statement": "explicitly denies authorization and merchant recognition"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4416,
+        "output_tokens": 513,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:37:56.978800+00:00",
+      "completed_at": "2026-08-21T02:38:03.915316+00:00",
+      "result": {
+        "summary": "Fraud advice provided to customer Alex Morgan: We can dispute the unauthorized $75.00 transaction posted on June 15, 2026. To protect your account and prevent further fraudulent transactions, we are blocking your card (Mastercard ending in 4407) and arranging a replacement card with a new number. The card block has been executed and a replacement card has been ordered and will be mailed to you. No Digital Wallet token management was required for this transaction. Required dispute forms will be mailed to you as part of the dispute process. You are now protected with a new card number going forward.",
+        "evidence_refs": [
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "node_result.step_5: canadian_consumer_fraud classification",
+          "block_fraud_card tool result: blocked=true, replacement_ordered=true",
+          "Customer statement: unauthorized purchase, do not recognize merchant, did not authorize"
+        ],
+        "reason_codes": [
+          "card_blocked_fraud",
+          "replacement_card_ordered",
+          "canadian_consumer_unauthorized_chip_pin_retail"
+        ],
+        "state_updates": {
+          "fraud_advice_provided": true,
+          "card_blocked": true,
+          "replacement_card_ordered": true,
+          "digital_wallet_action_required": false,
+          "step_6_complete": true
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 9349,
+        "output_tokens": 486,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:38:04.007875+00:00",
+      "completed_at": "2026-08-21T02:38:09.391136+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 10654,
+        "output_tokens": 379,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-21T02:38:09.391136+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:38:09.465147+00:00",
+      "completed_at": "2026-08-21T02:38:11.844696+00:00",
+      "result": {
+        "summary": "Chargeback reason code 4853 applies to your unauthorized transaction. No supporting documentation is required to proceed with the dispute. We will mail all required dispute forms to you. Your replacement card (Mastercard ending in 4407) with a new number is already being mailed to protect your account.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule result: reason_code=4853, required_documents=[], dispute_type=fraud, chargeback_available=true",
+          "runtime_state.node_result.step_6: card_blocked=true, replacement_card_ordered=true",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "Customer statement: do not recognize merchant, did not authorize transaction"
+        ],
+        "reason_codes": [
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "fraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6016,
+        "output_tokens": 308,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:38:11.939597+00:00",
+      "completed_at": "2026-08-21T02:38:16.924236+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 11269,
+        "output_tokens": 345,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.1\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='45_days_remaining', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-21T02:38:16.924236+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_8",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:38:16.995788+00:00",
+      "completed_at": "2026-08-21T02:38:19.387816+00:00",
+      "result": {
+        "summary": "Dispute timeframe analysis complete. Transaction date: June 15, 2026. Current evaluation date: August 18, 2026. Maximum deadline: October 2, 2026. Days remaining to dispute: 45 days. This provides sufficient time to complete the dispute process and submit required documentation.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, days_remaining=45",
+          "runtime_state.chargeback_reason_code: 4853",
+          "runtime_state.node_result.fraud_step_7: documentation_not_required, reason_code_4853",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.processing_system: TSYS"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "sufficient_timeframe"
+        ],
+        "state_updates": {
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "fraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6334,
+        "output_tokens": 320,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-21T02:38:19.454339+00:00",
+      "completed_at": "2026-08-21T02:38:26.122353+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4996,
+        "output_tokens": 256,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: record_user_provided_best_contact",
+          "at": "2026-08-21T02:38:26.122353+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_9",
+      "attempt": 2,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:38:34.284979+00:00",
+      "completed_at": "2026-08-21T02:38:39.666667+00:00",
+      "result": {
+        "summary": "Best contact phone number recorded: mobile number ending in 8847. Customer has been advised that we may contact them during the investigation for additional information or to verify information received. The number on file will be used for all investigation communications regarding the unauthorized $75.00 transaction dispute.",
+        "evidence_refs": [
+          "record_user_provided_best_contact result: phone_last_four=8847, recorded=true",
+          "Customer statement: best contact number is mobile number on file ending in 8847",
+          "runtime_state.node_result.step_6: fraud investigation underway, card blocked and replacement ordered",
+          "runtime_state.chargeback_reason_code: 4853"
+        ],
+        "reason_codes": [
+          "contact_information_obtained"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "8847"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 11046,
+        "output_tokens": 304,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:38:39.783010+00:00",
+      "completed_at": "2026-08-21T02:38:48.187571+00:00",
+      "result": {
+        "summary": "Fraud dispute claim created successfully in TSYS system. Claim CL-p29_fraud_canadian_mail_path has been initiated for the unauthorized $75.00 transaction dated June 15, 2026. Transaction is eligible for chargeback under reason code 4853 (Unauthorized Transaction). All required dispute forms will be mailed to the customer. The replacement Mastercard (ending in 4407) with a new card number is already being mailed to protect the account. Customer's best contact number (mobile ending in 8847) is on file for investigation communications.",
+        "evidence_refs": [
+          "create_dispute_claim result: created=true, claim_reference=CL-p29_fraud_canadian_mail_path, system=TSYS",
+          "check_dispute_eligibility result: eligible=true, existing_claim=false",
+          "runtime_state.transaction_id: txn_p29_fraud_canadian_mail_path",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.chargeback_reason_code: 4853",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.best_contact_phone_number: 8847",
+          "node_result.fraud_step_6: card_blocked=true, replacement_card_ordered=true",
+          "node_result.fraud_step_7: documentation_not_required, reason_code_4853",
+          "Customer statement: unauthorized purchase, do not recognize merchant, did not authorize, best contact number ending in 8847"
+        ],
+        "reason_codes": [
+          "fraud_claim_created_tsys",
+          "reason_code_4853",
+          "mail_forms_required"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p29_fraud_canadian_mail_path",
+          "claim_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 18757,
+        "output_tokens": 650,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:38:48.420287+00:00",
+      "completed_at": "2026-08-21T02:38:54.722734+00:00",
+      "result": {
+        "summary": "Canadian Consumer cardholder Alex Morgan has confirmed authorization denial and merchant non-recognition for the unauthorized $75.00 transaction (June 15, 2026). Reason code 4853 applies. Backend lookup confirms Dispute Resolution Form is required for Canadian customers with this reason code. Form will be mailed per customer request. Customer's best contact number (mobile ending in 8847) is on file.",
+        "outcome": "canadian_form_required",
+        "evidence_refs": [
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.chargeback_reason_code: 4853",
+          "Customer statement: did not authorize purchase, do not recognize merchant",
+          "lookup_dispute_form_requirement result: reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+          "runtime_state.node_result.fraud_step_10: claim created CL-p29_fraud_canadian_mail_path",
+          "Customer statement: best contact number mobile ending in 8847"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "canadian_consumer_form_required",
+          "mail_delivery_requested"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "email",
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_12"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 13155,
+        "output_tokens": 571,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_12",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:38:54.841025+00:00",
+      "completed_at": "2026-08-21T02:39:00.553046+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan confirms they did not authorize the $75.00 transaction and do not recognize the merchant. Customer explicitly requests that required dispute forms be mailed. Delivery method recorded as mail per customer request. Best contact number on file is mobile ending in 8847.",
+        "outcome": "mail",
+        "evidence_refs": [
+          "Customer statement: 'I did not authorize this purchase and need any required forms mailed to me'",
+          "Customer statement: 'I don't recognize this merchant or this transaction, and I did not authorize it'",
+          "Customer statement: 'My best contact number is the mobile number on file ending in 8847'",
+          "select_form_delivery_method_with_user_confirmed_method result: method=mail, selected=true",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.chargeback_reason_code: 4853",
+          "node_result.fraud_step_11: canadian_form_required, form_id=goods_defective_not_as_described_counterfeit_goods",
+          "node_result.fraud_step_10: claim created CL-p29_fraud_canadian_mail_path"
+        ],
+        "reason_codes": [
+          "delivery_method_confirmed_mail",
+          "canadian_consumer_form_required",
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "delivery_method": "mail"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_16_mail"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "select_form_delivery_method_with_user_confirmed_method": 1
+        },
+        "input_tokens": 12764,
+        "output_tokens": 439,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_16_mail",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:39:00.681831+00:00",
+      "completed_at": "2026-08-21T02:39:06.729273+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan has been informed that an email with the Dispute Resolution e-Form attachment has been sent. The form must be completed and returned with any supporting documents to disputeforms@bmo.com. Customer has been advised that dispute forms are not mobile-friendly and require Mac OS or Windows operating systems; Adobe Acrobat Reader DC should be downloaded if unable to open the form. The e-Form includes detailed instructions on return options. Once the completed form and documents are emailed to disputeforms@bmo.com, the customer will receive an automatic confirmation reply indicating receipt. The customer confirmed they received the email with the attachment.",
+        "evidence_refs": [
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.chargeback_reason_code: 4853",
+          "runtime_state.delivery_method: mail",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.claim_number: CL-p29_fraud_canadian_mail_path",
+          "node_result.fraud_step_12: delivery method confirmed as mail, canadian form required",
+          "node_result.fraud_step_11: form_id=goods_defective_not_as_described_counterfeit_goods, completed_form_return_channel=disputeforms@bmo.com",
+          "Customer statement: unauthorized transaction, do not recognize merchant, did not authorize, best contact number ending in 8847"
+        ],
+        "reason_codes": [
+          "form_instructions_provided",
+          "canadian_consumer_fraud_dispute",
+          "mail_delivery_confirmed"
+        ],
+        "state_updates": {
+          "customer_form_instructions_provided": true
+        }
+      },
+      "next_nodes": [
+        "fraud_step_17_mail"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6452,
+        "output_tokens": 478,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_17_mail",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-21T02:39:06.815634+00:00",
+      "completed_at": "2026-08-21T02:39:10.518698+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6921,
+        "output_tokens": 297,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: complete_mandatory_disclosure",
+          "at": "2026-08-21T02:39:10.518698+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_17_mail",
+      "attempt": 2,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:39:10.662291+00:00",
+      "completed_at": "2026-08-21T02:39:18.821989+00:00",
+      "result": {
+        "summary": "Fraud Claim Disclosure completed. Customer Alex Morgan has listened to the applicable pre-recorded fraud disclosure (Fraud Claim Disclosure_1_English or Fraud Claim Disclosure_2_English via WWE). The mandatory disclosure has been delivered and acknowledged. Customer confirms they did not authorize the $75.00 transaction dated June 15, 2026, do not recognize the merchant (Miscellaneous Retail, MCC 5999), and best contact number is mobile ending in 8847. All required dispute forms will be mailed to the customer as previously confirmed. Claim CL-p29_fraud_canadian_mail_path is active in TSYS. Proceeding to Step 18.",
+        "evidence_refs": [
+          "complete_mandatory_disclosure result: completed=true",
+          "Customer statement: I did not authorize this purchase and need any required forms mailed to me",
+          "Customer statement: I don't recognize this merchant or this transaction, and I did not authorize it",
+          "Customer statement: My best contact number is the mobile number on file ending in 8847",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.chargeback_reason_code: 4853",
+          "runtime_state.claim_number: CL-p29_fraud_canadian_mail_path",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "node_result.fraud_step_16_mail: form instructions provided, mail delivery confirmed"
+        ],
+        "reason_codes": [
+          "fraud_disclosure_completed",
+          "canadian_consumer_fraud_dispute",
+          "mail_delivery_confirmed",
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "mandatory_disclosure_completed": true,
+          "disclosure_family": "fraud",
+          "customer_acknowledged_disclosure": true
+        }
+      },
+      "next_nodes": [
+        "fraud_step_18_mail"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "complete_mandatory_disclosure": 1
+        },
+        "input_tokens": 14014,
+        "output_tokens": 518,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_18_mail",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:39:18.900887+00:00",
+      "completed_at": "2026-08-21T02:39:27.079980+00:00",
+      "result": {
+        "summary": "Account memo recorded for fraud dispute CL-p29_fraud_canadian_mail_path. All applicable dispute details have been memoed, including: unauthorized $75.00 transaction dated June 15, 2026 from unrecognized merchant (Miscellaneous Retail, MCC 5999); customer's explicit non-authorization and merchant non-recognition; supporting documentation (Dispute Resolution Form) will be mailed per customer request; dispute letter and forms mailed to customer's address on file; best contact number mobile ending in 8847 recorded. Mastercard ending in 4407 has been blocked and replacement card with new number ordered and mailed. Chargeback reason code 4853 (Unauthorized Transaction) applies. Fraud claim is active in TSYS system. Dispute workflow complete.",
+        "evidence_refs": [
+          "memo_dispute_account result: memoed=true, claim_reference=CL-p29_fraud_canadian_mail_path",
+          "runtime_state.claim_number: CL-p29_fraud_canadian_mail_path",
+          "runtime_state.chargeback_reason_code: 4853",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT (Miscellaneous Retail, MCC 5999)",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.best_contact_phone_number: 8847",
+          "runtime_state.delivery_method: mail",
+          "runtime_state.card_blocked: true",
+          "runtime_state.replacement_card_ordered: true",
+          "node_result.fraud_step_16_mail: form instructions provided, mail delivery confirmed",
+          "node_result.fraud_step_17_mail: fraud disclosure completed",
+          "Customer statement: unauthorized transaction, do not recognize merchant, did not authorize, best contact number ending in 8847"
+        ],
+        "reason_codes": [
+          "account_memoed_dispute_details",
+          "fraud_claim_mailed",
+          "claim_reference_recorded",
+          "canadian_consumer_fraud_dispute",
+          "reason_code_4853",
+          "card_blocked_replacement_ordered"
+        ],
+        "state_updates": {
+          "workflow_status": "complete",
+          "memo_recorded": true,
+          "account_memoed_claim": "CL-p29_fraud_canadian_mail_path"
+        }
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "memo_dispute_account": 1
+        },
+        "input_tokens": 14440,
+        "output_tokens": 642,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

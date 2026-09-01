@@ -1,0 +1,245 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_210743",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T21:07:44.008605Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:07:44.281717+00:00",
+      "completed_at": "2026-08-20T21:07:53.976449+00:00",
+      "result": {
+        "summary": "Caller authenticated via context tool as Primary account holder (Alex Morgan), Canadian Consumer jurisdiction, Mastercard credit card ending 4407 on TSYS. Per JA0628 matrix, Primary caller proceeds to Step 2 - Review Account for the disputed online purchase.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_borrower_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9065,
+        "output_tokens": 373,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:07:53.990509+00:00",
+      "completed_at": "2026-08-20T21:08:00.344178+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the disputed online purchase. No full or partial merchant credits were found, so the situation is not resolved by credits. Proceeding is required to Step 3 - Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8087,
+        "output_tokens": 249,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:08:14.167207+00:00",
+      "completed_at": "2026-08-20T21:08:25.453188+00:00",
+      "result": {
+        "summary": "Located the disputed transaction: $75.00 CAD posted June 15, 2026 at a merchant coded MCC 5999 (Miscellaneous Retail) with a Mastercard Identity Check (authentication code) used and credential-on-file present. This is a Credit Mastercard (TSYS) transaction, not a Debit Mastercard, so no fraud transfer to Everyday/Business Banking applies. Customer remains unfamiliar with the merchant and continues to state they do not recognize the transaction despite the authentication code being used, so the case proceeds to disputability review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p23_identity_check_takeover_transfer, merchant=MERCHANT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=mastercard_identity_check, mcc=5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "conversation: customer states 'I do not recognize an online purchase where an authentication code was involved.'",
+          "runtime_state.card_network=Mastercard, card_product=Credit Card (not Debit Mastercard)"
+        ],
+        "reason_codes": [
+          "unrecognized_transaction",
+          "not_debit_mastercard",
+          "credit_card_credential_on_file"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p23_identity_check_takeover_transfer",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "mastercard_identity_check",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 14335,
+        "output_tokens": 742,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:08:35.914909+00:00",
+      "completed_at": "2026-08-20T21:08:41.620045+00:00",
+      "result": {
+        "summary": "Customer confirms this is a Mastercard Identity Check transaction and states they were instructed to provide the one-time authentication code they received to someone else, and still does not recognize the underlying transaction. Per Step 4 policy, this indicates a potential account takeover scenario requiring a warm transfer to the Fraud Inbound Team (FIST); routing to that action (transfer itself to be completed by the child node).",
+        "outcome": "identity_check_account_takeover",
+        "evidence_refs": [
+          "conversation: customer states 'I do not recognize an online purchase where an authentication code was involved.'",
+          "conversation: customer states 'Yes, I was instructed to provide the one-time authentication code.'",
+          "runtime_state.transaction_type=mastercard_identity_check",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "identity_check_code_shared",
+          "potential_account_takeover"
+        ],
+        "state_updates": {
+          "transaction_type": "mastercard_identity_check"
+        }
+      },
+      "next_nodes": [
+        "step4_identity_check_account_takeover_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 7126,
+        "output_tokens": 353,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_identity_check_account_takeover_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T21:08:41.668625+00:00",
+      "completed_at": "2026-08-20T21:08:53.502892+00:00",
+      "result": {
+        "summary": "Executed the account-takeover outcome: the call was warm-transferred to the Fraud Inbound Team (FIST) because the customer confirmed they were instructed to and did provide the one-time authentication (identity check) code to another party, and the underlying $75.00 CAD MERCHANT transaction dated June 15, 2026 remains unrecognized. The account was memoed with the pertinent details (unrecognized transaction, credential-on-file, Mastercard Identity Check code shared, potential account takeover) as required for unrecognized transactions. This closes out the process at this terminal node.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "conversation: customer states 'Yes, I was instructed to provide the one-time authentication code.'",
+          "conversation: customer states 'I do not recognize an online purchase where an authentication code was involved.'",
+          "runtime_state.transaction_type=mastercard_identity_check",
+          "runtime_state.transaction_id=txn_p23_identity_check_takeover_transfer",
+          "tool_result: warm_transfer_fist_account_takeover completed=true"
+        ],
+        "reason_codes": [
+          "identity_check_code_shared",
+          "potential_account_takeover",
+          "warm_transfer_completed",
+          "account_memoed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 10203,
+        "output_tokens": 710,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

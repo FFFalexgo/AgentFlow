@@ -1,0 +1,396 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_220928",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T22:09:28.575881Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:09:28.763131+00:00",
+      "completed_at": "2026-08-20T22:09:37.580629+00:00",
+      "result": {
+        "summary": "Caller identified as Primary account holder and authenticated via JA0628 process; not an Authorized User/Signer or CAN/MAN case, so proceed to Step 2 account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9259,
+        "output_tokens": 259,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:09:37.599353+00:00",
+      "completed_at": "2026-08-20T22:09:45.890404+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the CAD 50.00 disputed purchase; no full or partial merchant credits were found, so the dispute is not resolved by credits and should proceed to Step 3 transaction review.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8071,
+        "output_tokens": 222,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:09:45.932929+00:00",
+      "completed_at": "2026-08-20T22:10:03.068226+00:00",
+      "result": {
+        "summary": "Located the CAD 50.00 posted transaction (txn_p35_tsys_50_regular_boundary) on TSYS, MCC 5999 Miscellaneous Retail, credential-on-file present, non-recurring retail purchase. Card product is a Credit Card (Mastercard), not a Debit Mastercard, so no fraud transfer to Everyday/Business Banking applies. Customer explicitly wishes to dispute this transaction, so per Step 3 branch we proceed to Step 4 disputability review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions",
+          "runtime_state.card_product",
+          "node_result.step_2"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "not_debit_mastercard"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p35_tsys_50_regular_boundary",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 50.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 20505,
+        "output_tokens": 720,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:10:03.100735+00:00",
+      "completed_at": "2026-08-20T22:10:08.922500+00:00",
+      "result": {
+        "summary": "The CAD 50.00 transaction is a standard retail purchase (MCC 5999, Miscellaneous Retail) with no indicators of BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance hybrid, EBT, cheque, flash, reposted, or payment-unrecognized characteristics. It falls under 'Any other transactions,' so it proceeds to Step 5 fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.mcc_description",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant"
+        ],
+        "reason_codes": [
+          "no_special_transaction_type_match"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6526,
+        "output_tokens": 376,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:10:08.968344+00:00",
+      "completed_at": "2026-08-20T22:10:26.672947+00:00",
+      "result": {
+        "summary": "The transaction is unrecognized by the customer (runtime_state.transaction_recognition_status = 'unrecognized'), indicating it was not authorized by the customer. Since the customer is a Canadian Consumer, this falls under the first row of the Step 5 table: unauthorized transaction for a Canadian Consumer customer. Proceed to obtain fraud details via probing questions and go to Step 6.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "runtime_state.transaction_recognition_status",
+          "runtime_state.jurisdiction",
+          "node_result.step_4"
+        ],
+        "reason_codes": [
+          "unauthorized_transaction",
+          "canadian_consumer_jurisdiction"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5398,
+        "output_tokens": 1290,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T22:10:26.732457+00:00",
+      "completed_at": "2026-08-20T22:10:38.515249+00:00",
+      "result": {
+        "summary": "Advised the customer per policy: we can dispute the CAD 50.00 item, but must block card access and issue a new card number for mutual protection given the fraud/unauthorized claim. Digital Wallet token deletion (MLB008) does not apply since this is a Canadian Consumer account, not US/CAN Small Business, US Consumer, Corporate, or Diners. Card ending 4407 was blocked and a replacement ordered per the Canadian Consumer Credit Card procedure (PC0011 - Lost, Stolen or Non-receipt of Card).",
+        "evidence_refs": [
+          "block_fraud_card",
+          "runtime_state.jurisdiction",
+          "runtime_state.card_last_four",
+          "node_result.step_5"
+        ],
+        "reason_codes": [
+          "fraud_advice_given",
+          "digital_wallet_not_applicable",
+          "card_blocked_pc0011"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 11492,
+        "output_tokens": 435,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:10:38.574770+00:00",
+      "completed_at": "2026-08-20T22:11:00.163153+00:00",
+      "result": {
+        "summary": "Per JA0111, no applicable chargeback reason code exists for this fraud/unauthorized dispute on the CAD 50.00 transaction (txn_p35_tsys_50_regular_boundary) on TSYS — the fraud-type lookup returned no matching rule. Customer advised: 'We are unable to initiate a chargeback for this transaction' because there is no chargeback reason code available under the fraud classification for this transaction; recommended the customer deal with the merchant directly if applicable. Customer was asked: 'Were we able to address your concerns regarding the transaction, today?' This will be memoed to AAME/NAMD or Customer Connect with case details.",
+        "outcome": "no_reason_code_end",
+        "evidence_refs": [
+          "lookup_chargeback_rule(fraud, txn_p35_tsys_50_regular_boundary)",
+          "node_result.step_5",
+          "runtime_state.dispute_classification"
+        ],
+        "reason_codes": [
+          "no_applicable_fraud_reason_code"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": null,
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "fraud_step7_no_reason_code_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 4,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 3
+        },
+        "input_tokens": 26210,
+        "output_tokens": 832,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step7_no_reason_code_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-20T22:11:00.208774+00:00",
+      "completed_at": "2026-08-20T22:11:30.965365+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 4,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 3
+        },
+        "input_tokens": 24316,
+        "output_tokens": 1798,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_call_limit",
+          "message": "'end_with_execute_policy_action' tool call limit reached: run limit exceeded (4/3 calls). Stop repeating the tool and use the evidence already collected. If required customer information is still missing, return missing_input and ask one specific question.",
+          "at": "2026-08-20T22:11:30.965365+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step7_no_reason_code_action",
+      "attempt": 2,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-20T22:11:31.026300+00:00",
+      "completed_at": "2026-08-20T22:11:43.252203+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 11749,
+        "output_tokens": 646,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: end_with_execute_policy_action",
+          "at": "2026-08-20T22:11:43.252203+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_200129",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T20:01:29.952136Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:01:30.194067+00:00",
+      "completed_at": "2026-08-20T20:01:45.714567+00:00",
+      "result": {
+        "summary": "Caller is confirmed as a US Consumer Authorized User (per get_customer_context) requesting a chargeback investigation on a transaction on the primary cardholder's account, not their own access. Per the Authentication Process Matrix, a US Consumer Authorized User inquiring about the primary's account must be told we need to speak with the Primary or Co-borrower; the call ends here.",
+        "outcome": "authorized_user_end",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=US Consumer Authorized User, jurisdiction=US Consumer, authenticated=true",
+          "conversation: caller states they are an authorized user calling about a charge on the primary cardholder's account"
+        ],
+        "reason_codes": [
+          "us_consumer_authorized_user_on_primary_access"
+        ],
+        "state_updates": {
+          "caller_type": "US Consumer Authorized User",
+          "caller_authenticated": true,
+          "jurisdiction": "US Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step1_authorized_user_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "get_customer_context": 2
+        },
+        "input_tokens": 13936,
+        "output_tokens": 544,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step1_authorized_user_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T20:01:45.726575+00:00",
+      "completed_at": "2026-08-20T20:01:54.205073+00:00",
+      "result": {
+        "summary": "Informed the caller that, as an Authorized User, we are unable to discuss or investigate this charge with them directly; we must speak with the Primary cardholder or Co-borrower on the account to proceed. The call/policy path ends here as required.",
+        "evidence_refs": [
+          "node_result.step_1",
+          "conversation: caller states they are an authorized user calling about a charge on the primary cardholder's account",
+          "tool_result: end_with_execute_policy_action action_id=advise_primary_or_coborrower_required completed=true"
+        ],
+        "reason_codes": [
+          "us_consumer_authorized_user_on_primary_access",
+          "authorized_user_end"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 7501,
+        "output_tokens": 368,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_210231",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T21:02:32.033734Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:02:33.675346+00:00",
+      "completed_at": "2026-08-20T21:02:49.701268+00:00",
+      "result": {
+        "summary": "Caller context confirms Alex Morgan is the authenticated Primary accountholder (Canadian Consumer, Mastercard Credit Card ending 4407, TSYS). Per JA0628, Primary caller type routes directly to Step 2 - Review Account; no CAN/MAN escalation or Authorized User restriction applies.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_borrower_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "get_customer_context": 2
+        },
+        "input_tokens": 14003,
+        "output_tokens": 566,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:02:49.721266+00:00",
+      "completed_at": "2026-08-20T21:02:58.504159+00:00",
+      "result": {
+        "summary": "Review of IACT/IAPS on TS2 shows a full merchant credit was posted to the account, and this credit resolves the customer's dispute. Closing the call by asking the customer whether their concerns regarding the transaction were addressed today.",
+        "outcome": "resolved_end",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=true, partial_credit_found=false, situation_resolved=true, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "full_merchant_credit_found",
+          "situation_resolved"
+        ],
+        "state_updates": {
+          "merchant_credit_found": true,
+          "merchant_credit_resolved": true
+        }
+      },
+      "next_nodes": [
+        "step2_resolved_credit_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8133,
+        "output_tokens": 275,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step2_resolved_credit_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T21:02:58.588859+00:00",
+      "completed_at": "2026-08-20T21:03:09.875495+00:00",
+      "result": {
+        "summary": "Confirmed the merchant credit for the disputed transaction was located and posted (per Step 2 review of IACT/IAPS showing full merchant credit resolving the dispute). Closed the call by asking the customer: 'Were we able to address your concerns regarding the transaction, today?' The policy action to close this resolved-credit case was executed successfully.",
+        "evidence_refs": [
+          "node_result.step_2",
+          "node_result.step_2.reason_codes"
+        ],
+        "reason_codes": [
+          "full_merchant_credit_found",
+          "situation_resolved",
+          "closing_question_delivered"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 8030,
+        "output_tokens": 445,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

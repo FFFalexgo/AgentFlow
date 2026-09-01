@@ -1,0 +1,282 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_023321",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:33:21.253147Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:33:21.410477+00:00",
+      "completed_at": "2026-08-21T02:33:25.675285+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan authenticated. Disputing CAD 75.00 CREDIT CARD CHEQUE transaction on Mastercard ending in 4407. Proceeding to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+          "customer_statement: dispute of CAD 75.00 CREDIT CARD CHEQUE transaction"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6859,
+        "output_tokens": 346,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:33:25.698336+00:00",
+      "completed_at": "2026-08-21T02:33:30.607522+00:00",
+      "result": {
+        "summary": "No merchant credits appear on the account for the CAD 75.00 CREDIT CARD CHEQUE transaction. The situation is not resolved. Proceeding to transaction review.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+          "runtime_state.node_result.step_1: dispute of CAD 75.00 CREDIT CARD CHEQUE transaction"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6036,
+        "output_tokens": 274,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:33:30.666372+00:00",
+      "completed_at": "2026-08-21T02:33:36.110238+00:00",
+      "result": {
+        "summary": "Found CAD 75.00 CREDIT CARD CHEQUE transaction dated June 15, 2026. To help determine what happened, can you tell me: do you recognize this transaction, and was this a cheque you issued yourself?",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: CREDIT CARD CHEQUE, CAD 75.00, June 15, 2026, transaction_id txn_p19_cheque_redirect",
+          "runtime_state.node_result.step_1: Primary cardholder authenticated, disputing CAD 75.00 CREDIT CARD CHEQUE",
+          "runtime_state.node_result.step_2: No merchant credits found, proceeding to transaction review"
+        ],
+        "reason_codes": [
+          "transaction_identified",
+          "awaiting_customer_recognition"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p19_cheque_redirect",
+          "transaction_merchant": "CREDIT CARD CHEQUE",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "cheque",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9745,
+        "output_tokens": 510,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:33:36.158262+00:00",
+      "completed_at": "2026-08-21T02:33:39.629284+00:00",
+      "result": {
+        "summary": "Customer is disputing a CAD 75.00 CREDIT CARD CHEQUE transaction dated June 15, 2026 on Mastercard ending in 4407. Based on the transaction type identified as \"cheque\" and Step 4 policy, this transaction type requires referral per the Cheque procedure CCE0075.",
+        "outcome": "cheque",
+        "evidence_refs": [
+          "runtime_state.transaction_type: cheque",
+          "runtime_state.transaction_merchant: CREDIT CARD CHEQUE",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.node_result.step_1: dispute of CAD 75.00 CREDIT CARD CHEQUE transaction",
+          "runtime_state.node_result.step_3: transaction identified and awaiting customer recognition"
+        ],
+        "reason_codes": [
+          "transaction_type_cheque",
+          "requires_cheque_procedure_referral"
+        ],
+        "state_updates": {
+          "transaction_type": "cheque",
+          "dispute_status": "requires_cheque_procedure_referral"
+        }
+      },
+      "next_nodes": [
+        "step4_cheque_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5108,
+        "output_tokens": 341,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_cheque_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-21T02:33:39.733073+00:00",
+      "completed_at": "2026-08-21T02:33:45.142728+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 7442,
+        "output_tokens": 526,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.2\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='procedure_CCE0075', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-21T02:33:45.142728+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step4_cheque_action",
+      "attempt": 2,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:33:45.198104+00:00",
+      "completed_at": "2026-08-21T02:33:47.781565+00:00",
+      "result": {
+        "summary": "Dispute referral completed. Your CAD 75.00 CREDIT CARD CHEQUE transaction dated June 15, 2026 on your Mastercard ending in 4407 has been referred to our Cheque Retrieval team per procedure CCE0075 for investigation. You will be contacted with an update on your dispute.",
+        "evidence_refs": [
+          "runtime_state.transaction_type: cheque",
+          "runtime_state.transaction_merchant: CREDIT CARD CHEQUE",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.card_network: Mastercard",
+          "node_result.step_4: cheque transaction identified",
+          "end_with_execute_policy_action result: refer_cheque_retrieval completed"
+        ],
+        "reason_codes": [
+          "transaction_type_cheque",
+          "cheque_referral_executed",
+          "cce0075"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4496,
+        "output_tokens": 315,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

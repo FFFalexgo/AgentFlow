@@ -1,0 +1,240 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_223714",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T22:37:14.143912Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:37:14.332643+00:00",
+      "completed_at": "2026-08-20T22:37:24.230129+00:00",
+      "result": {
+        "summary": "Caller context retrieved: Alex Morgan is the Primary cardholder, authenticated, Canadian Consumer jurisdiction, Mastercard credit card ending 4407 on TSYS. Per JA0628 matrix, Primary caller type routes directly to Step 2 – Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9297,
+        "output_tokens": 378,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:37:24.239329+00:00",
+      "completed_at": "2026-08-20T22:37:32.536153+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 and NSTL/NTXD on NCCS for merchant credits related to the RETAIL OLBCOR CAD 75.00 dispute. No full or partial merchant credit was found, so the situation is not resolved by credits. Proceeding is required to the next review step.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8315,
+        "output_tokens": 287,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:37:32.571687+00:00",
+      "completed_at": "2026-08-20T22:37:44.327613+00:00",
+      "result": {
+        "summary": "Located the RETAIL OLBCOR CAD 75.00 transaction (TSYS, posted June 15, 2026, MCC 5999 - Miscellaneous Retail, credential-on-file present, not recurring). This is a Mastercard Credit Card, not a Debit Mastercard, so no fraud transfer to Banking is required. Customer states this transaction remains unfamiliar/unrecognized and wishes to dispute it, so the case proceeds to Step 4 disputability review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p18_retail_cash_advance_redirect, merchant=RETAIL OLBCOR, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, type=retail_cash_advance, mcc=5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "customer statement: 'I want to dispute a CAD 75.00 transaction shown as RETAIL OLBCOR.'",
+          "runtime_state.card_product=Credit Card, card_network=Mastercard"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "not_debit_mastercard"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p18_retail_cash_advance_redirect",
+          "transaction_merchant": "RETAIL OLBCOR",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_cash_advance",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 13767,
+        "output_tokens": 768,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:37:44.365164+00:00",
+      "completed_at": "2026-08-20T22:37:48.999253+00:00",
+      "result": {
+        "summary": "This RETAIL OLBCOR CAD 75.00 transaction matches the retail merchant name with cash advance description pattern (TSYS reference ending in OLBCOR), which was made through Online Banking using the credit card and is treated as a cash advance. This cannot be disputed here; the customer should be referred to EDB/branch/OLB where the transaction was made.",
+        "outcome": "retail_cash_advance",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_type",
+          "runtime_state.processing_system"
+        ],
+        "reason_codes": [
+          "retail_name_with_cash_advance_description",
+          "olbcor_reference_suffix"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_cash_advance"
+        }
+      },
+      "next_nodes": [
+        "step4_retail_cash_advance_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6883,
+        "output_tokens": 259,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_retail_cash_advance_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T22:37:49.042793+00:00",
+      "completed_at": "2026-08-20T22:37:57.707887+00:00",
+      "result": {
+        "summary": "The RETAIL OLBCOR CAD 75.00 transaction was made through Online Banking using the credit card and is classified as a cash advance, which cannot be disputed through this channel. The customer has been referred to EDB/branch/OLB where the transaction was originated to pursue the dispute further. This closes the case at Step 4.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_type",
+          "runtime_state.processing_system"
+        ],
+        "reason_codes": [
+          "retail_cash_advance",
+          "referred_to_originating_channel"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 9973,
+        "output_tokens": 389,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

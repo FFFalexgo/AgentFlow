@@ -1,0 +1,374 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_025633",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:56:33.471356Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:56:33.737854+00:00",
+      "completed_at": "2026-08-21T02:56:38.164173+00:00",
+      "result": {
+        "summary": "Primary cardholder authenticated. Caller is disputing a charge made with knowingly shared card details. Proceeding to account and transaction review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=US Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+          "customer statement: dispute on transaction using knowingly shared card details"
+        ],
+        "reason_codes": [
+          "authenticated_primary"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "US Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6851,
+        "output_tokens": 319,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:56:38.238183+00:00",
+      "completed_at": "2026-08-21T02:56:43.119790+00:00",
+      "result": {
+        "summary": "Review of account systems (IACT/IAPS) identified no merchant credits on file. The transaction remains unresolved.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+          "runtime_state.node_result.step_1: Primary cardholder authenticated, dispute involves knowingly shared card details"
+        ],
+        "reason_codes": [
+          "no_merchant_credit"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5976,
+        "output_tokens": 256,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:56:59.033265+00:00",
+      "completed_at": "2026-08-21T02:57:03.087075+00:00",
+      "result": {
+        "summary": "Customer confirms the transaction on June 15, 2026 for $75.00 CAD at MERCHANT (MCC 5999 - Miscellaneous Retail) involved knowingly shared card credentials. Customer explicitly stated they wish to proceed with the dispute and the merchant has not resolved the issue. Transaction remains unrecognized/disputed and proceeds to disputability review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "customer statement: dispute on transaction using knowingly shared card details",
+          "customer statement: still wants to proceed with the dispute, merchant has not resolved it",
+          "search_transactions result: transaction_id=txn_p25_us_customer_fraud_liability_end, merchant=MERCHANT, amount=75.0, date=2026-06-15, status=posted, system=TSYS, credential_on_file=true, mcc=5999, mcc_description=Miscellaneous Retail",
+          "runtime_state.node_result.step_1: Primary cardholder authenticated"
+        ],
+        "reason_codes": [
+          "customer_disputes_transaction",
+          "credential_on_file_transaction",
+          "merchant_unresolved"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p25_us_customer_fraud_liability_end",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5781,
+        "output_tokens": 489,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:57:03.373153+00:00",
+      "completed_at": "2026-08-21T02:57:09.553678+00:00",
+      "result": {
+        "summary": "Transaction is a retail purchase ($75.00 on 2026-06-15 at MERCHANT, MCC 5999) made with knowingly shared card credentials. Customer has confirmed they wish to proceed with the dispute despite knowingly sharing the card details, and the merchant has not resolved it. Transaction type is a standard retail purchase that does not match any of the non-disputable categories in Step 4 (BMO Life, AIMIA, D&H, PaySmart fees, OnGuard, partial cash advance, card-to-bank transfer, Identity Check, airport lounge, retail cash advance, EBT, cheque, flash, or reposted transaction). Proceeding to fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.node_result.step_3: customer confirms dispute on knowingly shared card credentials, wants to proceed, merchant unresolved",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.mcc_code: 5999"
+        ],
+        "reason_codes": [
+          "retail_purchase_disputable",
+          "customer_confirmed_proceed"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "transaction_status": "approved_for_fraud_classification"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5147,
+        "output_tokens": 415,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:57:09.758893+00:00",
+      "completed_at": "2026-08-21T02:57:15.916153+00:00",
+      "result": {
+        "summary": "US Consumer cardholder is disputing a retail purchase ($75.00 on 2026-06-15 at MERCHANT) made with knowingly shared card credentials. Customer has confirmed they wish to proceed with the dispute, and the merchant has not resolved it. Under the Step 5 policy, this is classified as a non-fraud transaction because the cardholder knowingly shared the card details. The transaction does not qualify as an unauthorized transaction under either the Canadian Consumer fraud rule or the other-customer unauthorized-transaction rule. This case proceeds to Step 7 for chargeback reason-code determination, subject to applicable write-off guidelines.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.node_result.step_3: customer confirms dispute on knowingly shared card credentials, wants to proceed, merchant unresolved",
+          "runtime_state.node_result.step_4: transaction is a retail purchase that does not match non-disputable categories",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.credential_on_file: true",
+          "customer statement: knowingly shared card details, still wants to proceed with dispute"
+        ],
+        "reason_codes": [
+          "non_fraud_known_credential_share",
+          "us_consumer_liability",
+          "chargeback_reason_code_required"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud",
+          "cardholder_liability_status": "shared_credentials_known_to_cardholder"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4409,
+        "output_tokens": 453,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:57:16.083256+00:00",
+      "completed_at": "2026-08-21T02:57:20.935966+00:00",
+      "result": {
+        "summary": "US Consumer cardholder is disputing a non-fraud retail purchase ($75.00, Mastercard credit card, TSYS system) made with knowingly shared card credentials. Transaction does not meet any write-off thresholds (MasterCard/Visa non-recurring write-off requires <$50; this is $75.00). Proceeding with regular dispute route.",
+        "outcome": "regular_dispute",
+        "evidence_refs": [
+          "runtime_state.jurisdiction: US Consumer",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.recurring_transaction: false",
+          "runtime_state.dispute_classification: non_fraud",
+          "runtime_state.node_result.step_5: non-fraud classification due to known credential share",
+          "customer statement: knowingly shared card details, still wants to proceed with dispute, merchant unresolved"
+        ],
+        "reason_codes": [
+          "non_fraud_known_credential_share",
+          "amount_exceeds_writeoff_threshold",
+          "mastercard_regular_dispute_route"
+        ],
+        "state_updates": {
+          "transaction_amount": 75.0,
+          "recurring_transaction": false,
+          "dispute_classification": "non_fraud",
+          "write_off_route": "regular_dispute"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4987,
+        "output_tokens": 398,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:57:21.104737+00:00",
+      "completed_at": "2026-08-21T02:57:28.486399+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 10264,
+        "output_tokens": 397,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: lookup_chargeback_rule",
+          "at": "2026-08-21T02:57:28.486399+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:57:29.011845+00:00",
+      "completed_at": "2026-08-21T02:57:36.284060+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 10388,
+        "output_tokens": 394,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: lookup_chargeback_rule",
+          "at": "2026-08-21T02:57:36.284060+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

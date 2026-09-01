@@ -1,0 +1,238 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_200322",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T20:03:22.165224Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:03:22.494863+00:00",
+      "completed_at": "2026-08-20T20:03:33.144741+00:00",
+      "result": {
+        "summary": "Caller is authenticated as the Primary account holder, so per JA0628 authentication matrix the request proceeds to Step 2 - Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9096,
+        "output_tokens": 251,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:03:33.157058+00:00",
+      "completed_at": "2026-08-20T20:03:40.895758+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the PAYSMART PLAN FEE CAD 75.00 transaction. No full or partial merchant credit was found, so the dispute is not resolved by existing credits; proceeding is required per policy to Step 3 (transaction review).",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 7883,
+        "output_tokens": 240,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:03:40.929770+00:00",
+      "completed_at": "2026-08-20T20:04:00.934587+00:00",
+      "result": {
+        "summary": "Customer explicitly wishes to dispute the CAD 75.00 PAYSMART PLAN FEE transaction dated June 15, 2026. This is a Credit Card (Mastercard) product, not a Debit Mastercard, so no fraud transfer applies. MCC 5999 (Miscellaneous Retail) and credential-on-file were confirmed via transaction search. Since the customer wishes to initiate a dispute, per Step 3 branch table this proceeds to Step 4 for disputability review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions",
+          "runtime_state.card_product",
+          "node_result.step_2"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "not_specifically_mentioned",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p13_paysmart_fee_redirect",
+          "transaction_merchant": "PAYSMART PLAN FEE",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "paysmart_fee",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 20519,
+        "output_tokens": 960,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:04:00.970130+00:00",
+      "completed_at": "2026-08-20T20:04:05.732020+00:00",
+      "result": {
+        "summary": "The disputed transaction is a PaySmart Installment Plan fee (PAYSMART PLAN FEE, CAD 75.00). Per Step 4 table, PaySmart installment plan fees and conversion fees cannot be disputed since they were consented to at plan setup; route to the PaySmart fee explanation action rather than opening a dispute.",
+        "outcome": "paysmart_fee",
+        "evidence_refs": [
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "paysmart_installment_fee_not_disputable"
+        ],
+        "state_updates": {
+          "transaction_type": "paysmart_fee"
+        }
+      },
+      "next_nodes": [
+        "step4_paysmart_fee_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6447,
+        "output_tokens": 263,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_paysmart_fee_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T20:04:05.760028+00:00",
+      "completed_at": "2026-08-20T20:04:15.092509+00:00",
+      "result": {
+        "summary": "Advised the customer that the CAD 75.00 PAYSMART PLAN FEE transaction cannot be disputed, as PaySmart Installment Lending plan fees and conversion fees are consented to when the plan is set up. Informed the customer that the installment plan and its fees will continue for the disputed transaction unless they choose to cancel it themselves via self-serve OLB/Mobile Banking sign-in. Noted that the original full-amount transaction underlying the installment plan can still be disputed if desired, and referred the customer to the PaySmart FAQ resource for further details. No dispute was opened on the plan fee itself, per policy. This action is terminal and the process ends here.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_amount"
+        ],
+        "reason_codes": [
+          "paysmart_installment_fee_not_disputable",
+          "customer_advised_self_serve_cancel",
+          "action_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 9490,
+        "output_tokens": 507,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

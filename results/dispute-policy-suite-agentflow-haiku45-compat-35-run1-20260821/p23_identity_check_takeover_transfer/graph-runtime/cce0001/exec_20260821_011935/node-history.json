@@ -1,0 +1,244 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_011935",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T01:19:35.203839Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:19:35.580988+00:00",
+      "completed_at": "2026-08-21T01:19:40.985735+00:00",
+      "result": {
+        "summary": "Customer is reporting an unrecognized online purchase involving an authentication code. Caller Alex Morgan is the Primary account holder and has been authenticated. Proceeding to account review to investigate the disputed transaction.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: Primary caller authenticated",
+          "Customer statement: unrecognized online purchase with authentication code"
+        ],
+        "reason_codes": [
+          "chargeback_inquiry"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6841,
+        "output_tokens": 292,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:19:41.013067+00:00",
+      "completed_at": "2026-08-21T01:19:46.807922+00:00",
+      "result": {
+        "summary": "Review of account statements on IACT/IAPS systems shows no merchant credits (full or partial) applied to resolve the unrecognized transaction with authentication code. The situation remains unresolved and requires further investigation into the transaction details.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+          "node_result.step_1: Customer unrecognized online purchase with authentication code"
+        ],
+        "reason_codes": [
+          "no_merchant_credit"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5910,
+        "output_tokens": 260,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:19:46.832158+00:00",
+      "completed_at": "2026-08-21T01:19:55.510119+00:00",
+      "result": {
+        "summary": "You reported an unrecognized online purchase for $75.00 CAD on June 15, 2026 involving a Mastercard Identity Check authentication code. I've located the transaction in the system. To help determine whether this was authorized by you, I need to understand more about this transaction. Can you tell me:\n\n1. Do you recall being in the process of making an online purchase when you received an authentication code request?\n2. Was your card physically in your possession at the time, or could someone else have had access to your card information?\n3. Have you contacted the merchant (shown as a miscellaneous retail vendor) about this charge yet?",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id txn_p23_identity_check_takeover_transfer, $75.00 CAD on June 15, 2026, MCC 5999 Miscellaneous Retail, Mastercard Identity Check with credential_on_file true",
+          "node_result.step_1: Customer reported unrecognized online purchase with authentication code",
+          "node_result.step_2: No merchant credits found to resolve the transaction"
+        ],
+        "reason_codes": [
+          "transaction_review_in_progress"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p23_identity_check_takeover_transfer",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "mastercard_identity_check",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9607,
+        "output_tokens": 584,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:19:55.562254+00:00",
+      "completed_at": "2026-08-21T01:20:00.744832+00:00",
+      "result": {
+        "summary": "Customer reports an unrecognized online purchase involving a Mastercard Identity Check authentication code. Based on the transaction details located ($75.00 CAD on June 15, 2026, MCC 5999 Miscellaneous Retail), this appears to be a Mastercard Identity Check transaction. To determine the appropriate next step, I need to confirm: (a) Did you receive any authentication code during the transaction process, such as a One Time Password? (b) Were you instructed to provide the code to anyone or to take action once you received the code? (c) Did you enter a code in a website?",
+        "outcome": "identity_check_account_takeover",
+        "evidence_refs": [
+          "runtime_state.transaction_type: mastercard_identity_check",
+          "runtime_state: transaction_id txn_p23_identity_check_takeover_transfer, $75.00 CAD on June 15, 2026",
+          "runtime_state.mcc_code: 5999 Miscellaneous Retail",
+          "runtime_state.credential_on_file: true",
+          "node_result.step_3: Customer reported unrecognized online purchase with authentication code"
+        ],
+        "reason_codes": [
+          "identity_check_transaction_probe_required"
+        ],
+        "state_updates": {
+          "transaction_type": "mastercard_identity_check",
+          "dispute_stage": "identity_check_probe"
+        }
+      },
+      "next_nodes": [
+        "step4_identity_check_account_takeover_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5124,
+        "output_tokens": 399,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_identity_check_account_takeover_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:20:13.011271+00:00",
+      "completed_at": "2026-08-21T01:20:20.677448+00:00",
+      "result": {
+        "summary": "Account takeover detected: Customer was instructed to provide a one-time authentication code for an unrecognized $75.00 CAD transaction on June 15, 2026. Warm transfer completed to Fraud Inbound Team (FIST) for immediate investigation and account security review.",
+        "evidence_refs": [
+          "node_result.step_4: Identity check account takeover outcome identified",
+          "Customer statement: I was instructed to provide the one-time authentication code",
+          "runtime_state.transaction_id: txn_p23_identity_check_takeover_transfer",
+          "runtime_state: $75.00 CAD on June 15, 2026, MCC 5999 Miscellaneous Retail",
+          "runtime_state.transaction_type: mastercard_identity_check",
+          "runtime_state.credential_on_file: true"
+        ],
+        "reason_codes": [
+          "account_takeover_detected",
+          "warm_transfer_to_fist"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 8984,
+        "output_tokens": 493,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

@@ -1,0 +1,405 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_022905",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:29:05.853450Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:29:06.159030+00:00",
+      "completed_at": "2026-08-21T02:29:18.202136+00:00",
+      "result": {
+        "summary": "Primary cardholder authenticated and reports an unrecognized purchase on their Debit Mastercard ending in 4407. Proceeding to account and transaction review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context tool result - caller authenticated as Primary"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Debit Mastercard",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6845,
+        "output_tokens": 280,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:29:18.309686+00:00",
+      "completed_at": "2026-08-21T02:29:24.114683+00:00",
+      "result": {
+        "summary": "I've reviewed your account for merchant credits on the systems IACT and IAPS. No full or partial credits from the merchant were found that would resolve this unrecognized purchase. I'll need to review the specific transaction details with you next.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits tool result - no credits found on IACT/IAPS systems",
+          "runtime_state.card_product - Debit Mastercard ending in 4407",
+          "node_result.step_1 - authenticated cardholder reports unrecognized purchase"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5888,
+        "output_tokens": 277,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:29:24.148352+00:00",
+      "completed_at": "2026-08-21T02:29:33.710289+00:00",
+      "result": {
+        "summary": "A retail purchase of $75.00 CAD at MERCHANT on June 15, 2026 has been identified on your Debit Mastercard ending in 4407. This appears to be a Miscellaneous Retail transaction, and it shows credential-on-file indicating your card information may have been saved with this merchant. You've indicated you don't recognize this purchase. Can you provide any additional details about this transaction—such as whether you recall any recent online purchases, subscriptions, or if you recognize the merchant name? This will help me determine next steps for your dispute.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions tool result - txn_p10_debit_mastercard_fraud_transfer",
+          "runtime_state.card_product - Debit Mastercard ending in 4407",
+          "node_result.step_1 - authenticated cardholder reports unrecognized purchase"
+        ],
+        "reason_codes": [
+          "transaction_identified",
+          "probing_questions_needed"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p10_debit_mastercard_fraud_transfer",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9619,
+        "output_tokens": 527,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:29:33.907529+00:00",
+      "completed_at": "2026-08-21T02:29:40.483017+00:00",
+      "result": {
+        "summary": "The transaction is a retail purchase of $75.00 CAD at MERCHANT on June 15, 2026. This is a miscellaneous retail transaction with credential-on-file status. Since the cardholder does not recognize this purchase and it does not match any of the specific transaction types that require redirection (BMO Life, AIMIA, D&H, PaySmart fees, OnGuard, partial cash advance, card-to-bank transfer, Mastercard Identity Check with recognized indicators, airport lounge, EBT, cheque, flash, reposted, or unrecognized payment), this transaction should proceed to fraud/non-fraud classification in Step 5.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant - MERCHANT",
+          "runtime_state.transaction_amount - 75.0",
+          "runtime_state.transaction_date - 2026-06-15",
+          "runtime_state.transaction_type - retail_purchase",
+          "runtime_state.mcc_code - 5999",
+          "runtime_state.mcc_description - Miscellaneous Retail",
+          "runtime_state.credential_on_file - true",
+          "runtime_state.transaction_recognition_status - unrecognized",
+          "node_result.step_3 - transaction identified and cardholder does not recognize purchase"
+        ],
+        "reason_codes": [
+          "retail_purchase_unrecognized",
+          "no_special_transaction_type"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "transaction_status_step4": "eligible_for_fraud_classification"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5074,
+        "output_tokens": 450,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:29:40.598951+00:00",
+      "completed_at": "2026-08-21T02:29:45.717095+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4377,
+        "output_tokens": 443,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "Decide outcome must be one of: canadian_consumer_fraud, other_customer_fraud_continue, other_customer_liability_end, non_fraud.",
+          "at": "2026-08-21T02:29:45.717095+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:29:45.809005+00:00",
+      "completed_at": "2026-08-21T02:29:49.160645+00:00",
+      "result": {
+        "summary": "The $75.00 CAD retail purchase at MERCHANT on June 15, 2026 on the Debit Mastercard ending in 4407 is not authorized by the cardholder. As a Canadian Consumer customer with an unauthorized transaction, this qualifies for fraud classification under Step 5. Probing questions regarding authorization, card sharing, deception, and merchant history are required to capture details for investigation. The cardholder will be informed that an investigation is required and advised whether a police report is necessary per fraud guidelines.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "runtime_state.jurisdiction - Canadian Consumer",
+          "runtime_state.transaction_recognition_status - unrecognized",
+          "runtime_state.transaction_amount - 75.0",
+          "runtime_state.transaction_date - 2026-06-15",
+          "runtime_state.transaction_merchant - MERCHANT",
+          "runtime_state.card_product - Debit Mastercard",
+          "node_result.step_4 - transaction eligible for fraud classification"
+        ],
+        "reason_codes": [
+          "canadian_consumer_unauthorized_transaction",
+          "fraud_investigation_required"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5377,
+        "output_tokens": 355,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:29:49.210191+00:00",
+      "completed_at": "2026-08-21T02:29:54.009514+00:00",
+      "result": {
+        "summary": "I understand you don't recognize a purchase on your Debit Mastercard ending in 4407. Based on our review, we've identified an unauthorized transaction of $75.00 CAD at MERCHANT on June 15, 2026. \n\nTo protect you, we need to:\n1. Block your card immediately to prevent any further fraudulent transactions\n2. Issue you a new card with a new number\n3. Initiate a dispute investigation for the unauthorized charge\n\nWe can dispute this transaction, but we need to block your access and issue a new card number for our mutual protection since you've indicated this transaction is fraudulent.\n\nYour card will now be blocked, and you'll receive a replacement card by mail. A new card number will be activated once you receive it. We'll also investigate this unauthorized transaction and work toward a resolution.\n\nIs there anything else you'd like me to help you with regarding this fraud claim or your account?",
+        "evidence_refs": [
+          "node_result.step_5 - canadian_consumer_fraud classification",
+          "runtime_state.card_product - Debit Mastercard ending in 4407",
+          "runtime_state.transaction_amount - 75.0",
+          "runtime_state.transaction_date - 2026-06-15",
+          "runtime_state.transaction_merchant - MERCHANT",
+          "runtime_state.dispute_classification - fraud",
+          "runtime_state.jurisdiction - Canadian Consumer"
+        ],
+        "reason_codes": [
+          "fraud_advice_provided",
+          "card_blocking_initiated",
+          "canadian_consumer_debit_card"
+        ],
+        "state_updates": {
+          "card_blocked": true,
+          "replacement_card_issued": true,
+          "fraud_investigation_initiated": true,
+          "advice_delivered": "Step 6 fraud advice and card block completed"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 4445,
+        "output_tokens": 483,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:29:54.062954+00:00",
+      "completed_at": "2026-08-21T02:30:00.076013+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 10222,
+        "output_tokens": 482,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: lookup_chargeback_rule",
+          "at": "2026-08-21T02:30:00.076013+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:30:00.151780+00:00",
+      "completed_at": "2026-08-21T02:30:07.128926+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 10348,
+        "output_tokens": 507,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: lookup_chargeback_rule",
+          "at": "2026-08-21T02:30:07.128926+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

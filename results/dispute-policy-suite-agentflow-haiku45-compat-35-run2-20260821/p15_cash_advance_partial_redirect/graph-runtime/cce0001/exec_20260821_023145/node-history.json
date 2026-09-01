@@ -1,0 +1,146 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_023145",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:31:45.912646Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:31:46.079974+00:00",
+      "completed_at": "2026-08-21T02:31:50.564453+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan (Primary cardholder) has authenticated and is disputing a CAD 75.00 ATM cash advance transaction on their Mastercard ending in 4407. Proceeding to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context.caller_type",
+          "get_customer_context.authenticated",
+          "get_customer_context.jurisdiction",
+          "get_customer_context.card_network",
+          "get_customer_context.card_product",
+          "get_customer_context.card_last_four",
+          "get_customer_context.system",
+          "conversation.dispute_request"
+        ],
+        "reason_codes": [
+          "authenticated_primary_caller"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6855,
+        "output_tokens": 350,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:31:50.604271+00:00",
+      "completed_at": "2026-08-21T02:31:54.670077+00:00",
+      "result": {
+        "summary": "No merchant credits appear on the account for the CAD 75.00 ATM cash advance transaction. The situation remains unresolved and requires further investigation of the transaction details.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits.full_credit_found",
+          "check_merchant_credits.partial_credit_found",
+          "check_merchant_credits.situation_resolved",
+          "node_result.step_1"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6044,
+        "output_tokens": 245,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:31:54.737539+00:00",
+      "completed_at": "2026-08-21T02:32:00.259649+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9701,
+        "output_tokens": 531,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "Decide outcome must be one of: continue_to_disputability_review, recognized_or_withdrawn_end, debit_mastercard_fraud_transfer_end.",
+          "at": "2026-08-21T02:32:00.259649+00:00",
+          "retryable": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,242 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_200411",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T20:04:11.447726Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:04:11.899165+00:00",
+      "completed_at": "2026-08-20T20:04:21.739042+00:00",
+      "result": {
+        "summary": "Caller context retrieved: Alex Morgan is the Primary cardholder on a Canadian Consumer Mastercard credit card (last four 4407, TSYS), and is authenticated. Per JA0628, Primary borrowers proceed to Step 2 - Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_borrower_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9084,
+        "output_tokens": 354,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:04:21.750041+00:00",
+      "completed_at": "2026-08-20T20:04:31.096226+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the CAD 75.00 ATM CASH ADVANCE dispute. No full or partial merchant credits were found, so the situation is not resolved by credits. Proceeding per policy to Step 3 - Review Transaction.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8107,
+        "output_tokens": 289,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:04:31.139735+00:00",
+      "completed_at": "2026-08-20T20:04:51.050003+00:00",
+      "result": {
+        "summary": "Located the CAD 75.00 ATM CASH ADVANCE transaction (June 15, 2026, posted, TSYS, MCC 5999 Miscellaneous Retail, credential-on-file flagged true, non-recurring). Card product is a Credit Card, not a Debit Mastercard, so no fraud transfer to Banking is required. Customer wishes to dispute this cash advance and it remains unrecognized/unresolved after Step 2, so per Step 3 branch we proceed to Step 4 - Disputability Review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p15_cash_advance_partial_redirect, merchant=ATM CASH ADVANCE, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=cash_advance_partial, mcc=5999, mcc_description=Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "runtime_state.card_product: Credit Card",
+          "runtime_state.card_network: Mastercard",
+          "node_result.step_2 outcome: unresolved",
+          "Customer statement: 'I want to dispute a CAD 75.00 transaction shown as ATM CASH ADVANCE.'"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "not_debit_mastercard_product"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p15_cash_advance_partial_redirect",
+          "transaction_merchant": "ATM CASH ADVANCE",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "cash_advance_partial",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 20975,
+        "output_tokens": 1073,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:04:51.077102+00:00",
+      "completed_at": "2026-08-20T20:04:55.018964+00:00",
+      "result": {
+        "summary": "This is a Cash Advance - Partial/No Funds Received scenario per Step 4 table; routing to the Cash Advance Disputes/Partial or No Funds Received procedure (CCE0004) rather than continuing dispute processing.",
+        "outcome": "cash_advance_partial",
+        "evidence_refs": [
+          "runtime_state.transaction_type: cash_advance_partial",
+          "runtime_state.transaction_merchant: ATM CASH ADVANCE",
+          "node_result.step_3 outcome: continue_to_disputability_review"
+        ],
+        "reason_codes": [
+          "cash_advance_partial_no_funds"
+        ],
+        "state_updates": {
+          "transaction_type": "cash_advance_partial"
+        }
+      },
+      "next_nodes": [
+        "step4_cash_advance_partial_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6828,
+        "output_tokens": 231,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_cash_advance_partial_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T20:04:55.038964+00:00",
+      "completed_at": "2026-08-20T20:05:03.291416+00:00",
+      "result": {
+        "summary": "Referred the CAD 75.00 ATM CASH ADVANCE dispute (Alex Morgan, card ending 4407) to the Cash Advance Disputes/Partial or No Funds Received procedure (CCE0004) as required by Step 4 policy. The referral action was executed successfully and this dispute path is now closed/terminal per policy.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type: cash_advance_partial",
+          "runtime_state.transaction_merchant: ATM CASH ADVANCE",
+          "runtime_state.transaction_amount: 75.0",
+          "tool_result: end_with_execute_policy_action action_id=refer_cash_advance_cce0004 completed=true"
+        ],
+        "reason_codes": [
+          "cash_advance_partial_no_funds",
+          "referred_to_cce0004",
+          "policy_path_terminal"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 9897,
+        "output_tokens": 503,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

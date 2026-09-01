@@ -1,0 +1,198 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_210249",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T21:02:49.213491Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:02:49.476172+00:00",
+      "completed_at": "2026-08-20T21:03:00.868432+00:00",
+      "result": {
+        "summary": "Customer context confirms the caller is the authenticated Primary account holder on a Canadian Consumer Debit Mastercard. Per Step 1 of JA0628, Primary callers proceed directly to Step 2 (Review Account).",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Debit Mastercard, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Debit Mastercard",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9078,
+        "output_tokens": 361,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:03:00.925997+00:00",
+      "completed_at": "2026-08-20T21:03:09.515866+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 for merchant credits related to the unrecognized transaction on the customer's Debit Mastercard ending 4407. No full or partial merchant credits were found, so there is nothing to resolve the dispute at this step. Proceeding to Step 3 (Review Transaction).",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8061,
+        "output_tokens": 290,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T21:03:09.565861+00:00",
+      "completed_at": "2026-08-20T21:03:28.356917+00:00",
+      "result": {
+        "summary": "Customer, an authenticated Primary caller on a Canadian Consumer Debit Mastercard (ending 4407), reports an unrecognized purchase — a potential fraud scenario. Per Step 3 policy note, any potential fraud call on a Debit Mastercard must be transferred back to Everyday Banking (personal/Canadian Consumer product) rather than continuing through the dispute intake steps. No transaction dispute processing occurs in this channel; the call should be transferred now.",
+        "outcome": "debit_mastercard_fraud_transfer_end",
+        "evidence_refs": [
+          "conversation: 'I do not recognize a purchase on my Debit Mastercard.'",
+          "runtime_state.card_product = Debit Mastercard",
+          "runtime_state.jurisdiction = Canadian Consumer",
+          "node_result.step_1",
+          "node_result.step_2"
+        ],
+        "reason_codes": [
+          "debit_mastercard_potential_fraud",
+          "transfer_required_per_step3_note"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": false,
+          "mcc_code": "",
+          "mcc_description": "",
+          "transaction_id": "",
+          "transaction_merchant": "",
+          "transaction_amount": 0,
+          "transaction_date": "",
+          "transaction_status": "",
+          "transaction_system": "TSYS",
+          "transaction_type": "",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step3_debit_mastercard_fraud_transfer_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6580,
+        "output_tokens": 1661,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step3_debit_mastercard_fraud_transfer_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T21:03:28.414447+00:00",
+      "completed_at": "2026-08-20T21:03:37.738906+00:00",
+      "result": {
+        "summary": "Transferred the call back to Everyday Banking, since the customer's unrecognized purchase involves a Canadian Consumer Debit Mastercard (potential fraud on a personal debit product), per policy requiring such calls to be routed to Everyday Banking or Business Banking based on product.",
+        "evidence_refs": [
+          "runtime_state.card_product",
+          "runtime_state.jurisdiction",
+          "node_result.step_3",
+          "end_with_execute_policy_action result: action_id=transfer_debit_fraud_to_banking, completed=true"
+        ],
+        "reason_codes": [
+          "debit_mastercard_potential_fraud",
+          "transfer_required_per_step3_note",
+          "transfer_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 8918,
+        "output_tokens": 424,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

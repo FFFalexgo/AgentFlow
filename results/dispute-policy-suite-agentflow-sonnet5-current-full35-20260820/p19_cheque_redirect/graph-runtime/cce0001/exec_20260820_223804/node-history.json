@@ -1,0 +1,240 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_223804",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T22:38:04.586141Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:38:04.787207+00:00",
+      "completed_at": "2026-08-20T22:38:13.832428+00:00",
+      "result": {
+        "summary": "Caller identified as authenticated Primary account holder in Canadian jurisdiction; per JA0628 Authentication Process Matrix, Primary caller proceeds to Step 2 - Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context"
+        ],
+        "reason_codes": [
+          "primary_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9294,
+        "output_tokens": 264,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:38:13.859833+00:00",
+      "completed_at": "2026-08-20T22:38:21.891311+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 and NSTL/NTXD equivalents via merchant credit check for the CAD 75.00 CREDIT CARD CHEQUE transaction dispute. No full or partial merchant credits were found, so the situation is not resolved via credits. Proceeding to Step 3 for transaction review.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8110,
+        "output_tokens": 248,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:38:21.934339+00:00",
+      "completed_at": "2026-08-20T22:38:36.782162+00:00",
+      "result": {
+        "summary": "Customer wishes to dispute the CAD 75.00 CREDIT CARD CHEQUE transaction posted June 15, 2026. This is a Credit Card (Mastercard) product, not a Debit Mastercard, so no fraud transfer is required. Since the customer still wishes to dispute the transaction, proceeding to Step 4 for disputability review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions",
+          "runtime_state.card_product",
+          "runtime_state.card_network",
+          "node_result.step_2"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p19_cheque_redirect",
+          "transaction_merchant": "CREDIT CARD CHEQUE",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "cheque",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 20559,
+        "output_tokens": 591,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:38:36.830162+00:00",
+      "completed_at": "2026-08-20T22:38:42.088196+00:00",
+      "result": {
+        "summary": "The disputed transaction is a CREDIT CARD CHEQUE (CAD 75.00) on a Mastercard credit card. Per the Step 4 table, cheque transactions are referred to the Web IR - Cheque Retrieval procedure (CCE0075); this does not apply to BMO Visa products, and this is a Mastercard, so the cheque route applies.",
+        "outcome": "cheque",
+        "evidence_refs": [
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "runtime_state.card_network",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "cheque_transaction"
+        ],
+        "state_updates": {
+          "transaction_type": "cheque"
+        }
+      },
+      "next_nodes": [
+        "step4_cheque_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6523,
+        "output_tokens": 297,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_cheque_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T22:38:42.138178+00:00",
+      "completed_at": "2026-08-20T22:38:49.116785+00:00",
+      "result": {
+        "summary": "The disputed CAD 75.00 CREDIT CARD CHEQUE transaction has been referred per the Web IR - Cheque Retrieval procedure (CCE0075), as required for cheque-type transactions on this Mastercard credit card. This closes out the Step 4 process; the referral action has been executed and confirmed.",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.transaction_type",
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_amount",
+          "runtime_state.card_network"
+        ],
+        "reason_codes": [
+          "cheque_transaction",
+          "referral_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 9229,
+        "output_tokens": 378,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

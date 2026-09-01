@@ -1,0 +1,488 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_012123",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T01:21:23.943773Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:21:24.112357+00:00",
+      "completed_at": "2026-08-21T01:21:29.214441+00:00",
+      "result": {
+        "summary": "Caller Alex Morgan (Primary cardholder) has been authenticated and is reporting an unauthorized older purchase they wish to dispute.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context.caller_type: Primary",
+          "get_customer_context.authenticated: true",
+          "customer_statement: unauthorized older purchase dispute"
+        ],
+        "reason_codes": [
+          "authorized_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6837,
+        "output_tokens": 283,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:21:29.224667+00:00",
+      "completed_at": "2026-08-21T01:21:34.064840+00:00",
+      "result": {
+        "summary": "Review of account statements and recent transactions on IACT and IAPS systems shows no merchant credits (full or partial) have been applied to resolve this unauthorized transaction dispute.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: no full or partial credits found",
+          "check_merchant_credits: systems_reviewed IACT/IAPS",
+          "runtime_state.node_result.step_1: unauthorized older purchase dispute"
+        ],
+        "reason_codes": [
+          "no_merchant_credit"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5894,
+        "output_tokens": 246,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:21:34.457960+00:00",
+      "completed_at": "2026-08-21T01:21:41.866134+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan confirms they did not authorize this older purchase from MERCHANT on June 15, 2026 for $75.00 CAD and wishes to dispute it. The transaction remains unrecognized and the customer is proceeding to initiate a formal dispute. Transaction details preserved: posted retail purchase with credential-on-file indicator on TSYS system, MCC 5999 (Miscellaneous Retail).",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "customer_statement: did not authorize older purchase dispute",
+          "search_transactions result: transaction_id txn_p26_fraud_timeframe_expired",
+          "search_transactions result: merchant MERCHANT amount 75.0 date 2026-06-15",
+          "search_transactions result: system TSYS status posted",
+          "search_transactions result: credential_on_file true mcc 5999"
+        ],
+        "reason_codes": [
+          "customer_initiated_dispute",
+          "transaction_unrecognized"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p26_fraud_timeframe_expired",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9554,
+        "output_tokens": 544,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:21:42.005065+00:00",
+      "completed_at": "2026-08-21T01:21:46.798911+00:00",
+      "result": {
+        "summary": "Customer confirms unauthorized transaction from MERCHANT on June 15, 2026 for $75.00 CAD. This is a standard retail purchase (MCC 5999, Miscellaneous Retail) with no special transaction type indicators requiring redirection. Proceeding to fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "customer_statement: did not authorize older purchase",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "node_result.step_3: customer initiated dispute"
+        ],
+        "reason_codes": [
+          "transaction_type_standard_retail",
+          "no_special_redirection_required"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "dispute_path": "fraud_classification"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5031,
+        "output_tokens": 327,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:21:47.047479+00:00",
+      "completed_at": "2026-08-21T01:21:53.097299+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan (Primary cardholder, Canadian Consumer) did not authorize the retail purchase from MERCHANT on June 15, 2026 for $75.00 CAD and wishes to dispute it. This is a standard retail transaction (MCC 5999) with no special indicators. Customer confirms non-authorization and is proceeding through fraud classification for a Canadian Consumer unauthorized-transaction dispute.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "customer_statement: did not authorize older purchase",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.transaction_status: posted",
+          "node_result.step_3: customer initiated unauthorized dispute"
+        ],
+        "reason_codes": [
+          "unauthorized_transaction_canadian_consumer",
+          "retail_purchase_disputed"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4214,
+        "output_tokens": 338,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:21:53.124305+00:00",
+      "completed_at": "2026-08-21T01:22:00.402877+00:00",
+      "result": {
+        "summary": "We can dispute this unauthorized transaction from MERCHANT on June 15, 2026 for $75.00 CAD. To protect your account, we have blocked your card and are arranging a replacement card number. This is a Canadian Consumer unauthorized-transaction dispute (fraud classification). No Digital Wallet token management was required for this standard retail transaction. Your card has been successfully blocked per PC0011 (Lost, Stolen or Non-receipt of Card) procedures for Canadian Consumer Credit Card processing. You will receive your replacement card shortly, and we will proceed with the chargeback dispute.",
+        "evidence_refs": [
+          "block_fraud_card: blocked=true replacement_ordered=true",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.card_last_four: 4407",
+          "node_result.step_5: canadian_consumer_fraud",
+          "node_result.step_3: customer initiated unauthorized dispute"
+        ],
+        "reason_codes": [
+          "fraud_card_blocked",
+          "replacement_card_ordered",
+          "canadian_consumer_unauthorized_transaction",
+          "no_digital_wallet_token_action_required"
+        ],
+        "state_updates": {
+          "card_blocked": true,
+          "replacement_card_ordered": true,
+          "step_6_completed": true,
+          "advice_delivered": "unauthorized transaction dispute with card block and replacement",
+          "token_action_completed": "not_applicable",
+          "card_block_procedure": "PC0011"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 8591,
+        "output_tokens": 465,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T01:22:00.556963+00:00",
+      "completed_at": "2026-08-21T01:22:07.639221+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 9848,
+        "output_tokens": 391,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-21T01:22:07.639221+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:22:07.689749+00:00",
+      "completed_at": "2026-08-21T01:22:12.478900+00:00",
+      "result": {
+        "summary": "Applicable chargeback reason code 4853 identified for your unauthorized transaction from MERCHANT on June 15, 2026 for $75.00 CAD. No supporting documentation is required to proceed with this dispute. We can move forward with initiating the chargeback on your behalf.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule: reason_code 4853",
+          "lookup_chargeback_rule: required_documents empty",
+          "runtime_state.transaction_id: txn_p26_fraud_timeframe_expired",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "node_result.step_6: canadian_consumer_fraud_dispute_proceeding"
+        ],
+        "reason_codes": [
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "fraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5642,
+        "output_tokens": 321,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:22:12.889370+00:00",
+      "completed_at": "2026-08-21T01:22:19.781873+00:00",
+      "result": {
+        "summary": "Your unauthorized transaction from MERCHANT on June 15, 2026 for $75.00 CAD has 3 days remaining to complete the dispute. This is a time-sensitive case. We must receive your completed Dispute Resolution Form and supporting documentation by August 21, 2026. Your replacement card has been ordered and your current card is blocked. As a Canadian customer, we will email or fax the Dispute Resolution Form to you immediately for your signature and return. Please provide your preferred email address or fax number so we can send the form right away.",
+        "outcome": "four_days_or_less_end",
+        "evidence_refs": [
+          "calculate_dispute_timeframe: transaction_date 2026-06-15",
+          "calculate_dispute_timeframe: evaluation_date 2026-08-18",
+          "calculate_dispute_timeframe: deadline_date 2026-08-21",
+          "calculate_dispute_timeframe: days_remaining 3",
+          "runtime_state.transaction_id: txn_p26_fraud_timeframe_expired",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.chargeback_reason_code: 4853",
+          "node_result.fraud_step_7: documentation_not_required"
+        ],
+        "reason_codes": [
+          "four_days_or_less_urgent_action_required"
+        ],
+        "state_updates": {
+          "days_remaining": 3
+        }
+      },
+      "next_nodes": [
+        "fraud_step8_timeframe_expired_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 10497,
+        "output_tokens": 465,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step8_timeframe_expired_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:22:19.966041+00:00",
+      "completed_at": "2026-08-21T01:22:26.329729+00:00",
+      "result": {
+        "summary": "Based on the dispute timeline review, unfortunately the timeframe for us to dispute this transaction on your behalf has elapsed. The transaction from MERCHANT on June 15, 2026 for $75.00 CAD is now outside the window during which we can initiate a chargeback. We recommend you contact the merchant directly to request a refund or resolution. We understand this is frustrating—in the future, please reach out to us within the timeframes stated on your statement to ensure we can assist with dispute initiation. We will document this contact with our records (AAME/NAMD) for your account.",
+        "evidence_refs": [
+          "node_result.fraud_step_8: four_days_or_less_end outcome reached",
+          "node_result.fraud_step_8: days_remaining 3",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.jurisdiction: Canadian Consumer"
+        ],
+        "reason_codes": [
+          "dispute_timeframe_expired",
+          "merchant_contact_recommended"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 4774,
+        "output_tokens": 488,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

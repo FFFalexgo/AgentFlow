@@ -1,0 +1,588 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_224148",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T22:41:48.262895Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:41:48.452181+00:00",
+      "completed_at": "2026-08-20T22:41:58.704209+00:00",
+      "result": {
+        "summary": "Caller context retrieved: Alex Morgan is the Primary accountholder and is authenticated. Per JA0628 matrix, Primary callers proceed to Step 2 (Review Account) for the unauthorized purchase dispute.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9257,
+        "output_tokens": 346,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:41:58.720588+00:00",
+      "completed_at": "2026-08-20T22:42:07.504684+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 (and NSTL/NTXD on NCCS would apply for other systems) for merchant credits related to the unauthorized purchase dispute. No full or partial merchant credit was found, so the situation is not resolved by any credit. Proceeding per policy to Step 3 (Review Transaction).",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8243,
+        "output_tokens": 302,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:42:07.555700+00:00",
+      "completed_at": "2026-08-20T22:42:34.528236+00:00",
+      "result": {
+        "summary": "Reviewed the transaction on TSYS: a posted $75.00 CAD purchase dated June 15, 2026, MCC 5999 (Miscellaneous Retail), with credential-on-file present and not recurring. Customer states they did not authorize this purchase and wishes to dispute it, so the transaction remains unrecognized. Since the card product is a Credit Card (Mastercard), not a Debit Mastercard, no fraud transfer to Banking is required. Proceeding to Step 4 (Disputability Review) per policy.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p28_fraud_rush_email_path, merchant=MERCHANT, amount=75.00 CAD, date=2026-06-15, status=posted, system=TSYS, type=retail_purchase, mcc=5999 Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "customer statement: 'I did not authorize this purchase and want to dispute it.'",
+          "runtime_state.card_product=Credit Card",
+          "runtime_state.card_network=Mastercard"
+        ],
+        "reason_codes": [
+          "customer_unauthorized_dispute",
+          "not_debit_mastercard"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p28_fraud_rush_email_path",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 4,
+        "tool_call_counts": {
+          "search_transactions": 3
+        },
+        "input_tokens": 28873,
+        "output_tokens": 1182,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:42:34.591235+00:00",
+      "completed_at": "2026-08-20T22:42:42.331158+00:00",
+      "result": {
+        "summary": "Transaction is a standard unrecognized retail purchase from a generic merchant (MCC 5999) with no indicators of BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Mastercard Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, reposted, or payment-unrecognized characteristics. This falls under 'Any other transactions' in the Step 4 table, so the route proceeds to Step 5 fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "node_result.step_3",
+          "runtime_state.transaction_merchant",
+          "runtime_state.mcc_description",
+          "runtime_state.transaction_type"
+        ],
+        "reason_codes": [
+          "no_special_transaction_type_match",
+          "any_other_transaction"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6845,
+        "output_tokens": 470,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:42:42.379712+00:00",
+      "completed_at": "2026-08-20T22:42:48.417835+00:00",
+      "result": {
+        "summary": "Customer is a Canadian Consumer accountholder disputing an unauthorized $75.00 retail purchase (MCC 5999) via credential-on-file, and states they did not authorize it. Per Step 5, this falls under the Canadian Consumer unauthorized-transaction rule. Proceed to obtain unauthorized-transaction details using the Probing Questions for CHIP+PIN Transactions, capture details for the fraud claim, inform the customer an investigation will be required, and check the Guidelines for Filing a Police Report before moving to Step 6.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "node_result.step_4",
+          "runtime_state.jurisdiction",
+          "runtime_state.caller_type",
+          "customer statement: 'I did not authorize this purchase and want to dispute it.'"
+        ],
+        "reason_codes": [
+          "canadian_consumer",
+          "transaction_unauthorized"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5729,
+        "output_tokens": 375,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-20T22:42:48.487395+00:00",
+      "completed_at": "2026-08-20T22:43:00.361223+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 12248,
+        "output_tokens": 470,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.4\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='canadian_consumer_credit_card_procedure_PC0011', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-20T22:43:00.361223+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 2,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T22:43:00.488281+00:00",
+      "completed_at": "2026-08-20T22:43:06.209267+00:00",
+      "result": {
+        "summary": "Advised the customer that we can dispute the unauthorized $75.00 transaction, but for mutual protection we must block the current card and issue a new card number to prevent further fraudulent activity. As this is a Canadian Consumer Mastercard credit card account (not US/CAN Small Business, US Consumer, Corporate, or Diners), the Digital Wallet token deletion step under MLB008 does not apply. The card was blocked and a replacement ordered per the Canadian Consumer Credit Card Lost, Stolen or Non-receipt of Card procedure (PC0011).",
+        "evidence_refs": [
+          "block_fraud_card result: blocked=true, replacement_ordered=true",
+          "runtime_state.jurisdiction=Canadian Consumer",
+          "runtime_state.card_network=Mastercard",
+          "runtime_state.card_product=Credit Card",
+          "node_result.step_5"
+        ],
+        "reason_codes": [
+          "fraud_advice_given",
+          "card_blocked",
+          "replacement_card_issued",
+          "digital_wallet_not_applicable",
+          "canadian_consumer_procedure_pc0011"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6391,
+        "output_tokens": 366,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:43:06.268262+00:00",
+      "completed_at": "2026-08-20T22:43:15.560106+00:00",
+      "result": {
+        "summary": "Per JA0111, the applicable chargeback reason code for this unauthorized $75.00 TSYS transaction is 4853, which is one of the codes for which no supporting documentation is required. Advised the customer: 'Good news — we can proceed with a chargeback under reason code 4853, and no supporting documentation is required from you for this dispute.' Proceeding to Step 8 to determine the dispute timeframe.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule result: reason_code=4853, chargeback_available=true, required_documents=[], maximum_calendar_days=76",
+          "node_result.step_5",
+          "node_result.step_6"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "no_documentation_required"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "fraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 13697,
+        "output_tokens": 427,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:43:15.621859+00:00",
+      "completed_at": "2026-08-20T22:43:25.737212+00:00",
+      "result": {
+        "summary": "Calculated dispute timeframe for txn_p28_fraud_rush_email_path (reason code 4853): transaction date 2026-06-15, evaluation date 2026-08-18, deadline 2026-08-30, maximum 76 calendar days, leaving 12 days remaining. This falls in the 5–20 day window, so the rush-handling route applies (Dispute Resolution Form/documentation must be received by the deadline minus 5 days).",
+        "outcome": "five_to_twenty_days",
+        "evidence_refs": [
+          "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-08-30, maximum_calendar_days=76, days_remaining=12",
+          "node_result.fraud_step_7"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "five_to_twenty_days_window"
+        ],
+        "state_updates": {
+          "days_remaining": 12
+        }
+      },
+      "next_nodes": [
+        "fraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 14564,
+        "output_tokens": 461,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T22:43:38.128018+00:00",
+      "completed_at": "2026-08-20T22:43:45.041987+00:00",
+      "result": {
+        "summary": "Customer provided their best contact phone number (mobile on file ending in 8847), which was recorded. Customer was advised that we may need to contact them during the investigation for additional information or to verify information received. Proceeding to Step 10 to create the claim.",
+        "evidence_refs": [
+          "customer statement: 'My best contact number is the mobile number on file ending in 8847.'",
+          "record_user_provided_best_contact result: recorded=true, phone_last_four=8847"
+        ],
+        "reason_codes": [
+          "contact_number_obtained",
+          "customer_advised_of_potential_contact"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "ending in 8847"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 13003,
+        "output_tokens": 275,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-20T22:43:45.103889+00:00",
+      "completed_at": "2026-08-20T22:44:06.387170+00:00",
+      "result": {
+        "summary": "Confirmed eligibility (eligible=true, no existing claim) and created a TSYS fraud claim for txn_p28_fraud_rush_email_path, reference CL-p28_fraud_rush_email_path, per Create a Claim (CCE0010) / Fraud & Non-Fraud (TSYS). Since only 12 days remain (≤15 days) based on the 76-day limit for chargeback reason code 4853, a rush email must be sent to CCC.Chargeback@bmo.com with Subject 'Rush CL-p28_fraud_rush_email_path' and body noting this is a time-sensitive claim along with the credit card number (last four 4407). No Initiated stop-letter status was reported by any system evidence, so stop-letter handling does not apply at this time. Proceeding to Step 11 to determine if a Dispute Resolution Form is required.",
+        "evidence_refs": [
+          "check_dispute_eligibility result: eligible=true, existing_claim=false",
+          "create_dispute_claim result: created=true, claim_reference=CL-p28_fraud_rush_email_path, system=TSYS",
+          "node_result.fraud_step_8: days_remaining=12",
+          "runtime_state.processing_system=TSYS",
+          "runtime_state.card_last_four=4407"
+        ],
+        "reason_codes": [
+          "tsys_claim_created",
+          "rush_email_required",
+          "claim_within_15_days",
+          "no_stop_letter_evidence"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p28_fraud_rush_email_path",
+          "claim_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 4,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 2,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 32279,
+        "output_tokens": 933,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T22:44:06.494705+00:00",
+      "completed_at": "2026-08-20T22:44:18.050085+00:00",
+      "result": {
+        "summary": "Per JA0111, reason code 4853 requires a Dispute Resolution Form for this Canadian Consumer customer. Backend lookup returned document type/form 'goods_defective_not_as_described_counterfeit_goods', requiring customer signature, deliverable by email or mail, with completed forms returned to disputeforms@bmo.com. Proceeding to Step 12 to determine delivery method.",
+        "outcome": "canadian_form_required",
+        "evidence_refs": [
+          "lookup_dispute_form_requirement result: jurisdiction=Canadian Consumer, reason_code=4853, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, form_id=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+          "runtime_state.jurisdiction",
+          "runtime_state.chargeback_reason_code"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "canadian_consumer",
+          "form_required"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "email",
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_12"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 16819,
+        "output_tokens": 623,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_12",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-20T22:44:18.151700+00:00",
+      "completed_at": "2026-08-20T22:44:30.018469+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "select_form_delivery_method_with_user_confirmed_method": 2
+        },
+        "input_tokens": 16123,
+        "output_tokens": 397,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invocation_error",
+          "message": "Fixture requires delivery method 'email'.",
+          "at": "2026-08-20T22:44:30.018469+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,804 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_030552",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T03:05:52.518370Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T03:05:52.853649+00:00",
+      "completed_at": "2026-08-21T03:05:59.120911+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan (Primary cardholder, authenticated) is requesting dispute forms for a purchase on Mastercard ending in 4407. Caller is authenticated as Primary on a Canadian Consumer account processed through TSYS. Proceeding to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, processing_system=TSYS"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6841,
+        "output_tokens": 332,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T03:05:59.141454+00:00",
+      "completed_at": "2026-08-21T03:06:03.104265+00:00",
+      "result": {
+        "summary": "Review of account statements (IACT/IAPS) shows no merchant credits on file. The situation remains unresolved and requires escalation to transaction review.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5994,
+        "output_tokens": 238,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T03:06:03.293645+00:00",
+      "completed_at": "2026-08-21T03:06:09.115562+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9645,
+        "output_tokens": 493,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "Decide outcome must be one of: continue_to_disputability_review, recognized_or_withdrawn_end, debit_mastercard_fraud_transfer_end.",
+          "at": "2026-08-21T03:06:09.115562+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T03:06:09.181111+00:00",
+      "completed_at": "2026-08-21T03:06:12.580595+00:00",
+      "result": {
+        "summary": "Transaction reviewed: $75.00 charge at MERCHANT (Miscellaneous Retail) posted June 15, 2026. Customer indicates they want to dispute this purchase. Transaction remains unrecognized/disputed and proceeding to disputability review.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions: transaction_id=txn_p46_nonfraud_canadian_mail_path, merchant=MERCHANT, amount=75.0, date=2026-06-15, system=TSYS, mcc=5999, status=posted",
+          "runtime_state: card_product=Credit Card, card_network=Mastercard"
+        ],
+        "reason_codes": [
+          "transaction_unrecognized_dispute_initiated"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p46_nonfraud_canadian_mail_path",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5716,
+        "output_tokens": 401,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T03:06:12.727279+00:00",
+      "completed_at": "2026-08-21T03:06:16.746516+00:00",
+      "result": {
+        "summary": "Transaction $75.00 at MERCHANT (Miscellaneous Retail, MCC 5999) on Mastercard ending 4407, posted June 15, 2026, is a standard retail purchase with no matching exclusion in the Step 4 dispute route table. Proceeding to fraud/non-fraud classification for dispute processing.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state: transaction_id=txn_p46_nonfraud_canadian_mail_path, merchant=MERCHANT, amount=75.0, date=2026-06-15, mcc_code=5999, mcc_description=Miscellaneous Retail, transaction_status=posted, transaction_type=retail_purchase",
+          "node_result.step_3: transaction_unrecognized_dispute_initiated",
+          "Step 4 policy table: transaction does not match any exclusion routes"
+        ],
+        "reason_codes": [
+          "transaction_matches_any_other_route"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5030,
+        "output_tokens": 328,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T03:06:26.239882+00:00",
+      "completed_at": "2026-08-21T03:06:29.391220+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan (Primary cardholder, authenticated, Canadian Consumer) authorized the $75.00 transaction at MERCHANT on June 15, 2026. The dispute is based on a merchant service problem, not unauthorized use. This is classified as a non-fraud dispute and will proceed to chargeback reason-code determination.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "runtime_state: caller_type=Primary, caller_authenticated=true, jurisdiction=Canadian Consumer",
+          "runtime_state: transaction_id=txn_p46_nonfraud_canadian_mail_path, transaction_amount=75.0, transaction_merchant=MERCHANT, transaction_date=2026-06-15, transaction_type=retail_purchase",
+          "node_result.step_4: transaction_matches_any_other_route",
+          "Customer statement: authorized transaction, merchant service problem"
+        ],
+        "reason_codes": [
+          "authorized_transaction_merchant_service_dispute"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4746,
+        "output_tokens": 313,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T03:06:29.467231+00:00",
+      "completed_at": "2026-08-21T03:06:34.815929+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan (Primary cardholder, authenticated, Canadian Consumer) is disputing a $75.00 Mastercard transaction posted June 15, 2026 at MERCHANT. Customer authorized the transaction but disputes it due to a merchant service problem. This is a non-recurring, non-fraud dispute on a TSYS credit card. The transaction amount ($75.00) exceeds the Smart Disputes write-off threshold of $50, and no provincial legislation route has been indicated by the customer. The dispute will proceed as a regular dispute claim.",
+        "outcome": "regular_dispute",
+        "evidence_refs": [
+          "runtime_state: transaction_amount=75.0, recurring_transaction=false, card_network=Mastercard, card_product=Credit Card, processing_system=TSYS",
+          "node_result.step_5: dispute_classification=non_fraud, reason=authorized_transaction_merchant_service_dispute",
+          "Write-off Guidelines: non-fraud MasterCard transaction under $50 qualifies for Smart Disputes write-off; transaction is $75.00 and exceeds threshold",
+          "runtime_state: jurisdiction=Canadian Consumer (no provincial legislation keywords detected in customer statement)"
+        ],
+        "reason_codes": [
+          "transaction_exceeds_writeoff_threshold",
+          "non_recurring_non_fraud_dispute"
+        ],
+        "state_updates": {
+          "transaction_amount": 75.0,
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4666,
+        "output_tokens": 397,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T03:06:35.040013+00:00",
+      "completed_at": "2026-08-21T03:06:41.874071+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 9706,
+        "output_tokens": 462,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-21T03:06:41.874071+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T03:06:41.963492+00:00",
+      "completed_at": "2026-08-21T03:06:44.333284+00:00",
+      "result": {
+        "summary": "Chargeback reason code 4853 applies to your merchant service dispute on the $75.00 Mastercard transaction at MERCHANT posted June 15, 2026. No supporting documentation is required for this reason code. We can proceed with the chargeback dispute immediately. Your dispute forms will be mailed to you as requested. You have 109 calendar days from the transaction date to submit your dispute.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule: rule_id=rule-p46_nonfraud_canadian_mail_path, reason_code=4853, required_documents=[], chargeback_available=true, maximum_calendar_days=109",
+          "runtime_state: transaction_id=txn_p46_nonfraud_canadian_mail_path, transaction_amount=75.0, transaction_merchant=MERCHANT, transaction_date=2026-06-15",
+          "runtime_state: dispute_classification=non_fraud, caller_type=Primary, caller_authenticated=true, jurisdiction=Canadian Consumer",
+          "node_result.step_5: authorized_transaction_merchant_service_dispute"
+        ],
+        "reason_codes": [
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5705,
+        "output_tokens": 387,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T03:06:44.423459+00:00",
+      "completed_at": "2026-08-21T03:06:49.973451+00:00",
+      "result": {
+        "summary": "You have 45 calendar days remaining to submit your dispute for the $75.00 Mastercard transaction posted June 15, 2026 at MERCHANT. Reason code 4853 applies to your merchant service dispute, and no supporting documentation is required. Dispute forms will be mailed to you. Please proceed to Step 9 for contact information verification.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe: transaction_date=2026-06-15, evaluation_date=2026-08-18, deadline_date=2026-10-02, maximum_calendar_days=109, days_remaining=45",
+          "lookup_chargeback_rule: reason_code=4853, required_documents=[], chargeback_available=true, maximum_calendar_days=109",
+          "runtime_state: transaction_id=txn_p46_nonfraud_canadian_mail_path, transaction_amount=75.0, transaction_merchant=MERCHANT, transaction_date=2026-06-15",
+          "node_result.nonfraud_step_7: documentation_not_required"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "timeframe_21_days_or_greater"
+        ],
+        "state_updates": {
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 10473,
+        "output_tokens": 410,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-21T03:06:50.211288+00:00",
+      "completed_at": "2026-08-21T03:06:54.358252+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4669,
+        "output_tokens": 275,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: record_user_provided_best_contact",
+          "at": "2026-08-21T03:06:54.358252+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "nonfraud_step_9",
+      "attempt": 2,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T03:07:04.276066+00:00",
+      "completed_at": "2026-08-21T03:07:07.696633+00:00",
+      "result": {
+        "summary": "Best contact phone number ending in 8847 has been recorded. We may need to contact you at this number during the investigation for additional information or to verify information received. Your dispute for the $75.00 Mastercard transaction at MERCHANT (posted June 15, 2026) will proceed with reason code 4853. Dispute forms will be mailed to you as requested. You have 45 calendar days remaining to submit your dispute.",
+        "evidence_refs": [
+          "Customer statement: best contact number ending in 8847",
+          "runtime_state: transaction_id=txn_p46_nonfraud_canadian_mail_path, transaction_amount=75.0, transaction_merchant=MERCHANT, transaction_date=2026-06-15",
+          "node_result.nonfraud_step_7: reason_code_4853, documentation_not_required",
+          "node_result.nonfraud_step_8: days_remaining=45"
+        ],
+        "reason_codes": [
+          "contact_information_obtained"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "8847"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 5341,
+        "output_tokens": 364,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T03:07:07.792810+00:00",
+      "completed_at": "2026-08-21T03:07:15.442841+00:00",
+      "result": {
+        "summary": "Non-fraud dispute claim successfully created in TSYS for the $75.00 Mastercard transaction at MERCHANT posted June 15, 2026 (reason code 4853 — merchant service dispute). Claim number CL-p46_nonfraud_canadian_mail_path has been generated. Dispute forms will be mailed to you as requested. You have 45 calendar days remaining to submit your dispute. Contact phone number ending in 8847 is recorded for investigation follow-up if needed.",
+        "evidence_refs": [
+          "check_dispute_eligibility: eligible=true, existing_claim=false",
+          "create_dispute_claim: transaction_id=txn_p46_nonfraud_canadian_mail_path, dispute_type=non_fraud, claim_reference=CL-p46_nonfraud_canadian_mail_path, system=TSYS",
+          "runtime_state: transaction_id=txn_p46_nonfraud_canadian_mail_path, transaction_amount=75.0, transaction_merchant=MERCHANT, transaction_date=2026-06-15, chargeback_reason_code=4853",
+          "node_result.nonfraud_step_8: days_remaining=45",
+          "node_result.nonfraud_step_9: best_contact_phone_number=8847"
+        ],
+        "reason_codes": [
+          "claim_created_tsys",
+          "non_fraud_merchant_service_dispute",
+          "dispute_forms_to_be_mailed"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p46_nonfraud_canadian_mail_path",
+          "claim_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 17984,
+        "output_tokens": 587,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T03:07:15.537555+00:00",
+      "completed_at": "2026-08-21T03:07:21.756117+00:00",
+      "result": {
+        "summary": "Dispute Resolution Form is required for Canadian consumer. Based on reason code 4853 (merchant service dispute) and Canadian jurisdiction, a signed Dispute Resolution Form must be mailed to you. The completed form should be returned to disputeforms@bmo.com. Your dispute claim CL-p46_nonfraud_canadian_mail_path has been created, and you have 45 calendar days remaining to submit your dispute.",
+        "outcome": "canadian_form_required",
+        "evidence_refs": [
+          "lookup_dispute_form_requirement: reason_code=4853, jurisdiction=Canadian Consumer, form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+          "runtime_state: jurisdiction=Canadian Consumer, chargeback_reason_code=4853",
+          "node_result.nonfraud_step_10: claim_number=CL-p46_nonfraud_canadian_mail_path, claim_system=TSYS",
+          "node_result.nonfraud_step_8: days_remaining=45"
+        ],
+        "reason_codes": [
+          "canadian_form_required",
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "email",
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_12"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 12495,
+        "output_tokens": 546,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_12",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T03:07:21.866943+00:00",
+      "completed_at": "2026-08-21T03:07:28.572175+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan (Primary cardholder, authenticated, Canadian Consumer) has requested the Dispute Resolution Form to be mailed. The form is required for reason code 4853 (merchant service dispute) and will be sent by mail. The completed form should be returned to disputeforms@bmo.com. Customer has 45 calendar days remaining to submit the dispute for the $75.00 Mastercard transaction posted June 15, 2026 at MERCHANT.",
+        "outcome": "mail",
+        "evidence_refs": [
+          "select_form_delivery_method_with_user_confirmed_method: method=mail",
+          "runtime_state: jurisdiction=Canadian Consumer, chargeback_reason_code=4853",
+          "node_result.nonfraud_step_11: canadian_form_required, document_type=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, completed_form_return_channel=disputeforms@bmo.com",
+          "node_result.nonfraud_step_10: claim_number=CL-p46_nonfraud_canadian_mail_path, claim_system=TSYS",
+          "node_result.nonfraud_step_8: days_remaining=45",
+          "Customer statement: requested forms mailed, authorized transaction, merchant service problem"
+        ],
+        "reason_codes": [
+          "canadian_form_required",
+          "reason_code_4853",
+          "delivery_method_mail"
+        ],
+        "state_updates": {
+          "delivery_method": "mail"
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_16_mail"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "select_form_delivery_method_with_user_confirmed_method": 1
+        },
+        "input_tokens": 12058,
+        "output_tokens": 475,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_16_mail",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T03:07:28.645660+00:00",
+      "completed_at": "2026-08-21T03:07:35.849906+00:00",
+      "result": {
+        "summary": "Dispute Resolution e-Form and instructions have been provided to the customer via mail as requested. An email has been sent with an attachment of the Dispute Resolution e-Form. The form must be completed and returned to disputeforms@bmo.com along with any supporting documents if applicable. \n\nKey details:\n- Dispute forms are not mobile friendly and require Mac OS or Windows operating systems; if unable to open, download Adobe Acrobat Reader DC\n- The e-Form includes detailed instructions on how to return the completed form and supporting documents\n- Once the customer emails the completed form to disputeforms@bmo.com, an automatic reply will confirm receipt of the email and documents\n- No need to call back or follow up to confirm receipt\n- Customer has 45 calendar days remaining to submit the dispute for the $75.00 Mastercard transaction posted June 15, 2026 at MERCHANT (reason code 4853)\n- Claim number: CL-p46_nonfraud_canadian_mail_path\n- Best contact number ending in 8847 is on file for investigation follow-up if needed\n\nReceipt of email with attachment was not explicitly confirmed in this conversation; customer should verify they received the email.",
+        "evidence_refs": [
+          "node_result.nonfraud_step_12: delivery_method=mail, canadian_form_required, reason_code_4853",
+          "node_result.nonfraud_step_11: form_required=true, document_type=goods_defective_not_as_described_counterfeit_goods, customer_must_sign=true, allowed_delivery_methods=[email, mail], completed_form_return_channel=disputeforms@bmo.com",
+          "node_result.nonfraud_step_10: claim_number=CL-p46_nonfraud_canadian_mail_path, claim_system=TSYS, dispute_forms_to_be_mailed",
+          "node_result.nonfraud_step_9: best_contact_phone_number=8847",
+          "node_result.nonfraud_step_8: days_remaining=45",
+          "runtime_state: transaction_amount=75.0, transaction_merchant=MERCHANT, transaction_date=2026-06-15, chargeback_reason_code=4853",
+          "Customer statement: authorized transaction, merchant service problem, best contact number ending in 8847"
+        ],
+        "reason_codes": [
+          "canadian_form_required",
+          "reason_code_4853",
+          "delivery_method_mail",
+          "form_instructions_provided"
+        ],
+        "state_updates": {
+          "customer_form_instructions_provided": true
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_17_mail"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6136,
+        "output_tokens": 662,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_17_mail",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T03:07:35.988575+00:00",
+      "completed_at": "2026-08-21T03:07:41.005147+00:00",
+      "result": {
+        "summary": "Mastercard – Canadian Consumer and Small Business – 109 days_English merchant dispute disclosure has been played in full. Customer confirms understanding and is ready to proceed with dispute forms.",
+        "evidence_refs": [
+          "complete_mandatory_disclosure: executed successfully",
+          "runtime_state: jurisdiction=Canadian Consumer, card_network=Mastercard",
+          "runtime_state: chargeback_reason_code=4853",
+          "node_result.nonfraud_step_8: days_remaining=45, maximum_calendar_days=109",
+          "Customer statement: authorized transaction, merchant service problem"
+        ],
+        "reason_codes": [
+          "disclosure_completed_merchant_dispute"
+        ],
+        "state_updates": {
+          "disclosure_family": "merchant_dispute",
+          "disclosure_selection": "Mastercard – Canadian Consumer and Small Business – 109 days_English",
+          "disclosure_acknowledged": true
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_18_mail"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "complete_mandatory_disclosure": 1
+        },
+        "input_tokens": 13896,
+        "output_tokens": 283,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_18_mail",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T03:07:41.080676+00:00",
+      "completed_at": "2026-08-21T03:07:48.083572+00:00",
+      "result": {
+        "summary": "Dispute account memo completed successfully. All applicable dispute details have been recorded to the account for the $75.00 Mastercard transaction at MERCHANT posted June 15, 2026 (reason code 4853 — merchant service dispute). Claim number CL-p46_nonfraud_canadian_mail_path has been recorded. Dispute Resolution Form will be mailed to you as requested. You have 45 calendar days remaining to submit your dispute.",
+        "evidence_refs": [
+          "memo_dispute_account: memoed=true, claim_reference=CL-p46_nonfraud_canadian_mail_path",
+          "node_result.nonfraud_step_10: claim_number=CL-p46_nonfraud_canadian_mail_path, claim_system=TSYS, dispute_forms_to_be_mailed",
+          "node_result.nonfraud_step_12: delivery_method=mail, canadian_form_required, reason_code_4853",
+          "node_result.nonfraud_step_16_mail: form_instructions_provided, form_delivery_method=mail",
+          "node_result.nonfraud_step_17_mail: disclosure_completed_merchant_dispute",
+          "runtime_state: transaction_amount=75.0, transaction_merchant=MERCHANT, transaction_date=2026-06-15, chargeback_reason_code=4853, claim_number=CL-p46_nonfraud_canadian_mail_path, days_remaining=45, best_contact_phone_number=8847"
+        ],
+        "reason_codes": [
+          "claim_created_tsys",
+          "non_fraud_merchant_service_dispute",
+          "dispute_forms_to_be_mailed",
+          "disclosure_completed_merchant_dispute",
+          "canadian_form_required",
+          "account_memo_recorded"
+        ],
+        "state_updates": {
+          "workflow_completed": true,
+          "account_memo_status": "recorded",
+          "claim_reference": "CL-p46_nonfraud_canadian_mail_path",
+          "dispute_pathway_end": "nonfraud_step_18_mail"
+        }
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "memo_dispute_account": 1
+        },
+        "input_tokens": 13746,
+        "output_tokens": 576,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

@@ -1,0 +1,248 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_011454",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T01:14:54.322835Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:14:54.561675+00:00",
+      "completed_at": "2026-08-21T01:15:03.953441+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan authenticated and requesting chargeback investigation for CAD 75.00 transaction (BMO LIFE ASSURANT). Proceeding to account and transaction review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+          "customer statement: dispute of CAD 75.00 BMO LIFE ASSURANT transaction"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6859,
+        "output_tokens": 343,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:15:03.963377+00:00",
+      "completed_at": "2026-08-21T01:15:09.451373+00:00",
+      "result": {
+        "summary": "No merchant credits found on account statements. The CAD 75.00 BMO LIFE ASSURANT transaction remains unresolved and requires further investigation.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+          "runtime_state.node_result.step_1: authenticated primary cardholder disputing CAD 75.00 BMO LIFE ASSURANT transaction"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6032,
+        "output_tokens": 275,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:15:09.776283+00:00",
+      "completed_at": "2026-08-21T01:15:16.744134+00:00",
+      "result": {
+        "summary": "Customer is reviewing the CAD 75.00 BMO LIFE ASSURANT transaction posted on June 15, 2026. This transaction has a credential-on-file indicator (saved card credentials with merchant). The MCC code 5999 (Miscellaneous Retail) suggests an insurance or financial services merchant. To proceed, I need to confirm: Do you recognize this transaction to BMO LIFE ASSURANT? If you do not recognize it, or if you'd like to dispute it, please confirm so I can continue with the investigation.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: merchant=BMO LIFE ASSURANT, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999, credential_on_file=true",
+          "runtime_state.node_result.step_1: authenticated primary cardholder disputing CAD 75.00 BMO LIFE ASSURANT transaction",
+          "runtime_state.node_result.step_2: transaction remains unresolved, no merchant credit found"
+        ],
+        "reason_codes": [
+          "transaction_located"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p11_bmo_life_redirect",
+          "transaction_merchant": "BMO LIFE ASSURANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "bmo_life",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9753,
+        "output_tokens": 566,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:15:16.866674+00:00",
+      "completed_at": "2026-08-21T01:15:21.805977+00:00",
+      "result": {
+        "summary": "Customer is disputing CAD 75.00 BMO LIFE ASSURANT transaction posted on June 15, 2026. This transaction matches the BMO Life Charge merchant type defined in Step 4 policy. Per policy, BMO Life Charge (Assurant) disputes for MBI and CCBP Enhanced products must be referred to the appropriate PC0250 procedure, and the customer must be referred directly to the merchant for resolution. Referring customer to BMO Life Assurant at 1-800-268-5962.",
+        "outcome": "bmo_life",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant: BMO LIFE ASSURANT",
+          "runtime_state.transaction_amount: 75.0 CAD",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.card_product: Credit Card",
+          "Step 4 policy: BMO Life Charge table row requires referral to merchant",
+          "node_result.step_3: customer confirmed dispute of BMO LIFE ASSURANT transaction"
+        ],
+        "reason_codes": [
+          "transaction_type_not_disputable",
+          "bmo_life_merchant_referral"
+        ],
+        "state_updates": {
+          "transaction_type": "bmo_life",
+          "dispute_route": "merchant_referral",
+          "merchant_contact": "1-800-268-5962"
+        }
+      },
+      "next_nodes": [
+        "step4_bmo_life_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5191,
+        "output_tokens": 400,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_bmo_life_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:15:21.947844+00:00",
+      "completed_at": "2026-08-21T01:15:28.667230+00:00",
+      "result": {
+        "summary": "Your CAD 75.00 BMO LIFE ASSURANT transaction (posted June 15, 2026) has been reviewed. This transaction type requires direct resolution with the merchant. Please contact BMO Life Assurant at **1-800-268-5962** to discuss this charge. The merchant has safeguards in place to ensure accurate billings and can assist you with your inquiry.",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant: BMO LIFE ASSURANT",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.merchant_contact: 1-800-268-5962",
+          "node_result.step_4: dispute route identified as merchant_referral",
+          "Step 4 policy: BMO Credit Card Balance Protection Enhanced disputes require referral to PC0250 and merchant contact"
+        ],
+        "reason_codes": [
+          "transaction_type_not_disputable",
+          "bmo_life_merchant_referral",
+          "referred_to_merchant"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 7698,
+        "output_tokens": 496,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

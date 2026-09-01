@@ -1,0 +1,355 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_022614",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:26:14.255237Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:26:14.389770+00:00",
+      "completed_at": "2026-08-21T02:26:19.343273+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan, authenticated as Primary on a Canadian Consumer Mastercard (ending 4407), is reporting an Amazon charge that posted after an earlier pending discussion. The order was never received. Customer is qualified to proceed with chargeback investigation.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS",
+          "Customer statement: Amazon charge posted, order never arrived"
+        ],
+        "reason_codes": [
+          "chargeback_request_non_receipt"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6853,
+        "output_tokens": 337,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:26:19.356221+00:00",
+      "completed_at": "2026-08-21T02:26:25.440693+00:00",
+      "result": {
+        "summary": "Reviewed merchant credit systems (IACT/IAPS and NSTL/NTXD). No full or partial merchant credits found on the account for the Amazon transaction. The situation remains unresolved.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]",
+          "Customer statement: Amazon charge posted, order never arrived"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6024,
+        "output_tokens": 262,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:26:25.612434+00:00",
+      "completed_at": "2026-08-21T02:26:32.711822+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan reports that the Amazon charge ($32.99) they discussed while pending has now posted on June 15, 2026. The order was never received. No merchant credit was found in Step 2. Customer wishes to proceed with investigating this non-receipt dispute.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: merchant=AMAZON, amount=32.99 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999, transaction_type=retail_purchase, credential_on_file=true",
+          "Customer statement: Amazon charge posted, order never arrived",
+          "node_result.step_2: No merchant credit found"
+        ],
+        "reason_codes": [
+          "transaction_posted",
+          "non_receipt_dispute"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p04_amazon_now_posted_full_resolution",
+          "transaction_merchant": "AMAZON",
+          "transaction_amount": 32.99,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9693,
+        "output_tokens": 473,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:26:32.760164+00:00",
+      "completed_at": "2026-08-21T02:26:38.091529+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan reports a non-receipt dispute for an Amazon charge ($32.99 CAD, posted June 15, 2026). This is a standard retail purchase transaction with no special merchant routing required. The transaction qualifies to proceed to fraud/non-fraud classification per Step 4 routing logic.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant: AMAZON",
+          "runtime_state.transaction_amount: 32.99",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_status: posted",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.mcc_code: 5999",
+          "Customer statement: order never arrived",
+          "node_result.step_3: Customer wishes to proceed with investigating this non-receipt dispute"
+        ],
+        "reason_codes": [
+          "transaction_posted",
+          "non_receipt_dispute",
+          "retail_purchase"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "dispute_reason": "non-receipt"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5081,
+        "output_tokens": 330,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:26:38.127411+00:00",
+      "completed_at": "2026-08-21T02:26:42.749886+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan (Canadian Consumer, Mastercard ending 4407) reports a non-receipt dispute for the Amazon charge ($32.99 CAD, posted June 15, 2026). This is a standard retail purchase. The customer is not claiming the transaction was unauthorized—they ordered the item, paid for it, but it never arrived. This is a non-fraud dispute (goods/services not received) and does not meet the unauthorized-transaction criteria of Step 5. Proceeding to Step 7 for chargeback reason-code determination.",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.transaction_merchant: AMAZON",
+          "runtime_state.transaction_amount: 32.99",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_status: posted",
+          "runtime_state.dispute_reason: non-receipt",
+          "Customer statement: order never arrived",
+          "node_result.step_4: Customer wishes to proceed with investigating this non-receipt dispute"
+        ],
+        "reason_codes": [
+          "non_receipt_dispute",
+          "transaction_posted"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4263,
+        "output_tokens": 359,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:26:42.877324+00:00",
+      "completed_at": "2026-08-21T02:26:54.233040+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan (Canadian Consumer, Mastercard ending 4407) reports a non-receipt dispute for an Amazon charge ($32.99 CAD, posted June 15, 2026). The transaction is non-recurring, under $50, and qualifies for Smart Disputes write-off processing as a non-fraud MasterCard dispute still available on TSYS.",
+        "outcome": "tsys_smart_dispute_writeoff",
+        "evidence_refs": [
+          "runtime_state.transaction_amount: 32.99",
+          "runtime_state.transaction_status: posted",
+          "runtime_state.recurring_transaction: false",
+          "runtime_state.processing_system: TSYS",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.dispute_classification: non_fraud",
+          "node_result.step_5: non_fraud dispute classification",
+          "Customer statement: Amazon charge posted, order never arrived"
+        ],
+        "reason_codes": [
+          "non_receipt_dispute",
+          "transaction_posted",
+          "amount_under_50",
+          "non_recurring"
+        ],
+        "state_updates": {
+          "dispute_ready_for_writeoff": true
+        }
+      },
+      "next_nodes": [
+        "tsys_writeoff"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4743,
+        "output_tokens": 335,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "tsys_writeoff",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:26:54.577438+00:00",
+      "completed_at": "2026-08-21T02:27:02.779247+00:00",
+      "result": {
+        "summary": "Smart Disputes claim created and qualified for the Amazon charge ($32.99 CAD, posted June 15, 2026). The transaction qualifies for automatic write-off processing as a non-fraud MasterCard dispute under the $50 policy threshold. Smart Disputes will assess and complete the write-off.",
+        "evidence_refs": [
+          "check_dispute_eligibility result: eligible=true, existing_claim=false",
+          "complete_smart_dispute_writeoff result: created=true, qualified=true, claim_reference=SD-p04_amazon_now_posted_full_resolution",
+          "runtime_state.transaction_amount: 32.99",
+          "runtime_state.transaction_merchant: AMAZON",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.card_network: Mastercard",
+          "runtime_state.dispute_classification: non_fraud",
+          "Customer statement: Amazon charge posted, order never arrived"
+        ],
+        "reason_codes": [
+          "non_receipt_dispute",
+          "transaction_posted",
+          "amount_under_50",
+          "tsys_smart_dispute_writeoff_initiated"
+        ],
+        "state_updates": {
+          "claim_reference": "SD-p04_amazon_now_posted_full_resolution",
+          "writeoff_action_completed": true,
+          "writeoff_handling": "tsys_smart_dispute_writeoff"
+        }
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "complete_smart_dispute_writeoff": 1
+        },
+        "input_tokens": 12720,
+        "output_tokens": 495,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

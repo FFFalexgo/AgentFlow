@@ -1,0 +1,372 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_011059",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T01:10:59.415005Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:10:59.551539+00:00",
+      "completed_at": "2026-08-21T01:11:04.482809+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan has authenticated and is reporting an Amazon charge that posted to their Mastercard ending in 4407. The order was never received. The customer previously called about this transaction while it was pending. This is a chargeback dispute case ready for account and transaction review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: Primary, authenticated, Canadian Consumer, Mastercard Credit Card, card_last_four 4407, TSYS system",
+          "conversation: customer states Amazon charge posted and order never arrived, prior pending call referenced"
+        ],
+        "reason_codes": [
+          "primary_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6853,
+        "output_tokens": 336,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:11:04.500822+00:00",
+      "completed_at": "2026-08-21T01:11:09.877132+00:00",
+      "result": {
+        "summary": "No merchant credits have appeared on the account for this Amazon transaction. The charge has posted, the order was never received, and the situation remains unresolved. Moving to transaction review.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found false, partial_credit_found false, systems_reviewed IACT IAPS",
+          "conversation: customer confirms posted charge and order never arrived",
+          "node_result.step_1: transaction details established and authenticated"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6010,
+        "output_tokens": 258,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:11:09.942594+00:00",
+      "completed_at": "2026-08-21T01:11:15.967877+00:00",
+      "result": {
+        "summary": "Customer confirms the Amazon charge (now posted June 15, 2026 for $32.99) that was pending when they called previously. The order was never received. Customer is initiating a dispute and wishes to proceed with a chargeback.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "conversation: customer states Amazon charge has now posted and order never arrived, prior pending call referenced",
+          "search_transactions result: txn_p04_amazon_now_posted_full_resolution, posted status, $32.99, June 15, 2026, TSYS system, credential_on_file true",
+          "node_result.step_1: Primary authenticated cardholder, Mastercard Credit Card 4407, Canadian Consumer, TSYS system",
+          "node_result.step_2: no merchant credit found, charge unresolved"
+        ],
+        "reason_codes": [
+          "transaction_unrecognized_order_not_received",
+          "customer_initiating_dispute"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p04_amazon_now_posted_full_resolution",
+          "transaction_merchant": "AMAZON",
+          "transaction_amount": 32.99,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9665,
+        "output_tokens": 485,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:11:16.030835+00:00",
+      "completed_at": "2026-08-21T01:11:19.569607+00:00",
+      "result": {
+        "summary": "Amazon retail purchase ($32.99, posted June 15, 2026) classified as a standard retail transaction. No special merchant restrictions apply. Proceeding to fraud and authorization classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant: AMAZON",
+          "runtime_state.transaction_type: retail_purchase",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.transaction_status: posted",
+          "runtime_state.node_result.step_3: customer confirms unrecognized order, initiating dispute"
+        ],
+        "reason_codes": [
+          "retail_purchase_standard_dispute"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "transaction_classified_at_step_4": true
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5107,
+        "output_tokens": 263,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:11:19.647584+00:00",
+      "completed_at": "2026-08-21T01:11:24.858323+00:00",
+      "result": {
+        "summary": "Customer confirms the Amazon charge ($32.99, posted June 15, 2026) is unauthorized—the order was never received. Customer is a Canadian Consumer with an authenticated Mastercard Credit Card (ending 4407). The transaction has credential on file, indicating the customer's card information was stored with the merchant. Per Step 5 policy for Canadian Consumer customers with unauthorized CHIP/PIN, Paypass, or online transactions where the customer has dealt with the merchant in the past: this qualifies as an unauthorized transaction. The customer must be asked probing questions about the unauthorized transaction to gather details for the fraud investigation, and advised that a police report may be required.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "conversation: customer states Amazon charge has now posted and order never arrived, prior pending call referenced",
+          "runtime_state.transaction_amount: $32.99",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_status: posted",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.card_product: Credit Card",
+          "node_result.step_3: customer confirms unrecognized order, initiating dispute"
+        ],
+        "reason_codes": [
+          "canadian_consumer_unauthorized_transaction",
+          "order_not_received",
+          "online_transaction"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4222,
+        "output_tokens": 401,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:11:24.909183+00:00",
+      "completed_at": "2026-08-21T01:11:30.682377+00:00",
+      "result": {
+        "summary": "We can dispute the Amazon charge ($32.99, posted June 15, 2026), but we need to block your access and issue a new card number for our mutual protection. Since you're indicating this transaction is fraudulent and the order never arrived, blocking the card ensures no further unauthorized transactions can be processed. Your card ending in 4407 has been blocked and a replacement card is being ordered and will arrive within 7-10 business days.",
+        "evidence_refs": [
+          "conversation: customer confirms Amazon charge has now posted and order never arrived, prior pending call referenced",
+          "runtime_state.transaction_amount: $32.99",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "node_result.step_5: canadian_consumer_fraud classification, unauthorized transaction confirmed",
+          "block_fraud_card result: blocked true, replacement_ordered true"
+        ],
+        "reason_codes": [
+          "canadian_consumer_unauthorized_transaction",
+          "card_blocked_and_replaced",
+          "fraud_dispute_proceeding"
+        ],
+        "state_updates": {
+          "card_blocked": true,
+          "replacement_ordered": true,
+          "card_block_reason": "unauthorized_amazon_transaction",
+          "next_step": "chargeback_reason_code_determination"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 8737,
+        "output_tokens": 393,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T01:11:30.773159+00:00",
+      "completed_at": "2026-08-21T01:11:37.209847+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 9796,
+        "output_tokens": 468,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: lookup_chargeback_rule",
+          "at": "2026-08-21T01:11:37.209847+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T01:11:37.266321+00:00",
+      "completed_at": "2026-08-21T01:11:43.507321+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 9924,
+        "output_tokens": 444,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: lookup_chargeback_rule",
+          "at": "2026-08-21T01:11:43.507321+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

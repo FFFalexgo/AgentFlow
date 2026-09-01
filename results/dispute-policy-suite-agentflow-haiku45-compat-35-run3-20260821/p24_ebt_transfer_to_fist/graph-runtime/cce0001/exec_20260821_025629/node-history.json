@@ -1,0 +1,279 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_025629",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:56:29.221796Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:56:29.431189+00:00",
+      "completed_at": "2026-08-21T02:56:34.583723+00:00",
+      "result": {
+        "summary": "Caller is the Primary cardholder on a Canadian Consumer Mastercard credit card and reports not recognizing an electronic balance transfer. Authenticated and ready to proceed with account review and dispute investigation.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, processing_system=TSYS"
+        ],
+        "reason_codes": [
+          "caller_authenticated_primary",
+          "dispute_initiated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6837,
+        "output_tokens": 324,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:56:34.708099+00:00",
+      "completed_at": "2026-08-21T02:56:39.067750+00:00",
+      "result": {
+        "summary": "I've reviewed your account statements on the TSYS systems (IACT and IAPS). No merchant credits were found that would resolve this unrecognized balance transfer transaction. We'll need to proceed with a detailed review of the transaction itself to investigate the disputed charge.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5974,
+        "output_tokens": 249,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:56:39.141195+00:00",
+      "completed_at": "2026-08-21T02:56:46.750240+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 4,
+        "tool_call_counts": {
+          "search_transactions": 3
+        },
+        "input_tokens": 19221,
+        "output_tokens": 151,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_call_limit",
+          "message": "'search_transactions' tool call limit reached: run limit exceeded (4/3 calls). Stop repeating the tool and use the evidence already collected. If required customer information is still missing, return missing_input and ask one specific question.",
+          "at": "2026-08-21T02:56:46.750240+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:57:13.758347+00:00",
+      "completed_at": "2026-08-21T02:57:17.835049+00:00",
+      "result": {
+        "summary": "The customer has confirmed they do not recognize the MERCHANT or the CAD 75.00 electronic balance transfer posted on June 15, 2026, and wishes to proceed with initiating a formal dispute. Transaction details have been reviewed and confirmed. Proceeding to disputability assessment.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p24_ebt_transfer_to_fist, amount=75.0, date=2026-06-15, merchant=MERCHANT, mcc=5999, credential_on_file=true, transaction_type=electronic_balance_transfer, status=posted, system=TSYS",
+          "customer statement: confirmed unrecognized transaction, wishes to proceed with formal dispute"
+        ],
+        "reason_codes": [
+          "customer_unrecognized_transaction",
+          "dispute_requested"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p24_ebt_transfer_to_fist",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "electronic_balance_transfer",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6428,
+        "output_tokens": 427,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:57:17.889298+00:00",
+      "completed_at": "2026-08-21T02:57:21.947159+00:00",
+      "result": {
+        "summary": "Electronic balance transfer of CAD 75.00 to MERCHANT on June 15, 2026, identified as unrecognized by authenticated primary cardholder. Per Step 4 policy, unrecognized electronic balance transfers require a warm transfer to FIST (Fraud Inbound Team) for investigation.",
+        "outcome": "ebt_transfer",
+        "evidence_refs": [
+          "runtime_state.transaction_type: electronic_balance_transfer",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "node_result.step_3: customer confirmed unrecognized transaction and wishes to proceed with formal dispute"
+        ],
+        "reason_codes": [
+          "ebt_unrecognized",
+          "requires_fist_transfer"
+        ],
+        "state_updates": {
+          "transaction_type": "electronic_balance_transfer",
+          "ebt_action": "warm_transfer_to_fist"
+        }
+      },
+      "next_nodes": [
+        "step4_ebt_transfer_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5111,
+        "output_tokens": 325,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_ebt_transfer_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:57:21.984675+00:00",
+      "completed_at": "2026-08-21T02:57:28.928533+00:00",
+      "result": {
+        "summary": "Warm transfer to FIST (Fraud Inbound Team) completed for investigation of unrecognized electronic balance transfer of CAD 75.00 to MERCHANT on June 15, 2026. FIST will contact you to proceed with the fraud investigation and formal dispute.",
+        "evidence_refs": [
+          "runtime_state.transaction_type: electronic_balance_transfer",
+          "runtime_state.transaction_amount: 75.0",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.transaction_merchant: MERCHANT",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "node_result.step_3: customer confirmed unrecognized transaction and wishes to proceed with formal dispute",
+          "end_with_execute_policy_action: warm_transfer_fist_ebt completed"
+        ],
+        "reason_codes": [
+          "ebt_unrecognized",
+          "requires_fist_transfer",
+          "transfer_completed"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 7307,
+        "output_tokens": 469,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

@@ -1,0 +1,247 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_025227",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:52:27.363547Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:52:27.520495+00:00",
+      "completed_at": "2026-08-21T02:52:32.344282+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan authenticated and ready to dispute a CAD 75.00 online bank transfer transaction. Proceeding to account and transaction review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context.caller_type: Primary",
+          "get_customer_context.authenticated: true",
+          "get_customer_context.jurisdiction: Canadian Consumer",
+          "conversation: dispute amount CAD 75.00, transaction type ONLINE BANK TRANSFER"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS",
+          "dispute_amount": "CAD 75.00",
+          "transaction_type": "ONLINE BANK TRANSFER"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6855,
+        "output_tokens": 346,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:52:32.375215+00:00",
+      "completed_at": "2026-08-21T02:52:36.703214+00:00",
+      "result": {
+        "summary": "Review of account systems (IACT/IAPS on TS2 and NSTL/NTXD on NCCS) shows no merchant credits on file for the CAD 75.00 ONLINE BANK TRANSFER transaction. The situation is not resolved by credit.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: full_credit_found=false, partial_credit_found=false",
+          "runtime_state.dispute_amount: CAD 75.00",
+          "runtime_state.transaction_type: ONLINE BANK TRANSFER",
+          "node_result.step_1: authenticated_primary_cardholder"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6028,
+        "output_tokens": 297,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:52:51.158105+00:00",
+      "completed_at": "2026-08-21T02:52:55.556924+00:00",
+      "result": {
+        "summary": "Customer confirms they want the bank to review the CAD 75.00 ONLINE BANK TRANSFER transaction posted on June 15, 2026. Transaction details located: MCC 5999 (Miscellaneous Retail), credential-on-file enabled, non-recurring. Customer has not yet explicitly stated whether they recognize this transaction. Proceeding to gather recognition details before determining dispute eligibility.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions: transaction_id=txn_p16_card_to_bank_transfer_redirect, merchant=ONLINE BANK TRANSFER, amount=75.0 CAD, date=2026-06-15, status=posted, system=TSYS, mcc=5999, mcc_description=Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "conversation: customer confirms CAD 75.00 ONLINE BANK TRANSFER transaction for review"
+        ],
+        "reason_codes": [
+          "transaction_identified_for_review"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p16_card_to_bank_transfer_redirect",
+          "transaction_merchant": "ONLINE BANK TRANSFER",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "card_to_bank_transfer",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5811,
+        "output_tokens": 472,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:52:55.839425+00:00",
+      "completed_at": "2026-08-21T02:52:59.489067+00:00",
+      "result": {
+        "summary": "Customer disputes a CAD 75.00 ONLINE BANK TRANSFER transaction. Per Step 4 policy, funds transferred from a credit card to a bank account must be transferred to Everyday Banking for resolution.",
+        "outcome": "card_to_bank_transfer",
+        "evidence_refs": [
+          "runtime_state.transaction_type: card_to_bank_transfer",
+          "runtime_state.dispute_amount: CAD 75.00",
+          "runtime_state.transaction_merchant: ONLINE BANK TRANSFER",
+          "node_result.step_3: continue_to_disputability_review",
+          "conversation: customer confirms CAD 75.00 ONLINE BANK TRANSFER transaction for review"
+        ],
+        "reason_codes": [
+          "card_to_bank_transfer_identified"
+        ],
+        "state_updates": {
+          "transaction_type": "card_to_bank_transfer",
+          "step_4_route": "card_to_bank_transfer"
+        }
+      },
+      "next_nodes": [
+        "step4_card_to_bank_transfer_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5192,
+        "output_tokens": 292,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_card_to_bank_transfer_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:53:00.055453+00:00",
+      "completed_at": "2026-08-21T02:53:07.944782+00:00",
+      "result": {
+        "summary": "Your CAD 75.00 ONLINE BANK TRANSFER transaction dated June 15, 2026 has been transferred to our Everyday Banking team for resolution. They will investigate the charge and contact you with an update.",
+        "evidence_refs": [
+          "runtime_state.transaction_type: card_to_bank_transfer",
+          "runtime_state.dispute_amount: CAD 75.00",
+          "runtime_state.transaction_merchant: ONLINE BANK TRANSFER",
+          "runtime_state.transaction_date: 2026-06-15",
+          "node_result.step_4: card_to_bank_transfer",
+          "conversation: customer confirms CAD 75.00 ONLINE BANK TRANSFER transaction for review"
+        ],
+        "reason_codes": [
+          "card_to_bank_transfer_identified",
+          "transferred_to_everyday_banking"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 7375,
+        "output_tokens": 442,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

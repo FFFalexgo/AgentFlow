@@ -1,0 +1,479 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_023934",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:39:34.281054Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:39:34.559738+00:00",
+      "completed_at": "2026-08-21T02:39:39.210558+00:00",
+      "result": {
+        "summary": "Alex Morgan, authenticated as a Corporate cardholder, is reporting an unauthorized transaction on Mastercard ending in 4407. Proceeding with account review for chargeback dispute investigation.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result",
+          "caller authentication status"
+        ],
+        "reason_codes": [
+          "caller_authenticated_corporate"
+        ],
+        "state_updates": {
+          "caller_type": "Corporate cardholder",
+          "caller_authenticated": true,
+          "jurisdiction": "Corporate",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6837,
+        "output_tokens": 278,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:39:39.283172+00:00",
+      "completed_at": "2026-08-21T02:39:43.650990+00:00",
+      "result": {
+        "summary": "No merchant credits appear on the account. The unauthorized transaction remains unresolved and requires further investigation into the transaction details.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false",
+          "node_result.step_1"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5878,
+        "output_tokens": 218,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:39:43.832119+00:00",
+      "completed_at": "2026-08-21T02:39:50.186499+00:00",
+      "result": {
+        "summary": "Alex Morgan has reported an unauthorized transaction. The transaction retrieved is a retail purchase for $75.00 CAD at a miscellaneous retail merchant (MCC 5999) on June 15, 2026. This transaction shows credential-on-file status and is currently posted. I need to confirm which transaction you are disputing and gather details about your familiarity with this merchant to help determine if this is the unauthorized charge you're reporting.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: txn_p31_corporate_fraud_no_form_path",
+          "runtime_state: caller_type=Corporate cardholder, card_product=Credit Card"
+        ],
+        "reason_codes": [
+          "transaction_retrieved_awaiting_confirmation"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p31_corporate_fraud_no_form_path",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9491,
+        "output_tokens": 498,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:40:00.693189+00:00",
+      "completed_at": "2026-08-21T02:40:03.999554+00:00",
+      "result": {
+        "summary": "Alex Morgan has confirmed the unauthorized retail purchase for $75.00 CAD on June 15, 2026 at a miscellaneous retail merchant (MCC 5999). The transaction is not a cash advance, balance transfer, or any of the special merchant categories that require redirection. As an unrecognized transaction, this proceeds to fraud classification to determine if it should be disputed as fraud or unauthorized.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state: transaction_id=txn_p31_corporate_fraud_no_form_path",
+          "runtime_state: transaction_amount=75.0",
+          "runtime_state: transaction_date=2026-06-15",
+          "runtime_state: transaction_type=retail_purchase",
+          "runtime_state: mcc_code=5999",
+          "conversation: customer confirmed transaction and stated 'I don't recognize the merchant or know how the charge occurred, and I did not authorize it'"
+        ],
+        "reason_codes": [
+          "transaction_confirmed_unrecognized_unauthorized"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "transaction_status": "unrecognized_by_cardholder"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5517,
+        "output_tokens": 353,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:40:04.131181+00:00",
+      "completed_at": "2026-08-21T02:40:10.283077+00:00",
+      "result": {
+        "summary": "Alex Morgan, a Corporate cardholder, is reporting an unauthorized retail purchase for $75.00 CAD on June 15, 2026 at a miscellaneous retail merchant (MCC 5999). The cardholder does not recognize the merchant, did not authorize the transaction, and has no knowledge of how the charge occurred. As a Corporate customer (not a Canadian Consumer), the policy requires determining liability based on whether the cardholder knowingly, unknowingly, or without control compromised card or PIN/password confidentiality. The cardholder has not indicated card loss, theft, or disclosure to others. Proceeding to liability determination and investigation referral if the cardholder did not compromise confidentiality and agrees to cooperate.",
+        "outcome": "other_customer_fraud_continue",
+        "evidence_refs": [
+          "node_result.step_4: transaction confirmed as unauthorized retail purchase",
+          "runtime_state: caller_type=Corporate cardholder",
+          "runtime_state: jurisdiction=Corporate",
+          "runtime_state: transaction_amount=75.0",
+          "runtime_state: transaction_date=2026-06-15",
+          "runtime_state: mcc_code=5999",
+          "conversation: customer confirmed transaction unrecognized and unauthorized"
+        ],
+        "reason_codes": [
+          "corporate_customer_unauthorized_transaction",
+          "no_card_compromise_indicated"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud",
+          "transaction_status_confirmed": "unauthorized_unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4203,
+        "output_tokens": 410,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:40:10.505512+00:00",
+      "completed_at": "2026-08-21T02:40:16.391616+00:00",
+      "result": {
+        "summary": "We can dispute the unauthorized $75.00 CAD transaction from June 15, 2026. For your mutual protection, we are blocking your current Mastercard ending in 4407 and issuing a new card number. Your card has been blocked and a replacement has been ordered. We will proceed with investigating this unauthorized transaction and preparing the chargeback dispute.",
+        "evidence_refs": [
+          "node_result.step_5: unauthorized transaction confirmed",
+          "runtime_state: transaction_amount=75.0, transaction_date=2026-06-15, card_last_four=4407",
+          "block_fraud_card result: blocked=true, replacement_ordered=true",
+          "conversation: customer confirmed unauthorized transaction"
+        ],
+        "reason_codes": [
+          "fraud_card_blocked_and_replaced"
+        ],
+        "state_updates": {
+          "card_blocked": true,
+          "replacement_card_ordered": true,
+          "fraud_advice_provided": true,
+          "digital_wallet_check_status": "not_applicable_corporate_tsys"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 8717,
+        "output_tokens": 320,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:40:16.578194+00:00",
+      "completed_at": "2026-08-21T02:40:23.988295+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 9690,
+        "output_tokens": 353,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-21T02:40:23.988295+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:40:24.045106+00:00",
+      "completed_at": "2026-08-21T02:40:26.723116+00:00",
+      "result": {
+        "summary": "Reason code 4853 applies to this unauthorized transaction. No supporting documentation is required to proceed with the chargeback dispute for this CAD 75.00 transaction from June 15, 2026. We can move forward immediately with filing the dispute.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "lookup_chargeback_rule result: reason_code=4853, required_documents=[]",
+          "node_result.step_6: card blocked and replacement ordered",
+          "runtime_state: transaction_id=txn_p31_corporate_fraud_no_form_path, transaction_amount=75.0, transaction_date=2026-06-15"
+        ],
+        "reason_codes": [
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "fraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5481,
+        "output_tokens": 281,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:40:26.804759+00:00",
+      "completed_at": "2026-08-21T02:40:32.530626+00:00",
+      "result": {
+        "summary": "Based on the June 15, 2026 transaction date and reason code 4853, we have 45 days remaining to file the chargeback dispute. This falls within the 21+ day timeframe, allowing us to proceed directly with investigation and chargeback filing without time-sensitive rush handling.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "calculate_dispute_timeframe result: transaction_date=2026-06-15, evaluation_date=2026-08-18, days_remaining=45",
+          "node_result.fraud_step_7: reason_code=4853",
+          "runtime_state: transaction_id=txn_p31_corporate_fraud_no_form_path"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "days_remaining_45"
+        ],
+        "state_updates": {
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "fraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 10302,
+        "output_tokens": 362,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-21T02:40:32.837894+00:00",
+      "completed_at": "2026-08-21T02:40:37.767634+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4450,
+        "output_tokens": 235,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: record_user_provided_best_contact",
+          "at": "2026-08-21T02:40:37.767634+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_9",
+      "attempt": 2,
+      "category": "process",
+      "status": "failed",
+      "started_at": "2026-08-21T02:40:37.981476+00:00",
+      "completed_at": "2026-08-21T02:40:42.511873+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4515,
+        "output_tokens": 242,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: record_user_provided_best_contact",
+          "at": "2026-08-21T02:40:42.511873+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,286 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_023440",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:34:40.802446Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:34:40.967873+00:00",
+      "completed_at": "2026-08-21T02:34:45.608721+00:00",
+      "result": {
+        "summary": "Primary account holder Alex Morgan reports an unrecognized online purchase transaction involving an authentication code. Caller authenticated and authorized to proceed with chargeback investigation.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context: Primary, authenticated",
+          "customer statement: unrecognized online purchase with authentication code"
+        ],
+        "reason_codes": [
+          "primary_authenticated",
+          "chargeback_request"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6839,
+        "output_tokens": 286,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:34:45.641746+00:00",
+      "completed_at": "2026-08-21T02:34:49.956895+00:00",
+      "result": {
+        "summary": "Account review of IACT/IAPS systems shows no merchant credits on the account. The unrecognized online purchase transaction has not been credited back by the merchant and remains unresolved.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: full_credit_found=false, partial_credit_found=false",
+          "node_result.step_1: unrecognized online purchase with authentication code"
+        ],
+        "reason_codes": [
+          "no_merchant_credit",
+          "transaction_unresolved"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5902,
+        "output_tokens": 251,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:34:50.031494+00:00",
+      "completed_at": "2026-08-21T02:34:55.972140+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9575,
+        "output_tokens": 502,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "Decide outcome must be one of: continue_to_disputability_review, recognized_or_withdrawn_end, debit_mastercard_fraud_transfer_end.",
+          "at": "2026-08-21T02:34:55.972140+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:34:56.016529+00:00",
+      "completed_at": "2026-08-21T02:34:59.582330+00:00",
+      "result": {
+        "summary": "Customer reports not recognizing an online purchase of $75.00 CAD on June 15, 2026, involving a Mastercard Identity Check authentication code. The transaction has credential-on-file status and remains unrecognized. Customer wishes to proceed with dispute investigation.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions: txn_p23_identity_check_takeover_transfer, $75.00 CAD, June 15, 2026, Mastercard Identity Check, credential-on-file=true",
+          "customer statement: unrecognized online purchase with authentication code",
+          "node_result.step_1: chargeback_request"
+        ],
+        "reason_codes": [
+          "transaction_unrecognized",
+          "proceed_to_dispute"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p23_identity_check_takeover_transfer",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "mastercard_identity_check",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5703,
+        "output_tokens": 408,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:34:59.625316+00:00",
+      "completed_at": "2026-08-21T02:35:03.830045+00:00",
+      "result": {
+        "summary": "Customer reports an unrecognized online purchase involving a Mastercard Identity Check authentication code on a $75.00 transaction from June 15, 2026. This matches the Mastercard Identity Check transaction type requiring probing questions to determine if the customer recognizes the transaction, received and entered authentication codes, or if there is potential account takeover.",
+        "outcome": "identity_check_account_takeover",
+        "evidence_refs": [
+          "runtime_state.transaction_type: mastercard_identity_check",
+          "runtime_state.transaction_id: txn_p23_identity_check_takeover_transfer",
+          "runtime_state.transaction_amount: $75.00",
+          "runtime_state.transaction_date: June 15, 2026",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "runtime_state.credential_on_file: true",
+          "node_result.step_3: customer wishes to proceed with dispute investigation",
+          "customer statement: unrecognized online purchase with authentication code"
+        ],
+        "reason_codes": [
+          "transaction_type_identity_check",
+          "authentication_code_involved",
+          "account_takeover_probe_required"
+        ],
+        "state_updates": {
+          "step_4_routing": "identity_check_probe_initiated",
+          "probe_pending_customer_response": true
+        }
+      },
+      "next_nodes": [
+        "step4_identity_check_account_takeover_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5003,
+        "output_tokens": 375,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_identity_check_account_takeover_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:35:13.244493+00:00",
+      "completed_at": "2026-08-21T02:35:20.338847+00:00",
+      "result": {
+        "summary": "Customer confirmed that someone instructed them to provide the one-time authentication code and they complied. This indicates a potential account takeover. Per policy, a warm transfer to the Fraud Inbound Team (FIST) has been executed to investigate the account takeover and unrecognized $75.00 transaction from June 15, 2026.",
+        "evidence_refs": [
+          "customer statement: someone instructed me to provide the authentication code and I did",
+          "node_result.step_4: identity_check_account_takeover outcome",
+          "runtime_state.transaction_type: mastercard_identity_check",
+          "runtime_state.transaction_id: txn_p23_identity_check_takeover_transfer",
+          "runtime_state.transaction_amount: $75.00",
+          "runtime_state.transaction_date: June 15, 2026",
+          "runtime_state.transaction_recognition_status: unrecognized"
+        ],
+        "reason_codes": [
+          "customer_provided_authentication_code",
+          "account_takeover_detected",
+          "transferred_to_fist"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 8409,
+        "output_tokens": 528,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

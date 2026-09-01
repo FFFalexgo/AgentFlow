@@ -1,0 +1,382 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_024609",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:46:09.234435Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:46:09.410320+00:00",
+      "completed_at": "2026-08-21T02:46:14.462270+00:00",
+      "result": {
+        "summary": "Caller Alex Morgan, authenticated Primary on a Canadian Mastercard credit card, reports an unauthorized Netflix charge after subscription cancellation. Proceeding to account review to investigate the transaction dispute.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_caller_authenticated",
+          "chargeback_request_initiated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS",
+          "dispute_reason": "Unauthorized charge after subscription cancellation",
+          "merchant": "Netflix"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6831,
+        "output_tokens": 347,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:46:14.483914+00:00",
+      "completed_at": "2026-08-21T02:46:19.733912+00:00",
+      "result": {
+        "summary": "I've reviewed your account on the specified systems (IACT/IAPS). No merchant credits from Netflix appear on your account, so the charge has not been credited back yet. We'll need to investigate the transaction further to resolve your dispute.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 6004,
+        "output_tokens": 254,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:46:37.550540+00:00",
+      "completed_at": "2026-08-21T02:46:42.383695+00:00",
+      "result": {
+        "summary": "Transaction review complete. Customer cancelled Netflix subscription on May 30, 2026, but was charged $15.99 CAD on June 15, 2026—after cancellation. Customer contacted Netflix directly but the merchant did not resolve the issue. Customer wishes to proceed with disputing the transaction. This is a credential-on-file recurring transaction that the customer now recognizes as unrecognized/unauthorized given the cancellation date.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions: transaction_id=txn_p03_netflix_recurring_full_workflow, merchant=NETFLIX, amount=15.99, date=2026-06-15, status=posted, system=TSYS, mcc=5999, mcc_description=Miscellaneous Retail, credential_on_file=true, recurring=true",
+          "conversation: customer cancelled subscription May 30, charged June 15 after cancellation",
+          "conversation: customer contacted Netflix, issue not resolved",
+          "conversation: customer wishes to dispute"
+        ],
+        "reason_codes": [
+          "unauthorized_recurring_charge_post_cancellation",
+          "merchant_contact_unsuccessful"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p03_netflix_recurring_full_workflow",
+          "transaction_merchant": "NETFLIX",
+          "transaction_amount": 15.99,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "recurring_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": true,
+          "transaction_recognition_status": "unrecognized",
+          "cancellation_date": "2026-05-30"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5930,
+        "output_tokens": 496,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:46:42.554290+00:00",
+      "completed_at": "2026-08-21T02:46:47.874209+00:00",
+      "result": {
+        "summary": "Transaction is a recurring Netflix purchase (MCC 5999 - Miscellaneous Retail) charged on June 15, 2026, after customer cancelled subscription on May 30, 2026. Customer has already contacted the merchant without resolution and wishes to dispute. This is a credential-on-file recurring transaction that does not match any non-disputable transaction type in Step 4. Proceeding to fraud/unauthorized classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.transaction_type: recurring_purchase",
+          "runtime_state.merchant: NETFLIX",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.cancellation_date: 2026-05-30",
+          "runtime_state.mcc_code: 5999",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.recurring_transaction: true",
+          "node_result.step_3: merchant contact unsuccessful, customer wishes to dispute"
+        ],
+        "reason_codes": [
+          "transaction_not_non_disputable_type",
+          "recurring_charge_post_cancellation",
+          "proceed_to_fraud_analysis"
+        ],
+        "state_updates": {
+          "transaction_type": "recurring_purchase_post_cancellation"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5180,
+        "output_tokens": 369,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:46:48.021853+00:00",
+      "completed_at": "2026-08-21T02:46:55.843727+00:00",
+      "result": {
+        "summary": "Customer is a Canadian Consumer with an unauthorized recurring Netflix charge ($15.99 CAD) posted on June 15, 2026, after subscription cancellation on May 30, 2026. The transaction is a CHIP/PIN-equivalent credential-on-file recurring charge. Customer has already contacted the merchant without resolution and wishes to proceed with the dispute. Per Step 5, for Canadian Consumer customers disputing unauthorized transactions, we must obtain detailed information via probing questions and determine if a police report is required.",
+        "outcome": "canadian_consumer_fraud",
+        "evidence_refs": [
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "runtime_state.transaction_id: txn_p03_netflix_recurring_full_workflow",
+          "runtime_state.transaction_merchant: NETFLIX",
+          "runtime_state.transaction_amount: 15.99",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.cancellation_date: 2026-05-30",
+          "runtime_state.credential_on_file: true",
+          "runtime_state.recurring_transaction: true",
+          "runtime_state.transaction_recognition_status: unrecognized",
+          "node_result.step_3: merchant contact unsuccessful, customer wishes to dispute",
+          "conversation: customer cancelled May 30, charged June 15 after cancellation",
+          "conversation: customer contacted Netflix, issue not resolved, customer wishes to dispute"
+        ],
+        "reason_codes": [
+          "canadian_consumer_unauthorized_recurring",
+          "credential_on_file_post_cancellation",
+          "merchant_contact_unsuccessful"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud",
+          "transaction_detail_status": "awaiting_probing_questions"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4402,
+        "output_tokens": 460,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:46:56.604490+00:00",
+      "completed_at": "2026-08-21T02:47:04.434426+00:00",
+      "result": {
+        "summary": "I understand your concern. We can dispute the $15.99 Netflix charge from June 15, 2026 (after your May 30 cancellation). To protect you, I'm blocking your current card and issuing a new card number. You should not use the card ending in 4407 for any further transactions. Your new card will be mailed to you shortly. We will proceed with investigating and disputing this unauthorized recurring charge with Netflix.",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant: NETFLIX",
+          "runtime_state.transaction_amount: 15.99",
+          "runtime_state.transaction_date: 2026-06-15",
+          "runtime_state.cancellation_date: 2026-05-30",
+          "runtime_state.card_last_four: 4407",
+          "runtime_state.jurisdiction: Canadian Consumer",
+          "node_result.step_5: fraud classification outcome=canadian_consumer_fraud",
+          "block_fraud_card: blocked=true, replacement_ordered=true"
+        ],
+        "reason_codes": [
+          "card_blocked_for_fraud_protection",
+          "replacement_card_ordered",
+          "dispute_proceeding_canadian_consumer"
+        ],
+        "state_updates": {
+          "card_block_completed": true,
+          "replacement_card_ordered": true,
+          "card_blocked_last_four": "4407",
+          "digital_wallet_action": "N/A - no digital wallet present in dispute",
+          "fraud_advice_delivered": true
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 9217,
+        "output_tokens": 421,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:47:04.882614+00:00",
+      "completed_at": "2026-08-21T02:47:13.718555+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 10330,
+        "output_tokens": 523,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: lookup_chargeback_rule",
+          "at": "2026-08-21T02:47:13.718555+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:47:13.764671+00:00",
+      "completed_at": "2026-08-21T02:47:21.017115+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 10456,
+        "output_tokens": 465,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "tool_execution_incomplete",
+          "message": "Node returned without a successful mapped tool call: lookup_chargeback_rule",
+          "at": "2026-08-21T02:47:21.017115+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

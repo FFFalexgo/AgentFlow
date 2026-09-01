@@ -1,0 +1,137 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_025022",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:50:22.587588Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:50:22.943510+00:00",
+      "completed_at": "2026-08-21T02:50:29.409403+00:00",
+      "result": {
+        "summary": "You are the Primary cardholder and have been authenticated. I've confirmed your account details: Debit Mastercard ending in 4407 (Mastercard network, TSYS system). You've reported an unrecognized transaction. I'll proceed to review your account and the disputed transaction details.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: Primary cardholder, authenticated, Canadian Consumer, Mastercard Debit, card ending 4407, TSYS"
+        ],
+        "reason_codes": [
+          "chargeback_request_received"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Debit Mastercard",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6847,
+        "output_tokens": 331,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:50:29.444131+00:00",
+      "completed_at": "2026-08-21T02:50:35.910709+00:00",
+      "result": {
+        "summary": "I've reviewed your account statements and recent transactions across all systems. No merchant credits were found that would resolve your unrecognized transaction. I'll now proceed to review the specific transaction details to investigate your dispute further.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: no full or partial credits found on IACT/IAPS",
+          "node_result.step_1: Primary cardholder authenticated, Debit Mastercard ending 4407, TSYS system, Canadian Consumer"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5990,
+        "output_tokens": 263,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:50:35.967059+00:00",
+      "completed_at": "2026-08-21T02:50:37.547336+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 4723,
+        "output_tokens": 72,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invocation_error",
+          "message": "Server disconnected without sending a response.",
+          "at": "2026-08-21T02:50:37.547336+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

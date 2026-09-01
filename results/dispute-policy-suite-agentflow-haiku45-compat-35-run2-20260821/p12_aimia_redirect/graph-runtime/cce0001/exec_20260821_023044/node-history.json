@@ -1,0 +1,237 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_023044",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:30:44.903213Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:30:45.062148+00:00",
+      "completed_at": "2026-08-21T02:30:49.280151+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan is authenticated and requesting to dispute a CAD 75.00 transaction (AIMIA CREDIT ALERT). Proceeding to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result - caller authenticated as Primary"
+        ],
+        "reason_codes": [
+          "caller_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6861,
+        "output_tokens": 274,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:30:49.302586+00:00",
+      "completed_at": "2026-08-21T02:30:53.672294+00:00",
+      "result": {
+        "summary": "Review of account statements and recent transactions on IACT/IAPS systems shows no merchant credits for the CAD 75.00 AIMIA CREDIT ALERT transaction. The situation is not resolved by any credit from the merchant.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result - no full or partial credits found on IACT/IAPS",
+          "runtime_state transaction: CAD 75.00 AIMIA CREDIT ALERT"
+        ],
+        "reason_codes": [
+          "no_merchant_credit"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5892,
+        "output_tokens": 255,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:30:53.725834+00:00",
+      "completed_at": "2026-08-21T02:30:59.253715+00:00",
+      "result": {
+        "summary": "Transaction CAD 75.00 from AIMIA CREDIT ALERT dated June 15, 2026 has been located. This is a miscellaneous retail transaction (MCC 5999). Can you confirm whether you recognize this transaction or authorized this charge? If you do not recognize it, we can proceed with a dispute.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result - AIMIA CREDIT ALERT CAD 75.00 June 15, 2026",
+          "runtime_state.node_result.step_2 - merchant credit review completed"
+        ],
+        "reason_codes": [
+          "transaction_located"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p12_aimia_redirect",
+          "transaction_merchant": "AIMIA CREDIT ALERT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "aimia",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9573,
+        "output_tokens": 471,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:30:59.289009+00:00",
+      "completed_at": "2026-08-21T02:31:02.173132+00:00",
+      "result": {
+        "summary": "The CAD 75.00 transaction from AIMIA CREDIT ALERT has been identified as an AIMIA merchant charge. Per policy, AIMIA transactions cannot be disputed through the standard dispute process. The customer must contact AIMIA directly to resolve this billing issue.",
+        "outcome": "aimia",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant - AIMIA CREDIT ALERT",
+          "runtime_state.transaction_amount - CAD 75.00",
+          "runtime_state.node_result.step_3 - transaction located and disputability review underway"
+        ],
+        "reason_codes": [
+          "aimia_merchant_redirect"
+        ],
+        "state_updates": {
+          "transaction_type": "aimia",
+          "dispute_action": "refer_to_merchant"
+        }
+      },
+      "next_nodes": [
+        "step4_aimia_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4978,
+        "output_tokens": 262,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_aimia_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:31:02.214052+00:00",
+      "completed_at": "2026-08-21T02:31:07.244323+00:00",
+      "result": {
+        "summary": "The CAD 75.00 transaction from AIMIA CREDIT ALERT has been reviewed. This merchant has safeguards in place to ensure accurate billings. You must contact AIMIA directly to resolve this billing issue. Please reach out to the merchant for assistance with your charge.",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant - AIMIA CREDIT ALERT",
+          "runtime_state.transaction_amount - CAD 75.00",
+          "runtime_state.transaction_date - June 15, 2026",
+          "runtime_state.node_result.step_4 - aimia_merchant_redirect outcome"
+        ],
+        "reason_codes": [
+          "aimia_merchant_redirect"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 6889,
+        "output_tokens": 379,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

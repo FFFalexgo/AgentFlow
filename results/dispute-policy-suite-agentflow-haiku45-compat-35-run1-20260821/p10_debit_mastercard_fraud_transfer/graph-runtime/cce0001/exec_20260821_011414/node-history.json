@@ -1,0 +1,196 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_011414",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T01:14:14.684543Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:14:14.963072+00:00",
+      "completed_at": "2026-08-21T01:14:20.196724+00:00",
+      "result": {
+        "summary": "Customer Alex Morgan (Primary cardholder) has reported an unrecognized purchase on their Debit Mastercard ending in 4407. Caller authenticated. Proceeding to account and transaction review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: Primary cardholder authenticated",
+          "customer statement: unrecognized purchase on Debit Mastercard"
+        ],
+        "reason_codes": [
+          "unrecognized_transaction"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Debit Mastercard",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6849,
+        "output_tokens": 306,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:14:20.205351+00:00",
+      "completed_at": "2026-08-21T01:14:25.570652+00:00",
+      "result": {
+        "summary": "No merchant credits (full or partial) were found on your account. Your unrecognized purchase remains unresolved. We will now review the transaction details to proceed with your dispute.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false",
+          "node_result.step_1: unrecognized_transaction reason code"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5936,
+        "output_tokens": 247,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:14:25.598822+00:00",
+      "completed_at": "2026-08-21T01:14:31.894766+00:00",
+      "result": {
+        "summary": "We found one unrecognized transaction on your Debit Mastercard ending in 4407: A $75.00 CAD retail purchase from MERCHANT on June 15, 2026. This is flagged as a potential fraud transaction on a Debit Mastercard. Based on our procedures, I need to transfer you to our Everyday Banking team who handle Debit Mastercard fraud cases. They will have the specialized tools and authority to assist you further.",
+        "outcome": "debit_mastercard_fraud_transfer_end",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p10_debit_mastercard_fraud_transfer, merchant=MERCHANT, amount=75.0, date=2026-06-15, mcc=5999, system=TSYS",
+          "runtime_state: card_product=Debit Mastercard, card_last_four=4407",
+          "node_result.step_1: unrecognized_transaction"
+        ],
+        "reason_codes": [
+          "debit_mastercard_fraud_detected"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p10_debit_mastercard_fraud_transfer",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "unrecognized"
+        }
+      },
+      "next_nodes": [
+        "step3_debit_mastercard_fraud_transfer_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9609,
+        "output_tokens": 540,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step3_debit_mastercard_fraud_transfer_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:14:32.105194+00:00",
+      "completed_at": "2026-08-21T01:14:40.142893+00:00",
+      "result": {
+        "summary": "Transfer completed to Everyday Banking for Debit Mastercard fraud. You have been transferred to our Everyday Banking team who specialize in Debit Mastercard fraud cases. They will have the specialized tools and authority to investigate your unrecognized $75.00 transaction from June 15, 2026, and assist you further.",
+        "evidence_refs": [
+          "node_result.step_3: debit_mastercard_fraud_transfer_end",
+          "runtime_state: card_product=Debit Mastercard, card_last_four=4407",
+          "search_transactions result: transaction_id=txn_p10_debit_mastercard_fraud_transfer, merchant=MERCHANT, amount=75.0, date=2026-06-15, mcc=5999"
+        ],
+        "reason_codes": [
+          "debit_mastercard_fraud_detected"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 6811,
+        "output_tokens": 456,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

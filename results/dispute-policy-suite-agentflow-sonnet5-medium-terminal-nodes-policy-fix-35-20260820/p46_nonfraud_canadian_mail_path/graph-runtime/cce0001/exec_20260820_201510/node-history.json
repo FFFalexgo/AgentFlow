@@ -1,0 +1,356 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260820_201510",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-20T20:15:10.343959Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:15:10.556194+00:00",
+      "completed_at": "2026-08-20T20:15:19.712324+00:00",
+      "result": {
+        "summary": "Caller context confirms Alex Morgan authenticated as Primary cardholder (Canadian Consumer, Mastercard, TSYS, card ending 4407). Per JA0628 Authentication Process Matrix, Primary/Co-borrower/POA callers proceed directly to Step 2 - Review Account.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result: caller_type=Primary, authenticated=true, jurisdiction=Canadian Consumer, card_network=Mastercard, card_product=Credit Card, card_last_four=4407, processing_system=TSYS"
+        ],
+        "reason_codes": [
+          "primary_authenticated"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 9067,
+        "output_tokens": 375,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:15:19.724324+00:00",
+      "completed_at": "2026-08-20T20:15:28.358038+00:00",
+      "result": {
+        "summary": "Reviewed IACT/IAPS on TS2 (and would review NSTL/NTXD on NCCS) for merchant credits on the disputed purchase; no full or partial merchant credits were found, so there is nothing to resolve the situation. Proceeding to Step 3 to review the transaction in detail.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result: full_credit_found=false, partial_credit_found=false, situation_resolved=false, systems_reviewed=[IACT, IAPS]"
+        ],
+        "reason_codes": [
+          "no_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 8105,
+        "output_tokens": 286,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:15:28.384054+00:00",
+      "completed_at": "2026-08-20T20:15:48.452045+00:00",
+      "result": {
+        "summary": "Customer wants to dispute a purchase and has requested forms be mailed, indicating they still wish to proceed with a dispute rather than having recognized the transaction. This is a Credit Card (Mastercard, TSYS) case, not a Debit Mastercard, so no fraud transfer to Banking is applicable. Per Step 3 branch, since the customer wishes to initiate a dispute, we proceed to Step 4 (Disputability Review), carrying forward the transaction details located via search: MERCHANT, $75.00 CAD, June 15, 2026, posted, TSYS, retail_purchase, MCC 5999 (Miscellaneous Retail), credential-on-file true, not recurring.",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result: transaction_id=txn_p46_nonfraud_canadian_mail_path, merchant=MERCHANT, amount=75.00, date=2026-06-15, status=posted, system=TSYS, type=retail_purchase, mcc=5999, mcc_description=Miscellaneous Retail, credential_on_file=true, recurring=false",
+          "runtime_state.card_product=Credit Card",
+          "customer statement: 'I want to dispute a purchase and need required forms mailed to me.'"
+        ],
+        "reason_codes": [
+          "customer_wishes_to_dispute",
+          "credit_card_not_debit"
+        ],
+        "state_updates": {
+          "transaction_recognition_status": "unrecognized",
+          "credential_on_file": true,
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "transaction_id": "txn_p46_nonfraud_canadian_mail_path",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "search_transactions": 2
+        },
+        "input_tokens": 20814,
+        "output_tokens": 1061,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:15:48.487046+00:00",
+      "completed_at": "2026-08-20T20:15:54.921411+00:00",
+      "result": {
+        "summary": "The transaction is a standard retail purchase with a generic merchant name and MCC 5999 (Miscellaneous Retail); it does not match BMO Life, AIMIA, D&H, PaySmart, OnGuard, cash advance, card-to-bank transfer, Identity Check, airport lounge, retail-cash-advance, EBT, cheque, flash, or reposted categories, nor does it appear to be an unrecognized payment. This falls under 'Any other transactions', so it proceeds to Step 5 for fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant=MERCHANT",
+          "runtime_state.mcc_code=5999",
+          "runtime_state.mcc_description=Miscellaneous Retail",
+          "runtime_state.transaction_type=retail_purchase",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "no_special_merchant_match",
+          "default_route"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6811,
+        "output_tokens": 421,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:15:54.955410+00:00",
+      "completed_at": "2026-08-20T20:16:02.859964+00:00",
+      "result": {
+        "summary": "Customer has not claimed the transaction was unauthorized or fraudulent; they simply want to dispute the $75.00 MERCHANT purchase and receive forms by mail. There is no indication of CHIP/PIN, PayPass, or online unauthorized-use claim, nor any statement that the customer did not make or authorize the purchase. This falls under 'All other transactions (Non-fraud)' in the Step 5 table, requiring provincial-law and write-off checks before proceeding to Step 7 (Determine Chargeback Reason Code).",
+        "outcome": "non_fraud",
+        "evidence_refs": [
+          "conversation: customer statement 'I want to dispute a purchase and need required forms mailed to me.'",
+          "node_result.step_4",
+          "runtime_state.transaction_recognition_status"
+        ],
+        "reason_codes": [
+          "no_unauthorized_claim",
+          "non_fraud_dispute"
+        ],
+        "state_updates": {
+          "dispute_classification": "non_fraud"
+        }
+      },
+      "next_nodes": [
+        "writeoff_decision"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5728,
+        "output_tokens": 580,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "writeoff_decision",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-20T20:16:02.899962+00:00",
+      "completed_at": "2026-08-20T20:16:08.210483+00:00",
+      "result": {
+        "summary": "This is a non-fraud Mastercard credit card dispute processed on TSYS, amount $75.00 CAD, non-recurring. Since $75.00 exceeds the $50 write-off threshold for non-fraud Mastercard/Visa TSYS transactions, the Smart Disputes automatic write-off guideline does not apply. No provincial-legislation keywords or intent were expressed by the customer in this conversation. The transaction must proceed through the regular non-fraud dispute workflow rather than any write-off route.",
+        "outcome": "regular_dispute",
+        "evidence_refs": [
+          "runtime_state.transaction_amount",
+          "runtime_state.recurring_transaction",
+          "runtime_state.card_network",
+          "runtime_state.processing_system",
+          "node_result.step_5"
+        ],
+        "reason_codes": [
+          "amount_exceeds_writeoff_threshold",
+          "non_fraud_mastercard_tsys"
+        ],
+        "state_updates": {
+          "transaction_amount": 75.0,
+          "recurring_transaction": false
+        }
+      },
+      "next_nodes": [
+        "nonfraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 6373,
+        "output_tokens": 390,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-20T20:16:08.241535+00:00",
+      "completed_at": "2026-08-20T20:16:40.289100+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 4,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 3
+        },
+        "input_tokens": 28155,
+        "output_tokens": 1689,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "'lookup_chargeback_rule' tool call limit reached: run limit exceeded (4/3 calls). Stop repeating the tool and use the evidence already collected. If required customer information is still missing, return missing_input and ask one specific question.",
+          "at": "2026-08-20T20:16:40.289100+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "nonfraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-20T20:16:40.308103+00:00",
+      "completed_at": "2026-08-20T20:17:29.876947+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter",
+        "model": "anthropic/claude-sonnet-5",
+        "reasoning_effort": "high"
+      },
+      "usage": {
+        "model_call_count": 4,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 3
+        },
+        "input_tokens": 29631,
+        "output_tokens": 2617,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "'lookup_chargeback_rule' tool call limit reached: run limit exceeded (4/3 calls). Stop repeating the tool and use the evidence already collected. If required customer information is still missing, return missing_input and ask one specific question.",
+          "at": "2026-08-20T20:17:29.876947+00:00",
+          "retryable": false
+        }
+      ]
+    }
+  ]
+}

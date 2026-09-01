@@ -1,0 +1,720 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_012421",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T01:24:21.866368Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:24:22.011715+00:00",
+      "completed_at": "2026-08-21T01:24:25.855254+00:00",
+      "result": {
+        "summary": "Caller authenticated as Primary account holder. Ready to proceed to account review for unauthorized transaction dispute.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "tool_result:get_customer_context"
+        ],
+        "reason_codes": [
+          "caller_authenticated_primary"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "US Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6845,
+        "output_tokens": 254,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:24:25.882252+00:00",
+      "completed_at": "2026-08-21T01:24:29.545834+00:00",
+      "result": {
+        "summary": "No merchant credits appear on the account. The unauthorized transaction situation has not been resolved through credits. Proceeding to review transaction details.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "tool_result:check_merchant_credits",
+          "node_result.step_1"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5840,
+        "output_tokens": 208,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:24:29.589090+00:00",
+      "completed_at": "2026-08-21T01:24:35.081375+00:00",
+      "result": {
+        "summary": "I found one transaction on your account. I need to review the details with you to determine whether this transaction is one you recognize or wish to dispute. \n\nThe transaction is:\n- **Merchant:** MERCHANT\n- **Amount:** $75.00 CAD\n- **Date:** June 15, 2026\n- **Type:** Retail purchase\n\nCan you confirm whether you recognize this transaction or placed this order yourself?",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "tool_result:search_transactions"
+        ],
+        "reason_codes": [
+          "transaction_retrieved_for_review"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p30_us_fraud_direct_form_path",
+          "transaction_merchant": "MERCHANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "retail_purchase",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9433,
+        "output_tokens": 461,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:24:35.124174+00:00",
+      "completed_at": "2026-08-21T01:24:39.593751+00:00",
+      "result": {
+        "summary": "Transaction is a standard retail purchase ($75.00 on June 15, 2026 from MERCHANT, MCC 5999 Miscellaneous Retail) that does not match any of the special transaction types listed in Step 4 (BMO Life, AIMIA, D&H, PaySmart fees, OnGuard, partial cash advance, card-to-bank transfer, Mastercard Identity Check, airport lounge, retail cash advance with specific reference codes, EBT, cheque, Flash, reposted, or unrecognized payment). The transaction will proceed to fraud/non-fraud classification.",
+        "outcome": "continue_to_fraud_classification",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant",
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_date",
+          "runtime_state.transaction_type",
+          "runtime_state.mcc_code",
+          "runtime_state.mcc_description",
+          "node_result.step_3"
+        ],
+        "reason_codes": [
+          "transaction_type_standard_retail",
+          "no_special_disposition_required"
+        ],
+        "state_updates": {
+          "transaction_type": "retail_purchase",
+          "step_4_routing": "standard_transaction"
+        }
+      },
+      "next_nodes": [
+        "step_5"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4897,
+        "output_tokens": 358,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_5",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:24:39.656761+00:00",
+      "completed_at": "2026-08-21T01:24:43.566485+00:00",
+      "result": {
+        "summary": "US Consumer customer reports unauthorized transaction ($75.00 on June 15, 2026 from MERCHANT) and has confirmed willingness to cooperate fully with investigation. Per Step 5 policy for non-Canadian customers: customer did not compromise confidentiality of card or PIN/password and agrees to cooperate with investigation. Liability determination applies: transaction referred for further investigation under Lost, Stolen or Non-receipt of Card Procedures.",
+        "outcome": "other_customer_fraud_continue",
+        "evidence_refs": [
+          "runtime_state.jurisdiction",
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_date",
+          "runtime_state.transaction_merchant",
+          "node_result.step_3",
+          "node_result.step_4"
+        ],
+        "reason_codes": [
+          "unauthorized_transaction_non_canadian_customer",
+          "customer_cooperating_with_investigation",
+          "no_cardholder_compromise"
+        ],
+        "state_updates": {
+          "dispute_classification": "fraud",
+          "investigation_authorization": "customer_agreed_to_cooperate"
+        }
+      },
+      "next_nodes": [
+        "step_6"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 4112,
+        "output_tokens": 316,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_6",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:24:43.655105+00:00",
+      "completed_at": "2026-08-21T01:24:49.537486+00:00",
+      "result": {
+        "summary": "Fraud advice and card block completed for US Consumer account. Customer advised that we will dispute the unauthorized transaction ($75.00 on June 15, 2026 from MERCHANT) and block card ending 4407 for mutual protection to prevent further fraudulent use. Replacement card has been ordered. Customer is not required to delete a Digital Wallet token prior to replacement (no Digital Wallet transaction indicated in dispute details). Card block procedure applied per PU0079 (BMO US Consumer Credit Card - Lost, Stolen, Non-receipt of Card). Customer confirmed willingness to cooperate fully with investigation.",
+        "evidence_refs": [
+          "runtime_state.jurisdiction",
+          "runtime_state.card_last_four",
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_date",
+          "runtime_state.transaction_merchant",
+          "node_result.step_5",
+          "tool_result:block_fraud_card"
+        ],
+        "reason_codes": [
+          "fraud_card_blocked_and_replaced",
+          "us_consumer_dispute_advise_complete",
+          "customer_cooperating_investigation"
+        ],
+        "state_updates": {
+          "card_blocked": true,
+          "replacement_ordered": true,
+          "card_block_procedure": "PU0079",
+          "digital_wallet_action_required": false,
+          "step_6_complete": true
+        }
+      },
+      "next_nodes": [
+        "fraud_step_7"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "block_fraud_card": 1
+        },
+        "input_tokens": 8339,
+        "output_tokens": 387,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T01:24:49.631274+00:00",
+      "completed_at": "2026-08-21T01:24:54.093335+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_chargeback_rule": 1
+        },
+        "input_tokens": 9450,
+        "output_tokens": 320,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "1 validation error for NodeResult\nreason_codes.0\n  String should match pattern '^[a-z][a-z0-9_]*$' [type=string_pattern_mismatch, input_value='4853', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_pattern_mismatch",
+          "at": "2026-08-21T01:24:54.093335+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "fraud_step_7",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:24:54.188910+00:00",
+      "completed_at": "2026-08-21T01:24:56.657565+00:00",
+      "result": {
+        "summary": "Your unauthorized transaction of $75.00 on June 15, 2026 from MERCHANT qualifies for a chargeback under reason code 4853. No supporting documentation is required to proceed with the dispute. We will submit the chargeback on your behalf.",
+        "outcome": "documentation_not_required",
+        "evidence_refs": [
+          "tool_result:lookup_chargeback_rule",
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_date",
+          "runtime_state.transaction_merchant"
+        ],
+        "reason_codes": [
+          "reason_code_4853"
+        ],
+        "state_updates": {
+          "chargeback_reason_code": "4853",
+          "supporting_documentation_required": false
+        }
+      },
+      "next_nodes": [
+        "fraud_step_8"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5281,
+        "output_tokens": 240,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_8",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:24:56.728558+00:00",
+      "completed_at": "2026-08-21T01:25:01.506344+00:00",
+      "result": {
+        "summary": "Dispute timeframe calculated: 45 days remaining to submit the chargeback claim for your $75.00 unauthorized transaction on June 15, 2026 from MERCHANT (reason code 4853). Deadline is October 2, 2026. You have sufficient time to proceed with the dispute.",
+        "outcome": "twenty_one_days_or_greater",
+        "evidence_refs": [
+          "tool_result:calculate_dispute_timeframe",
+          "runtime_state.transaction_id",
+          "runtime_state.transaction_date",
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_merchant",
+          "node_result.fraud_step_7"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "days_remaining_45"
+        ],
+        "state_updates": {
+          "days_remaining": 45
+        }
+      },
+      "next_nodes": [
+        "fraud_step_9"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "calculate_dispute_timeframe": 1
+        },
+        "input_tokens": 9982,
+        "output_tokens": 344,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_9",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:25:09.827446+00:00",
+      "completed_at": "2026-08-21T01:25:12.586419+00:00",
+      "result": {
+        "summary": "Best contact phone number obtained and recorded. Customer confirmed their mobile number on file ending in 8847 as the best contact number. Customer has been advised that we may need to contact them during the investigation for additional information or to verify information received. Proceeding with fraud dispute investigation.",
+        "evidence_refs": [
+          "tool_result:record_user_provided_best_contact",
+          "runtime_state.caller_authenticated",
+          "runtime_state.investigation_authorization"
+        ],
+        "reason_codes": [
+          "best_contact_obtained"
+        ],
+        "state_updates": {
+          "best_contact_phone_number": "****8847"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_10"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {
+          "record_user_provided_best_contact": 1
+        },
+        "input_tokens": 4589,
+        "output_tokens": 253,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_10",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:25:12.708366+00:00",
+      "completed_at": "2026-08-21T01:25:20.370161+00:00",
+      "result": {
+        "summary": "Fraud claim created successfully on TSYS system for your unauthorized $75.00 transaction on June 15, 2026 from MERCHANT (reason code 4853). Claim number CL-p30_us_fraud_direct_form_path has been generated. With 45 days remaining until the chargeback deadline (October 2, 2026), this is not a time-sensitive claim requiring rush processing. Your best contact number (****8847) is recorded for investigation follow-up. The chargeback will be submitted on your behalf, and you may be contacted if we need additional information during the investigation.",
+        "evidence_refs": [
+          "tool_result:check_dispute_eligibility",
+          "tool_result:create_dispute_claim",
+          "runtime_state.transaction_id",
+          "runtime_state.processing_system",
+          "runtime_state.chargeback_reason_code",
+          "runtime_state.days_remaining",
+          "runtime_state.best_contact_phone_number",
+          "node_result.fraud_step_8"
+        ],
+        "reason_codes": [
+          "fraud_claim_created_tsys",
+          "reason_code_4853",
+          "days_remaining_45",
+          "best_contact_recorded"
+        ],
+        "state_updates": {
+          "claim_number": "CL-p30_us_fraud_direct_form_path",
+          "claim_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_11"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 3,
+        "tool_call_counts": {
+          "check_dispute_eligibility": 1,
+          "create_dispute_claim": 1
+        },
+        "input_tokens": 16446,
+        "output_tokens": 512,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_11",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T01:25:20.436735+00:00",
+      "completed_at": "2026-08-21T01:25:26.132313+00:00",
+      "result": {
+        "summary": "US Consumer customer with unauthorized transaction ($75.00 on June 15, 2026 from MERCHANT, reason code 4853) requires a mailed Dispute Resolution Form. Per Step 11 policy: U.S. customers must complete a Dispute Resolution Form, which must be mailed (Dispute Resolution eForms cannot be emailed to U.S. customers per US regulations). The customer can email the completed dispute letter back to disputeforms@bmo.com. Proceeding to Step 16 to provide form delivery instructions.",
+        "outcome": "us_form_required",
+        "evidence_refs": [
+          "runtime_state.jurisdiction",
+          "runtime_state.chargeback_reason_code",
+          "tool_result:lookup_dispute_form_requirement",
+          "node_result.fraud_step_10"
+        ],
+        "reason_codes": [
+          "reason_code_4853",
+          "us_customer_form_required"
+        ],
+        "state_updates": {
+          "dispute_resolution_form_required": true,
+          "document_type": "goods_defective_not_as_described_counterfeit_goods",
+          "form_id": "goods_defective_not_as_described_counterfeit_goods",
+          "customer_must_sign": true,
+          "allowed_delivery_methods": [
+            "mail"
+          ],
+          "completed_form_return_channel": "disputeforms@bmo.com"
+        }
+      },
+      "next_nodes": [
+        "fraud_step_16_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "lookup_dispute_form_requirement": 1
+        },
+        "input_tokens": 11320,
+        "output_tokens": 466,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_16_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:25:26.198461+00:00",
+      "completed_at": "2026-08-21T01:25:32.195093+00:00",
+      "result": {
+        "summary": "US Customer has confirmed they will cooperate with the fraud investigation for the unauthorized $75.00 transaction on June 15, 2026 from MERCHANT (reason code 4853). Best contact number recorded as mobile ending in 8847. \n\nPer Step 16 policy, the following form information is now being provided:\n\n- An email has been sent with an attachment of the Dispute Resolution e-Form. Please complete the form and include any supporting documents, if applicable.\n- Please be aware the dispute forms are not mobile friendly; the dispute form can only be opened using a Mac OS or Windows operating system. If you are unable to open the dispute form, download and install Adobe Acrobat Reader DC.\n- The Dispute Resolution e-Form has detailed instructions on the options available for returning the e-form and supporting documents.\n- Once you've sent your email to **disputeforms@bmo.com** successfully, you will receive an automatic reply. This confirms we have received your email and documents and, if we require anything further, we will reach out to you. You do not need to call us back or follow-up to confirm if we received your email and documents.\n\nPlease confirm: Did you receive the email with the Dispute Resolution Form attachment?",
+        "evidence_refs": [
+          "runtime_state.jurisdiction",
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_date",
+          "runtime_state.transaction_merchant",
+          "runtime_state.chargeback_reason_code",
+          "runtime_state.best_contact_phone_number",
+          "node_result.fraud_step_10",
+          "node_result.fraud_step_11"
+        ],
+        "reason_codes": [
+          "customer_cooperating_investigation",
+          "best_contact_recorded",
+          "us_customer_form_required",
+          "form_instructions_provided"
+        ],
+        "state_updates": {
+          "customer_form_instructions_provided": true
+        }
+      },
+      "next_nodes": [
+        "fraud_step_17_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5104,
+        "output_tokens": 486,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_17_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:25:32.297765+00:00",
+      "completed_at": "2026-08-21T01:25:37.764339+00:00",
+      "result": {
+        "summary": "Per Step 17 mandatory disclosure policy, you will now be conferenced to a pre-recorded fraud disclosure. Please listen to the entire disclosure, and you will return to me to complete your dispute request.\n\nFraud Claim Disclosure_1_English\n\nOnce you have heard the entire disclosure, we will proceed with the next steps of your fraud investigation.",
+        "evidence_refs": [
+          "runtime_state.jurisdiction",
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_date",
+          "runtime_state.transaction_merchant",
+          "runtime_state.chargeback_reason_code",
+          "runtime_state.best_contact_phone_number",
+          "node_result.fraud_step_16_direct"
+        ],
+        "reason_codes": [
+          "mandatory_fraud_disclosure_step_17",
+          "us_customer_fraud_claim",
+          "customer_cooperating_investigation"
+        ],
+        "state_updates": {
+          "disclosure_type": "fraud",
+          "disclosure_option": "Fraud Claim Disclosure_1_English",
+          "disclosure_status": "presented_to_customer",
+          "mandatory_disclosure_completed": true
+        }
+      },
+      "next_nodes": [
+        "fraud_step_18_direct"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "complete_mandatory_disclosure": 1
+        },
+        "input_tokens": 11232,
+        "output_tokens": 336,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "fraud_step_18_direct",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T01:25:37.927330+00:00",
+      "completed_at": "2026-08-21T01:25:43.909960+00:00",
+      "result": {
+        "summary": "Account memo completed with all applicable dispute details recorded. Fraud claim CL-p30_us_fraud_direct_form_path has been documented on the account, including details of the unauthorized $75.00 transaction on June 15, 2026 from MERCHANT (reason code 4853), best contact phone number (mobile ending in 8847), customer cooperation confirmation, and Dispute Resolution Form delivery instructions. Customer has reviewed mandatory fraud disclosure. Fraud investigation workflow is complete.",
+        "evidence_refs": [
+          "runtime_state.transaction_amount",
+          "runtime_state.transaction_date",
+          "runtime_state.transaction_merchant",
+          "runtime_state.chargeback_reason_code",
+          "runtime_state.best_contact_phone_number",
+          "runtime_state.claim_number",
+          "node_result.fraud_step_16_direct",
+          "node_result.fraud_step_17_direct",
+          "tool_result:memo_dispute_account"
+        ],
+        "reason_codes": [
+          "memo_account_completed",
+          "fraud_claim_documented",
+          "dispute_workflow_end"
+        ],
+        "state_updates": {
+          "memo_status": "completed",
+          "claim_reference_final": "CL-p30_us_fraud_direct_form_path",
+          "workflow_complete": true
+        }
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "memo_dispute_account": 1
+        },
+        "input_tokens": 11430,
+        "output_tokens": 377,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}

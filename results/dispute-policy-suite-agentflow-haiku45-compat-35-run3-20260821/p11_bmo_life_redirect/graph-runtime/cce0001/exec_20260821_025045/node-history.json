@@ -1,0 +1,274 @@
+{
+  "history_metadata": {
+    "schema_version": "1.3.0",
+    "execution_id": "exec_20260821_025045",
+    "graph_id": "cce0001",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:3c30af81a4c25319bcd55d6ee57802109d69ed13969f06808663e44ec51d9112",
+    "created_at": "2026-08-21T02:50:45.187471Z"
+  },
+  "hook_entries": [],
+  "entries": [
+    {
+      "node_id": "step_1",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:50:45.334176+00:00",
+      "completed_at": "2026-08-21T02:50:50.554653+00:00",
+      "result": {
+        "summary": "Primary cardholder Alex Morgan authenticated and requesting chargeback investigation for CAD 75.00 transaction (BMO LIFE ASSURANT) on Mastercard ending in 4407. Customer is eligible to proceed to account review.",
+        "outcome": "continue_to_account_review",
+        "evidence_refs": [
+          "get_customer_context result - caller_type: Primary, authenticated: true",
+          "customer verbal request for dispute on transaction"
+        ],
+        "reason_codes": [
+          "authenticated_primary_cardholder"
+        ],
+        "state_updates": {
+          "caller_type": "Primary",
+          "caller_authenticated": true,
+          "jurisdiction": "Canadian Consumer",
+          "card_network": "Mastercard",
+          "card_product": "Credit Card",
+          "card_last_four": "4407",
+          "processing_system": "TSYS"
+        }
+      },
+      "next_nodes": [
+        "step_2"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "get_customer_context": 1
+        },
+        "input_tokens": 6861,
+        "output_tokens": 305,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_2",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:50:50.581260+00:00",
+      "completed_at": "2026-08-21T02:50:54.498579+00:00",
+      "result": {
+        "summary": "Account review completed. No merchant credits appear on IACT/IAPS systems. The CAD 75.00 BMO LIFE ASSURANT transaction remains unresolved by any credit.",
+        "outcome": "unresolved",
+        "evidence_refs": [
+          "check_merchant_credits result - full_credit_found: false, partial_credit_found: false, situation_resolved: false",
+          "node_result.step_1 - authenticated primary cardholder requesting dispute on CAD 75.00 BMO LIFE ASSURANT transaction"
+        ],
+        "reason_codes": [
+          "no_merchant_credit_found"
+        ],
+        "state_updates": {
+          "merchant_credit_found": false,
+          "merchant_credit_resolved": false
+        }
+      },
+      "next_nodes": [
+        "step_3"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "check_merchant_credits": 1
+        },
+        "input_tokens": 5954,
+        "output_tokens": 269,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 1,
+      "category": "decide",
+      "status": "failed",
+      "started_at": "2026-08-21T02:50:54.545526+00:00",
+      "completed_at": "2026-08-21T02:51:00.181421+00:00",
+      "result": null,
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "search_transactions": 1
+        },
+        "input_tokens": 9667,
+        "output_tokens": 509,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": [
+        {
+          "code": "invalid_output",
+          "message": "Decide outcome must be one of: continue_to_disputability_review, recognized_or_withdrawn_end, debit_mastercard_fraud_transfer_end.",
+          "at": "2026-08-21T02:51:00.181421+00:00",
+          "retryable": true
+        }
+      ]
+    },
+    {
+      "node_id": "step_3",
+      "attempt": 2,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:51:00.220630+00:00",
+      "completed_at": "2026-08-21T02:51:02.933910+00:00",
+      "result": {
+        "summary": "Transaction review: CAD 75.00 BMO LIFE ASSURANT charge on June 15, 2026. This is a miscellaneous retail transaction (MCC 5999) with credential-on-file, indicating a saved payment arrangement. Customer has not yet indicated whether they recognize this transaction. Do you recognize this charge, or do you have questions about what BMO LIFE ASSURANT is?",
+        "outcome": "continue_to_disputability_review",
+        "evidence_refs": [
+          "search_transactions result - transaction_id: txn_p11_bmo_life_redirect, merchant: BMO LIFE ASSURANT, amount: 75.0 CAD, date: 2026-06-15, status: posted, system: TSYS, mcc: 5999, credential_on_file: true",
+          "node_result.step_1 - authenticated primary cardholder requesting dispute",
+          "node_result.step_2 - no merchant credit found"
+        ],
+        "reason_codes": [
+          "transaction_details_retrieved"
+        ],
+        "state_updates": {
+          "transaction_id": "txn_p11_bmo_life_redirect",
+          "transaction_merchant": "BMO LIFE ASSURANT",
+          "transaction_amount": 75.0,
+          "transaction_date": "2026-06-15",
+          "transaction_status": "posted",
+          "transaction_system": "TSYS",
+          "transaction_type": "bmo_life",
+          "mcc_code": "5999",
+          "mcc_description": "Miscellaneous Retail",
+          "credential_on_file": true,
+          "recurring_transaction": false,
+          "transaction_recognition_status": "not_specifically_mentioned"
+        }
+      },
+      "next_nodes": [
+        "step_4"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5823,
+        "output_tokens": 468,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step_4",
+      "attempt": 1,
+      "category": "decide",
+      "status": "completed",
+      "started_at": "2026-08-21T02:51:02.993623+00:00",
+      "completed_at": "2026-08-21T02:51:06.182167+00:00",
+      "result": {
+        "summary": "Transaction identified as BMO LIFE ASSURANT (CAD 75.00 on June 15, 2026). Per policy, this merchant has safeguards in place to ensure accurate billings. Customer will be referred directly to the merchant for resolution.",
+        "outcome": "bmo_life",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant - BMO LIFE ASSURANT",
+          "runtime_state.transaction_amount - 75.0 CAD",
+          "runtime_state.transaction_date - 2026-06-15",
+          "runtime_state.node_result.step_3 - transaction review completed, BMO LIFE ASSURANT charge confirmed"
+        ],
+        "reason_codes": [
+          "bmo_life_charge_identified"
+        ],
+        "state_updates": {
+          "transaction_type": "bmo_life",
+          "dispute_route": "merchant_referral"
+        }
+      },
+      "next_nodes": [
+        "step4_bmo_life_action"
+      ],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 1,
+        "tool_call_counts": {},
+        "input_tokens": 5111,
+        "output_tokens": 283,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    },
+    {
+      "node_id": "step4_bmo_life_action",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-21T02:51:06.235212+00:00",
+      "completed_at": "2026-08-21T02:51:12.208165+00:00",
+      "result": {
+        "summary": "Dispute for CAD 75.00 BMO LIFE ASSURANT transaction (June 15, 2026) has been processed. Per policy, BMO LIFE ASSURANT is a merchant with safeguards in place to ensure accurate billings. You will be referred directly to the merchant for resolution of this charge. Please contact BMO LIFE ASSURANT to review your billing and resolve any discrepancies with them. Reference: PC0250 BMO Credit Card Balance Protection Enhanced/MasterCard Balance Insurance Enrolment Disputes.",
+        "evidence_refs": [
+          "runtime_state.transaction_merchant - BMO LIFE ASSURANT",
+          "runtime_state.transaction_amount - 75.0 CAD",
+          "runtime_state.transaction_date - 2026-06-15",
+          "runtime_state.node_result.step_3 - transaction review completed",
+          "end_with_execute_policy_action - action completed: refer_bmo_life"
+        ],
+        "reason_codes": [
+          "bmo_life_charge_identified",
+          "merchant_referral_policy"
+        ],
+        "state_updates": {}
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "provider": "openrouter-haiku",
+        "model": "anthropic/claude-haiku-4.5",
+        "reasoning_effort": "medium"
+      },
+      "usage": {
+        "model_call_count": 2,
+        "tool_call_counts": {
+          "end_with_execute_policy_action": 1
+        },
+        "input_tokens": 7288,
+        "output_tokens": 483,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "model_latency_ms": 0
+      },
+      "errors": []
+    }
+  ]
+}
