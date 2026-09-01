@@ -12,8 +12,8 @@ from langchain_aws import ChatBedrockConverse
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 import executor.agent.deepagent as deepagent_module
-from aws_provider.bedrock import create_bedrock_client
-from aws_provider.settings import load_aws_settings, load_bedrock_model_ids
+from aws.bedrock import create_bedrock_client
+from aws.settings import load_aws_settings, load_bedrock_model_ids
 from executor.agent.deepagent import NodeExecutor
 from executor.hooks import HookExecutor
 from executor.runtime import ExecutionCoordinator

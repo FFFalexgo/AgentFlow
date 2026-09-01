@@ -4,7 +4,6 @@ import type {
   ExecutionSnapshot,
   GraphDocument,
   PolicyDocument,
-  ModelProvider,
   ProviderSettings,
   RequestDocumentUpload,
   RunRequestPayload,
@@ -34,16 +33,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ package: packagePath }),
     }),
-  checkProvider: (
-    provider: ModelProvider,
-    credentials: Record<string, string>
-  ) =>
-    request<AwsCheck>("/api/providers/check", {
+  checkAws: (credentials: Record<string, string>) =>
+    request<AwsCheck>("/api/aws/check", {
       method: "POST",
-      body: JSON.stringify({
-        provider,
-        credentials,
-      }),
+      body: JSON.stringify({ credentials }),
     }),
   startExecution: (
     packagePath: string,
@@ -58,21 +51,10 @@ export const api = {
         package: packagePath,
         request: runRequest,
         mode,
-        provider: settings.provider,
-        credentials:
-          settings.provider === "aws"
-            ? settings.awsCredentials
-            : settings.provider === "openrouter"
-              ? { api_key: settings.openrouterApiKey }
-              : {},
+        credentials: settings.awsCredentials,
         agents: Object.fromEntries(
           Object.entries(settings.agents[settings.provider]).map(
             ([role, agent]) => [role, agent.model]
-          )
-        ),
-        reasoning: Object.fromEntries(
-          Object.entries(settings.agents[settings.provider]).map(
-            ([role, agent]) => [role, agent.reasoning]
           )
         ),
         record_model_calls: recordModelCalls,

@@ -1,7 +1,7 @@
 """Shared AWS configuration and Bedrock construction helpers."""
 
-from aws_provider.bedrock import create_bedrock_client
-from aws_provider.settings import (
+from aws.bedrock import create_bedrock_client
+from aws.settings import (
     AWSConfigurationError,
     AWSSettings,
     load_aws_settings,

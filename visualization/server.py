@@ -5,7 +5,6 @@ import base64
 import binascii
 import json
 import mimetypes
-import os
 import re
 import sys
 import threading
@@ -16,34 +15,27 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlsplit
-from urllib.request import Request, urlopen
 
 import boto3
 from dotenv import load_dotenv
 from langchain_aws import ChatBedrockConverse
-from langchain_openrouter import ChatOpenRouter
 from langgraph.checkpoint.memory import InMemorySaver
-from openai_codex import Codex
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = PROJECT_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from aws_provider.bedrock import create_bedrock_client
-from aws_provider.settings import DEFAULT_ENV_FILE, load_aws_settings
-from codex_provider import CodexAppServerChatModel
+from aws.bedrock import create_bedrock_client
+from aws.settings import (
+    DEFAULT_ENV_FILE,
+    load_aws_settings,
+    load_bedrock_model_ids,
+)
 from executor.agent.deepagent import NodeExecutor
 from executor.graph import PolicyGraph
 from executor.hooks import HookExecutor
-from executor.settings import (
-    REASONING_EFFORTS,
-    SUPPORTED_MODEL_PROVIDERS,
-    ModelProvider,
-    load_agent_model_settings,
-)
 from executor.runtime import ExecutionCoordinator
 from executor.request import RequestDocument, RunRequest
 from executor.workspace import ExecutionWorkspace
@@ -55,18 +47,6 @@ MAX_DOCUMENT_REQUEST_BYTES = 18_000_000
 MAX_DOCUMENT_BYTES = 12_000_000
 MAX_DOCUMENTS = 10
 SAFE_AGENT_ROLE = re.compile(r"^[a-z][a-z0-9_-]*$")
-OPENROUTER_KEY_URL = "https://openrouter.ai/api/v1/key"
-OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
-MAX_PROVIDER_RESPONSE_BYTES = 8_000_000
-REASONING_EFFORT_ORDER = (
-    "none",
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max",
-)
 
 
 class APIError(ValueError):
@@ -128,82 +108,6 @@ class BedrockCredentials:
         if self.session_token:
             arguments["aws_session_token"] = self.session_token
         return boto3.Session(**arguments)
-
-
-def _openrouter_api_key(payload: Any) -> str | None:
-    """Return a session API key without retaining or logging it."""
-
-    if payload is None:
-        return None
-    if not isinstance(payload, dict):
-        raise APIError(
-            "The credentials field must be an object.",
-            HTTPStatus.BAD_REQUEST,
-        )
-    value = payload.get("api_key", "")
-    if not isinstance(value, str):
-        raise APIError("OpenRouter API key must be a string.", HTTPStatus.BAD_REQUEST)
-    return value.strip() or None
-
-
-def _openrouter_models(document: Any) -> list[dict[str, Any]]:
-    """Normalize the authenticated OpenRouter model catalog."""
-
-    if not isinstance(document, dict) or not isinstance(document.get("data"), list):
-        raise ValueError("OpenRouter returned an invalid model catalog.")
-    models: list[dict[str, Any]] = []
-    for entry in document["data"]:
-        if not isinstance(entry, dict):
-            continue
-        model_id = entry.get("id")
-        name = entry.get("name")
-        if not isinstance(model_id, str) or not model_id.strip():
-            continue
-        if not isinstance(name, str) or not name.strip():
-            name = model_id
-        reasoning = entry.get("reasoning")
-        efforts: list[str] = []
-        if isinstance(reasoning, dict):
-            supported = reasoning.get("supported_efforts")
-            if supported is None:
-                efforts = list(REASONING_EFFORT_ORDER)
-            elif isinstance(supported, list):
-                efforts = [
-                    effort
-                    for effort in REASONING_EFFORT_ORDER
-                    if effort in supported
-                ]
-            if reasoning.get("mandatory") is True:
-                efforts = [effort for effort in efforts if effort != "none"]
-        models.append(
-            {
-                "id": model_id.strip(),
-                "name": name.strip(),
-                "provider": model_id.split("/", 1)[0],
-                "streaming": True,
-                "reasoning_efforts": efforts,
-            }
-        )
-    models.sort(key=lambda model: (model["provider"], model["name"]))
-    return models
-
-
-def _openrouter_json(url: str, api_key: str) -> Any:
-    """Load one bounded JSON response from OpenRouter."""
-
-    request = Request(
-        url,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Accept": "application/json",
-            "User-Agent": "AgentFlow-visualization/0.1",
-        },
-    )
-    with urlopen(request, timeout=15) as response:
-        content = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
-    if len(content) > MAX_PROVIDER_RESPONSE_BYTES:
-        raise ValueError("OpenRouter response is too large.")
-    return json.loads(content.decode("utf-8"))
 
 
 def _utc_now() -> str:
@@ -321,10 +225,8 @@ class ExecutionRecord:
     package_path: Path
     graph_document: dict[str, Any]
     mode: str
-    provider: ModelProvider
     executor_model_id: str | None
     hook_model_id: str | None
-    reasoning: dict[str, str | None] = field(default_factory=dict)
     record_model_calls: bool = False
     status: str = "starting"
     started_at: str = field(default_factory=_utc_now)
@@ -412,27 +314,20 @@ class VisualizationState:
         """Return sanitized configuration required for first render."""
 
         aws_settings = load_aws_settings()
-        model_settings = load_agent_model_settings()
-        packages = self.list_packages()
-        provider_agents = {
-            provider: {
-                role: {
-                    "model": agent.model_for(provider) or "",
-                    "reasoning": agent.reasoning_for(provider),
-                }
-                for role, agent in model_settings.agents.items()
-            }
-            for provider in sorted(SUPPORTED_MODEL_PROVIDERS)
+        agents = {
+            role: {"model": model_id or "", "reasoning": None}
+            for role, model_id in load_bedrock_model_ids().items()
         }
+        packages = self.list_packages()
         return {
             "packages": packages,
             "aws": {
                 **aws_settings.sanitized_diagnostics(),
                 "status": "not_tested",
             },
-            "provider": model_settings.provider,
-            "agents": provider_agents[model_settings.provider],
-            "providerAgents": provider_agents,
+            "provider": "aws",
+            "agents": agents,
+            "providerAgents": {"aws": agents},
         }
 
     def list_packages(self) -> list[dict[str, Any]]:
@@ -535,10 +430,8 @@ class VisualizationState:
         package_text: str,
         request_payload: Any,
         mode: str,
-        provider: str = "aws",
-        credentials: Any = None,
+        credentials: BedrockCredentials | None = None,
         agents: dict[str, Any] | None = None,
-        reasoning: dict[str, Any] | None = None,
         record_model_calls: Any = False,
     ) -> dict[str, Any]:
         """Start a simulated preview or the real ExecutionCoordinator."""
@@ -553,12 +446,6 @@ class VisualizationState:
                 "record_model_calls must be a boolean.",
                 HTTPStatus.BAD_REQUEST,
             )
-        if provider not in SUPPORTED_MODEL_PROVIDERS:
-            raise APIError(
-                f"Provider must be one of {sorted(SUPPORTED_MODEL_PROVIDERS)}.",
-                HTTPStatus.BAD_REQUEST,
-            )
-        selected_provider = provider
         request = _decode_run_request(request_payload)
         with self.lock:
             if self.current is not None and self.current.status in {
@@ -573,8 +460,7 @@ class VisualizationState:
         package_path = self._resolve_package(package_text)
         graph = PolicyGraph.load(package_path)
         graph_document = self.load_graph(package_text)
-        session_agents = self._validate_agent_models(agents, selected_provider)
-        session_reasoning = self._validate_reasoning(reasoning, selected_provider)
+        session_agents = self._validate_agent_models(agents)
         workspace = None
         if mode == "live":
             executor_model = session_agents.get("executor")
@@ -597,10 +483,8 @@ class VisualizationState:
             package_path=package_path,
             graph_document=graph_document,
             mode=mode,
-            provider=selected_provider,
             executor_model_id=session_agents.get("executor"),
             hook_model_id=session_agents.get("hook"),
-            reasoning=session_reasoning,
             record_model_calls=(
                 record_model_calls if mode == "live" else False
             ),
@@ -622,22 +506,15 @@ class VisualizationState:
             _write_request_record(record)
             hook_model_id = record.hook_model_id or executor_model
             node_model, profile_key = self._build_model(
-                selected_provider,
                 executor_model,
-                session_reasoning.get("executor"),
                 credentials,
             )
-            if (
-                hook_model_id == executor_model
-                and session_reasoning.get("hook") == session_reasoning.get("executor")
-            ):
+            if hook_model_id == executor_model:
                 hook_model = node_model
                 hook_profile_key = profile_key
             else:
                 hook_model, hook_profile_key = self._build_model(
-                    selected_provider,
                     hook_model_id,
-                    session_reasoning.get("hook"),
                     credentials,
                 )
             checkpointer = InMemorySaver()
@@ -647,7 +524,7 @@ class VisualizationState:
                 model_id=executor_model,
                 profile_key=profile_key,
                 checkpointer=checkpointer,
-                reasoning_effort=session_reasoning.get("executor"),
+                reasoning_effort=None,
                 record_model_calls=record.record_model_calls,
             )
             hook = HookExecutor(
@@ -656,7 +533,7 @@ class VisualizationState:
                 model_id=hook_model_id,
                 profile_key=hook_profile_key,
                 checkpointer=checkpointer,
-                reasoning_effort=session_reasoning.get("hook"),
+                reasoning_effort=None,
                 record_model_calls=record.record_model_calls,
             )
             record.coordinator = ExecutionCoordinator(
@@ -846,119 +723,13 @@ class VisualizationState:
             "error": None,
         }
 
-    def test_provider(self, provider: str, credentials: Any) -> dict[str, Any]:
-        """Check one provider without making a billable model request."""
-
-        if provider == "aws":
-            return self.test_bedrock(BedrockCredentials.from_payload(credentials))
-        if provider == "openrouter":
-            api_key = _openrouter_api_key(credentials)
-            if api_key is None:
-                load_dotenv(DEFAULT_ENV_FILE, override=False)
-                api_key = os.getenv("OPENROUTER_API_KEY")
-            if not api_key:
-                return {
-                    "status": "failed",
-                    "provider": "openrouter",
-                    "models": [],
-                    "error": (
-                        "OpenRouter requires an API key in Settings or "
-                        "OPENROUTER_API_KEY."
-                    ),
-                }
-            try:
-                _openrouter_json(OPENROUTER_KEY_URL, api_key)
-                models = _openrouter_models(
-                    _openrouter_json(OPENROUTER_MODELS_URL, api_key)
-                )
-            except HTTPError as error:
-                return {
-                    "status": "failed",
-                    "provider": "openrouter",
-                    "models": [],
-                    "error": (
-                        "OpenRouter rejected the connection request "
-                        f"(HTTP {error.code}). Check the API key."
-                    ),
-                }
-            except (
-                json.JSONDecodeError,
-                UnicodeDecodeError,
-                URLError,
-                ValueError,
-            ) as error:
-                return {
-                    "status": "failed",
-                    "provider": "openrouter",
-                    "models": [],
-                    "error": (
-                        "OpenRouter model discovery failed "
-                        f"({type(error).__name__})."
-                    ),
-                }
-            return {
-                "status": "ready",
-                "provider": "openrouter",
-                "models": models,
-                "error": None,
-            }
-        if provider == "codex":
-            try:
-                with Codex() as client:
-                    account = client.account()
-                    models_response = (
-                        client.models() if account.account is not None else None
-                    )
-                authenticated = models_response is not None
-                return {
-                    "status": "ready" if authenticated else "failed",
-                    "provider": "codex",
-                    "models": (
-                        [
-                            {
-                                "id": model.model,
-                                "name": model.display_name,
-                                "provider": "OpenAI",
-                                "streaming": True,
-                                "reasoning_efforts": [
-                                    option.reasoning_effort.value
-                                    for option in model.supported_reasoning_efforts
-                                ],
-                            }
-                            for model in models_response.data
-                        ]
-                        if models_response is not None
-                        else []
-                    ),
-                    "error": None if authenticated else (
-                        "Codex is not authenticated. Run python -m executor "
-                        "codex-login."
-                    ),
-                }
-            except Exception as error:
-                return {
-                    "status": "failed",
-                    "provider": "codex",
-                    "models": [],
-                    "error": f"Codex app-server check failed ({type(error).__name__}).",
-                }
-        raise APIError(
-            f"Provider must be one of {sorted(SUPPORTED_MODEL_PROVIDERS)}.",
-            HTTPStatus.BAD_REQUEST,
-        )
-
     def _validate_agent_models(
         self,
         agents: dict[str, Any] | None,
-        provider: ModelProvider = "aws",
     ) -> dict[str, str | None]:
         """Validate session model selections without persisting them."""
 
-        configured_settings = load_agent_model_settings().agents
-        configured = {
-            role: settings.model_for(provider)
-            for role, settings in configured_settings.items()
-        }
+        configured = load_bedrock_model_ids()
         if agents is None:
             return configured
         if not isinstance(agents, dict):
@@ -986,77 +757,12 @@ class VisualizationState:
             normalized[role] = model_id.strip()
         return normalized
 
-    def _validate_reasoning(
-        self,
-        reasoning: dict[str, Any] | None,
-        provider: ModelProvider,
-    ) -> dict[str, str | None]:
-        configured_settings = load_agent_model_settings().agents
-        normalized = {
-            role: settings.reasoning_for(provider)
-            for role, settings in configured_settings.items()
-        }
-        if reasoning is None:
-            return normalized
-        if not isinstance(reasoning, dict) or not set(reasoning).issubset(normalized):
-            raise APIError("Reasoning settings are invalid.", HTTPStatus.BAD_REQUEST)
-        supported = REASONING_EFFORTS.get(provider)
-        for role, effort in reasoning.items():
-            if effort is None:
-                normalized[role] = None
-            elif (
-                not isinstance(effort, str)
-                or supported is None
-                or effort not in supported
-            ):
-                raise APIError(
-                    f"Reasoning for agent '{role}' is not supported by {provider}.",
-                    HTTPStatus.BAD_REQUEST,
-                )
-            else:
-                normalized[role] = effort
-        if provider == "codex" and any(value is None for value in normalized.values()):
-            raise APIError(
-                "Codex requires a reasoning level for every agent.",
-                HTTPStatus.BAD_REQUEST,
-            )
-        return normalized
-
     def _build_model(
         self,
-        provider: ModelProvider,
         model_id: str,
-        reasoning_effort: str | None,
-        credentials: Any,
+        credentials: BedrockCredentials | None,
     ) -> tuple[Any, str]:
-        if provider == "codex":
-            return (
-                CodexAppServerChatModel(
-                    model=model_id,
-                    reasoning_effort=reasoning_effort,
-                ),
-                "codex-app-server",
-            )
-        if provider == "openrouter":
-            api_key = _openrouter_api_key(credentials)
-            if api_key is None:
-                load_dotenv(DEFAULT_ENV_FILE, override=False)
-                api_key = os.getenv("OPENROUTER_API_KEY")
-            if not api_key:
-                raise APIError(
-                    "OpenRouter requires an API key in Settings or OPENROUTER_API_KEY.",
-                    HTTPStatus.BAD_REQUEST,
-                )
-            arguments: dict[str, Any] = {"model": model_id, "api_key": api_key}
-            if reasoning_effort is not None:
-                arguments["reasoning"] = {"effort": reasoning_effort}
-            return ChatOpenRouter(**arguments), "openrouter"
-
-        aws_credentials = (
-            credentials
-            if isinstance(credentials, BedrockCredentials)
-            else BedrockCredentials.from_payload(credentials)
-        )
+        aws_credentials = credentials or BedrockCredentials()
         client = create_bedrock_client(
             load_aws_settings(),
             session=aws_credentials.create_session(),
@@ -1165,12 +871,9 @@ class VisualizationState:
                                 "result": result,
                                 "next_nodes": next_nodes,
                                 "agent_record": {
-                                    "provider": record.provider,
+                                    "provider": "aws",
                                     "model": configured_model or "not-configured",
-                                    "reasoning_effort": (
-                                        record.reasoning.get("executor")
-                                        or "simulation"
-                                    ),
+                                    "reasoning_effort": "simulation",
                                 },
                                 "usage": None,
                                 "errors": [],
@@ -1238,10 +941,10 @@ class VisualizationHandler(BaseHTTPRequestHandler):
                     package_text=payload.get("package", ""),
                     request_payload=payload.get("request"),
                     mode=payload.get("mode", "simulate"),
-                    provider=payload.get("provider", "aws"),
-                    credentials=payload.get("credentials"),
+                    credentials=BedrockCredentials.from_payload(
+                        payload.get("credentials")
+                    ),
                     agents=payload.get("agents"),
-                    reasoning=payload.get("reasoning"),
                     record_model_calls=payload.get(
                         "record_model_calls", False
                     ),
@@ -1255,11 +958,6 @@ class VisualizationHandler(BaseHTTPRequestHandler):
                     ),
                     HTTPStatus.CREATED,
                 )
-            elif path == "/api/providers/check":
-                self._send_json(self.state.test_provider(
-                    payload.get("provider", ""),
-                    payload.get("credentials"),
-                ))
             elif path == "/api/aws/check":
                 self._send_json(self.state.test_bedrock(
                     BedrockCredentials.from_payload(payload.get("credentials"))

@@ -108,7 +108,16 @@ export function PolicyPage({ packagePath }: { packagePath: string }) {
           className="markdown-body policy-preview"
           data-color-mode="dark"
         >
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              table: ({ children }) => (
+                <div className="policy-table-shell">
+                  <table>{children}</table>
+                </div>
+              ),
+            }}
+          >
             {preparePolicyMarkdown(policy.content, policy.title)}
           </ReactMarkdown>
         </article>

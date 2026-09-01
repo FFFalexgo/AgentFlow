@@ -32,11 +32,8 @@ export function App() {
             secret_access_key: "",
             session_token: "",
           },
-          openrouterApiKey: "",
           connections: {
             aws: { status: "not_tested", models: [], error: null },
-            openrouter: { status: "not_tested", models: [], error: null },
-            codex: { status: "not_tested", models: [], error: null },
           },
         })
       })

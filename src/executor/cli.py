@@ -14,7 +14,7 @@ from langchain_aws import ChatBedrockConverse
 from langgraph.checkpoint.sqlite import SqliteSaver
 from openai_codex import Codex, CodexError
 
-from aws_provider import (
+from aws import (
     AWSConfigurationError,
     create_bedrock_client,
     load_aws_settings,

@@ -20,7 +20,7 @@ export type Bootstrap = {
   providerAgents: Record<ModelProvider, Record<string, ProviderAgentSettings>>
 }
 
-export type ModelProvider = "aws" | "openrouter" | "codex"
+export type ModelProvider = "aws"
 
 export type ProviderAgentSettings = {
   model: string
@@ -31,7 +31,6 @@ export type ProviderSettings = {
   provider: ModelProvider
   agents: Record<ModelProvider, Record<string, ProviderAgentSettings>>
   awsCredentials: BedrockCredentials
-  openrouterApiKey: string
   connections: Record<ModelProvider, ProviderConnection>
 }
 
@@ -76,6 +75,14 @@ export type GraphDocument = {
     policy_id: string
     lifecycle_status: string
   }
+  policy_sources: Record<
+    string,
+    {
+      title: string
+      version: string
+      uri: string
+    }
+  >
   entry_nodes: string[]
   nodes: Record<string, GraphNode>
   overlay: {
