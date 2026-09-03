@@ -1,37 +1,11 @@
 import { useEffect, useState } from "react"
 import { FileQuestionIcon, FileTextIcon, LoaderCircleIcon } from "lucide-react"
-import ReactMarkdown from "react-markdown"
-import remarkGfm from "remark-gfm"
 import { toast } from "sonner"
-import "github-markdown-css/github-markdown.css"
 
+import { PolicyPreview } from "@/components/policy-preview"
 import { Badge } from "@/components/ui/badge"
 import { api } from "@/lib/api"
 import type { PolicyDocument } from "@/types"
-
-function preparePolicyMarkdown(content: string, title: string) {
-  const normalized = content.replace(/^\uFEFF/, "")
-  const lines = normalized.split(/\r?\n/)
-  const titleHeading = `# ${title}`.toLowerCase()
-  const titleIndex = lines.findIndex(
-    (line) => line.trim().toLowerCase() === titleHeading
-  )
-
-  if (titleIndex > 0) return lines.slice(titleIndex).join("\n").trim()
-
-  if (lines[0]?.trim() === "---") {
-    const headerEnd = lines.findIndex(
-      (line, index) => index > 0 && line.trim() === "---"
-    )
-    if (headerEnd > 0)
-      return lines
-        .slice(headerEnd + 1)
-        .join("\n")
-        .trim()
-  }
-
-  return normalized.trim()
-}
 
 export function PolicyPage({ packagePath }: { packagePath: string }) {
   const [result, setResult] = useState<{
@@ -104,23 +78,7 @@ export function PolicyPage({ packagePath }: { packagePath: string }) {
           </div>
           <Badge variant="outline">Markdown preview</Badge>
         </header>
-        <article
-          className="markdown-body policy-preview"
-          data-color-mode="dark"
-        >
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={{
-              table: ({ children }) => (
-                <div className="policy-table-shell">
-                  <table>{children}</table>
-                </div>
-              ),
-            }}
-          >
-            {preparePolicyMarkdown(policy.content, policy.title)}
-          </ReactMarkdown>
-        </article>
+        <PolicyPreview policy={policy} />
       </div>
     </div>
   )

@@ -3,27 +3,29 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react"
 import {
+  ArrowUpIcon,
+  CheckIcon,
   ChevronDownIcon,
-  CloudIcon,
   EyeOffIcon,
+  FileIcon,
+  FileJsonIcon,
   LoaderCircleIcon,
   MenuIcon,
   NetworkIcon,
-  PaperclipIcon,
-  PlayIcon,
+  PlusIcon,
   SendIcon,
   XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import { GraphCanvas } from "@/components/graph-canvas"
+import { PolicyPreview } from "@/components/policy-preview"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -46,23 +48,22 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type {
@@ -71,6 +72,7 @@ import type {
   GraphDocument,
   HookPhase,
   ProviderSettings,
+  PolicyDocument,
   Usage,
 } from "@/types"
 
@@ -92,7 +94,7 @@ const DEFAULT_INSPECTOR_WIDTH = 368
 const MIN_INSPECTOR_WIDTH = 320
 const MAX_INSPECTOR_WIDTH = 720
 const hookPhases: HookPhase[] = ["pre_run", "post_run"]
-type InspectorTab = "graph" | "overlay"
+type InspectorTab = "graph" | "overlay" | "policy"
 type ControlPanel = "graph" | "input" | "response"
 type InspectorSelection =
   | { kind: "node"; id: string }
@@ -159,6 +161,11 @@ export function GraphPage({
   const [selection, setSelection] = useState<InspectorSelection>(null)
   const [request, setRequest] = useState("")
   const [requestFiles, setRequestFiles] = useState<File[]>([])
+  const [policyResult, setPolicyResult] = useState<{
+    packagePath: string
+    policy: PolicyDocument | null
+    error: string | null
+  }>({ packagePath: "", policy: null, error: null })
   const [recordModelCalls, setRecordModelCalls] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [visiblePanels, setVisiblePanels] = useState<
@@ -173,16 +180,20 @@ export function GraphPage({
     startWidth: number
   } | null>(null)
 
-  const loadGraph = useCallback(async () => {
+  useEffect(() => {
     if (!packagePath) return
-    setBusy("graph")
-    try {
-      setGraph(await api.graph(packagePath))
-      setSelection(null)
-    } catch (error) {
-      toast.error((error as Error).message)
-    } finally {
-      setBusy(null)
+    let active = true
+    api
+      .graph(packagePath)
+      .then((document) => {
+        if (active) {
+          setGraph(document)
+          setSelection(null)
+        }
+      })
+      .catch((error: Error) => toast.error(error.message))
+    return () => {
+      active = false
     }
   }, [packagePath])
 
@@ -190,11 +201,15 @@ export function GraphPage({
     if (!packagePath) return
     let active = true
     api
-      .graph(packagePath)
-      .then((document) => {
-        if (active) setGraph(document)
+      .policy(packagePath)
+      .then((policy) => {
+        if (active) setPolicyResult({ packagePath, policy, error: null })
       })
-      .catch((error: Error) => toast.error(error.message))
+      .catch((error: Error) => {
+        if (active) {
+          setPolicyResult({ packagePath, policy: null, error: error.message })
+        }
+      })
     return () => {
       active = false
     }
@@ -302,8 +317,21 @@ export function GraphPage({
 
   function selectRequestFiles(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget
-    const files = Array.from(input.files ?? [])
+    const selectedFiles = Array.from(input.files ?? [])
     input.value = ""
+    const selectedNames = new Set(
+      selectedFiles.map((file) => file.name.toLowerCase())
+    )
+    if (selectedNames.size !== selectedFiles.length) {
+      toast.error("Request document filenames must be unique.")
+      return
+    }
+    const files = [
+      ...requestFiles.filter(
+        (file) => !selectedNames.has(file.name.toLowerCase())
+      ),
+      ...selectedFiles,
+    ]
     if (files.length > MAX_REQUEST_DOCUMENTS) {
       toast.error(
         `Select at most ${MAX_REQUEST_DOCUMENTS} files for one request.`
@@ -315,11 +343,6 @@ export function GraphPage({
       MAX_REQUEST_DOCUMENT_BYTES
     ) {
       toast.error("Request documents may total at most 12 MB.")
-      return
-    }
-    const uniqueNames = new Set(files.map((file) => file.name.toLowerCase()))
-    if (uniqueNames.size !== files.length) {
-      toast.error("Request document filenames must be unique.")
       return
     }
     setRequestFiles(files)
@@ -335,8 +358,8 @@ export function GraphPage({
     )
   }
 
-  async function run(mode: "simulate" | "live") {
-    setBusy(mode)
+  async function runLive() {
+    setBusy("live")
     try {
       const snapshot = await api.startExecution(
         packagePath,
@@ -345,14 +368,12 @@ export function GraphPage({
           retain_documents: false,
           documents: await requestDocuments(),
         },
-        mode,
+        "live",
         providerSettings,
         recordModelCalls
       )
       setExecution(snapshot)
-      toast.success(
-        mode === "live" ? "Live execution started." : "Preview started."
-      )
+      toast.success("Live execution started.")
     } catch (error) {
       toast.error((error as Error).message)
     } finally {
@@ -520,7 +541,7 @@ export function GraphPage({
       {hasVisiblePanels && (
         <div id="graph-controls" className="graph-controls">
           {visiblePanels.graph && (
-            <Card size="sm" className="glass-card">
+            <Card size="sm" className="glass-card graph-picker-card">
               <CardHeader>
                 <CardTitle>Graph</CardTitle>
                 <CardAction>
@@ -539,57 +560,46 @@ export function GraphPage({
                   </Button>
                 </CardAction>
               </CardHeader>
-              <CardContent>
-                <FieldGroup className="gap-3">
-                  <Field>
-                    <FieldLabel htmlFor="graph-package" className="sr-only">
-                      Graph package
-                    </FieldLabel>
-                    <div className="flex items-center gap-2">
-                      <Select
-                        value={packagePath}
-                        onValueChange={(value) => {
-                          if (!value) return
-                          onPackageChange(value)
-                        }}
-                      >
-                        <SelectTrigger
-                          id="graph-package"
-                          className="min-w-0 flex-1"
-                        >
-                          <SelectValue placeholder="Select a package" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectGroup>
-                            <SelectLabel>Available packages</SelectLabel>
-                            {bootstrap.packages.map((item) => (
-                              <SelectItem key={item.path} value={item.path}>
-                                {item.graph_id} · {item.version}
-                              </SelectItem>
-                            ))}
-                          </SelectGroup>
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        size="sm"
-                        className="w-20"
-                        onClick={loadGraph}
-                        disabled={!packagePath || busy === "graph"}
-                        aria-label="Load graph"
-                      >
-                        {busy === "graph" ? (
-                          <LoaderCircleIcon
-                            data-icon="inline-start"
-                            className="animate-spin"
-                          />
-                        ) : (
-                          <NetworkIcon data-icon="inline-start" />
-                        )}
-                        Load
-                      </Button>
-                    </div>
-                  </Field>
-                </FieldGroup>
+              <CardContent className="min-h-0 px-0">
+                {bootstrap.packages.length ? (
+                  <div className="graph-picker-scroll">
+                    <ul
+                      className="graph-picker-list"
+                      aria-label="Available graphs"
+                    >
+                      {bootstrap.packages.map((item) => {
+                        const isActive = item.path === packagePath
+                        return (
+                          <li key={item.path}>
+                            <button
+                              type="button"
+                              aria-pressed={isActive}
+                              className={cn(
+                                "graph-picker-option",
+                                isActive && "is-active"
+                              )}
+                              title={item.path}
+                              onClick={() => onPackageChange(item.path)}
+                            >
+                              <FileJsonIcon aria-hidden="true" />
+                              <span className="graph-picker-label">
+                                {item.graph_id}
+                              </span>
+                              <span className="graph-picker-version">
+                                {item.version}
+                              </span>
+                              {isActive && <CheckIcon aria-hidden="true" />}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                ) : (
+                  <p className="graph-picker-empty">
+                    No graph packages found.
+                  </p>
+                )}
               </CardContent>
             </Card>
           )}
@@ -614,8 +624,8 @@ export function GraphPage({
                   </Button>
                 </CardAction>
               </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <Field>
+              <CardContent>
+                <div className="request-composer">
                   <FieldLabel htmlFor="user-request" className="sr-only">
                     {execution.execution_id &&
                     ["needs_review", "blocked"].includes(execution.status)
@@ -624,100 +634,135 @@ export function GraphPage({
                   </FieldLabel>
                   <Textarea
                     id="user-request"
-                    rows={3}
+                    rows={5}
                     value={request}
                     onChange={(event) => setRequest(event.target.value)}
                     placeholder="Describe what this execution should evaluate."
+                    className="request-composer-input"
                   />
-                </Field>
-                <Field>
+                  {requestFiles.length > 0 && (
+                    <ul
+                      className="request-attachments"
+                      aria-label="Attached documents"
+                    >
+                      {requestFiles.map((file) => (
+                        <li
+                          key={`${file.name}-${file.size}-${file.lastModified}`}
+                          className="request-attachment"
+                          title={`${file.name}\n${file.type || "Unknown file type"} · ${file.size.toLocaleString()} bytes`}
+                        >
+                          <FileIcon aria-hidden="true" />
+                          <span>{file.name}</span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${file.name}`}
+                            onClick={() =>
+                              setRequestFiles((current) =>
+                                current.filter((item) => item !== file)
+                              )
+                            }
+                          >
+                            <XIcon aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <FieldLabel htmlFor="request-files" className="sr-only">
                     Request documents
                   </FieldLabel>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => requestFileInputRef.current?.click()}
-                    >
-                      <PaperclipIcon data-icon="inline-start" />
-                      Add documents
-                    </Button>
-                    <Input
-                      ref={requestFileInputRef}
-                      id="request-files"
-                      type="file"
-                      multiple
-                      className="sr-only"
-                      onChange={selectRequestFiles}
-                    />
-                    <span className="text-xs text-muted-foreground">
-                      Up to 10 files / 12 MB · not retained after the session
-                    </span>
-                  </div>
-                  {requestFiles.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {requestFiles.map((file) => (
-                        <Badge
-                          key={`${file.name}-${file.size}-${file.lastModified}`}
-                          variant="secondary"
+                  <Input
+                    ref={requestFileInputRef}
+                    id="request-files"
+                    type="file"
+                    multiple
+                    className="sr-only"
+                    onChange={selectRequestFiles}
+                  />
+                  <div className="request-composer-toolbar">
+                    <div className="request-composer-options">
+                      <TooltipProvider delay={350}>
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                onClick={() =>
+                                  requestFileInputRef.current?.click()
+                                }
+                                aria-label="Add documents"
+                              />
+                            }
+                          >
+                            <PlusIcon />
+                          </TooltipTrigger>
+                          <TooltipContent
+                            side="top"
+                            align="start"
+                            className="max-w-56"
+                          >
+                            Add documents · Up to 10 files / 12 MB; not
+                            retained after the session
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              aria-label="Model call recording"
+                            />
+                          }
                         >
-                          <span className="max-w-44 truncate">{file.name}</span>
-                        </Badge>
-                      ))}
+                          {recordModelCalls ? "Record" : "Don't record"}
+                          <ChevronDownIcon data-icon="inline-end" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="w-36">
+                          <DropdownMenuRadioGroup
+                            value={recordModelCalls ? "record" : "off"}
+                            onValueChange={(value) =>
+                              setRecordModelCalls(value === "record")
+                            }
+                          >
+                            <DropdownMenuRadioItem value="off">
+                              Don't record
+                            </DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem value="record">
+                              Record
+                            </DropdownMenuRadioItem>
+                          </DropdownMenuRadioGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                    <div className="request-composer-actions">
+                      {execution.execution_id &&
+                        ["needs_review", "blocked"].includes(
+                          execution.status
+                        ) && (
+                          <Button
+                            size="xs"
+                            onClick={sendInput}
+                            disabled={!hasRequestPayload || busy === "message"}
+                          >
+                            <SendIcon data-icon="inline-start" />
+                            Send
+                          </Button>
+                        )}
                       <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => setRequestFiles([])}
+                        size="icon-sm"
+                        className="request-submit-button rounded-full"
+                        onClick={runLive}
+                        disabled={!hasRequestPayload || running}
+                        aria-label="Run live"
+                        title="Run live"
                       >
-                        Clear
+                        <ArrowUpIcon />
                       </Button>
                     </div>
-                  )}
-                </Field>
-                <Field orientation="horizontal">
-                  <input
-                    id="record-model-calls"
-                    type="checkbox"
-                    checked={recordModelCalls}
-                    onChange={(event) =>
-                      setRecordModelCalls(event.currentTarget.checked)
-                    }
-                    className="size-4 accent-primary"
-                  />
-                  <FieldLabel htmlFor="record-model-calls">
-                    Record detailed model calls
-                  </FieldLabel>
-                </Field>
-                <div className="flex flex-wrap gap-2">
-                  {execution.execution_id &&
-                    ["needs_review", "blocked"].includes(execution.status) && (
-                      <Button
-                        size="sm"
-                        onClick={sendInput}
-                        disabled={!hasRequestPayload || busy === "message"}
-                      >
-                        <SendIcon data-icon="inline-start" />
-                        Send response
-                      </Button>
-                    )}
-                  <Button
-                    size="sm"
-                    onClick={() => run("simulate")}
-                    disabled={!hasRequestPayload || running}
-                  >
-                    <PlayIcon data-icon="inline-start" />
-                    Preview
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => run("live")}
-                    disabled={!hasRequestPayload || running}
-                  >
-                    <CloudIcon data-icon="inline-start" />
-                    Run live
-                  </Button>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -935,6 +980,7 @@ export function GraphPage({
                   >
                     <TabsTrigger value="graph">Graph</TabsTrigger>
                     <TabsTrigger value="overlay">Overlay</TabsTrigger>
+                    <TabsTrigger value="policy">Policy</TabsTrigger>
                   </TabsList>
                   <TabsContent value="graph" className="min-h-0">
                     <ScrollArea className="h-full">
@@ -1014,6 +1060,25 @@ export function GraphPage({
                           }}
                         />
                       </div>
+                    </ScrollArea>
+                  </TabsContent>
+                  <TabsContent value="policy" className="min-h-0">
+                    <ScrollArea className="h-full">
+                      {policyResult.packagePath !== packagePath ? (
+                        <div className="graph-policy-status">
+                          <LoaderCircleIcon className="animate-spin" />
+                          <p>Loading policy</p>
+                        </div>
+                      ) : policyResult.error ? (
+                        <div className="graph-policy-status">
+                          <p className="font-medium text-foreground">
+                            Policy unavailable
+                          </p>
+                          <p>{policyResult.error}</p>
+                        </div>
+                      ) : policyResult.policy ? (
+                        <PolicyPreview policy={policyResult.policy} compact />
+                      ) : null}
                     </ScrollArea>
                   </TabsContent>
                 </Tabs>
