@@ -2,12 +2,9 @@ import { useState } from "react"
 import {
   CheckCircle2Icon,
   CloudIcon,
-  KeyRoundIcon,
   LoaderCircleIcon,
   RadioIcon,
-  RouteIcon,
   SaveIcon,
-  SquareTerminalIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -28,7 +25,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type {
@@ -46,18 +42,6 @@ const providers = [
     name: "AWS Bedrock",
     description: "Managed foundation models in your AWS account and region.",
     icon: CloudIcon,
-  },
-  {
-    id: "openrouter" as const,
-    name: "OpenRouter",
-    description: "One API key with model routing across supported providers.",
-    icon: RouteIcon,
-  },
-  {
-    id: "codex" as const,
-    name: "Codex app-server",
-    description: "Local, subscription-backed inference through Codex.",
-    icon: SquareTerminalIcon,
   },
 ]
 
@@ -137,9 +121,6 @@ export function SettingsPage({
   const [credentialBlock, setCredentialBlock] = useState(
     formatAwsCredentialBlock(settings.awsCredentials)
   )
-  const [openrouterApiKey, setOpenrouterApiKey] = useState(
-    settings.openrouterApiKey
-  )
   const [formError, setFormError] = useState<string | null>(null)
 
   const activeProvider = providerDetails(settings.provider)
@@ -203,12 +184,9 @@ export function SettingsPage({
 
   async function connectProvider() {
     setFormError(null)
-    let credentials: Record<string, string> = {}
+    let credentials: Record<string, string>
     try {
-      if (draftProvider === "aws")
-        credentials = parseAwsCredentialBlock(credentialBlock)
-      if (draftProvider === "openrouter")
-        credentials = { api_key: openrouterApiKey }
+      credentials = parseAwsCredentialBlock(credentialBlock)
     } catch (error) {
       const message = (error as Error).message
       setFormError(message)
@@ -222,7 +200,7 @@ export function SettingsPage({
       error: null,
     })
     try {
-      const result = await api.checkProvider(draftProvider, credentials)
+      const result = await api.checkAws(credentials)
       const next: ProviderConnection = {
         status: result.status === "ready" ? "ready" : "failed",
         models: result.models,
@@ -260,10 +238,9 @@ export function SettingsPage({
       return
     }
 
-    let awsCredentials = settings.awsCredentials
+    let awsCredentials: BedrockCredentials
     try {
-      if (draftProvider === "aws")
-        awsCredentials = parseAwsCredentialBlock(credentialBlock)
+      awsCredentials = parseAwsCredentialBlock(credentialBlock)
     } catch (error) {
       setFormError((error as Error).message)
       return
@@ -274,7 +251,6 @@ export function SettingsPage({
       provider: draftProvider,
       agents: draftAgents,
       awsCredentials,
-      openrouterApiKey,
     })
     setFormError(null)
     toast.success(`${viewedProvider.name} saved as the active provider.`)
@@ -293,8 +269,8 @@ export function SettingsPage({
         <div>
           <h1>Settings</h1>
           <p>
-            Connect a provider, choose agent models, then save it for live graph
-            executions.
+            Connect AWS Bedrock, choose agent models, then save the
+            configuration for live graph executions.
           </p>
         </div>
         <Badge variant="default">
@@ -350,86 +326,42 @@ export function SettingsPage({
             </div>
           </CardHeader>
           <CardContent className="settings-form">
-            {draftProvider === "aws" && (
-              <section className="settings-section">
-                <div>
-                  <h2>Credentials</h2>
-                  <p>
-                    {bootstrap.aws.region
-                      ? `Runtime region: ${bootstrap.aws.region}`
-                      : "The runtime has no configured AWS region."}
-                  </p>
-                </div>
-                <Field>
-                  <FieldLabel htmlFor="aws-credentials">
-                    AWS environment exports
-                  </FieldLabel>
-                  <Textarea
-                    id="aws-credentials"
-                    rows={4}
-                    wrap="off"
-                    autoComplete="off"
-                    spellCheck={false}
-                    disabled={connection.status === "checking"}
-                    className="min-h-28 font-mono text-xs"
-                    value={credentialBlock}
-                    onChange={(event) => {
-                      setCredentialBlock(event.target.value)
-                      invalidateConnection("aws")
-                      setFormError(null)
-                    }}
-                    placeholder={
-                      'export AWS_ACCESS_KEY_ID="..."\nexport AWS_SECRET_ACCESS_KEY="..."\nexport AWS_SESSION_TOKEN="..."'
-                    }
-                  />
-                  <FieldDescription>
-                    Leave empty to use the default boto3 credential chain.
-                  </FieldDescription>
-                </Field>
-              </section>
-            )}
-
-            {draftProvider === "openrouter" && (
-              <section className="settings-section">
-                <div>
-                  <h2>Authentication</h2>
-                  <p>
-                    The key is used to fetch the model catalog and run the
-                    selected models.
-                  </p>
-                </div>
-                <Field>
-                  <FieldLabel htmlFor="openrouter-api-key">API key</FieldLabel>
-                  <Input
-                    id="openrouter-api-key"
-                    type="password"
-                    autoComplete="new-password"
-                    disabled={connection.status === "checking"}
-                    value={openrouterApiKey}
-                    onChange={(event) => {
-                      setOpenrouterApiKey(event.target.value)
-                      invalidateConnection("openrouter")
-                      setFormError(null)
-                    }}
-                    placeholder="Uses OPENROUTER_API_KEY when empty"
-                  />
-                </Field>
-              </section>
-            )}
-
-            {draftProvider === "codex" && (
-              <section className="settings-section codex-auth-note">
-                <KeyRoundIcon aria-hidden="true" />
-                <div>
-                  <h2>Local authentication</h2>
-                  <p>
-                    Codex app-server uses the account authenticated on this
-                    machine. Run <code>python -m executor codex-login</code> if
-                    connection fails.
-                  </p>
-                </div>
-              </section>
-            )}
+            <section className="settings-section">
+              <div>
+                <h2>Credentials</h2>
+                <p>
+                  {bootstrap.aws.region
+                    ? `Runtime region: ${bootstrap.aws.region}`
+                    : "The runtime has no configured AWS region."}
+                </p>
+              </div>
+              <Field>
+                <FieldLabel htmlFor="aws-credentials">
+                  AWS environment exports
+                </FieldLabel>
+                <Textarea
+                  id="aws-credentials"
+                  rows={4}
+                  wrap="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={connection.status === "checking"}
+                  className="min-h-28 font-mono text-xs"
+                  value={credentialBlock}
+                  onChange={(event) => {
+                    setCredentialBlock(event.target.value)
+                    invalidateConnection("aws")
+                    setFormError(null)
+                  }}
+                  placeholder={
+                    'export AWS_ACCESS_KEY_ID="..."\nexport AWS_SECRET_ACCESS_KEY="..."\nexport AWS_SESSION_TOKEN="..."'
+                  }
+                />
+                <FieldDescription>
+                  Leave empty to use the default boto3 credential chain.
+                </FieldDescription>
+              </Field>
+            </section>
 
             <section className="settings-connect-step">
               <div>
@@ -567,13 +499,9 @@ export function SettingsPage({
                 disabled={connection.status !== "ready"}
               >
                 <SaveIcon data-icon="inline-start" />
-                Save as active provider
+                Save AWS configuration
               </Button>
-              <p>
-                {settings.provider === draftProvider
-                  ? `${viewedProvider.name} is currently active.`
-                  : `Saving will switch live runs from ${activeProvider.name} to ${viewedProvider.name}.`}
-              </p>
+              <p>{viewedProvider.name} is the active model provider.</p>
             </div>
           </CardContent>
         </Card>
