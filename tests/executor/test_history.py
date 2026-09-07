@@ -9,6 +9,7 @@ import executor.history as history_module
 from executor.graph import PolicyGraph
 from executor.history import HistorySession
 from executor.validation import (
+    DEFAULT_HISTORY_SCHEMA,
     HistoryGraphValidationError,
     HistoryValidationError,
     ValidationError,
@@ -73,10 +74,12 @@ def test_initialize_creates_graph_bound_empty_history(
     graph: PolicyGraph,
 ) -> None:
     document = json.loads(history_path.read_text(encoding="utf-8"))
+    schema = json.loads(DEFAULT_HISTORY_SCHEMA.read_text(encoding="utf-8"))
+    properties = schema["$defs"]["HistoryMetadata"]["properties"]
     assert document["hook_entries"] == []
     assert document["entries"] == []
     assert document["history_metadata"] == {
-        "schema_version": "1.1.0",
+        "schema_version": properties["schema_version"]["const"],
         "execution_id": "execution_001",
         "graph_id": graph.graph_id,
         "graph_version": graph.graph_version,
@@ -101,7 +104,7 @@ def test_history_session_keeps_populated_history_schema_valid(
     assert session.entries == (completed_entry,)
 
 
-def test_load_accepts_version_1_history_without_hook_entries(
+def test_load_rejects_old_history_without_changing_the_file(
     history_path: Path,
     graph: PolicyGraph,
 ) -> None:
@@ -109,6 +112,22 @@ def test_load_accepts_version_1_history_without_hook_entries(
     document["history_metadata"]["schema_version"] = "1.0.0"
     del document["hook_entries"]
     history_path.write_text(json.dumps(document), encoding="utf-8")
+    original_bytes = history_path.read_bytes()
+
+    with pytest.raises(HistoryValidationError, match="schema_version"):
+        HistorySession.load(history_path, "execution_001", graph)
+
+    assert history_path.read_bytes() == original_bytes
+
+
+def test_load_defaults_optional_hooks_without_changing_version(
+    history_path: Path,
+    graph: PolicyGraph,
+) -> None:
+    document = json.loads(history_path.read_text(encoding="utf-8"))
+    del document["hook_entries"]
+    history_path.write_text(json.dumps(document), encoding="utf-8")
+    original_bytes = history_path.read_bytes()
 
     session = HistorySession.load(
         history_path,
@@ -117,7 +136,25 @@ def test_load_accepts_version_1_history_without_hook_entries(
     )
 
     assert session.hook_entries == ()
-    assert session.document["history_metadata"]["schema_version"] == "1.1.0"
+    assert session.document["history_metadata"] == document["history_metadata"]
+    assert history_path.read_bytes() == original_bytes
+
+
+def test_initialize_uses_selected_schema_version(
+    tmp_path: Path,
+    graph: PolicyGraph,
+) -> None:
+    schema = json.loads(DEFAULT_HISTORY_SCHEMA.read_text(encoding="utf-8"))
+    properties = schema["$defs"]["HistoryMetadata"]["properties"]
+    properties["schema_version"]["const"] = "test-version"
+    schema_path = tmp_path / "history.schema.json"
+    schema_path.write_text(json.dumps(schema), encoding="utf-8")
+
+    session = HistorySession.initialize(
+        tmp_path / "history.json", "execution_001", graph, schema_path=schema_path,
+    )
+
+    assert session.document["history_metadata"]["schema_version"] == "test-version"
 
 
 def test_missing_history_is_reported_without_creating_a_file(

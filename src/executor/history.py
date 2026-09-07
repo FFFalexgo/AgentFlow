@@ -45,9 +45,11 @@ class HistorySession:
         timestamp = created_at or datetime.now(timezone.utc)
         if timestamp.tzinfo is None:
             raise ValueError("created_at must include timezone information.")
+        schema = load_json_object(schema_path)
+        properties = schema["$defs"]["HistoryMetadata"]["properties"]
         document = {
             "history_metadata": {
-                "schema_version": "1.1.0",
+                "schema_version": properties["schema_version"]["const"],
                 "execution_id": execution_id,
                 "graph_id": graph.graph_id,
                 "graph_version": graph.graph_version,
@@ -96,9 +98,7 @@ class HistorySession:
             schema_path=schema_path,
         )
         validate_history_graph(document, graph)
-        if "hook_entries" not in document:
-            document["hook_entries"] = []
-            document["history_metadata"]["schema_version"] = "1.1.0"
+        document.setdefault("hook_entries", [])
         return cls(
             path=path,
             execution_id=execution_id,
