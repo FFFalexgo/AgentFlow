@@ -54,10 +54,14 @@ def test_request_document_tools_list_and_read_upload_and_path(
         "files/notes.txt",
     ]
     assert read_document.invoke({"relative_path": "files/case.json"}) == (
-        '{"status": "ok"}'
+        '{"status": "ok"}\n\n'
+        "[Read bytes 0-16 of 16 total (offset=0, limit=64000). "
+        "Call again with offset=16 to continue if more content is needed.]"
     )
     assert read_document.invoke({"relative_path": "files/notes.txt"}) == (
-        "path evidence"
+        "path evidence\n\n"
+        "[Read bytes 0-13 of 13 total (offset=0, limit=64000). "
+        "Call again with offset=13 to continue if more content is needed.]"
     )
     assert read_document.invoke(
         {
@@ -65,7 +69,11 @@ def test_request_document_tools_list_and_read_upload_and_path(
             "offset": 5,
             "limit": 8,
         }
-    ) == "evidence"
+    ) == (
+        "evidence\n\n"
+        "[Read bytes 5-13 of 13 total (offset=5, limit=8). "
+        "Call again with offset=13 to continue if more content is needed.]"
+    )
 
 
 def test_large_document_reads_are_capped_per_node_and_session() -> None:
