@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The node-history document is the executor-owned, append-only audit record for one execution of an approved policy graph. Schema version `1.3.0` moves detailed model-call telemetry to an optional JSONL file, adds the successful call count to aggregate usage, and adds provider to agent records.
+The node-history document is the executor-owned, append-only audit record for one execution of an approved policy graph. It captures finalized lifecycle hook attempts alongside graph node attempts, with full trajectory data inlined so that a single file records all agent behavior.
 
 Node history is separate from the per-run memory:
 
@@ -38,8 +38,9 @@ Every attempt produces its own immutable entry. A later retry never replaces or 
 | Key | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `history_metadata` | object | yes | Pins the history to one execution and one exact graph |
-| `hook_entries` | array | yes | Stores finalized pre-run and post-run hook attempts |
+| `hook_entries` | array | no | Stores finalized pre-run and post-run hook attempts |
 | `entries` | array | yes | Stores finalized node attempts in append order |
+| `execution_graph_summary` | object | no | Aggregate statistics across the entire execution (written at finalize) |
 
 The root object is closed. Keys outside this contract are rejected.
 
@@ -58,7 +59,7 @@ The graph identity and hash allow every history entry to be checked against the 
 
 ## Lifecycle hook entries
 
-`hook_entries` stores node-like attempts for the reserved `pre_run` and `post_run` lifecycle IDs. Each entry records `node_id`, the configured `hook_class`, attempt number, status, timestamps, a `HookResult` or null, optional agent and usage records, and errors. A deterministic hook has null agent and usage records. A completed hook has a valid result and no errors; a failed hook has a null result and at least one error.
+`hook_entries` stores node-like attempts for the reserved `pre_run` and `post_run` lifecycle IDs. Each entry records `node_id`, the configured `hook_class`, attempt number, status, timestamps, a `HookResult` or null, optional agent and usage records, errors, and a `trajectory` containing the full LLM conversation trace.
 
 Hook entries do not contain graph category or routing fields because lifecycle hooks are declared by the human-owned overlay and do not participate in graph topology. Attempts for each lifecycle ID are contiguous from one and stop after the first completed attempt.
 
@@ -68,21 +69,116 @@ Hook entries do not contain graph category or routing fields because lifecycle h
 
 Each entry contains:
 
-| Key | Meaning |
-| --- | --- |
-| `node_id` | ID of the graph node that was attempted |
-| `attempt` | One-based attempt number for this node |
-| `category` | Node category copied from the graph |
-| `status` | Final status of this attempt |
-| `started_at` | Time execution of the attempt started |
-| `completed_at` | Time the attempt was finalized |
-| `result` | Valid semantic result, or `null` when no valid result was produced |
-| `next_nodes` | Node IDs selected by deterministic routing |
-| `agent_record` | Model and prompt/response provenance, or `null` when no agent was invoked |
-| `usage` | Aggregate model calls, tool calls, tokens, and model latency |
-| `errors` | Errors finalized with the attempt |
+| Key | Meaning | Presence |
+| --- | --- | --- |
+| `node_id` | ID of the graph node that was attempted | always |
+| `attempt` | One-based attempt number for this node | always |
+| `category` | Node category copied from the graph | always |
+| `status` | Final status of this attempt | always |
+| `started_at` | Time execution of the attempt started | always |
+| `completed_at` | Time the attempt was finalized | always |
+| `result` | Valid semantic result, or `null` when no valid result was produced | always |
+| `next_nodes` | Node IDs selected by deterministic routing | always |
+| `agent_record` | Model and prompt/response provenance, or `null` when no agent was invoked | always |
+| `errors` | Error records for failed/blocked/needs_review attempts | only on non-completed entries |
+| `usage` | Aggregate token usage and latency across all turns in this node | only when tracking enabled |
+| `trajectory` | Full LLM conversation trace with per-turn messages, tool calls, and token usage | only when tracking enabled |
 
 The pair `(node_id, attempt)` uniquely identifies one attempt within the history file.
+
+## Tracking configuration
+
+Usage and trajectory recording can be independently enabled or disabled in `config/agents.toml`:
+
+```toml
+[tracking]
+usage = true       # set to false to omit usage from entries
+trajectory = true  # set to false to omit trajectory from entries
+```
+
+When a tracking field is disabled:
+- The field is **omitted entirely** from node and hook entries (not set to `null`).
+- The execution graph summary omits the corresponding aggregate fields (`total_usage` when usage is off; `total_turns`, `total_tool_invocations`, `tools_used` when trajectory is off).
+- Error tracking is always recorded regardless of these settings — failed entries always contain an `errors` array.
+
+Both default to `true`. If the `[tracking]` section is absent, all tracking is enabled.
+
+## Error tracking
+
+Non-completed entries always include an `errors` array with at least one error record:
+
+| Key | Meaning |
+| --- | --- |
+| `code` | Error type: `interrupted`, `missing_input`, `invocation_error`, `invalid_output` |
+| `message` | Human-readable description of what went wrong |
+| `at` | ISO timestamp of when the error occurred |
+| `retryable` | Whether this error permits a retry attempt |
+
+Error tracking is independent of trajectory tracking. Even when trajectory is disabled, the `errors` field provides structured context about why a node failed.
+
+## Trajectory
+
+Each entry (node or hook) contains an inlined `trajectory` with the full LLM conversation trace. The trajectory is structured as an ordered list of turns, where each turn represents one LLM request→response cycle.
+
+### Turn structure
+
+| Key | Meaning |
+| --- | --- |
+| `turn_index` | 0-based position of this turn within the entry |
+| `request_message` | The message that triggered this LLM call (human or tool result) |
+| `response_message` | The model's response |
+| `tool_invocations` | Tools called by the model and their results |
+| `usage` | Per-turn token counts and latency |
+
+### Tool invocations
+
+Each tool invocation pairs an AI message's `tool_calls` entry with the subsequent tool result message:
+
+| Key | Meaning |
+| --- | --- |
+| `tool_call_id` | Unique ID linking call to result |
+| `tool_name` | Name of the tool (e.g., `read_file`, `NodeResult`) |
+| `arguments` | What the model passed to the tool |
+| `status` | `"success"` or `"error"` |
+| `result` | The tool's text output |
+
+### Per-turn usage
+
+| Key | Meaning |
+| --- | --- |
+| `input_tokens` | Tokens sent to model this turn |
+| `output_tokens` | Tokens generated this turn |
+| `total_tokens` | input + output |
+| `cache_read_tokens` | Tokens served from prompt cache |
+| `cache_write_tokens` | Tokens written to prompt cache |
+| `model_latency_ms` | Server-side generation time |
+
+### Relationship between `entry.usage` and per-turn usage
+
+For the shared fields (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `model_latency_ms`):
+
+```
+entry.usage.X == sum(turn.usage.X for turn in entry.trajectory.turns)
+```
+
+Both are derived from the same source — the `AIMessage.usage_metadata` and `response_metadata` produced by each LLM call. The `UsageCallback` accumulates totals via `on_llm_end`, while per-turn usage records each call individually.
+
+The one exception: `entry.usage.call_latency_ms` is unique to the entry-level aggregate. It measures client-side wall-clock time around each LLM call, which includes network round-trip and queuing. This is not available per-turn because it is measured externally by the callback handler.
+
+## Execution graph summary
+
+`execution_graph_summary` is computed at finalize time from all node entries and hook entries. It provides aggregate statistics for the entire execution.
+
+| Key | Meaning | Presence |
+| --- | --- | --- |
+| `total_nodes` | Total node entries including retries | always |
+| `total_hooks` | Total hook entries (pre_run, post_run) | always |
+| `total_elapsed_ms` | Wall-clock from earliest start to latest completion | always |
+| `nodes_by_status` | Breakdown: completed/failed/blocked/needs_review (nodes only) | always |
+| `total_usage` | Aggregate token usage and latency for the entire execution | only when usage tracking enabled |
+| `total_turns` | Total LLM calls across all nodes and hooks | only when trajectory tracking enabled |
+| `total_tool_invocations` | Total tool calls across all turns | only when trajectory tracking enabled |
+| `tools_used` | Deduplicated list of all tool names invoked | only when trajectory tracking enabled |
 
 ## Retries
 
@@ -95,7 +191,7 @@ check_ei_cap attempt 2 -> completed -> next_nodes ["prepare_review_note"]
 
 A failed or otherwise non-completed attempt never selects downstream nodes. Only a completed attempt may contain a non-empty `next_nodes` array.
 
-The executor determines whether to retry from the node’s graph `control`, the attempt number, and the failure type. An error’s `retryable` value records whether another attempt is operationally appropriate; it does not override `control.max_attempts`.
+The executor determines whether to retry from the node's graph `control`, the attempt number, and the failure type.
 
 If all allowed attempts fail, every attempt remains in history and no successful route is produced for that node.
 
@@ -110,7 +206,7 @@ The node agent writes the per-run memory directly. Failed-attempt edits are not 
 | `blocked` | Could not run because required information or an execution condition was unavailable |
 | `needs_review` | Requires human review before the workflow can continue |
 
-A completed attempt requires a valid `result`, a non-null `agent_record`, and an empty `errors` array. A failed attempt requires at least one error. Every status other than `completed` requires an empty `next_nodes` array.
+A completed attempt requires a valid `result` and a non-null `agent_record`. When trajectory tracking is enabled, it also contains a populated `trajectory`. Every status other than `completed` requires an empty `next_nodes` array and an `errors` array describing the failure.
 
 ## Semantic result
 
@@ -133,20 +229,20 @@ Completed category requirements are:
 | Process | Requires `summary`; forbids `outcome` |
 | Decide | Requires `summary`, `outcome`, and at least one evidence reference |
 
-An invalid candidate response is not stored as a valid `result`. The executor records `result: null` and the validation failure in `errors`. A separately retained trace or raw response may provide deeper diagnostics without becoming part of this history contract.
+An invalid candidate response is not stored as a valid `result`. The executor records `result: null` and the validation failure in the trajectory. A separately retained trace or raw response may provide deeper diagnostics without becoming part of this history contract.
 
 ## Deterministic routing
 
-`next_nodes` records the executor’s routing result, not a value selected directly by the agent.
+`next_nodes` records the executor's routing result, not a value selected directly by the agent.
 
 ```text
 Observe or Process -> graph.nodes[node_id].next
 Decide             -> graph.nodes[node_id].branches[result.outcome].next
 ```
 
-For a completed Decide attempt, `result.outcome` must equal a declared branch key. The executor copies the selected branch’s `next` array into `next_nodes`. For a completed Observe or Process attempt, it copies the node’s top-level `next` array.
+For a completed Decide attempt, `result.outcome` must equal a declared branch key. The executor copies the selected branch's `next` array into `next_nodes`. For a completed Observe or Process attempt, it copies the node's top-level `next` array.
 
-An empty `next_nodes` array means that the completed path terminates. Arrays preserve the graph’s fan-out capability.
+An empty `next_nodes` array means that the completed path terminates. Arrays preserve the graph's fan-out capability.
 
 ## Execution audit fields
 
@@ -154,21 +250,10 @@ An empty `next_nodes` array means that the completed path terminates. Arrays pre
 
 | Key | Meaning |
 | --- | --- |
-| `provider` | Configured provider used for the attempt |
 | `model` | Model used for the attempt |
 | `reasoning_effort` | Reasoning setting used |
 
 `agent_record` may be `null` when an attempt was blocked before an agent was invoked.
-
-### Detailed model calls
-
-Detailed recording is disabled by default. When enabled for `run` or `resume`, each successfully completed model call is appended to `model-calls.jsonl` with `node_id`, `attempt`, `call_index`, four token counts, and `model_latency_ms`. The file contains no execution ID, scope, hook class, identity, status, timestamp, response ID, or error. `call_index` starts at one within each attempt. Failed individual calls are omitted; the finalized node or hook failure remains authoritative in this history file.
-
-`usage.model_call_count` is the number of successfully completed model calls. `usage.tool_call_counts` maps each tool name supplied by the runtime callback to the number of executions started during the attempt. Arguments, outputs, timestamps, and summaries are not retained.
-
-### `errors`
-
-Each error contains a stable code, human-readable message, timestamp, and `retryable` flag.
 
 ## Executor append procedure
 
@@ -178,11 +263,18 @@ For each attempt, the executor:
 2. Executes the node agent.
 3. Validates the semantic result and execution records.
 4. Selects `next_nodes` only when the attempt completed successfully.
-5. Appends one finalized entry.
-6. If detailed tracing is enabled, appends buffered successful calls to `model-calls.jsonl`. A trace-write failure is reported but does not invalidate finalized history.
-7. Either retries the same node, schedules the selected next nodes, or stops according to graph control.
+5. Appends one finalized entry with inlined trajectory.
+6. Either retries the same node, schedules the selected next nodes, or stops according to graph control.
 
 The executor must append the finalized entry before starting a retry or scheduling downstream nodes.
+
+## Implementation notes
+
+All fields are populated deterministically by Python code — no LLM involvement:
+
+1. **Trajectory:** After the agent completes, parse `raw["messages"]` (already in-memory) into turns by grouping messages around AI message indices.
+2. **Execution graph summary:** After all nodes complete, iterate `entries[]` + `hook_entries[]` to compute totals.
+3. **Raw audit backup:** A copy of raw messages is also written to `audit/trajectories/<node_id>-<attempt>.json` for independent audit.
 
 ## Validation responsibilities
 
@@ -196,9 +288,8 @@ A deterministic graph-aware validator must also confirm:
 4. Attempts for each node start at one, increase without gaps, and do not exceed `control.max_attempts`.
 5. `started_at` is not later than `completed_at`.
 6. Entries appear in executor append order.
-7. Completed Observe and Process `next_nodes` equal the graph node’s `next`.
-8. Completed Decide outcomes exist in `branches` and `next_nodes` equal the selected branch’s `next`.
+7. Completed Observe and Process `next_nodes` equal the graph node's `next`.
+8. Completed Decide outcomes exist in `branches` and `next_nodes` equal the selected branch's `next`.
 9. Non-completed attempts have no routed next nodes.
-10. Skill calls resolve to skills available to the graph node.
 
 These checks connect the standalone history to graph semantics and execution order, which generic JSON Schema cannot fully express.

@@ -96,8 +96,9 @@ An overlay may add:
 - graph-level guidance;
 - pre-run and post-run lifecycle hooks;
 - node-level guidance;
-- immutable knowledge references; and
-- skill names.
+- immutable knowledge references;
+- skill names; and
+- a node output schema constraining the structured result.
 
 An overlay may not change node categories, prompts, result requirements, controls, branches, routes, entry nodes, policy sources, or the source memory template. A lifecycle hook may request changes to the execution's working memory through its validated result.
 

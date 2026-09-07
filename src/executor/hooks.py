@@ -20,6 +20,7 @@ from deepagents import (
 )
 from deepagents.backends import CompositeBackend
 from deepagents.backends.filesystem import FilesystemBackend
+from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -32,11 +33,8 @@ from executor.agent.permissions import (
 )
 from executor.node import SummaryText
 from executor.request import request_document_tools
-from executor.usage import (
-    ModelCall,
-    Usage,
-    UsageCallback,
-)
+from executor.trajectory import build_trajectory, write_trajectory
+from executor.usage import Usage, UsageCallback
 from executor.validation import validate_relative_path
 from executor.workspace import ExecutionWorkspace, SAFE_PATH_SEGMENT
 
@@ -70,7 +68,6 @@ class Hook(ABC):
         model_id: str | None = None,
         profile_key: str | None = None,
         checkpointer: BaseCheckpointSaver[Any] | None = None,
-        record_model_calls: bool = False,
     ) -> None:
         self.node_id = node_id
         self.workspace = workspace
@@ -83,9 +80,9 @@ class Hook(ABC):
         )
         self.profile_key = profile_key.strip() if profile_key else None
         self.checkpointer = checkpointer
-        self.record_model_calls = record_model_calls
         self._agent_invoked = False
         self._usage_callback: UsageCallback | None = None
+        self._raw_messages: list[Any] = []
 
     @property
     def agent_invoked(self) -> bool:
@@ -102,12 +99,10 @@ class Hook(ABC):
         return self._usage_callback.snapshot()
 
     @property
-    def current_model_calls(self) -> list[ModelCall]:
-        """Return model calls collected by this hook invocation."""
+    def raw_messages(self) -> list[Any]:
+        """Return raw messages from agent invocation for trajectory building."""
 
-        if self._usage_callback is None:
-            return []
-        return self._usage_callback.model_calls()
+        return self._raw_messages
 
     @abstractmethod
     def attempt(self) -> HookResult:
@@ -182,9 +177,7 @@ class Hook(ABC):
             "HookResult.\n\n"
             f"## Hook instruction\n\n{instruction.strip()}\n"
         )
-        self._usage_callback = UsageCallback(
-            record_model_calls=self.record_model_calls
-        )
+        self._usage_callback = UsageCallback()
         workspace_backend = FilesystemBackend(
             root_dir=self.workspace.root,
             virtual_mode=True,
@@ -233,7 +226,9 @@ class Hook(ABC):
                 allow_resources=False,
             ),
             skills=agent_skills,
-            response_format=HookResult,
+            # Force tool-calling structured output; Bedrock's native
+            # outputConfig is rejected by some models (e.g. Claude Sonnet).
+            response_format=ToolStrategy(HookResult),
             checkpointer=self.checkpointer,
         )
         self._agent_invoked = True
@@ -258,6 +253,12 @@ class Hook(ABC):
         )
         if not isinstance(raw, Mapping):
             raise HookError("Hook agent response must be a mapping.")
+
+        # Store raw messages for trajectory construction
+        self._raw_messages = (
+            raw.get("messages", []) if isinstance(raw, Mapping) else []
+        )
+
         try:
             return HookResult.model_validate(raw["structured_response"])
         except (KeyError, TypeError, ValueError) as error:
@@ -318,17 +319,16 @@ class HookExecutor:
         model_id: str | None = None,
         profile_key: str | None = None,
         checkpointer: BaseCheckpointSaver[Any] | None = None,
-        reasoning_effort: str | None = None,
-        record_model_calls: bool = False,
+        track_usage: bool = True,
+        track_trajectory: bool = True,
     ) -> None:
         self.workspace = workspace
         self.model = model
         self.model_id = model_id
         self.profile_key = profile_key
         self.checkpointer = checkpointer
-        self.provider = profile_key or "unknown"
-        self.reasoning_effort = reasoning_effort or "unspecified"
-        self.record_model_calls = record_model_calls
+        self.track_usage = track_usage
+        self.track_trajectory = track_trajectory
         self._current_hook_id: str | None = None
 
     @property
@@ -352,9 +352,7 @@ class HookExecutor:
         if class_reference is None:
             return
         entries = [
-            entry
-            for entry in self.workspace.history.hook_entries
-            if entry["node_id"] == node_id
+            entry for entry in self.workspace.history.hook_entries if entry["node_id"] == node_id
         ]
         if any(entry["status"] == "completed" for entry in entries):
             return
@@ -364,16 +362,17 @@ class HookExecutor:
         self._current_hook_id = node_id
         attempt = len(entries) + 1
         hook: Hook | None = None
-        entry = {
+        entry: dict[str, Any] = {
             "node_id": node_id,
             "hook_class": class_reference,
             "attempt": attempt,
             "started_at": datetime.now(timezone.utc).isoformat(),
             "errors": [],
             "result": None,
-            "usage": None,
             "agent_record": None,
         }
+        if self.track_usage:
+            entry["usage"] = None
         try:
             hook_class = load_hook_class(
                 self.workspace.audit_directory,
@@ -387,7 +386,6 @@ class HookExecutor:
                 model_id=self.model_id,
                 profile_key=self.profile_key,
                 checkpointer=self.checkpointer,
-                record_model_calls=self.record_model_calls,
             )
             result = HookResult.model_validate(hook.attempt())
             apply_hook_result(self.workspace, result)
@@ -396,8 +394,20 @@ class HookExecutor:
             entry["status"] = "failed"
             entry["completed_at"] = datetime.now(timezone.utc).isoformat()
             if hook is not None and hook.agent_invoked:
-                entry["agent_record"] = self._agent_record()
-                entry["usage"] = hook.current_usage
+                entry["agent_record"] = self._agent_record(hook.model_id)
+                if self.track_usage:
+                    entry["usage"] = hook.current_usage
+                # Write raw trajectory file for audit backup
+                raw_messages = hook.raw_messages
+                if raw_messages:
+                    write_trajectory(
+                        audit_directory=self.workspace.audit_directory,
+                        node_id=node_id,
+                        attempt=attempt,
+                        messages=raw_messages,
+                    )
+                    if self.track_trajectory:
+                        entry["trajectory"] = build_trajectory(raw_messages)
             entry["errors"] = [{
                 "code": "hook_error",
                 "message": str(error) or type(error).__name__,
@@ -405,16 +415,6 @@ class HookExecutor:
                 "retryable": True,
             }]
             self.workspace.history.append_hook(entry=entry)
-            if (
-                self.record_model_calls
-                and hook is not None
-                and hook.agent_invoked
-            ):
-                self.workspace.append_model_calls(
-                    node_id,
-                    attempt,
-                    hook.current_model_calls,
-                )
             raise HookError(f"Lifecycle hook {node_id!r} failed: {error}") from error
 
         self._current_hook_id = None
@@ -422,25 +422,27 @@ class HookExecutor:
         entry["completed_at"] = datetime.now(timezone.utc).isoformat()
         entry["result"] = result.model_dump()
         if hook is not None and hook.agent_invoked:
-            entry["agent_record"] = self._agent_record()
-            entry["usage"] = hook.current_usage
+            entry["agent_record"] = self._agent_record(hook.model_id)
+            if self.track_usage:
+                entry["usage"] = hook.current_usage
+            # Write raw trajectory file for audit backup
+            raw_messages = hook.raw_messages
+            if raw_messages:
+                write_trajectory(
+                    audit_directory=self.workspace.audit_directory,
+                    node_id=node_id,
+                    attempt=attempt,
+                    messages=raw_messages,
+                )
+                if self.track_trajectory:
+                    entry["trajectory"] = build_trajectory(raw_messages)
         self.workspace.history.append_hook(entry=entry)
-        if (
-            self.record_model_calls
-            and hook is not None
-            and hook.agent_invoked
-        ):
-            self.workspace.append_model_calls(
-                node_id,
-                attempt,
-                hook.current_model_calls,
-            )
 
-    def _agent_record(self) -> dict[str, str]:
+    @staticmethod
+    def _agent_record(model_id: str) -> dict[str, str]:
         return {
-            "provider": self.provider,
-            "model": str(self.model_id),
-            "reasoning_effort": self.reasoning_effort,
+            "model": model_id,
+            "reasoning_effort": "unspecified",
         }
 
 

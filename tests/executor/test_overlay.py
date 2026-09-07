@@ -55,6 +55,7 @@ def write_overlay(tmp_path: Path, overlay: dict) -> Path:
 
 def test_example_overlay_is_valid_for_example_graph() -> None:
     graph = PolicyGraph.load(POLICY_PACKAGE)
+    assert graph.node_guidance(NODE_ID) == ""
     assert graph.hook_classes == {
         "pre_run": "hooks/paystub_ingest.py:PreRunHook"
     }
@@ -216,6 +217,7 @@ def test_reference_resolution_is_deterministic_and_non_mutating(
     )
     write_overlay(package_root, overlay)
     policy_graph = PolicyGraph.load(package_root)
+    assert policy_graph.node_guidance(NODE_ID) == "Use only applicable evidence."
     merged = policy_graph.knowledge_refs(NODE_ID)
     assert [item["ref"] for item in merged] == [new_ref]
     assert overlay == overlay_before

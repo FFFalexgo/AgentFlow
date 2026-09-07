@@ -1,7 +1,10 @@
+from uuid import uuid4
+
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 
-from executor.usage import ModelCall, UsageCallback
+import executor.usage as usage_module
+from executor.usage import UsageCallback
 
 
 def test_usage_callback_aggregates_model_calls() -> None:
@@ -13,7 +16,8 @@ def test_usage_callback_aggregates_model_calls() -> None:
             cache_read=600,
             cache_creation=200,
             latency_ms=[120, 80],
-        )
+        ),
+        run_id=uuid4(),
     )
     callback.on_llm_end(
         _response(
@@ -22,64 +26,36 @@ def test_usage_callback_aggregates_model_calls() -> None:
             cache_read=100,
             cache_write_1h=200,
             latency_ms=75,
-        )
+        ),
+        run_id=uuid4(),
     )
 
     snapshot = callback.snapshot()
     assert snapshot is not None
     assert snapshot == {
-        "model_call_count": 2,
-        "tool_call_counts": {},
         "input_tokens": 1_500,
         "output_tokens": 150,
         "cache_read_tokens": 700,
         "cache_write_tokens": 400,
         "model_latency_ms": 275,
+        "call_latency_ms": 0,
     }
-    assert callback.model_calls() == []
 
 
-def test_usage_callback_optionally_records_minimal_model_calls() -> None:
-    callback = UsageCallback(record_model_calls=True)
-    callback.on_llm_end(
-        _response(
-            input_tokens=250,
-            output_tokens=30,
-            cache_read=100,
-            latency_ms=420,
-        )
-    )
+def test_usage_callback_tracks_call_latency(monkeypatch) -> None:
+    run_id = uuid4()
+    ticks = iter([100.0, 100.25])
+    monkeypatch.setattr(usage_module.time, "monotonic", lambda: next(ticks))
 
-    calls = callback.model_calls()
-    assert len(calls) == 1
-    assert calls[0] == ModelCall(
-        call_index=1,
-        input_tokens=250,
-        output_tokens=30,
-        cache_read_tokens=100,
-        cache_write_tokens=0,
-        model_latency_ms=420,
-    )
-def test_detailed_call_indexes_are_sequential() -> None:
-    callback = UsageCallback(record_model_calls=True)
-    callback.on_llm_end(_response(input_tokens=1, output_tokens=1))
-    callback.on_llm_end(_response(input_tokens=2, output_tokens=2))
-
-    assert [call.call_index for call in callback.model_calls()] == [1, 2]
-    assert callback.snapshot()["model_call_count"] == 2
-
-
-def test_usage_callback_counts_each_tool_name() -> None:
     callback = UsageCallback()
-    callback.on_tool_start({"name": "read_file"}, "secret input")
-    callback.on_tool_start({"name": "read_file"}, "other input")
-    callback.on_tool_start({"name": "grep"}, "pattern")
-    callback.on_llm_end(_response(input_tokens=1, output_tokens=1))
+    callback.on_llm_start({}, [], run_id=run_id)
+    callback.on_llm_end(
+        _response(input_tokens=10, output_tokens=5), run_id=run_id
+    )
 
-    assert callback.snapshot()["tool_call_counts"] == {
-        "read_file": 2,
-        "grep": 1,
-    }
+    snapshot = callback.snapshot()
+    assert snapshot is not None
+    assert snapshot["call_latency_ms"] == 250
 
 
 def _response(
@@ -91,7 +67,6 @@ def _response(
     cache_write_1h: int = 0,
     latency_ms: int | list[int] = 0,
 ) -> LLMResult:
-    response_metadata = {"metrics": {"latencyMs": latency_ms}}
     return LLMResult(
         generations=[
             [
@@ -108,7 +83,9 @@ def _response(
                                 "ephemeral_1h_input_tokens": cache_write_1h,
                             },
                         },
-                        response_metadata=response_metadata,
+                        response_metadata={
+                            "metrics": {"latencyMs": latency_ms}
+                        },
                     )
                 )
             ]

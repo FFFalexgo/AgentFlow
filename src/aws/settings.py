@@ -127,11 +127,7 @@ def load_bedrock_model_ids(
     try:
         document = tomllib.loads(config_path.read_text(encoding="utf-8"))
         return {
-            agent: (
-                values.get("models", {}).get("aws")
-                if "models" in values
-                else values.get("model_id")
-            )
+            agent: values.get("model_id")
             for agent, values in document["agents"].items()
         }
     except (

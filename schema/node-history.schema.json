@@ -1,13 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:node-history-schema:1.3.0",
+  "$id": "urn:node-history-schema:1.1.0",
   "title": "Policy Workflow Execution History",
-  "description": "Executor-owned append-only history of finalized lifecycle hook and graph node attempts.",
+  "description": "Unified execution record with inlined trajectory data. A single file captures all agent behavior including per-turn messages, tool calls, and token usage.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "history_metadata",
-    "hook_entries",
     "entries"
   ],
   "properties": {
@@ -25,6 +24,9 @@
       "items": {
         "$ref": "#/$defs/NodeHistoryEntry"
       }
+    },
+    "execution_graph_summary": {
+      "$ref": "#/$defs/ExecutionGraphSummary"
     }
   },
   "$defs": {
@@ -40,6 +42,7 @@
       "type": "string",
       "pattern": "^sha256:[0-9a-f]{64}$"
     },
+
     "HistoryMetadata": {
       "type": "object",
       "additionalProperties": false,
@@ -53,7 +56,8 @@
       ],
       "properties": {
         "schema_version": {
-          "const": "1.3.0"
+          "type": "string",
+          "enum": ["1.1.0"]
         },
         "execution_id": {
           "$ref": "#/$defs/NonEmptyString"
@@ -73,6 +77,7 @@
         }
       }
     },
+
     "NodeHistoryEntry": {
       "type": "object",
       "additionalProperties": false,
@@ -85,8 +90,7 @@
         "completed_at",
         "result",
         "next_nodes",
-        "agent_record",
-        "errors"
+        "agent_record"
       ],
       "properties": {
         "node_id": {
@@ -98,20 +102,11 @@
         },
         "category": {
           "type": "string",
-          "enum": [
-            "observe",
-            "process",
-            "decide"
-          ]
+          "enum": ["observe", "process", "decide"]
         },
         "status": {
           "type": "string",
-          "enum": [
-            "completed",
-            "failed",
-            "blocked",
-            "needs_review"
-          ]
+          "enum": ["completed", "failed", "blocked", "needs_review"]
         },
         "started_at": {
           "type": "string",
@@ -123,195 +118,238 @@
         },
         "result": {
           "oneOf": [
-            {
-              "$ref": "#/$defs/NodeResult"
-            },
-            {
-              "type": "null"
-            }
+            { "$ref": "#/$defs/NodeResult" },
+            { "type": "null" }
           ]
         },
         "next_nodes": {
           "type": "array",
           "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/Identifier"
-          }
+          "items": { "$ref": "#/$defs/Identifier" }
         },
         "agent_record": {
           "oneOf": [
-            {
-              "$ref": "#/$defs/AgentRecord"
-            },
-            {
-              "type": "null"
-            }
+            { "$ref": "#/$defs/AgentRecord" },
+            { "type": "null" }
           ]
         },
         "usage": {
+          "description": "Aggregate token usage and latency across all turns in this node. Invariant: for each shared field (input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, model_latency_ms), entry.usage.X == sum(trajectory.turns[].usage.X). Both are derived from the same source (AIMessage.usage_metadata / response_metadata) — the UsageCallback accumulates across all LLM calls via on_llm_end, while per-turn usage records each call individually. The only field unique to entry.usage is call_latency_ms (client-side wall-clock time measured around each LLM call, not available per-turn).",
           "oneOf": [
-            {
-              "$ref": "#/$defs/Usage"
-            },
-            {
-              "type": "null"
-            }
+            { "$ref": "#/$defs/Usage" },
+            { "type": "null" }
+          ]
+        },
+        "trajectory": {
+          "description": "Full LLM conversation trace inlined from trajectories/*.json. Contains per-turn messages, tool calls, and token usage.",
+          "oneOf": [
+            { "$ref": "#/$defs/Trajectory" },
+            { "type": "null" }
           ]
         },
         "errors": {
+          "description": "Error records for failed/blocked/needs_review attempts. Always present on non-completed entries regardless of trajectory tracking.",
           "type": "array",
-          "items": {
-            "$ref": "#/$defs/ErrorRecord"
-          }
+          "items": { "$ref": "#/$defs/ErrorRecord" }
         }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "status": {
-                "const": "completed"
-              }
-            },
-            "required": [
-              "status"
-            ]
-          },
-          "then": {
-            "properties": {
-              "result": {
-                "$ref": "#/$defs/NodeResult"
-              },
-              "agent_record": {
-                "$ref": "#/$defs/AgentRecord"
-              },
-              "errors": {
-                "maxItems": 0
-              }
-            }
-          },
-          "else": {
-            "properties": {
-              "next_nodes": {
-                "maxItems": 0
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "status": {
-                "const": "failed"
-              }
-            },
-            "required": [
-              "status"
-            ]
-          },
-          "then": {
-            "properties": {
-              "errors": {
-                "minItems": 1
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "status": {
-                "const": "completed"
-              },
-              "category": {
-                "const": "observe"
-              }
-            },
-            "required": [
-              "status",
-              "category"
-            ]
-          },
-          "then": {
-            "properties": {
-              "result": {
-                "required": [
-                  "evidence_refs"
-                ],
-                "properties": {
-                  "evidence_refs": {
-                    "minItems": 1
-                  }
-                },
-                "not": {
-                  "required": [
-                    "outcome"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "status": {
-                "const": "completed"
-              },
-              "category": {
-                "const": "process"
-              }
-            },
-            "required": [
-              "status",
-              "category"
-            ]
-          },
-          "then": {
-            "properties": {
-              "result": {
-                "not": {
-                  "required": [
-                    "outcome"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "status": {
-                "const": "completed"
-              },
-              "category": {
-                "const": "decide"
-              }
-            },
-            "required": [
-              "status",
-              "category"
-            ]
-          },
-          "then": {
-            "properties": {
-              "result": {
-                "required": [
-                  "outcome",
-                  "evidence_refs"
-                ],
-                "properties": {
-                  "evidence_refs": {
-                    "minItems": 1
-                  }
-                }
-              }
-            }
-          }
-        }
-      ]
+      }
     },
+
+    "Trajectory": {
+      "description": "Inlined from audit/trajectories/<node_id>-<attempt>.json. Full LLM conversation trace for this node attempt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["turns"],
+      "properties": {
+        "turns": {
+          "description": "Ordered list of LLM call turns. Each turn is one request→response cycle. Multi-turn nodes have multiple entries.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/Turn" }
+        }
+      }
+    },
+
+    "Turn": {
+      "description": "One LLM request→response cycle within a node.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "turn_index",
+        "request_message",
+        "response_message",
+        "tool_invocations",
+        "usage"
+      ],
+      "properties": {
+        "turn_index": {
+          "description": "0-based index of this turn within the node.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "request_message": {
+          "description": "The human/tool message that triggered this LLM call.",
+          "$ref": "#/$defs/TrajectoryMessage"
+        },
+        "response_message": {
+          "description": "The AI response message from the model.",
+          "$ref": "#/$defs/TrajectoryMessage"
+        },
+        "tool_invocations": {
+          "description": "Tools the LLM chose to call in this turn, with their results.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/ToolInvocation" }
+        },
+        "usage": {
+          "description": "Token usage and latency for this specific turn.",
+          "$ref": "#/$defs/TurnUsage"
+        }
+      }
+    },
+
+    "TrajectoryMessage": {
+      "description": "A message from the trajectory. Mirrors LangChain message schema.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "content"],
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["human", "ai", "tool"]
+        },
+        "content": {
+          "description": "Text content or structured content blocks. Images use content_ref instead of inline base64.",
+          "oneOf": [
+            { "type": "string" },
+            {
+              "type": "array",
+              "items": { "$ref": "#/$defs/ContentBlock" }
+            }
+          ]
+        },
+        "tool_call_id": {
+          "description": "Links a tool result message back to the tool_call that triggered it.",
+          "oneOf": [
+            { "$ref": "#/$defs/NonEmptyString" },
+            { "type": "null" }
+          ]
+        },
+        "name": {
+          "description": "Tool name (for role=tool messages).",
+          "oneOf": [
+            { "$ref": "#/$defs/NonEmptyString" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+
+    "ContentBlock": {
+      "description": "A content block within a multi-part message.",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["text", "image_ref", "file_ref", "tool_use", "tool_result"]
+        },
+        "text": {
+          "description": "Text content (when type=text).",
+          "type": "string"
+        },
+        "image_ref": {
+          "description": "Workspace path to image file (when type=image_ref). Replaces inline base64.",
+          "type": "string"
+        },
+        "file_ref": {
+          "description": "Reference placeholder for a non-image document (PDF/Word/Excel, when type=file_ref). Replaces inline base64.",
+          "type": "string"
+        },
+        "media_type": {
+          "description": "MIME type (e.g., image/jpeg).",
+          "type": "string"
+        },
+        "tool_name": {
+          "description": "Tool name (when type=tool_use).",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "description": "Tool call ID (when type=tool_use or tool_result).",
+          "type": "string"
+        },
+        "tool_input": {
+          "description": "Arguments passed to the tool (when type=tool_use).",
+          "type": "object"
+        }
+      }
+    },
+
+    "ToolInvocation": {
+      "description": "A tool that was called by the LLM and its result. From the trajectory's AI message tool_calls paired with the subsequent tool message.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool_call_id", "tool_name", "arguments", "status", "result"],
+      "properties": {
+        "tool_call_id": {
+          "description": "From trajectory AI message tool_calls[].id.",
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "tool_name": {
+          "description": "From trajectory AI message tool_calls[].name (e.g., read_file, read_request_document, NodeResult).",
+          "$ref": "#/$defs/NonEmptyString"
+        },
+        "arguments": {
+          "description": "From trajectory AI message tool_calls[].args.",
+          "type": "object"
+        },
+        "status": {
+          "description": "From trajectory tool message status field.",
+          "type": "string",
+          "enum": ["success", "error"]
+        },
+        "result": {
+          "description": "From trajectory tool message content. For large results (images), store as content_ref path instead of inline data.",
+          "oneOf": [
+            { "type": "string" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+
+    "TurnUsage": {
+      "description": "Token usage and latency for a single LLM turn. From trajectory response_metadata and usage_metadata.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "total_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "model_latency_ms"
+      ],
+      "properties": {
+        "input_tokens": { "type": "integer", "minimum": 0 },
+        "output_tokens": { "type": "integer", "minimum": 0 },
+        "total_tokens": { "type": "integer", "minimum": 0 },
+        "cache_read_tokens": {
+          "description": "From usage_metadata.input_token_details.cache_read.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_write_tokens": {
+          "description": "From usage_metadata.input_token_details.ephemeral_5m_input_tokens (cache creation).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "model_latency_ms": {
+          "description": "From response_metadata.metrics.latencyMs.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+
     "HookHistoryEntry": {
       "type": "object",
       "additionalProperties": false,
@@ -324,16 +362,12 @@
         "completed_at",
         "result",
         "agent_record",
-        "usage",
         "errors"
       ],
       "properties": {
         "node_id": {
           "type": "string",
-          "enum": [
-            "pre_run",
-            "post_run"
-          ]
+          "enum": ["pre_run", "post_run"]
         },
         "hook_class": {
           "$ref": "#/$defs/HookClassReference"
@@ -344,10 +378,7 @@
         },
         "status": {
           "type": "string",
-          "enum": [
-            "completed",
-            "failed"
-          ]
+          "enum": ["completed", "failed"]
         },
         "started_at": {
           "type": "string",
@@ -359,87 +390,46 @@
         },
         "result": {
           "oneOf": [
-            {
-              "$ref": "#/$defs/HookResult"
-            },
-            {
-              "type": "null"
-            }
+            { "$ref": "#/$defs/HookResult" },
+            { "type": "null" }
           ]
         },
         "agent_record": {
           "oneOf": [
-            {
-              "$ref": "#/$defs/AgentRecord"
-            },
-            {
-              "type": "null"
-            }
+            { "$ref": "#/$defs/AgentRecord" },
+            { "type": "null" }
           ]
         },
         "usage": {
           "oneOf": [
-            {
-              "$ref": "#/$defs/Usage"
-            },
-            {
-              "type": "null"
-            }
+            { "$ref": "#/$defs/Usage" },
+            { "type": "null" }
+          ]
+        },
+        "trajectory": {
+          "description": "Full LLM conversation trace for this hook attempt.",
+          "oneOf": [
+            { "$ref": "#/$defs/Trajectory" },
+            { "type": "null" }
           ]
         },
         "errors": {
           "type": "array",
-          "items": {
-            "$ref": "#/$defs/ErrorRecord"
-          }
+          "items": { "$ref": "#/$defs/ErrorRecord" }
         }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "status": {
-                "const": "completed"
-              }
-            },
-            "required": [
-              "status"
-            ]
-          },
-          "then": {
-            "properties": {
-              "result": {
-                "$ref": "#/$defs/HookResult"
-              },
-              "errors": {
-                "maxItems": 0
-              }
-            }
-          },
-          "else": {
-            "properties": {
-              "result": {
-                "type": "null"
-              },
-              "errors": {
-                "minItems": 1
-              }
-            }
-          }
-        }
-      ]
+      }
     },
+
     "HookClassReference": {
       "type": "string",
       "minLength": 1,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*\\.py:[A-Za-z_][A-Za-z0-9_]*$"
     },
+
     "HookResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "summary"
-      ],
+      "required": ["summary"],
       "properties": {
         "summary": {
           "$ref": "#/$defs/NonEmptyString",
@@ -447,22 +437,17 @@
         },
         "memory": {
           "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+            { "type": "string" },
+            { "type": "null" }
           ]
         }
       }
     },
+
     "NodeResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "summary"
-      ],
+      "required": ["summary"],
       "properties": {
         "summary": {
           "$ref": "#/$defs/NonEmptyString",
@@ -495,94 +480,114 @@
         }
       }
     },
+
     "AgentRecord": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "provider",
-        "model",
-        "reasoning_effort"
-      ],
+      "required": ["model", "reasoning_effort"],
       "properties": {
-        "provider": {
-          "$ref": "#/$defs/NonEmptyString"
-        },
-        "model": {
-          "$ref": "#/$defs/NonEmptyString"
-        },
-        "reasoning_effort": {
-          "$ref": "#/$defs/NonEmptyString"
-        }
+        "model": { "$ref": "#/$defs/NonEmptyString" },
+        "reasoning_effort": { "$ref": "#/$defs/NonEmptyString" }
       }
     },
+
     "Usage": {
+      "description": "Aggregate token usage and latency for a node.",
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "model_call_count",
-        "tool_call_counts",
         "input_tokens",
         "output_tokens",
         "cache_read_tokens",
         "cache_write_tokens",
-        "model_latency_ms"
+        "model_latency_ms",
+        "call_latency_ms"
       ],
       "properties": {
-        "model_call_count": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "tool_call_counts": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "input_tokens": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "output_tokens": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "cache_read_tokens": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "cache_write_tokens": {
-          "type": "integer",
-          "minimum": 0
-        },
+        "input_tokens": { "type": "integer", "minimum": 0 },
+        "output_tokens": { "type": "integer", "minimum": 0 },
+        "cache_read_tokens": { "type": "integer", "minimum": 0 },
+        "cache_write_tokens": { "type": "integer", "minimum": 0 },
         "model_latency_ms": {
+          "description": "Time the model spent generating (server-side).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "call_latency_ms": {
+          "description": "Total wall-clock time for the API call (includes network).",
           "type": "integer",
           "minimum": 0
         }
       }
     },
+
     "ErrorRecord": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["code", "message", "at", "retryable"],
+      "properties": {
+        "code": { "$ref": "#/$defs/Identifier" },
+        "message": { "$ref": "#/$defs/NonEmptyString" },
+        "at": { "type": "string", "format": "date-time" },
+        "retryable": { "type": "boolean" }
+      }
+    },
+
+
+    "ExecutionGraphSummary": {
+      "description": "Aggregate statistics across the entire execution (all nodes and hooks). Fields related to usage and trajectory are only present when those tracking features are enabled.",
+      "type": "object",
+      "additionalProperties": false,
       "required": [
-        "code",
-        "message",
-        "at",
-        "retryable"
+        "total_nodes",
+        "total_hooks",
+        "total_elapsed_ms",
+        "nodes_by_status"
       ],
       "properties": {
-        "code": {
-          "$ref": "#/$defs/Identifier"
+        "total_nodes": {
+          "description": "Number of node entries (counting retries separately).",
+          "type": "integer",
+          "minimum": 0
         },
-        "message": {
-          "$ref": "#/$defs/NonEmptyString"
+        "total_hooks": {
+          "description": "Number of hook entries (pre_run, post_run).",
+          "type": "integer",
+          "minimum": 0
         },
-        "at": {
-          "type": "string",
-          "format": "date-time"
+        "total_turns": {
+          "description": "Sum of all LLM turns across all nodes and hooks.",
+          "type": "integer",
+          "minimum": 0
         },
-        "retryable": {
-          "type": "boolean"
+        "total_tool_invocations": {
+          "description": "Sum of all tool invocations across all turns (nodes and hooks).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tools_used": {
+          "description": "Deduplicated set of all tool names invoked across the entire execution (nodes and hooks).",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/NonEmptyString" }
+        },
+        "total_usage": {
+          "description": "Aggregate token usage and latency across all nodes and hooks.",
+          "$ref": "#/$defs/Usage"
+        },
+        "total_elapsed_ms": {
+          "description": "Total wall-clock from first hook/node start to last node completion.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "nodes_by_status": {
+          "type": "object",
+          "properties": {
+            "completed": { "type": "integer", "minimum": 0 },
+            "failed": { "type": "integer", "minimum": 0 },
+            "blocked": { "type": "integer", "minimum": 0 },
+            "needs_review": { "type": "integer", "minimum": 0 }
+          }
         }
       }
     }

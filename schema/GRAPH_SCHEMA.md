@@ -34,7 +34,7 @@ reads/writes memory
                                       +--> Decide outcome --> node.branches[outcome].next
 ```
 
-The runtime is assumed to be agentic. The graph does not select a human, service, or model as the executor. Execution model, aggregate usage, errors, and timing are recorded in node history.
+The runtime is assumed to be agentic. The graph does not select a human, service, or model as the executor. Execution model, skills used, tool calls, errors, approvals, and timing are recorded in node history.
 
 ## Root object
 

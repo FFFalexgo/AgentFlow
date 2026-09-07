@@ -134,6 +134,7 @@ An overlay node may contain:
 | `guidance` | Human instruction appended to this node’s prompt |
 | `knowledge_refs` | Additional knowledge exposed to this node |
 | `skills` | Additional skills made available to this node |
+| `output_schema` | JSON Schema describing the structured result this node must return |
 
 An individual node overlay may be empty. An empty node entry makes no change to that node.
 
@@ -184,6 +185,12 @@ Knowledge references provide immutable information. They do not modify the graph
 
 An overlay-added skill is available to the node agent, which decides whether to use it. Actual skill execution is recorded in node history.
 
+## `output_schema`
+
+`output_schema` is an optional JSON Schema object describing the structured result the node must produce. When present, the executor builds a per-node structured-output model from it and requires the node agent to return a matching object in the result's `structured_result` field. It does not replace the graph `result_requirement` or the `outcome` used for Decide routing; it only constrains the additional structured payload.
+
+An empty or absent `output_schema` leaves the node result unconstrained beyond the standard result envelope.
+
 ## Permitted changes
 
 An overlay may add:
@@ -194,6 +201,7 @@ lifecycle hooks
 node guidance
 knowledge references
 skill names
+output schema
 ```
 
 An overlay may not change:
@@ -243,6 +251,7 @@ For a touched node, the executor conceptually resolves:
   "skills": [
     "<merged skill names>"
   ],
+  "output_schema": "<overlay JSON Schema or absent>",
   "control": "<unchanged graph control>",
   "routing": "<unchanged graph next or branches>"
 }

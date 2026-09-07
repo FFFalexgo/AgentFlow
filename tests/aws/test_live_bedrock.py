@@ -90,7 +90,9 @@ def test_one_bounded_node_runs_live_through_bedrock(
     assert entry["result"]["summary"]
     assert entry["agent_record"]["model"] == model_id.strip()
     assert registered
-    assert registered[0].excluded_tools == frozenset({"execute"})
+    assert registered[0].excluded_tools == frozenset(
+        {"execute", "ls", "glob", "grep"}
+    )
     assert registered[0].general_purpose_subagent.enabled is False
 
     settings = load_aws_settings()
