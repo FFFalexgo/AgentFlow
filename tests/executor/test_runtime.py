@@ -140,7 +140,7 @@ def test_step_runs_one_node_attempt_at_a_time(
     assert runner.calls == [("observe_a", 1), ("process_a", 1)]
 
 
-def test_coordinator_writes_trajectory_and_records_its_path(
+def test_coordinator_records_inline_trajectory(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -149,25 +149,38 @@ def test_coordinator_writes_trajectory_and_records_its_path(
         entries=["process"],
         nodes={"process": node("process")},
     )
+    conversation = [
+        {"type": "human", "content": "Process the supplied evidence."},
+        {"type": "ai", "content": "Done."},
+    ]
 
     class _RunnerWithMessages:
         def run_attempt(self, *, node: Any, attempt: int, messages: Any) -> Any:
             return {
                 "structured_response": {"summary": "Done."},
-                "messages": [{"type": "human", "content": "hi"}],
+                "messages": conversation,
             }
 
     execution = coordinator(workspace, _RunnerWithMessages(), monkeypatch)
 
     assert execution.run() == "completed"
-    trajectory_path = workspace.history.entries[0]["trajectory_path"]
-    assert trajectory_path == "trajectories/process-1.json"
+    history = json.loads(workspace.history_path.read_text(encoding="utf-8"))
+    trajectory = history["entries"][0]["trajectory"]
+    assert trajectory == workspace.history.entries[0]["trajectory"]
+    assert len(trajectory["turns"]) == 1
+    turn = trajectory["turns"][0]
+    assert turn["turn_index"] == 0
+    assert turn["request_message"]["role"] == "human"
+    assert turn["request_message"]["content"] == "Process the supplied evidence."
+    assert turn["response_message"]["role"] == "ai"
+    assert turn["response_message"]["content"] == "Done."
+    assert turn["tool_invocations"] == []
     written = json.loads(
-        (workspace.audit_directory / trajectory_path).read_text(
+        (workspace.audit_directory / "trajectories/process-1.json").read_text(
             encoding="utf-8"
         )
     )
-    assert written == [{"type": "human", "content": "hi"}]
+    assert written == conversation
 
 
 def test_invalid_output_retries_and_preserves_attempt_numbering(
