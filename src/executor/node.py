@@ -3,9 +3,15 @@
 from dataclasses import InitVar, dataclass, field
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    create_model,
+    model_validator,
+)
 
-from executor.validation import validate_json_schema
 from executor.workspace import ExecutionWorkspace
 
 SummaryText = Annotated[
@@ -57,6 +63,7 @@ class NodeExecutionSpec:
     knowledge_refs: tuple[dict[str, Any], ...] = field(init=False)
     skill_names: tuple[str, ...] = field(init=False)
     output_schema: dict[str, Any] | None = field(init=False)
+    result_model: type["NodeResult"] = field(init=False)
 
     def __post_init__(
         self,
@@ -79,11 +86,21 @@ class NodeExecutionSpec:
         object.__setattr__(self, "skill_names", tuple(skill_names))
         output_schema = workspace.graph.output_schema(self.node_id)
         object.__setattr__(self, "output_schema", output_schema)
-        if output_schema is not None:
+
+        base_model = _RESULT_MODEL_BY_CATEGORY[node["category"]]
+
+        if output_schema is None:
+            result_model: type[NodeResult] = base_model
+        else:
             try:
-                validate_json_schema(output_schema, self.node_id)
-            except ValueError as error:
-                raise NodeExecutionSpecError(str(error)) from error
+                result_model = build_node_result_model(
+                    self.node_id, output_schema, base_model=base_model
+                )
+            except Exception as error:
+                raise NodeExecutionSpecError(
+                    f"Invalid output_schema for node {self.node_id}: {error}"
+                ) from error
+        object.__setattr__(self, "result_model", result_model)
 
 
 class NodeExecutionSpecError(ValueError):
@@ -91,13 +108,11 @@ class NodeExecutionSpecError(ValueError):
 
 
 class NodeResult(BaseModel):
-    """Bounded semantic result returned by one node attempt."""
+    """Fields common to every node category's structured result."""
 
     model_config = ConfigDict(extra="forbid")
 
     summary: SummaryText
-    outcome: OutcomeText | None = None
-    structured_result: dict[str, Any] | None = None
     evidence_refs: list[ReferenceText] = Field(
         default_factory=list,
         max_length=50,
@@ -118,16 +133,131 @@ class NodeResult(BaseModel):
         return self
 
 
-def build_node_result_schema(
-    output_schema: dict[str, Any],
-) -> dict[str, Any]:
-    """Add an overlay's structured result to the standard result schema."""
+class ObserveResult(NodeResult):
+    """Result for an observe-category node: records evidence, never routes."""
 
-    result_schema = NodeResult.model_json_schema()
-    structured_schema = dict(output_schema)
-    definitions = structured_schema.pop("$defs", None)
-    if definitions:
-        result_schema.setdefault("$defs", {}).update(definitions)
-    result_schema["properties"]["structured_result"] = structured_schema
-    result_schema["required"].append("structured_result")
-    return result_schema
+
+class ProcessResult(NodeResult):
+    """Result for a process-category node: computes or checks, never routes."""
+
+
+class DecideResult(NodeResult):
+    """Result for a decide-category node: selects the next branch via `outcome`."""
+
+    outcome: OutcomeText | None = None
+
+
+_RESULT_MODEL_BY_CATEGORY: dict[str, type[NodeResult]] = {
+    "observe": ObserveResult,
+    "process": ProcessResult,
+    "decide": DecideResult,
+}
+
+
+_SCALAR_TYPES: dict[str, type] = {
+    "string": str,
+    "integer": int,
+    "number": float,
+    "boolean": bool,
+}
+
+
+def build_node_result_model(
+    node_id: str,
+    output_schema: dict[str, Any],
+    base_model: type[NodeResult] = NodeResult,
+) -> type[NodeResult]:
+    """Return a NodeResult subclass whose structured_result matches a schema.
+
+    Inputs: node_id (str), output_schema (JSON Schema object), base_model --
+    the category-specific NodeResult subclass to extend (defaults to the
+    bare NodeResult for callers that do not track category).
+    Output: a base_model subclass requiring a schema-typed structured_result.
+    Example: build_node_result_model("check_ei_annual_limit", {...}) ->
+    class NodeResult_check_ei_annual_limit(NodeResult).
+    """
+
+    structured_type = _python_type_for(
+        output_schema, f"{node_id}_structured", output_schema
+    )
+    return create_model(
+        f"NodeResult_{node_id}",
+        __base__=base_model,
+        structured_result=(structured_type, ...),
+    )
+
+
+def _resolve_ref(ref: str, root: dict[str, Any]) -> dict[str, Any]:
+    """Resolve one local JSON Schema reference against the root schema."""
+
+    if not ref.startswith("#/"):
+        raise ValueError(f"Unsupported non-local schema reference: {ref}")
+    target: Any = root
+    for token in ref[2:].split("/"):
+        token = token.replace("~1", "/").replace("~0", "~")
+        target = target[token]
+    return target
+
+
+def _python_type_for(schema: Any, name_hint: str, root: dict[str, Any]) -> Any:
+    """Map one JSON Schema fragment to a Python/Pydantic type."""
+
+    if not isinstance(schema, dict):
+        return Any
+    if "$ref" in schema:
+        return _python_type_for(
+            _resolve_ref(schema["$ref"], root), name_hint, root
+        )
+    json_type = schema.get("type")
+    if isinstance(json_type, list):
+        members = [item for item in json_type if item != "null"]
+        resolved: Any = None
+        for member in members:
+            mapped = _python_type_for(
+                {**schema, "type": member}, name_hint, root
+            )
+            resolved = mapped if resolved is None else resolved | mapped
+        if resolved is None:
+            resolved = Any
+        return resolved | None if "null" in json_type else resolved
+    if json_type == "object" or (json_type is None and "properties" in schema):
+        return _object_model(schema, name_hint, root)
+    if json_type == "array":
+        item_type = _python_type_for(
+            schema.get("items", {}), f"{name_hint}_item", root
+        )
+        return list[item_type]
+    if "enum" in schema and json_type in (None, "string"):
+        return str
+    return _SCALAR_TYPES.get(json_type, Any)
+
+
+def _object_model(
+    schema: dict[str, Any], name_hint: str, root: dict[str, Any]
+) -> type[BaseModel]:
+    """Build a Pydantic model for one JSON Schema object fragment.
+
+    Property keys are used directly as field names; overlay schemas must use
+    valid identifier keys. A property `description` is carried into the field
+    so it reaches the structured-output schema and prompt.
+    """
+
+    properties: dict[str, Any] = schema.get("properties", {})
+    required = set(schema.get("required", []))
+    definitions: dict[str, Any] = {}
+    for key, subschema in properties.items():
+        field_type = _python_type_for(subschema, f"{name_hint}_{key}", root)
+        description = (
+            subschema.get("description") if isinstance(subschema, dict) else None
+        )
+        if key in required:
+            definitions[key] = (field_type, Field(description=description))
+        else:
+            definitions[key] = (
+                field_type | None,
+                Field(default=None, description=description),
+            )
+    extra = "forbid" if schema.get("additionalProperties") is False else "allow"
+    return create_model(
+        name_hint, __config__=ConfigDict(extra=extra), **definitions
+    )

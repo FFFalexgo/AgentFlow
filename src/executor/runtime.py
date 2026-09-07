@@ -6,8 +6,15 @@ from typing import Any, Literal
 
 from executor.agent.deepagent import NodeExecutor
 from executor.hooks import HookExecutor
-from executor.node import NodeExecutionSpec, NodeExecutionSpecError, NodeResult
-from executor.validation import validate_node_result, validate_structured_result
+from executor.node import (
+    DecideResult,
+    NodeExecutionSpec,
+    NodeExecutionSpecError,
+    NodeResult,
+)
+from executor.settings import TrackingSettings
+from executor.trajectory import build_trajectory, write_trajectory
+from executor.validation import validate_node_result
 from executor.workspace import ExecutionWorkspace
 
 ExecutionStatus = Literal[
@@ -31,6 +38,7 @@ class ExecutionCoordinator:
         workspace: ExecutionWorkspace,
         executor: NodeExecutor,
         hook: HookExecutor,
+        tracking: TrackingSettings | None = None,
     ) -> None:
         if executor.workspace is not workspace:
             raise ExecutionRuntimeError(
@@ -43,6 +51,7 @@ class ExecutionCoordinator:
         self.workspace = workspace
         self.executor = executor
         self.hook = hook
+        self.tracking = tracking or TrackingSettings()
         self.entry_index = 0
         self.current_node_id: str | None = None
         self.attempts: dict[str, int] = {}
@@ -69,7 +78,27 @@ class ExecutionCoordinator:
         self.status = None
         status = self._continue_execution()
         self.hook.post_run()
+        self.workspace.history.finalize()
         return status
+
+    def step(self) -> ExecutionStatus | None:
+        """Run exactly one node attempt and return status once terminal.
+
+        Call repeatedly (after `run()`/`resume()` positioned the coordinator,
+        or on a coordinator freshly constructed against empty history) until
+        it returns a non-`None` `ExecutionStatus`. Each call runs at most one
+        node attempt, letting a caller inspect history after every attempt.
+        """
+
+        if self.status is not None:
+            return self.status
+        if self.current_node_id is None and not self.workspace.history.entries:
+            self.current_node_id = self.workspace.graph.entry_nodes[0]
+        if self.current_node_id is None:
+            self.status = "completed"
+            return self.status
+        self._run_current_node()
+        return self.status
 
     def resume(self) -> ExecutionStatus:
         """Resume by reconstructing position from finalized history."""
@@ -78,6 +107,7 @@ class ExecutionCoordinator:
         self._rebuild_from_history()
         if self.status is not None:
             self.hook.post_run()
+            self.workspace.history.finalize()
             return self.status
 
         node_id = self._current_node()
@@ -100,9 +130,11 @@ class ExecutionCoordinator:
             )
         if self.status is not None:
             self.hook.post_run()
+            self.workspace.history.finalize()
             return self.status
         status = self._continue_execution()
         self.hook.post_run()
+        self.workspace.history.finalize()
         return status
 
     def _continue_execution(self) -> ExecutionStatus:
@@ -168,18 +200,28 @@ class ExecutionCoordinator:
         finally:
             self._agent_running = False
 
+        raw_messages = (
+            raw.get("messages", []) if isinstance(raw, Mapping) else []
+        )
+
+        # Write raw trajectory file for audit backup
+        if isinstance(raw, Mapping):
+            write_trajectory(
+                audit_directory=self.workspace.audit_directory,
+                node_id=node_id,
+                attempt=attempt,
+                messages=raw_messages,
+            )
+
         try:
             if not isinstance(raw, Mapping):
                 raise ValueError(
                     "Deep Agent response must be a mapping containing "
                     "structured_response."
                 )
-            result = NodeResult.model_validate(raw["structured_response"])
-            if spec.output_schema is not None:
-                validate_structured_result(
-                    result.structured_result,
-                    spec.output_schema,
-                )
+            result = spec.result_model.model_validate(
+                raw["structured_response"]
+            )
             if "missing_input" in result.reason_codes:
                 self._record_failure(
                     node_id=node_id,
@@ -190,6 +232,7 @@ class ExecutionCoordinator:
                     error_message=result.summary,
                     control_name="on_missing_input",
                     agent_invoked=True,
+                    raw_messages=raw_messages,
                 )
                 return
             validate_node_result(result, node)
@@ -203,12 +246,21 @@ class ExecutionCoordinator:
                 error_message=str(error),
                 control_name="on_invalid_output",
                 agent_invoked=True,
+                raw_messages=raw_messages,
             )
             return
 
         next_nodes = _deterministic_route(node, result)
         completed_at = datetime.now(timezone.utc)
-        entry = {
+
+        # Build trajectory from in-memory messages
+        trajectory = (
+            build_trajectory(raw_messages)
+            if self.tracking.trajectory
+            else None
+        )
+
+        entry: dict[str, Any] = {
             "node_id": node_id,
             "attempt": attempt,
             "category": node["category"],
@@ -218,16 +270,13 @@ class ExecutionCoordinator:
             "result": result.model_dump(exclude_none=True),
             "next_nodes": next_nodes,
             "agent_record": self._agent_record(),
-            "usage": self.executor.current_usage,
-            "errors": [],
         }
+        if self.tracking.usage:
+            entry["usage"] = self.executor.current_usage
+        if self.tracking.trajectory:
+            entry["trajectory"] = trajectory
+
         self.workspace.history.append(entry)
-        if self.executor.record_model_calls:
-            self.workspace.append_model_calls(
-                node_id,
-                attempt,
-                self.executor.current_model_calls,
-            )
         self._advance(next_nodes)
 
     def _record_failure(
@@ -241,6 +290,7 @@ class ExecutionCoordinator:
         error_message: str,
         control_name: str,
         agent_invoked: bool,
+        raw_messages: list[Any] | None = None,
     ) -> None:
         node = self.workspace.graph.node(node_id)
         action = node["control"][control_name]
@@ -258,7 +308,14 @@ class ExecutionCoordinator:
             history_status = "failed"
             self.status = "failed"
 
-        entry = {
+        # Build trajectory if messages are available and tracking is enabled
+        trajectory = (
+            build_trajectory(raw_messages)
+            if raw_messages and self.tracking.trajectory
+            else None
+        )
+
+        entry: dict[str, Any] = {
             "node_id": node_id,
             "attempt": attempt,
             "category": node["category"],
@@ -267,8 +324,9 @@ class ExecutionCoordinator:
             "completed_at": completed_at.isoformat(),
             "result": None,
             "next_nodes": [],
-            "agent_record": self._agent_record() if agent_invoked else None,
-            "usage": self.executor.current_usage if agent_invoked else None,
+            "agent_record": (
+                self._agent_record() if agent_invoked else None
+            ),
             "errors": [
                 {
                     "code": error_code,
@@ -278,13 +336,14 @@ class ExecutionCoordinator:
                 }
             ],
         }
-        self.workspace.history.append(entry)
-        if agent_invoked and self.executor.record_model_calls:
-            self.workspace.append_model_calls(
-                node_id,
-                attempt,
-                self.executor.current_model_calls,
+        if self.tracking.usage:
+            entry["usage"] = (
+                self.executor.current_usage if agent_invoked else None
             )
+        if self.tracking.trajectory:
+            entry["trajectory"] = trajectory
+
+        self.workspace.history.append(entry)
 
     def _rebuild_from_history(self) -> None:
         entries = self.workspace.history.entries
@@ -308,20 +367,12 @@ class ExecutionCoordinator:
             if entry["status"] in {"blocked", "needs_review"}:
                 self.status = entry["status"]
             else:
+                # "failed" status: if more attempts remain, this was a
+                # retry — continue rebuilding. Otherwise it's terminal.
                 node = self.workspace.graph.node(node_id)
-                error_code = entry["errors"][0]["code"]
-                control_name = _control_for_error(error_code)
-                action = node["control"][control_name]
-                if (
-                    action == "retry"
-                    and entry["attempt"] < node["control"]["max_attempts"]
-                ):
+                if entry["attempt"] < node["control"]["max_attempts"]:
                     continue
-                self.status = (
-                    "needs_review"
-                    if action == "needs_review"
-                    else "failed"
-                )
+                self.status = "failed"
             if index != len(entries) - 1:
                 raise ExecutionRuntimeError(
                     "Finalized history continues after a terminal attempt."
@@ -349,9 +400,8 @@ class ExecutionCoordinator:
 
     def _agent_record(self) -> dict[str, str]:
         return {
-            "provider": self.executor.provider,
             "model": self.executor.model_id,
-            "reasoning_effort": self.executor.reasoning_effort,
+            "reasoning_effort": "unspecified",
         }
 
 
@@ -360,15 +410,8 @@ def _deterministic_route(
     result: NodeResult,
 ) -> list[str]:
     if node["category"] == "decide":
-        if result.outcome is None:
+        if not isinstance(result, DecideResult) or result.outcome is None:
             raise ExecutionRuntimeError("Validated Decide result has no outcome.")
         return list(node["branches"][result.outcome]["next"])
     return list(node["next"])
 
-
-def _control_for_error(error_code: str) -> str:
-    if error_code == "missing_input":
-        return "on_missing_input"
-    if error_code == "invalid_output":
-        return "on_invalid_output"
-    return "on_error"

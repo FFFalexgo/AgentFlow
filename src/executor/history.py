@@ -1,13 +1,16 @@
 """Schema-valid atomic writes for finalized node history."""
 
 import copy
+import json
+import os
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from executor.graph import PolicyGraph
-from executor.utils import atomic_write_json
+from executor.trajectory import build_execution_summary
 from executor.validation import (
     DEFAULT_HISTORY_SCHEMA,
     load_json_object,
@@ -42,13 +45,9 @@ class HistorySession:
         timestamp = created_at or datetime.now(timezone.utc)
         if timestamp.tzinfo is None:
             raise ValueError("created_at must include timezone information.")
-        schema = load_json_object(schema_path)
-        schema_version = schema["$defs"]["HistoryMetadata"]["properties"][
-            "schema_version"
-        ]["const"]
         document = {
             "history_metadata": {
-                "schema_version": schema_version,
+                "schema_version": "1.1.0",
                 "execution_id": execution_id,
                 "graph_id": graph.graph_id,
                 "graph_version": graph.graph_version,
@@ -68,7 +67,7 @@ class HistorySession:
             graph_hash=graph.graph_hash,
             schema_path=schema_path,
         )
-        atomic_write_json(path, document)
+        _atomic_write_json(path, document)
         return cls(
             path=path,
             execution_id=execution_id,
@@ -97,6 +96,9 @@ class HistorySession:
             schema_path=schema_path,
         )
         validate_history_graph(document, graph)
+        if "hook_entries" not in document:
+            document["hook_entries"] = []
+            document["history_metadata"]["schema_version"] = "1.1.0"
         return cls(
             path=path,
             execution_id=execution_id,
@@ -139,6 +141,16 @@ class HistorySession:
 
         self._append("hook_entries", entry)
 
+    def finalize(self) -> None:
+        """Compute and persist the execution_graph_summary after all nodes complete."""
+
+        summary = build_execution_summary(
+            self._document["entries"],
+            self._document["hook_entries"],
+        )
+        self._document["execution_graph_summary"] = summary
+        _atomic_write_json(self.path, self._document)
+
     def _append(self, collection: str, entry: dict[str, Any]) -> None:
         self._document[collection].append(copy.deepcopy(entry))
         try:
@@ -150,7 +162,30 @@ class HistorySession:
                 graph_hash=self.graph.graph_hash,
                 schema_path=self.schema_path,
             )
-            atomic_write_json(self.path, self._document)
+            _atomic_write_json(self.path, self._document)
         except Exception:
             self._document[collection].pop()
             raise
+
+def _atomic_write_json(path: Path, document: dict[str, Any]) -> None:
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as temporary:
+            temporary_path = Path(temporary.name)
+            json.dump(document, temporary, indent=2, ensure_ascii=False)
+            temporary.write("\n")
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        os.replace(temporary_path, path)
+    except Exception:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+        raise

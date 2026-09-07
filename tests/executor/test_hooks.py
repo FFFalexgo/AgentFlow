@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models.fake_chat_models import (
     FakeMessagesListChatModel,
 )
@@ -10,7 +11,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 import executor.hooks as hooks_module
 from executor.graph import PolicyGraph
-from executor.hooks import Hook, HookError, HookExecutor, HookResult
+from executor.hooks import Hook, HookError, HookResult
 from executor.request import RequestDocument
 from executor.workspace import ExecutionWorkspace
 from tests.executor.runtime_helpers import (
@@ -245,7 +246,8 @@ def test_hook_agent_receives_capabilities(
     )
 
     assert hook.attempt().summary == "Report prepared."
-    assert captured["response_format"] is HookResult
+    assert isinstance(captured["response_format"], ToolStrategy)
+    assert captured["response_format"].schema is HookResult
     assert captured["tools"] == [employee_lookup]
     assert captured["skills"] == ["/skills"]
     skill_response = captured["backend"].download_files(

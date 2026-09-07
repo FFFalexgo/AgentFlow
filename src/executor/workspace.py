@@ -3,7 +3,7 @@
 import json
 import re
 import shutil
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from importlib.resources import files
 from pathlib import Path
@@ -18,8 +18,6 @@ from executor.request import (
     list_request_documents,
     read_request_document,
 )
-from executor.usage import ModelCall
-from executor.utils import atomic_append_jsonl
 from executor.validation import validate_relative_path
 
 SAFE_PATH_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -44,7 +42,6 @@ class ExecutionWorkspace:
     )
     MEMORY_FILENAME: ClassVar[str] = "memory.md"
     HISTORY_FILENAME: ClassVar[str] = "node-history.json"
-    MODEL_CALLS_FILENAME: ClassVar[str] = "model-calls.jsonl"
     RESOURCES_DIRECTORY_NAME: ClassVar[str] = "resources"
     REQUEST_DIRECTORY_NAME: ClassVar[str] = "request"
     REQUEST_FILES_DIRECTORY_NAME: ClassVar[str] = "files"
@@ -95,32 +92,6 @@ class ExecutionWorkspace:
         """Return the executor-owned node history path."""
 
         return self.root / self.HISTORY_FILENAME
-
-    @property
-    def model_calls_path(self) -> Path:
-        """Return the optional detailed model-call trace path."""
-
-        return self.root / self.MODEL_CALLS_FILENAME
-
-    def append_model_calls(
-        self,
-        node_id: str,
-        attempt: int,
-        calls: list[ModelCall],
-    ) -> None:
-        """Append detailed model-call diagnostics."""
-
-        if not calls:
-            return
-        records = [
-            {
-                "node_id": node_id,
-                "attempt": attempt,
-                **asdict(call),
-            }
-            for call in calls
-        ]
-        atomic_append_jsonl(self.model_calls_path, records)
 
     @property
     def resources_directory(self) -> Path:
@@ -500,19 +471,41 @@ def _load_request_documents(
 ) -> tuple[RequestDocument, ...]:
     retained = record["retain_documents"]
     if not retained:
-        if supplied_request is None:
-            return ()
-        if supplied_request.retain_documents:
-            raise WorkspaceError(
-                "Supplied request storage does not match workspace"
+        if supplied_request is not None:
+            if supplied_request.retain_documents:
+                raise WorkspaceError(
+                    "Supplied request storage does not match workspace"
+                )
+            persisted_request = {
+                key: record[key]
+                for key in ("text", "retain_documents", "documents")
+            }
+            if supplied_request.metadata() != persisted_request:
+                raise WorkspaceError("Supplied request does not match workspace metadata")
+            return supplied_request.documents
+        # Reconstruct documents from persisted source paths
+        documents: list[RequestDocument] = []
+        for item in record["documents"]:
+            source_path = item.get("source_path")
+            if source_path is None:
+                raise WorkspaceError(
+                    f"Non-retained request document '{item['name']}' has no "
+                    "source_path and no supplied request was provided"
+                )
+            path = Path(source_path)
+            if not path.is_file():
+                raise WorkspaceError(
+                    f"Source path for request document '{item['name']}' "
+                    f"does not exist: {source_path}"
+                )
+            documents.append(
+                RequestDocument(
+                    name=item["name"],
+                    media_type=item["media_type"],
+                    value=path,
+                )
             )
-        persisted_request = {
-            key: record[key]
-            for key in ("text", "retain_documents", "documents")
-        }
-        if supplied_request.metadata() != persisted_request:
-            raise WorkspaceError("Supplied request does not match workspace metadata")
-        return supplied_request.documents
+        return tuple(documents)
 
     documents: list[RequestDocument] = []
     for item in record["documents"]:

@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from deepagents.middleware.filesystem import FilesystemMiddleware
+from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models.fake_chat_models import (
     FakeMessagesListChatModel,
 )
@@ -23,7 +24,7 @@ from executor.graph import PolicyGraph
 from executor.node import (
     NodeExecutionSpec,
     NodeExecutionSpecError,
-    NodeResult,
+    ProcessResult,
 )
 from executor.request import (
     RequestDocument,
@@ -151,7 +152,9 @@ def test_agent_construction_uses_native_bounded_configuration(
     )
     profile_key, profile = registered
     assert profile_key == "test-provider:test-model"
-    assert profile.excluded_tools == frozenset({"execute"})
+    assert profile.excluded_tools == frozenset(
+        {"execute", "ls", "glob", "grep"}
+    )
     assert profile.general_purpose_subagent.enabled is False
     assert [tool.name for tool in captured["tools"]] == [
         "list_request_documents",
@@ -160,7 +163,8 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert captured["subagents"] == []
     assert captured["memory"] == ["/memory.md"]
     assert captured["skills"] is None
-    assert captured["response_format"] is NodeResult
+    assert isinstance(captured["response_format"], ToolStrategy)
+    assert captured["response_format"].schema is ProcessResult
     assert captured["checkpointer"] is runtime.checkpointer
     assert captured["system_prompt"].startswith(
         workspace.executor_prompt_path.read_text(encoding="utf-8").rstrip()

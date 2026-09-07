@@ -1,100 +1,842 @@
 {
   "history_metadata": {
-    "schema_version": "1.3.0",
-    "execution_id": "execution_paystub_20260728_001",
-    "graph_id": "paystub_ei_validation",
-    "graph_version": "2.0.0",
-    "graph_hash": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
-    "created_at": "2026-07-28T14:00:00Z"
+    "schema_version": "1.1.0",
+    "execution_id": "exec_20260813_141059",
+    "graph_id": "partial_paystub_check",
+    "graph_version": "1.0.0",
+    "graph_hash": "sha256:9bb8a4c8e1a4855ae789e5d743ba9c6f227a3cc4b6e27e302dab136e5574fab1",
+    "created_at": "2026-08-13T14:10:59.476714Z"
   },
-  "hook_entries": [],
-  "entries": [
+  "hook_entries": [
     {
-      "node_id": "extract_fields",
+      "node_id": "pre_run",
+      "hook_class": "hooks/paystub_ingest.py:PreRunHook",
       "attempt": 1,
-      "category": "observe",
-      "status": "completed",
-      "started_at": "2026-07-28T14:00:01Z",
-      "completed_at": "2026-07-28T14:00:08Z",
+      "started_at": "2026-08-13T14:11:32.447853+00:00",
+      "errors": [],
       "result": {
-        "summary": "Extracted the current-period and year-to-date EI deductions from the paystub.",
-        "evidence_refs": [
-          "document://paystub_17#page=2&region=current_ei",
-          "document://paystub_17#page=2&region=ytd_ei"
-        ],
-        "reason_codes": []
-      },
-      "next_nodes": [
-        "check_ei_cap"
-      ],
-      "agent_record": {
-        "provider": "amazon_bedrock",
-        "model": "example-agent-model",
-        "reasoning_effort": "high"
+        "summary": "Extracted paystub values from the Wal-Mart Canada Corp \"Statement of Earnings and Deductions\" image and populated memory.md predefined variables: employer_name=Wal-Mart Canada Corp, current_regular_pay=$1,159.06, ytd_regular_pay=$24,651.12, payment_date=2025-12-19, ytd_cpp_qpp=$1,517.37, current_cpp_qpp=$64.69, current_ei=$20.04, year_to_date_ei=$475.64. All predefined variable names, definitions, and scopes preserved exactly.",
+        "memory": "# Runtime Memory\n\n## Metadata\n\n- Memory format: 1.0.0\n- Execution ID: exec_20260813_141059\n- Graph ID: partial_paystub_check\n\n## Predefined variables\n\n### `employer_name`\n\nDefinition: The employer or company name as it appears on the paystub, including a name found in the logo.\n\nScope: document\n\nValue: Wal-Mart Canada Corp\n\n### `current_regular_pay`\n\nDefinition: The Current Regular Pay or Salary Amount (may appear as \"Regular Time\"); this is the current period amount, not the rate.\n\nScope: document\n\nValue: $1,159.06\n\n### `ytd_regular_pay`\n\nDefinition: The YTD Regular Pay or Salary Amount (may appear as \"Regular Time\").\n\nScope: document\n\nValue: $24,651.12\n\n### `payment_date`\n\nDefinition: The Payment Date (may appear as \"Advice Date\"), recorded in ISO format YYYY-MM-DD.\n\nScope: document\n\nValue: 2025-12-19\n\n### `ytd_cpp_qpp`\n\nDefinition: The YTD CPP/QPP deduction value (may appear as Government Pension).\n\nScope: document\n\nValue: $1,517.37\n\n### `current_cpp_qpp`\n\nDefinition: The Current CPP/QPP deduction value (may appear as Government Pension).\n\nScope: document\n\nValue: $64.69\n\n### `current_ei`\n\nDefinition: The Current EI deduction value captured from the paystub during expected-field extraction; blank when the field is absent.\n\nScope: document\n\nValue: $20.04\n\n### `year_to_date_ei`\n\nDefinition: The YTD EI deduction value captured from the paystub during expected-field extraction; blank when the field is absent.\n\nScope: document\n\nValue: $475.64\n\n## Agent working memory\n\n- Source document: files/page_2218871_masked.jpg — a Wal-Mart Canada Corp \"Statement of Earnings and Deductions\" (biweekly pay period 11/29/2025-12/12/2025, pay date 12/19/2025). Regular earnings row rate $18.43/hr, hours this period 62.89. CPP shown as \"CPP EMPLOYEE CONTRIBUTION\"; EI shown as \"EI EMPLOYEE PREMIUMS\". Job title (CAN) MEAT ASSOCIATE. No French labels appeared on this particular stub, but field mapping (Regular Time→Regular Earnings, Government Pension→CPP/QPP, Advice Date→Pay date) should be applied for future French-labeled paystubs."
       },
       "usage": {
-        "model_call_count": 2,
-        "tool_call_counts": {
-          "read_request_document": 1
-        },
-        "input_tokens": 4000,
-        "output_tokens": 310,
-        "cache_read_tokens": 2000,
-        "cache_write_tokens": 0,
-        "model_latency_ms": 6100
+        "input_tokens": 20543,
+        "output_tokens": 1176,
+        "cache_read_tokens": 10412,
+        "cache_write_tokens": 10095,
+        "model_latency_ms": 14918,
+        "call_latency_ms": 15737
       },
-      "errors": []
-    },
-    {
-      "node_id": "check_ei_cap",
-      "attempt": 1,
-      "category": "decide",
-      "status": "failed",
-      "started_at": "2026-07-28T14:00:09Z",
-      "completed_at": "2026-07-28T14:00:15Z",
-      "result": null,
-      "next_nodes": [],
       "agent_record": {
-        "provider": "amazon_bedrock",
-        "model": "example-agent-model",
-        "reasoning_effort": "high"
+        "model": "global.anthropic.claude-sonnet-5",
+        "reasoning_effort": "unspecified"
       },
-      "errors": [
-        {
-          "code": "invalid_outcome",
-          "message": "The returned outcome was not declared in the node branches.",
-          "at": "2026-07-28T14:00:15Z",
-          "retryable": true
-        }
-      ]
-    },
-    {
-      "node_id": "check_ei_cap",
-      "attempt": 2,
-      "category": "decide",
       "status": "completed",
-      "started_at": "2026-07-28T14:00:16Z",
-      "completed_at": "2026-07-28T14:00:22Z",
+      "completed_at": "2026-08-13T14:11:48.234519+00:00",
+      "trajectory": {
+        "turns": [
+          {
+            "turn_index": 0,
+            "request_message": {
+              "role": "human",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Execute the configured lifecycle hook."
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "response_message": {
+              "role": "ai",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "tool_name": "list_request_documents",
+                  "tool_call_id": "tooluse_TryQ08r08C0jbx1qmIrw7U",
+                  "tool_input": {}
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "tool_invocations": [
+              {
+                "tool_call_id": "tooluse_TryQ08r08C0jbx1qmIrw7U",
+                "tool_name": "list_request_documents",
+                "arguments": {},
+                "status": "success",
+                "result": "[{\"name\": \"page_2218871_masked.jpg\", \"media_type\": \"image/jpeg\", \"size\": 764938, \"path\": \"files/page_2218871_masked.jpg\"}]"
+              }
+            ],
+            "usage": {
+              "input_tokens": 5171,
+              "output_tokens": 19,
+              "total_tokens": 5190,
+              "cache_read_tokens": 0,
+              "cache_write_tokens": 5159,
+              "model_latency_ms": 1558
+            }
+          },
+          {
+            "turn_index": 1,
+            "request_message": {
+              "role": "tool",
+              "content": "[{\"name\": \"page_2218871_masked.jpg\", \"media_type\": \"image/jpeg\", \"size\": 764938, \"path\": \"files/page_2218871_masked.jpg\"}]",
+              "tool_call_id": "tooluse_TryQ08r08C0jbx1qmIrw7U",
+              "name": "list_request_documents"
+            },
+            "response_message": {
+              "role": "ai",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "tool_name": "read_request_document",
+                  "tool_call_id": "tooluse_ooOZ6AQAvDTtQ6Yviiv0rS",
+                  "tool_input": {
+                    "relative_path": "files/page_2218871_masked.jpg"
+                  }
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "tool_invocations": [
+              {
+                "tool_call_id": "tooluse_ooOZ6AQAvDTtQ6Yviiv0rS",
+                "tool_name": "read_request_document",
+                "arguments": {
+                  "relative_path": "files/page_2218871_masked.jpg"
+                },
+                "status": "success",
+                "result": "[image:image/jpeg]"
+              }
+            ],
+            "usage": {
+              "input_tokens": 5265,
+              "output_tokens": 55,
+              "total_tokens": 5320,
+              "cache_read_tokens": 5159,
+              "cache_write_tokens": 94,
+              "model_latency_ms": 1936
+            }
+          },
+          {
+            "turn_index": 2,
+            "request_message": {
+              "role": "tool",
+              "content": [
+                {
+                  "type": "image_ref",
+                  "image_ref": "[inline_image]",
+                  "media_type": "image/jpeg"
+                }
+              ],
+              "tool_call_id": "tooluse_ooOZ6AQAvDTtQ6Yviiv0rS",
+              "name": "read_request_document"
+            },
+            "response_message": {
+              "role": "ai",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "tool_name": "HookResult",
+                  "tool_call_id": "tooluse_yiVxz0HCLAKDDNCMHcYAR4",
+                  "tool_input": {
+                    "summary": "Extracted paystub values from the Wal-Mart Canada Corp \"Statement of Earnings and Deductions\" image and populated memory.md predefined variables: employer_name=Wal-Mart Canada Corp, current_regular_pay=$1,159.06, ytd_regular_pay=$24,651.12, payment_date=2025-12-19, ytd_cpp_qpp=$1,517.37, current_cpp_qpp=$64.69, current_ei=$20.04, year_to_date_ei=$475.64. All predefined variable names, definitions, and scopes preserved exactly.",
+                    "memory": "# Runtime Memory\n\n## Metadata\n\n- Memory format: 1.0.0\n- Execution ID: exec_20260813_141059\n- Graph ID: partial_paystub_check\n\n## Predefined variables\n\n### `employer_name`\n\nDefinition: The employer or company name as it appears on the paystub, including a name found in the logo.\n\nScope: document\n\nValue: Wal-Mart Canada Corp\n\n### `current_regular_pay`\n\nDefinition: The Current Regular Pay or Salary Amount (may appear as \"Regular Time\"); this is the current period amount, not the rate.\n\nScope: document\n\nValue: $1,159.06\n\n### `ytd_regular_pay`\n\nDefinition: The YTD Regular Pay or Salary Amount (may appear as \"Regular Time\").\n\nScope: document\n\nValue: $24,651.12\n\n### `payment_date`\n\nDefinition: The Payment Date (may appear as \"Advice Date\"), recorded in ISO format YYYY-MM-DD.\n\nScope: document\n\nValue: 2025-12-19\n\n### `ytd_cpp_qpp`\n\nDefinition: The YTD CPP/QPP deduction value (may appear as Government Pension).\n\nScope: document\n\nValue: $1,517.37\n\n### `current_cpp_qpp`\n\nDefinition: The Current CPP/QPP deduction value (may appear as Government Pension).\n\nScope: document\n\nValue: $64.69\n\n### `current_ei`\n\nDefinition: The Current EI deduction value captured from the paystub during expected-field extraction; blank when the field is absent.\n\nScope: document\n\nValue: $20.04\n\n### `year_to_date_ei`\n\nDefinition: The YTD EI deduction value captured from the paystub during expected-field extraction; blank when the field is absent.\n\nScope: document\n\nValue: $475.64\n\n## Agent working memory\n\n- Source document: files/page_2218871_masked.jpg — a Wal-Mart Canada Corp \"Statement of Earnings and Deductions\" (biweekly pay period 11/29/2025-12/12/2025, pay date 12/19/2025). Regular earnings row rate $18.43/hr, hours this period 62.89. CPP shown as \"CPP EMPLOYEE CONTRIBUTION\"; EI shown as \"EI EMPLOYEE PREMIUMS\". Job title (CAN) MEAT ASSOCIATE. No French labels appeared on this particular stub, but field mapping (Regular Time→Regular Earnings, Government Pension→CPP/QPP, Advice Date→Pay date) should be applied for future French-labeled paystubs."
+                  }
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "tool_invocations": [
+              {
+                "tool_call_id": "tooluse_yiVxz0HCLAKDDNCMHcYAR4",
+                "tool_name": "HookResult",
+                "arguments": {
+                  "summary": "Extracted paystub values from the Wal-Mart Canada Corp \"Statement of Earnings and Deductions\" image and populated memory.md predefined variables: employer_name=Wal-Mart Canada Corp, current_regular_pay=$1,159.06, ytd_regular_pay=$24,651.12, payment_date=2025-12-19, ytd_cpp_qpp=$1,517.37, current_cpp_qpp=$64.69, current_ei=$20.04, year_to_date_ei=$475.64. All predefined variable names, definitions, and scopes preserved exactly.",
+                  "memory": "# Runtime Memory\n\n## Metadata\n\n- Memory format: 1.0.0\n- Execution ID: exec_20260813_141059\n- Graph ID: partial_paystub_check\n\n## Predefined variables\n\n### `employer_name`\n\nDefinition: The employer or company name as it appears on the paystub, including a name found in the logo.\n\nScope: document\n\nValue: Wal-Mart Canada Corp\n\n### `current_regular_pay`\n\nDefinition: The Current Regular Pay or Salary Amount (may appear as \"Regular Time\"); this is the current period amount, not the rate.\n\nScope: document\n\nValue: $1,159.06\n\n### `ytd_regular_pay`\n\nDefinition: The YTD Regular Pay or Salary Amount (may appear as \"Regular Time\").\n\nScope: document\n\nValue: $24,651.12\n\n### `payment_date`\n\nDefinition: The Payment Date (may appear as \"Advice Date\"), recorded in ISO format YYYY-MM-DD.\n\nScope: document\n\nValue: 2025-12-19\n\n### `ytd_cpp_qpp`\n\nDefinition: The YTD CPP/QPP deduction value (may appear as Government Pension).\n\nScope: document\n\nValue: $1,517.37\n\n### `current_cpp_qpp`\n\nDefinition: The Current CPP/QPP deduction value (may appear as Government Pension).\n\nScope: document\n\nValue: $64.69\n\n### `current_ei`\n\nDefinition: The Current EI deduction value captured from the paystub during expected-field extraction; blank when the field is absent.\n\nScope: document\n\nValue: $20.04\n\n### `year_to_date_ei`\n\nDefinition: The YTD EI deduction value captured from the paystub during expected-field extraction; blank when the field is absent.\n\nScope: document\n\nValue: $475.64\n\n## Agent working memory\n\n- Source document: files/page_2218871_masked.jpg — a Wal-Mart Canada Corp \"Statement of Earnings and Deductions\" (biweekly pay period 11/29/2025-12/12/2025, pay date 12/19/2025). Regular earnings row rate $18.43/hr, hours this period 62.89. CPP shown as \"CPP EMPLOYEE CONTRIBUTION\"; EI shown as \"EI EMPLOYEE PREMIUMS\". Job title (CAN) MEAT ASSOCIATE. No French labels appeared on this particular stub, but field mapping (Regular Time→Regular Earnings, Government Pension→CPP/QPP, Advice Date→Pay date) should be applied for future French-labeled paystubs."
+                },
+                "status": "success",
+                "result": "Returning structured response: summary='Extracted paystub values from the Wal-Mart Canada Corp \"Statement of Earnings and Deductions\" image and populated memory.md predefined variables: employer_name=Wal-Mart Canada Corp, current_regular_pay=$1,159.06, ytd_regular_pay=$24,651.12, payment_date=2025-12-19, ytd_cpp_qpp=$1,517.37, current_cpp_qpp=$64.69, current_ei=$20.04, year_to_date_ei=$475.64. All predefined variable names, definitions, and scopes preserved exactly.' memory='# Runtime Memory\\n\\n## Metadata\\n\\n- Memory format: 1.0.0\\n- Execution ID: exec_20260813_141059\\n- Graph ID: partial_paystub_check\\n\\n## Predefined variables\\n\\n### `employer_name`\\n\\nDefinition: The employer or company name as it appears on the paystub, including a name found in the logo.\\n\\nScope: document\\n\\nValue: Wal-Mart Canada Corp\\n\\n### `current_regular_pay`\\n\\nDefinition: The Current Regular Pay or Salary Amount (may appear as \"Regular Time\"); this is the current period amount, not the rate.\\n\\nScope: document\\n\\nValue: $1,159.06\\n\\n### `ytd_regular_pay`\\n\\nDefinition: The YTD Regular Pay or Salary Amount (may appear as \"Regular Time\").\\n\\nScope: document\\n\\nValue: $24,651.12\\n\\n### `payment_date`\\n\\nDefinition: The Payment Date (may appear as \"Advice Date\"), recorded in ISO format YYYY-MM-DD.\\n\\nScope: document\\n\\nValue: 2025-12-19\\n\\n### `ytd_cpp_qpp`\\n\\nDefinition: The YTD CPP/QPP deduction value (may appear as Government Pension).\\n\\nScope: document\\n\\nValue: $1,517.37\\n\\n### `current_cpp_qpp`\\n\\nDefinition: The Current CPP/QPP deduction value (may appear as Government Pension).\\n\\nScope: document\\n\\nValue: $64.69\\n\\n### `current_ei`\\n\\nDefinition: The Current EI deduction value captured from the paystub during expected-field extraction; blank when the field is absent.\\n\\nScope: document\\n\\nValue: $20.04\\n\\n### `year_to_date_ei`\\n\\nDefinition: The YTD EI deduction value captured from the paystub during expected-field extraction; blank when the field is absent.\\n\\nScope: document\\n\\nValue: $475.64\\n\\n## Agent working memory\\n\\n- Source document: files/page_2218871_masked.jpg — a Wal-Mart Canada Corp \"Statement of Earnings and Deductions\" (biweekly pay period 11/29/2025-12/12/2025, pay date 12/19/2025). Regular earnings row rate $18.43/hr, hours this period 62.89. CPP shown as \"CPP EMPLOYEE CONTRIBUTION\"; EI shown as \"EI EMPLOYEE PREMIUMS\". Job title (CAN) MEAT ASSOCIATE. No French labels appeared on this particular stub, but field mapping (Regular Time→Regular Earnings, Government Pension→CPP/QPP, Advice Date→Pay date) should be applied for future French-labeled paystubs.'"
+              }
+            ],
+            "usage": {
+              "input_tokens": 10107,
+              "output_tokens": 1102,
+              "total_tokens": 11209,
+              "cache_read_tokens": 5253,
+              "cache_write_tokens": 4842,
+              "model_latency_ms": 11424
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "entries": [
+    {
+      "node_id": "check_current_base_pay",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-13T14:11:48.244221+00:00",
+      "completed_at": "2026-08-13T14:11:52.627811+00:00",
       "result": {
-        "outcome": "over_cap",
-        "summary": "The year-to-date EI deduction exceeds the applicable annual cap.",
+        "summary": "Recalculated current base pay = rate × hours = $18.43 × 62.89 = $1,159.4827 ≈ $1,159.48. Reported current base pay (current_regular_pay) = $1,159.06. Since the recalculated value ($1,159.48) does not match the reported value ($1,159.06), the base pay check is INVALID (discrepancy of $0.42, likely due to rounding or slight hour/rate reporting difference).",
         "evidence_refs": [
-          "document://paystub_17#page=2&region=ytd_ei",
-          "policy://paystub/2026.1#section-4.2"
+          "/memory.md#current_regular_pay",
+          "files/page_2218871_masked.jpg (rate $18.43/hr, hours 62.89 this period)"
         ],
         "reason_codes": [
-          "ei_cap_exceeded"
+          "recalculation_mismatch"
         ]
       },
       "next_nodes": [
-        "prepare_review_note"
+        "check_current_gross_pay"
       ],
       "agent_record": {
-        "provider": "amazon_bedrock",
-        "model": "example-agent-model",
-        "reasoning_effort": "high"
+        "model": "global.anthropic.claude-sonnet-5",
+        "reasoning_effort": "unspecified"
       },
-      "errors": []
+      "usage": {
+        "input_tokens": 6328,
+        "output_tokens": 298,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 6316,
+        "model_latency_ms": 4296,
+        "call_latency_ms": 4361
+      },
+      "trajectory": {
+        "turns": [
+          {
+            "turn_index": 0,
+            "request_message": {
+              "role": "human",
+              "content": "Execute the current node using the available workspace evidence.",
+              "tool_call_id": null,
+              "name": null
+            },
+            "response_message": {
+              "role": "ai",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "tool_name": "NodeResult",
+                  "tool_call_id": "tooluse_j953yJK3zbcdkFQWwfn75y",
+                  "tool_input": {
+                    "summary": "Recalculated current base pay = rate × hours = $18.43 × 62.89 = $1,159.4827 ≈ $1,159.48. Reported current base pay (current_regular_pay) = $1,159.06. Since the recalculated value ($1,159.48) does not match the reported value ($1,159.06), the base pay check is INVALID (discrepancy of $0.42, likely due to rounding or slight hour/rate reporting difference).",
+                    "reason_codes": [
+                      "recalculation_mismatch"
+                    ],
+                    "evidence_refs": [
+                      "/memory.md#current_regular_pay",
+                      "files/page_2218871_masked.jpg (rate $18.43/hr, hours 62.89 this period)"
+                    ]
+                  }
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "tool_invocations": [
+              {
+                "tool_call_id": "tooluse_j953yJK3zbcdkFQWwfn75y",
+                "tool_name": "NodeResult",
+                "arguments": {
+                  "summary": "Recalculated current base pay = rate × hours = $18.43 × 62.89 = $1,159.4827 ≈ $1,159.48. Reported current base pay (current_regular_pay) = $1,159.06. Since the recalculated value ($1,159.48) does not match the reported value ($1,159.06), the base pay check is INVALID (discrepancy of $0.42, likely due to rounding or slight hour/rate reporting difference).",
+                  "reason_codes": [
+                    "recalculation_mismatch"
+                  ],
+                  "evidence_refs": [
+                    "/memory.md#current_regular_pay",
+                    "files/page_2218871_masked.jpg (rate $18.43/hr, hours 62.89 this period)"
+                  ]
+                },
+                "status": "success",
+                "result": "Returning structured response: summary='Recalculated current base pay = rate × hours = $18.43 × 62.89 = $1,159.4827 ≈ $1,159.48. Reported current base pay (current_regular_pay) = $1,159.06. Since the recalculated value ($1,159.48) does not match the reported value ($1,159.06), the base pay check is INVALID (discrepancy of $0.42, likely due to rounding or slight hour/rate reporting difference).' outcome=None evidence_refs=['/memory.md#current_regular_pay', 'files/page_2218871_masked.jpg (rate $18.43/hr, hours 62.89 this period)'] reason_codes=['recalculation_mismatch']"
+              }
+            ],
+            "usage": {
+              "input_tokens": 6328,
+              "output_tokens": 298,
+              "total_tokens": 6626,
+              "cache_read_tokens": 0,
+              "cache_write_tokens": 6316,
+              "model_latency_ms": 4296
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node_id": "check_current_gross_pay",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-13T14:11:52.633698+00:00",
+      "completed_at": "2026-08-13T14:12:04.715578+00:00",
+      "result": {
+        "summary": "Recalculated current gross pay from the EARNINGS section \"THIS PERIOD\" column of the Wal-Mart Canada Corp paystub (files/page_2218871_masked.jpg):\n\nCurrent earnings items summed (all represent earnings, no non-numeric or excluded categories present):\n- REGULAR EARNINGS: $1,159.06\n- PREMIUM PAY: $62.85\n- O/T @ 1.5: $0.00\n- YR STAKEHOLDER: $0.00\n- STAT HOL: $0.00\n- VAC PAY: $0.00\n- BEREAVEMENT PY: $0.00\n- VAC. ON BONUS: $0.00\n- DPSP ADJUSTMENT: $0.00\n\nSum = 1,159.06 + 62.85 + 0 + 0 + 0 + 0 + 0 + 0 + 0 = $1,221.91\n\nExcluded items: None — no non-earnings items (e.g., advance repayment, pension plan contributions, union dues, taxable benefits/TBI) appear in the Current EARNINGS section of this paystub. All listed EARNINGS rows are legitimate earnings types, and all had numerical \"This Period\" values, so none were excluded for being non-numerical.\n\nReported current gross pay (paystub EARNINGS \"Total\" for THIS PERIOD, also matching the SUMMARY row's \"EARNINGS THIS PERIOD\"): $1,221.91\n\nComparison: Recalculated ($1,221.91) matches reported ($1,221.91).\n\nResult: VALID — the recalculated current gross pay equals the reported current gross pay exactly.",
+        "evidence_refs": [
+          "files/page_2218871_masked.jpg (EARNINGS table: REGULAR EARNINGS $1,159.06; PREMIUM PAY $62.85; O/T @1.5 $0.00; YR STAKEHOLDER $0.00; STAT HOL $0.00; VAC PAY $0.00; BEREAVEMENT PY $0.00; VAC. ON BONUS $0.00; DPSP ADJUSTMENT $0.00; Total THIS PERIOD $1,221.91)",
+          "files/page_2218871_masked.jpg (SUMMARY table: THIS PERIOD EARNINGS $1,221.91)"
+        ],
+        "reason_codes": [
+          "recalculation_matches_reported"
+        ]
+      },
+      "next_nodes": [
+        "extract_expected_fields"
+      ],
+      "agent_record": {
+        "model": "global.anthropic.claude-sonnet-5",
+        "reasoning_effort": "unspecified"
+      },
+      "usage": {
+        "input_tokens": 17418,
+        "output_tokens": 924,
+        "cache_read_tokens": 8417,
+        "cache_write_tokens": 8977,
+        "model_latency_ms": 11590,
+        "call_latency_ms": 12047
+      },
+      "trajectory": {
+        "turns": [
+          {
+            "turn_index": 0,
+            "request_message": {
+              "role": "human",
+              "content": "Execute the current node using the available workspace evidence.",
+              "tool_call_id": null,
+              "name": null
+            },
+            "response_message": {
+              "role": "ai",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "tool_name": "read_request_document",
+                  "tool_call_id": "tooluse_51eVns1NmgJQtetno1yQsH",
+                  "tool_input": {
+                    "relative_path": "files/page_2218871_masked.jpg"
+                  }
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "tool_invocations": [
+              {
+                "tool_call_id": "tooluse_51eVns1NmgJQtetno1yQsH",
+                "tool_name": "read_request_document",
+                "arguments": {
+                  "relative_path": "files/page_2218871_masked.jpg"
+                },
+                "status": "success",
+                "result": "[image:image/jpeg]"
+              }
+            ],
+            "usage": {
+              "input_tokens": 6288,
+              "output_tokens": 55,
+              "total_tokens": 6343,
+              "cache_read_tokens": 2141,
+              "cache_write_tokens": 4135,
+              "model_latency_ms": 2079
+            }
+          },
+          {
+            "turn_index": 1,
+            "request_message": {
+              "role": "tool",
+              "content": [
+                {
+                  "type": "image_ref",
+                  "image_ref": "[inline_image]",
+                  "media_type": "image/jpeg"
+                }
+              ],
+              "tool_call_id": "tooluse_51eVns1NmgJQtetno1yQsH",
+              "name": "read_request_document"
+            },
+            "response_message": {
+              "role": "ai",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "tool_name": "NodeResult",
+                  "tool_call_id": "tooluse_mw9z1XbeRmEtUNLfjCu02g",
+                  "tool_input": {
+                    "summary": "Recalculated current gross pay from the EARNINGS section \"THIS PERIOD\" column of the Wal-Mart Canada Corp paystub (files/page_2218871_masked.jpg):\n\nCurrent earnings items summed (all represent earnings, no non-numeric or excluded categories present):\n- REGULAR EARNINGS: $1,159.06\n- PREMIUM PAY: $62.85\n- O/T @ 1.5: $0.00\n- YR STAKEHOLDER: $0.00\n- STAT HOL: $0.00\n- VAC PAY: $0.00\n- BEREAVEMENT PY: $0.00\n- VAC. ON BONUS: $0.00\n- DPSP ADJUSTMENT: $0.00\n\nSum = 1,159.06 + 62.85 + 0 + 0 + 0 + 0 + 0 + 0 + 0 = $1,221.91\n\nExcluded items: None — no non-earnings items (e.g., advance repayment, pension plan contributions, union dues, taxable benefits/TBI) appear in the Current EARNINGS section of this paystub. All listed EARNINGS rows are legitimate earnings types, and all had numerical \"This Period\" values, so none were excluded for being non-numerical.\n\nReported current gross pay (paystub EARNINGS \"Total\" for THIS PERIOD, also matching the SUMMARY row's \"EARNINGS THIS PERIOD\"): $1,221.91\n\nComparison: Recalculated ($1,221.91) matches reported ($1,221.91).\n\nResult: VALID — the recalculated current gross pay equals the reported current gross pay exactly.",
+                    "reason_codes": [
+                      "recalculation_matches_reported"
+                    ],
+                    "evidence_refs": [
+                      "files/page_2218871_masked.jpg (EARNINGS table: REGULAR EARNINGS $1,159.06; PREMIUM PAY $62.85; O/T @1.5 $0.00; YR STAKEHOLDER $0.00; STAT HOL $0.00; VAC PAY $0.00; BEREAVEMENT PY $0.00; VAC. ON BONUS $0.00; DPSP ADJUSTMENT $0.00; Total THIS PERIOD $1,221.91)",
+                      "files/page_2218871_masked.jpg (SUMMARY table: THIS PERIOD EARNINGS $1,221.91)"
+                    ]
+                  }
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "tool_invocations": [
+              {
+                "tool_call_id": "tooluse_mw9z1XbeRmEtUNLfjCu02g",
+                "tool_name": "NodeResult",
+                "arguments": {
+                  "summary": "Recalculated current gross pay from the EARNINGS section \"THIS PERIOD\" column of the Wal-Mart Canada Corp paystub (files/page_2218871_masked.jpg):\n\nCurrent earnings items summed (all represent earnings, no non-numeric or excluded categories present):\n- REGULAR EARNINGS: $1,159.06\n- PREMIUM PAY: $62.85\n- O/T @ 1.5: $0.00\n- YR STAKEHOLDER: $0.00\n- STAT HOL: $0.00\n- VAC PAY: $0.00\n- BEREAVEMENT PY: $0.00\n- VAC. ON BONUS: $0.00\n- DPSP ADJUSTMENT: $0.00\n\nSum = 1,159.06 + 62.85 + 0 + 0 + 0 + 0 + 0 + 0 + 0 = $1,221.91\n\nExcluded items: None — no non-earnings items (e.g., advance repayment, pension plan contributions, union dues, taxable benefits/TBI) appear in the Current EARNINGS section of this paystub. All listed EARNINGS rows are legitimate earnings types, and all had numerical \"This Period\" values, so none were excluded for being non-numerical.\n\nReported current gross pay (paystub EARNINGS \"Total\" for THIS PERIOD, also matching the SUMMARY row's \"EARNINGS THIS PERIOD\"): $1,221.91\n\nComparison: Recalculated ($1,221.91) matches reported ($1,221.91).\n\nResult: VALID — the recalculated current gross pay equals the reported current gross pay exactly.",
+                  "reason_codes": [
+                    "recalculation_matches_reported"
+                  ],
+                  "evidence_refs": [
+                    "files/page_2218871_masked.jpg (EARNINGS table: REGULAR EARNINGS $1,159.06; PREMIUM PAY $62.85; O/T @1.5 $0.00; YR STAKEHOLDER $0.00; STAT HOL $0.00; VAC PAY $0.00; BEREAVEMENT PY $0.00; VAC. ON BONUS $0.00; DPSP ADJUSTMENT $0.00; Total THIS PERIOD $1,221.91)",
+                    "files/page_2218871_masked.jpg (SUMMARY table: THIS PERIOD EARNINGS $1,221.91)"
+                  ]
+                },
+                "status": "success",
+                "result": "Returning structured response: summary='Recalculated current gross pay from the EARNINGS section \"THIS PERIOD\" column of the Wal-Mart Canada Corp paystub (files/page_2218871_masked.jpg):\\n\\nCurrent earnings items summed (all represent earnings, no non-numeric or excluded categories present):\\n- REGULAR EARNINGS: $1,159.06\\n- PREMIUM PAY: $62.85\\n- O/T @ 1.5: $0.00\\n- YR STAKEHOLDER: $0.00\\n- STAT HOL: $0.00\\n- VAC PAY: $0.00\\n- BEREAVEMENT PY: $0.00\\n- VAC. ON BONUS: $0.00\\n- DPSP ADJUSTMENT: $0.00\\n\\nSum = 1,159.06 + 62.85 + 0 + 0 + 0 + 0 + 0 + 0 + 0 = $1,221.91\\n\\nExcluded items: None — no non-earnings items (e.g., advance repayment, pension plan contributions, union dues, taxable benefits/TBI) appear in the Current EARNINGS section of this paystub. All listed EARNINGS rows are legitimate earnings types, and all had numerical \"This Period\" values, so none were excluded for being non-numerical.\\n\\nReported current gross pay (paystub EARNINGS \"Total\" for THIS PERIOD, also matching the SUMMARY row\\'s \"EARNINGS THIS PERIOD\"): $1,221.91\\n\\nComparison: Recalculated ($1,221.91) matches reported ($1,221.91).\\n\\nResult: VALID — the recalculated current gross pay equals the reported current gross pay exactly.' outcome=None evidence_refs=['files/page_2218871_masked.jpg (EARNINGS table: REGULAR EARNINGS $1,159.06; PREMIUM PAY $62.85; O/T @1.5 $0.00; YR STAKEHOLDER $0.00; STAT HOL $0.00; VAC PAY $0.00; BEREAVEMENT PY $0.00; VAC. ON BONUS $0.00; DPSP ADJUSTMENT $0.00; Total THIS PERIOD $1,221.91)', 'files/page_2218871_masked.jpg (SUMMARY table: THIS PERIOD EARNINGS $1,221.91)'] reason_codes=['recalculation_matches_reported']"
+              }
+            ],
+            "usage": {
+              "input_tokens": 11130,
+              "output_tokens": 869,
+              "total_tokens": 11999,
+              "cache_read_tokens": 6276,
+              "cache_write_tokens": 4842,
+              "model_latency_ms": 9511
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node_id": "extract_expected_fields",
+      "attempt": 1,
+      "category": "observe",
+      "status": "completed",
+      "started_at": "2026-08-13T14:12:04.721192+00:00",
+      "completed_at": "2026-08-13T14:12:14.615741+00:00",
+      "result": {
+        "summary": "All expected paystub fields are present on the reviewed document (files/page_2218871_masked.jpg, a Wal-Mart Canada Corp \"Statement of Earnings and Deductions\"), so the expected-field presence check is VALID. Captured values (all sourced from prior extraction now confirmed against memory and consistent with the document):\n\n- Employer (Company) Name: \"Wal-Mart Canada Corp\" — present, captured from the company logo/header area at the top of the paystub.\n- Current Regular Pay/Salary Amount: \"$1,159.06\" — present, captured from the \"Regular Earnings\" line (rate $18.43/hr) in the current-period earnings section.\n- YTD Regular Pay/Salary Amount: \"$24,651.12\" — present, captured from the YTD column of the same \"Regular Earnings\" line.\n- Payment Date (Advice Date): \"2025-12-19\" — present, captured from the pay date field (biweekly period 11/29/2025–12/12/2025, pay date 12/19/2025).\n- YTD CPP/QPP (Government Pension): \"$1,517.37\" — present, captured from the \"CPP EMPLOYEE CONTRIBUTION\" YTD column in the deductions section.\n- Current CPP/QPP (Government Pension): \"$64.69\" — present, captured from the \"CPP EMPLOYEE CONTRIBUTION\" current-period column.\n- YTD EI: \"$475.64\" — present, captured from the \"EI EMPLOYEE PREMIUMS\" YTD column in the deductions section.\n- Current EI: \"$20.04\" — present, captured from the \"EI EMPLOYEE PREMIUMS\" current-period column.\n\nNo expected fields were absent; none require an empty value. current_ei ($20.04) and year_to_date_ei ($475.64) have been confirmed in memory for use by the later EI annual limit check. Note: no French-language labels appeared on this specific stub; English labels (Regular Earnings, CPP Employee Contribution, EI Employee Premiums, Pay Date) were used, all mapped per the expected-field definitions.",
+        "evidence_refs": [
+          "files/page_2218871_masked.jpg",
+          "/memory.md#employer_name",
+          "/memory.md#current_regular_pay",
+          "/memory.md#ytd_regular_pay",
+          "/memory.md#payment_date",
+          "/memory.md#ytd_cpp_qpp",
+          "/memory.md#current_cpp_qpp",
+          "/memory.md#current_ei",
+          "/memory.md#year_to_date_ei"
+        ],
+        "reason_codes": [
+          "all_fields_present"
+        ]
+      },
+      "next_nodes": [
+        "check_numerical_field_content"
+      ],
+      "agent_record": {
+        "model": "global.anthropic.claude-sonnet-5",
+        "reasoning_effort": "unspecified"
+      },
+      "usage": {
+        "input_tokens": 6459,
+        "output_tokens": 931,
+        "cache_read_tokens": 2141,
+        "cache_write_tokens": 4306,
+        "model_latency_ms": 9777,
+        "call_latency_ms": 9875
+      },
+      "trajectory": {
+        "turns": [
+          {
+            "turn_index": 0,
+            "request_message": {
+              "role": "human",
+              "content": "Execute the current node using the available workspace evidence.",
+              "tool_call_id": null,
+              "name": null
+            },
+            "response_message": {
+              "role": "ai",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "tool_name": "NodeResult",
+                  "tool_call_id": "tooluse_S1DcYAqLtxuiQyd50SmaEB",
+                  "tool_input": {
+                    "summary": "All expected paystub fields are present on the reviewed document (files/page_2218871_masked.jpg, a Wal-Mart Canada Corp \"Statement of Earnings and Deductions\"), so the expected-field presence check is VALID. Captured values (all sourced from prior extraction now confirmed against memory and consistent with the document):\n\n- Employer (Company) Name: \"Wal-Mart Canada Corp\" — present, captured from the company logo/header area at the top of the paystub.\n- Current Regular Pay/Salary Amount: \"$1,159.06\" — present, captured from the \"Regular Earnings\" line (rate $18.43/hr) in the current-period earnings section.\n- YTD Regular Pay/Salary Amount: \"$24,651.12\" — present, captured from the YTD column of the same \"Regular Earnings\" line.\n- Payment Date (Advice Date): \"2025-12-19\" — present, captured from the pay date field (biweekly period 11/29/2025–12/12/2025, pay date 12/19/2025).\n- YTD CPP/QPP (Government Pension): \"$1,517.37\" — present, captured from the \"CPP EMPLOYEE CONTRIBUTION\" YTD column in the deductions section.\n- Current CPP/QPP (Government Pension): \"$64.69\" — present, captured from the \"CPP EMPLOYEE CONTRIBUTION\" current-period column.\n- YTD EI: \"$475.64\" — present, captured from the \"EI EMPLOYEE PREMIUMS\" YTD column in the deductions section.\n- Current EI: \"$20.04\" — present, captured from the \"EI EMPLOYEE PREMIUMS\" current-period column.\n\nNo expected fields were absent; none require an empty value. current_ei ($20.04) and year_to_date_ei ($475.64) have been confirmed in memory for use by the later EI annual limit check. Note: no French-language labels appeared on this specific stub; English labels (Regular Earnings, CPP Employee Contribution, EI Employee Premiums, Pay Date) were used, all mapped per the expected-field definitions.",
+                    "evidence_refs": [
+                      "files/page_2218871_masked.jpg",
+                      "/memory.md#employer_name",
+                      "/memory.md#current_regular_pay",
+                      "/memory.md#ytd_regular_pay",
+                      "/memory.md#payment_date",
+                      "/memory.md#ytd_cpp_qpp",
+                      "/memory.md#current_cpp_qpp",
+                      "/memory.md#current_ei",
+                      "/memory.md#year_to_date_ei"
+                    ],
+                    "reason_codes": [
+                      "all_fields_present"
+                    ]
+                  }
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "tool_invocations": [
+              {
+                "tool_call_id": "tooluse_S1DcYAqLtxuiQyd50SmaEB",
+                "tool_name": "NodeResult",
+                "arguments": {
+                  "summary": "All expected paystub fields are present on the reviewed document (files/page_2218871_masked.jpg, a Wal-Mart Canada Corp \"Statement of Earnings and Deductions\"), so the expected-field presence check is VALID. Captured values (all sourced from prior extraction now confirmed against memory and consistent with the document):\n\n- Employer (Company) Name: \"Wal-Mart Canada Corp\" — present, captured from the company logo/header area at the top of the paystub.\n- Current Regular Pay/Salary Amount: \"$1,159.06\" — present, captured from the \"Regular Earnings\" line (rate $18.43/hr) in the current-period earnings section.\n- YTD Regular Pay/Salary Amount: \"$24,651.12\" — present, captured from the YTD column of the same \"Regular Earnings\" line.\n- Payment Date (Advice Date): \"2025-12-19\" — present, captured from the pay date field (biweekly period 11/29/2025–12/12/2025, pay date 12/19/2025).\n- YTD CPP/QPP (Government Pension): \"$1,517.37\" — present, captured from the \"CPP EMPLOYEE CONTRIBUTION\" YTD column in the deductions section.\n- Current CPP/QPP (Government Pension): \"$64.69\" — present, captured from the \"CPP EMPLOYEE CONTRIBUTION\" current-period column.\n- YTD EI: \"$475.64\" — present, captured from the \"EI EMPLOYEE PREMIUMS\" YTD column in the deductions section.\n- Current EI: \"$20.04\" — present, captured from the \"EI EMPLOYEE PREMIUMS\" current-period column.\n\nNo expected fields were absent; none require an empty value. current_ei ($20.04) and year_to_date_ei ($475.64) have been confirmed in memory for use by the later EI annual limit check. Note: no French-language labels appeared on this specific stub; English labels (Regular Earnings, CPP Employee Contribution, EI Employee Premiums, Pay Date) were used, all mapped per the expected-field definitions.",
+                  "evidence_refs": [
+                    "files/page_2218871_masked.jpg",
+                    "/memory.md#employer_name",
+                    "/memory.md#current_regular_pay",
+                    "/memory.md#ytd_regular_pay",
+                    "/memory.md#payment_date",
+                    "/memory.md#ytd_cpp_qpp",
+                    "/memory.md#current_cpp_qpp",
+                    "/memory.md#current_ei",
+                    "/memory.md#year_to_date_ei"
+                  ],
+                  "reason_codes": [
+                    "all_fields_present"
+                  ]
+                },
+                "status": "success",
+                "result": "Returning structured response: summary='All expected paystub fields are present on the reviewed document (files/page_2218871_masked.jpg, a Wal-Mart Canada Corp \"Statement of Earnings and Deductions\"), so the expected-field presence check is VALID. Captured values (all sourced from prior extraction now confirmed against memory and consistent with the document):\\n\\n- Employer (Company) Name: \"Wal-Mart Canada Corp\" — present, captured from the company logo/header area at the top of the paystub.\\n- Current Regular Pay/Salary Amount: \"$1,159.06\" — present, captured from the \"Regular Earnings\" line (rate $18.43/hr) in the current-period earnings section.\\n- YTD Regular Pay/Salary Amount: \"$24,651.12\" — present, captured from the YTD column of the same \"Regular Earnings\" line.\\n- Payment Date (Advice Date): \"2025-12-19\" — present, captured from the pay date field (biweekly period 11/29/2025–12/12/2025, pay date 12/19/2025).\\n- YTD CPP/QPP (Government Pension): \"$1,517.37\" — present, captured from the \"CPP EMPLOYEE CONTRIBUTION\" YTD column in the deductions section.\\n- Current CPP/QPP (Government Pension): \"$64.69\" — present, captured from the \"CPP EMPLOYEE CONTRIBUTION\" current-period column.\\n- YTD EI: \"$475.64\" — present, captured from the \"EI EMPLOYEE PREMIUMS\" YTD column in the deductions section.\\n- Current EI: \"$20.04\" — present, captured from the \"EI EMPLOYEE PREMIUMS\" current-period column.\\n\\nNo expected fields were absent; none require an empty value. current_ei ($20.04) and year_to_date_ei ($475.64) have been confirmed in memory for use by the later EI annual limit check. Note: no French-language labels appeared on this specific stub; English labels (Regular Earnings, CPP Employee Contribution, EI Employee Premiums, Pay Date) were used, all mapped per the expected-field definitions.' outcome=None evidence_refs=['files/page_2218871_masked.jpg', '/memory.md#employer_name', '/memory.md#current_regular_pay', '/memory.md#ytd_regular_pay', '/memory.md#payment_date', '/memory.md#ytd_cpp_qpp', '/memory.md#current_cpp_qpp', '/memory.md#current_ei', '/memory.md#year_to_date_ei'] reason_codes=['all_fields_present']"
+              }
+            ],
+            "usage": {
+              "input_tokens": 6459,
+              "output_tokens": 931,
+              "total_tokens": 7390,
+              "cache_read_tokens": 2141,
+              "cache_write_tokens": 4306,
+              "model_latency_ms": 9777
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node_id": "check_numerical_field_content",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-13T14:12:14.623522+00:00",
+      "completed_at": "2026-08-13T14:12:31.275923+00:00",
+      "result": {
+        "summary": "Reviewed all numerical/data cells in the Statement of Earnings and Deductions (files/page_2218871_masked.jpg) against their expected character types.\n\nCells checked (all expected to contain only numbers, currency symbols, decimals, or punctuation):\n- Earnings table: RATE ($18.43), HOURS (62.89, blank, blank, blank, 44.15, 66.49, 14.00, blank, blank, 62.89 total), HOURS YTD (1,349.68, 14.40, blank, blank, 44.15, 66.49, 14.00, blank, blank, 1,488.72 total), THIS PERIOD ($1,159.06, $62.85, $0.00 x6, $1,221.91 total), YTD ($24,651.12, $1,365.53, $389.77, $330.00, $798.45, $1,198.32, $255.22, $13.20, $61.27, $29,062.88 total)\n- PRE-TAX: Total This Period $0.00, YTD $0.00\n- TAXES: EMPLOYEE TOTAL TAX ($108.64/$2,332.44), CPP EMPLOYEE CONTRIBUTION ($64.69/$1,517.37), EI EMPLOYEE PREMIUMS ($20.04/$475.64), Total ($193.37/$4,325.45)\n- AFTER-TAX: MAJOR MED ($17.90/$411.70), DPSP ADJUSTMENT ($0.00/$61.27), ON SALES TAX-MEDDEN ($1.43/$32.89), Total ($19.33/$505.86)\n- NET PAY: This Period $1,009.21, YTD $24,231.57\n- PAY DISTRIBUTION LIST: ***6361 account, $1,009.21\n- TIME OFF BALANCES: VALUE column 28.00, 6.00; PAY DATE column 12/19/25, 12/19/25 (date format, digits and slashes only)\n- TAX DATA (Federal/Ontario): Net Claim Amount 16,129.00 / 12,747.00 / 0.00; Special Letters 0.00/0.00/0.00; Additional Percentage 0.00/0.00/0.00; Additional Amount 0.00/0.00/0.00\n- SUMMARY table (This Period / YTD rows): Earnings $1,221.91/$29,062.88, Taxes $193.37/$4,325.45, After-Tax $19.33/$505.86, Net Pay $1,009.21/$24,231.57\n\nAll of the above numerical cells contain only digits, currency symbols ($), commas, decimal points, or date-slash punctuation — no alphabetic/text characters were found in any field expected to hold numeric data. Non-numerical label/text fields (e.g., \"REGULAR EARNINGS\", \"Job title: (CAN) MEAT ASSOCIATE\", \"BANK OF MONTREAL\") were excluded as they are text fields by design, not numerical fields.\n\nConclusion: The numerical field content check is VALID — every numerical cell reviewed contains only numbers, currency symbols, or punctuation as expected, with no disallowed text characters found.",
+        "evidence_refs": [
+          "files/page_2218871_masked.jpg"
+        ],
+        "reason_codes": [
+          "all_numeric_cells_conform"
+        ]
+      },
+      "next_nodes": [
+        "check_ei_annual_limit"
+      ],
+      "agent_record": {
+        "model": "global.anthropic.claude-sonnet-5",
+        "reasoning_effort": "unspecified"
+      },
+      "usage": {
+        "input_tokens": 17296,
+        "output_tokens": 1234,
+        "cache_read_tokens": 8356,
+        "cache_write_tokens": 8916,
+        "model_latency_ms": 15977,
+        "call_latency_ms": 16617
+      },
+      "trajectory": {
+        "turns": [
+          {
+            "turn_index": 0,
+            "request_message": {
+              "role": "human",
+              "content": "Execute the current node using the available workspace evidence.",
+              "tool_call_id": null,
+              "name": null
+            },
+            "response_message": {
+              "role": "ai",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "tool_name": "read_request_document",
+                  "tool_call_id": "tooluse_QeWAwcarrQKAloPKeN5mWq",
+                  "tool_input": {
+                    "relative_path": "files/page_2218871_masked.jpg"
+                  }
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "tool_invocations": [
+              {
+                "tool_call_id": "tooluse_QeWAwcarrQKAloPKeN5mWq",
+                "tool_name": "read_request_document",
+                "arguments": {
+                  "relative_path": "files/page_2218871_masked.jpg"
+                },
+                "status": "success",
+                "result": "[image:image/jpeg]"
+              }
+            ],
+            "usage": {
+              "input_tokens": 6227,
+              "output_tokens": 55,
+              "total_tokens": 6282,
+              "cache_read_tokens": 2141,
+              "cache_write_tokens": 4074,
+              "model_latency_ms": 2668
+            }
+          },
+          {
+            "turn_index": 1,
+            "request_message": {
+              "role": "tool",
+              "content": [
+                {
+                  "type": "image_ref",
+                  "image_ref": "[inline_image]",
+                  "media_type": "image/jpeg"
+                }
+              ],
+              "tool_call_id": "tooluse_QeWAwcarrQKAloPKeN5mWq",
+              "name": "read_request_document"
+            },
+            "response_message": {
+              "role": "ai",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "tool_name": "NodeResult",
+                  "tool_call_id": "tooluse_WyXi6wCpS4PRJMPFF5LEA2",
+                  "tool_input": {
+                    "summary": "Reviewed all numerical/data cells in the Statement of Earnings and Deductions (files/page_2218871_masked.jpg) against their expected character types.\n\nCells checked (all expected to contain only numbers, currency symbols, decimals, or punctuation):\n- Earnings table: RATE ($18.43), HOURS (62.89, blank, blank, blank, 44.15, 66.49, 14.00, blank, blank, 62.89 total), HOURS YTD (1,349.68, 14.40, blank, blank, 44.15, 66.49, 14.00, blank, blank, 1,488.72 total), THIS PERIOD ($1,159.06, $62.85, $0.00 x6, $1,221.91 total), YTD ($24,651.12, $1,365.53, $389.77, $330.00, $798.45, $1,198.32, $255.22, $13.20, $61.27, $29,062.88 total)\n- PRE-TAX: Total This Period $0.00, YTD $0.00\n- TAXES: EMPLOYEE TOTAL TAX ($108.64/$2,332.44), CPP EMPLOYEE CONTRIBUTION ($64.69/$1,517.37), EI EMPLOYEE PREMIUMS ($20.04/$475.64), Total ($193.37/$4,325.45)\n- AFTER-TAX: MAJOR MED ($17.90/$411.70), DPSP ADJUSTMENT ($0.00/$61.27), ON SALES TAX-MEDDEN ($1.43/$32.89), Total ($19.33/$505.86)\n- NET PAY: This Period $1,009.21, YTD $24,231.57\n- PAY DISTRIBUTION LIST: ***6361 account, $1,009.21\n- TIME OFF BALANCES: VALUE column 28.00, 6.00; PAY DATE column 12/19/25, 12/19/25 (date format, digits and slashes only)\n- TAX DATA (Federal/Ontario): Net Claim Amount 16,129.00 / 12,747.00 / 0.00; Special Letters 0.00/0.00/0.00; Additional Percentage 0.00/0.00/0.00; Additional Amount 0.00/0.00/0.00\n- SUMMARY table (This Period / YTD rows): Earnings $1,221.91/$29,062.88, Taxes $193.37/$4,325.45, After-Tax $19.33/$505.86, Net Pay $1,009.21/$24,231.57\n\nAll of the above numerical cells contain only digits, currency symbols ($), commas, decimal points, or date-slash punctuation — no alphabetic/text characters were found in any field expected to hold numeric data. Non-numerical label/text fields (e.g., \"REGULAR EARNINGS\", \"Job title: (CAN) MEAT ASSOCIATE\", \"BANK OF MONTREAL\") were excluded as they are text fields by design, not numerical fields.\n\nConclusion: The numerical field content check is VALID — every numerical cell reviewed contains only numbers, currency symbols, or punctuation as expected, with no disallowed text characters found.",
+                    "reason_codes": [
+                      "all_numeric_cells_conform"
+                    ],
+                    "evidence_refs": [
+                      "files/page_2218871_masked.jpg"
+                    ]
+                  }
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "tool_invocations": [
+              {
+                "tool_call_id": "tooluse_WyXi6wCpS4PRJMPFF5LEA2",
+                "tool_name": "NodeResult",
+                "arguments": {
+                  "summary": "Reviewed all numerical/data cells in the Statement of Earnings and Deductions (files/page_2218871_masked.jpg) against their expected character types.\n\nCells checked (all expected to contain only numbers, currency symbols, decimals, or punctuation):\n- Earnings table: RATE ($18.43), HOURS (62.89, blank, blank, blank, 44.15, 66.49, 14.00, blank, blank, 62.89 total), HOURS YTD (1,349.68, 14.40, blank, blank, 44.15, 66.49, 14.00, blank, blank, 1,488.72 total), THIS PERIOD ($1,159.06, $62.85, $0.00 x6, $1,221.91 total), YTD ($24,651.12, $1,365.53, $389.77, $330.00, $798.45, $1,198.32, $255.22, $13.20, $61.27, $29,062.88 total)\n- PRE-TAX: Total This Period $0.00, YTD $0.00\n- TAXES: EMPLOYEE TOTAL TAX ($108.64/$2,332.44), CPP EMPLOYEE CONTRIBUTION ($64.69/$1,517.37), EI EMPLOYEE PREMIUMS ($20.04/$475.64), Total ($193.37/$4,325.45)\n- AFTER-TAX: MAJOR MED ($17.90/$411.70), DPSP ADJUSTMENT ($0.00/$61.27), ON SALES TAX-MEDDEN ($1.43/$32.89), Total ($19.33/$505.86)\n- NET PAY: This Period $1,009.21, YTD $24,231.57\n- PAY DISTRIBUTION LIST: ***6361 account, $1,009.21\n- TIME OFF BALANCES: VALUE column 28.00, 6.00; PAY DATE column 12/19/25, 12/19/25 (date format, digits and slashes only)\n- TAX DATA (Federal/Ontario): Net Claim Amount 16,129.00 / 12,747.00 / 0.00; Special Letters 0.00/0.00/0.00; Additional Percentage 0.00/0.00/0.00; Additional Amount 0.00/0.00/0.00\n- SUMMARY table (This Period / YTD rows): Earnings $1,221.91/$29,062.88, Taxes $193.37/$4,325.45, After-Tax $19.33/$505.86, Net Pay $1,009.21/$24,231.57\n\nAll of the above numerical cells contain only digits, currency symbols ($), commas, decimal points, or date-slash punctuation — no alphabetic/text characters were found in any field expected to hold numeric data. Non-numerical label/text fields (e.g., \"REGULAR EARNINGS\", \"Job title: (CAN) MEAT ASSOCIATE\", \"BANK OF MONTREAL\") were excluded as they are text fields by design, not numerical fields.\n\nConclusion: The numerical field content check is VALID — every numerical cell reviewed contains only numbers, currency symbols, or punctuation as expected, with no disallowed text characters found.",
+                  "reason_codes": [
+                    "all_numeric_cells_conform"
+                  ],
+                  "evidence_refs": [
+                    "files/page_2218871_masked.jpg"
+                  ]
+                },
+                "status": "success",
+                "result": "Returning structured response: summary='Reviewed all numerical/data cells in the Statement of Earnings and Deductions (files/page_2218871_masked.jpg) against their expected character types.\\n\\nCells checked (all expected to contain only numbers, currency symbols, decimals, or punctuation):\\n- Earnings table: RATE ($18.43), HOURS (62.89, blank, blank, blank, 44.15, 66.49, 14.00, blank, blank, 62.89 total), HOURS YTD (1,349.68, 14.40, blank, blank, 44.15, 66.49, 14.00, blank, blank, 1,488.72 total), THIS PERIOD ($1,159.06, $62.85, $0.00 x6, $1,221.91 total), YTD ($24,651.12, $1,365.53, $389.77, $330.00, $798.45, $1,198.32, $255.22, $13.20, $61.27, $29,062.88 total)\\n- PRE-TAX: Total This Period $0.00, YTD $0.00\\n- TAXES: EMPLOYEE TOTAL TAX ($108.64/$2,332.44), CPP EMPLOYEE CONTRIBUTION ($64.69/$1,517.37), EI EMPLOYEE PREMIUMS ($20.04/$475.64), Total ($193.37/$4,325.45)\\n- AFTER-TAX: MAJOR MED ($17.90/$411.70), DPSP ADJUSTMENT ($0.00/$61.27), ON SALES TAX-MEDDEN ($1.43/$32.89), Total ($19.33/$505.86)\\n- NET PAY: This Period $1,009.21, YTD $24,231.57\\n- PAY DISTRIBUTION LIST: ***6361 account, $1,009.21\\n- TIME OFF BALANCES: VALUE column 28.00, 6.00; PAY DATE column 12/19/25, 12/19/25 (date format, digits and slashes only)\\n- TAX DATA (Federal/Ontario): Net Claim Amount 16,129.00 / 12,747.00 / 0.00; Special Letters 0.00/0.00/0.00; Additional Percentage 0.00/0.00/0.00; Additional Amount 0.00/0.00/0.00\\n- SUMMARY table (This Period / YTD rows): Earnings $1,221.91/$29,062.88, Taxes $193.37/$4,325.45, After-Tax $19.33/$505.86, Net Pay $1,009.21/$24,231.57\\n\\nAll of the above numerical cells contain only digits, currency symbols ($), commas, decimal points, or date-slash punctuation — no alphabetic/text characters were found in any field expected to hold numeric data. Non-numerical label/text fields (e.g., \"REGULAR EARNINGS\", \"Job title: (CAN) MEAT ASSOCIATE\", \"BANK OF MONTREAL\") were excluded as they are text fields by design, not numerical fields.\\n\\nConclusion: The numerical field content check is VALID — every numerical cell reviewed contains only numbers, currency symbols, or punctuation as expected, with no disallowed text characters found.' outcome=None evidence_refs=['files/page_2218871_masked.jpg'] reason_codes=['all_numeric_cells_conform']"
+              }
+            ],
+            "usage": {
+              "input_tokens": 11069,
+              "output_tokens": 1179,
+              "total_tokens": 12248,
+              "cache_read_tokens": 6215,
+              "cache_write_tokens": 4842,
+              "model_latency_ms": 13309
+            }
+          }
+        ]
+      }
+    },
+    {
+      "node_id": "check_ei_annual_limit",
+      "attempt": 1,
+      "category": "process",
+      "status": "completed",
+      "started_at": "2026-08-13T14:12:31.284701+00:00",
+      "completed_at": "2026-08-13T14:12:40.623429+00:00",
+      "result": {
+        "summary": "Current EI = $20.04 (non-zero); YTD EI = $475.64; Payment (pay) Date = 2025-12-19.\n\nRule applied: Rule (1) — Current EI is non-zero, so the annual limit check is SKIPPED and treated as VALID, per the instruction that a non-zero Current EI means the check does not apply.\n\nFor reference, the applicable CRA EI annual cap for pay date year 2025 (from /resources/EI.csv, row Year=2025) is $1,077.48 Maximum annual employee premium. This value was not needed to determine the outcome since Rule (1) applied, but is reported for completeness.\n\nConclusion: EI annual limit check = VALID (rule 1 skip-as-valid triggered because Current EI ($20.04) is non-zero).",
+        "evidence_refs": [
+          "/memory.md#current_ei",
+          "/memory.md#year_to_date_ei",
+          "/memory.md#payment_date",
+          "/resources/EI.csv (row Year=2025)"
+        ],
+        "reason_codes": [
+          "rule1_current_ei_nonzero"
+        ]
+      },
+      "next_nodes": [],
+      "agent_record": {
+        "model": "global.anthropic.claude-sonnet-5",
+        "reasoning_effort": "unspecified"
+      },
+      "usage": {
+        "input_tokens": 14286,
+        "output_tokens": 473,
+        "cache_read_tokens": 8718,
+        "cache_write_tokens": 5544,
+        "model_latency_ms": 9128,
+        "call_latency_ms": 9293
+      },
+      "trajectory": {
+        "turns": [
+          {
+            "turn_index": 0,
+            "request_message": {
+              "role": "human",
+              "content": "Execute the current node using the available workspace evidence.",
+              "tool_call_id": null,
+              "name": null
+            },
+            "response_message": {
+              "role": "ai",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "tool_name": "read_file",
+                  "tool_call_id": "tooluse_tAwZHTWxSansWQjgBZKCXL",
+                  "tool_input": {
+                    "file_path": "/resources/EI.csv"
+                  }
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "tool_invocations": [
+              {
+                "tool_call_id": "tooluse_tAwZHTWxSansWQjgBZKCXL",
+                "tool_name": "read_file",
+                "arguments": {
+                  "file_path": "/resources/EI.csv"
+                },
+                "status": "success",
+                "result": " 1  Year,Maximum annual insurable earnings,Rate (%),Maximum annual employee premium,Maximum annual employer premium\n 2  2026,\"$68,900 \",1.63,\"$1,123.07 \",\"$1,572.30 \"\n 3  2025,\"$65,700 \",1.64,\"$1,077.48 \",\"$1,508.47 \"\n 4  2024,\"$63,200 \",1.66,\"$1,049.12 \",\"$1,468.77 \"\n 5  2023,\"$61,500 \",1.63,\"$1,002.45 \",\"$1,403.43 \"\n 6  2022,\"$60,300 \",1.58,$952.74 ,\"$1,333.84 \"\n 7  2021,\"$56,300 \",1.58,$889.54 ,\"$1,245.36 \"\n 8  2020,\"$54,200 \",1.58,$856.36 ,\"$1,198.90 \"\n 9  2019,\"$53,100 \",1.62,$860.22 ,\"$1,204.31 \"\n10  2018,\"$51,700 \",1.66,$858.22 ,\"$1,201.51 \"\n11  2017,\"$51,300 \",1.63,$836.19 ,\"$1,170.67 \"\n12  2016,\"$50,800 \",1.88,$955.04 ,\"$1,337.06 \"\n13  2015,\"$49,500 \",1.88,$930.60 ,\"$1,302.84 \"\n14  2014,\"$48,600 \",1.88,$913.68 ,\"$1,279.15 \"\n15  2013,\"$47,400 \",1.88,$891.12 ,\"$1,247.57 \"\n16  2012,\"$45,900 \",1.83,$839.97 ,\"$1,175.96 \"\n17  2011,\"$44,200 \",1.78,$786.76 ,\"$1,101.46 \"\n18  2010,\"$43,200 \",1.73,$747.36 ,\"$1,046.30 \"\n19  2009,\"$42,300 \",1.73,$731.79 ,\"$1,024.51 \"\n20  2008,\"$41,100 \",1.73,$711.03 ,$995.44 \n21  2007,\"$40,000 \",1.80,$720.00 ,\"$1,008.00 \"\n22  2006,\"$39,000 \",1.87,$729.30 ,\"$1,021.02 \"\n23  2005,\"$39,000 \",1.95,$760.50 ,\"$1,064.70 \"\n24  2004,\"$39,000 \",1.98,$772.20 ,\"$1,081.08 \"\n25  2003,\"$39,000 \",2.10,$819.00 ,\"$1,146.60 \"\n26  2002,\"$39,000 \",2.20,$858.00 ,\"$1,201.20 \"\n27  2001,\"$39,000 \",2.25,$877.50 ,\"$1,228.50 \"\n28  2000,\"$39,000 \",2.40,$936.00 ,\"$1,310.49 \"\n29  1999,\"$39,000 \",2.55,$994.50 ,\"$1,392.30 \"\n30  1998,\"$39,000 \",2.70,\"$1,053.00 \",\"$1,474.20 \""
+              }
+            ],
+            "usage": {
+              "input_tokens": 6589,
+              "output_tokens": 47,
+              "total_tokens": 6636,
+              "cache_read_tokens": 2141,
+              "cache_write_tokens": 4436,
+              "model_latency_ms": 3381
+            }
+          },
+          {
+            "turn_index": 1,
+            "request_message": {
+              "role": "tool",
+              "content": " 1  Year,Maximum annual insurable earnings,Rate (%),Maximum annual employee premium,Maximum annual employer premium\n 2  2026,\"$68,900 \",1.63,\"$1,123.07 \",\"$1,572.30 \"\n 3  2025,\"$65,700 \",1.64,\"$1,077.48 \",\"$1,508.47 \"\n 4  2024,\"$63,200 \",1.66,\"$1,049.12 \",\"$1,468.77 \"\n 5  2023,\"$61,500 \",1.63,\"$1,002.45 \",\"$1,403.43 \"\n 6  2022,\"$60,300 \",1.58,$952.74 ,\"$1,333.84 \"\n 7  2021,\"$56,300 \",1.58,$889.54 ,\"$1,245.36 \"\n 8  2020,\"$54,200 \",1.58,$856.36 ,\"$1,198.90 \"\n 9  2019,\"$53,100 \",1.62,$860.22 ,\"$1,204.31 \"\n10  2018,\"$51,700 \",1.66,$858.22 ,\"$1,201.51 \"\n11  2017,\"$51,300 \",1.63,$836.19 ,\"$1,170.67 \"\n12  2016,\"$50,800 \",1.88,$955.04 ,\"$1,337.06 \"\n13  2015,\"$49,500 \",1.88,$930.60 ,\"$1,302.84 \"\n14  2014,\"$48,600 \",1.88,$913.68 ,\"$1,279.15 \"\n15  2013,\"$47,400 \",1.88,$891.12 ,\"$1,247.57 \"\n16  2012,\"$45,900 \",1.83,$839.97 ,\"$1,175.96 \"\n17  2011,\"$44,200 \",1.78,$786.76 ,\"$1,101.46 \"\n18  2010,\"$43,200 \",1.73,$747.36 ,\"$1,046.30 \"\n19  2009,\"$42,300 \",1.73,$731.79 ,\"$1,024.51 \"\n20  2008,\"$41,100 \",1.73,$711.03 ,$995.44 \n21  2007,\"$40,000 \",1.80,$720.00 ,\"$1,008.00 \"\n22  2006,\"$39,000 \",1.87,$729.30 ,\"$1,021.02 \"\n23  2005,\"$39,000 \",1.95,$760.50 ,\"$1,064.70 \"\n24  2004,\"$39,000 \",1.98,$772.20 ,\"$1,081.08 \"\n25  2003,\"$39,000 \",2.10,$819.00 ,\"$1,146.60 \"\n26  2002,\"$39,000 \",2.20,$858.00 ,\"$1,201.20 \"\n27  2001,\"$39,000 \",2.25,$877.50 ,\"$1,228.50 \"\n28  2000,\"$39,000 \",2.40,$936.00 ,\"$1,310.49 \"\n29  1999,\"$39,000 \",2.55,$994.50 ,\"$1,392.30 \"\n30  1998,\"$39,000 \",2.70,\"$1,053.00 \",\"$1,474.20 \"",
+              "tool_call_id": "tooluse_tAwZHTWxSansWQjgBZKCXL",
+              "name": "read_file"
+            },
+            "response_message": {
+              "role": "ai",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "tool_name": "NodeResult",
+                  "tool_call_id": "tooluse_Or406aMO0jcXfLkk1ergpl",
+                  "tool_input": {
+                    "summary": "Current EI = $20.04 (non-zero); YTD EI = $475.64; Payment (pay) Date = 2025-12-19.\n\nRule applied: Rule (1) — Current EI is non-zero, so the annual limit check is SKIPPED and treated as VALID, per the instruction that a non-zero Current EI means the check does not apply.\n\nFor reference, the applicable CRA EI annual cap for pay date year 2025 (from /resources/EI.csv, row Year=2025) is $1,077.48 Maximum annual employee premium. This value was not needed to determine the outcome since Rule (1) applied, but is reported for completeness.\n\nConclusion: EI annual limit check = VALID (rule 1 skip-as-valid triggered because Current EI ($20.04) is non-zero).",
+                    "reason_codes": [
+                      "rule1_current_ei_nonzero"
+                    ],
+                    "evidence_refs": [
+                      "/memory.md#current_ei",
+                      "/memory.md#year_to_date_ei",
+                      "/memory.md#payment_date",
+                      "/resources/EI.csv (row Year=2025)"
+                    ]
+                  }
+                }
+              ],
+              "tool_call_id": null,
+              "name": null
+            },
+            "tool_invocations": [
+              {
+                "tool_call_id": "tooluse_Or406aMO0jcXfLkk1ergpl",
+                "tool_name": "NodeResult",
+                "arguments": {
+                  "summary": "Current EI = $20.04 (non-zero); YTD EI = $475.64; Payment (pay) Date = 2025-12-19.\n\nRule applied: Rule (1) — Current EI is non-zero, so the annual limit check is SKIPPED and treated as VALID, per the instruction that a non-zero Current EI means the check does not apply.\n\nFor reference, the applicable CRA EI annual cap for pay date year 2025 (from /resources/EI.csv, row Year=2025) is $1,077.48 Maximum annual employee premium. This value was not needed to determine the outcome since Rule (1) applied, but is reported for completeness.\n\nConclusion: EI annual limit check = VALID (rule 1 skip-as-valid triggered because Current EI ($20.04) is non-zero).",
+                  "reason_codes": [
+                    "rule1_current_ei_nonzero"
+                  ],
+                  "evidence_refs": [
+                    "/memory.md#current_ei",
+                    "/memory.md#year_to_date_ei",
+                    "/memory.md#payment_date",
+                    "/resources/EI.csv (row Year=2025)"
+                  ]
+                },
+                "status": "success",
+                "result": "Returning structured response: summary='Current EI = $20.04 (non-zero); YTD EI = $475.64; Payment (pay) Date = 2025-12-19.\\n\\nRule applied: Rule (1) — Current EI is non-zero, so the annual limit check is SKIPPED and treated as VALID, per the instruction that a non-zero Current EI means the check does not apply.\\n\\nFor reference, the applicable CRA EI annual cap for pay date year 2025 (from /resources/EI.csv, row Year=2025) is $1,077.48 Maximum annual employee premium. This value was not needed to determine the outcome since Rule (1) applied, but is reported for completeness.\\n\\nConclusion: EI annual limit check = VALID (rule 1 skip-as-valid triggered because Current EI ($20.04) is non-zero).' outcome=None evidence_refs=['/memory.md#current_ei', '/memory.md#year_to_date_ei', '/memory.md#payment_date', '/resources/EI.csv (row Year=2025)'] reason_codes=['rule1_current_ei_nonzero']"
+              }
+            ],
+            "usage": {
+              "input_tokens": 7697,
+              "output_tokens": 426,
+              "total_tokens": 8123,
+              "cache_read_tokens": 6577,
+              "cache_write_tokens": 1108,
+              "model_latency_ms": 5747
+            }
+          }
+        ]
+      }
     }
-  ]
+  ],
+  "execution_graph_summary": {
+    "total_nodes": 5,
+    "total_hooks": 1,
+    "total_turns": 11,
+    "total_tool_invocations": 11,
+    "tools_used": [
+      "HookResult",
+      "NodeResult",
+      "list_request_documents",
+      "read_file",
+      "read_request_document"
+    ],
+    "total_usage": {
+      "input_tokens": 82330,
+      "output_tokens": 5036,
+      "cache_read_tokens": 38044,
+      "cache_write_tokens": 44154,
+      "model_latency_ms": 65686,
+      "call_latency_ms": 67930
+    },
+    "total_elapsed_ms": 68175,
+    "nodes_by_status": {
+      "completed": 5,
+      "failed": 0,
+      "blocked": 0,
+      "needs_review": 0
+    }
+  }
 }

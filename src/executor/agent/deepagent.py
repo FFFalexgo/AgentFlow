@@ -13,6 +13,8 @@ from deepagents import (
 from deepagents.backends import CompositeBackend
 from deepagents.backends.filesystem import FilesystemBackend
 from deepagents.backends.protocol import BackendProtocol, FileInfo, LsResult
+from langchain.agents.structured_output import ToolStrategy
+from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langchain_core.language_models import BaseChatModel
 
@@ -20,11 +22,19 @@ from executor.agent.permissions import (
     DEFAULT_SKILLS_PATH,
     filesystem_permissions,
 )
-from executor.node import NodeExecutionSpec, NodeResult, build_node_result_schema
+from executor.node import NodeExecutionSpec
 from executor.prompt import assemble_node_instruction
 from executor.request import request_document_tools
-from executor.usage import ModelCall, Usage, UsageCallback
+from executor.usage import Usage, UsageCallback
 from executor.workspace import ExecutionWorkspace
+
+
+NODE_RECURSION_LIMIT = 50
+EXCLUDED_NODE_TOOLS = frozenset({"execute", "ls", "glob", "grep"})
+
+MAX_DOCUMENT_READS_PER_NODE = 1
+MAX_DOCUMENT_READS_PER_SESSION = 10
+
 
 class DeepAgentConfigurationError(ValueError):
     """Raised when a bounded node agent cannot be configured safely."""
@@ -59,11 +69,10 @@ class NodeExecutor:
         *,
         workspace: ExecutionWorkspace,
         model: BaseChatModel,
+        model_id: str | None = None,
         profile_key: str,
         checkpointer: BaseCheckpointSaver[Any],
-        model_id: str | None = None,
-        reasoning_effort: str | None = None,
-        record_model_calls: bool = False,
+        additional_tool_list: list[BaseTool] = [],
     ) -> None:
         if not isinstance(model, BaseChatModel):
             raise DeepAgentConfigurationError(
@@ -77,7 +86,7 @@ class NodeExecutor:
         register_harness_profile(
             profile_key,
             HarnessProfile(
-                excluded_tools=frozenset({"execute"}),
+                excluded_tools=EXCLUDED_NODE_TOOLS,
                 general_purpose_subagent=GeneralPurposeSubagentProfile(
                     enabled=False
                 ),
@@ -87,10 +96,8 @@ class NodeExecutor:
         self.workspace = workspace
         self.model = model
         self.model_id = model_id.strip() if model_id else type(model).__name__
-        self.provider = profile_key
-        self.reasoning_effort = reasoning_effort or "unspecified"
-        self.record_model_calls = record_model_calls
         self.checkpointer = checkpointer
+        self.additional_tool_list = additional_tool_list
         self.executor_prompt = workspace.executor_prompt_path.read_text(
             encoding="utf-8"
         )
@@ -110,6 +117,9 @@ class NodeExecutor:
             ],
         ] = {}
         self._usage_callback: UsageCallback | None = None
+        # Shared across all node attempts in this session so the per-session
+        # document-read cap spans the whole graph run.
+        self._session_document_reads: dict[str, int] = {}
 
     @property
     def current_usage(self) -> Usage | None:
@@ -118,14 +128,6 @@ class NodeExecutor:
         if self._usage_callback is None:
             return None
         return self._usage_callback.snapshot()
-
-    @property
-    def current_model_calls(self) -> list[ModelCall]:
-        """Return model calls collected for the current or latest attempt."""
-
-        if self._usage_callback is None:
-            return []
-        return self._usage_callback.model_calls()
 
     def run_attempt(
         self,
@@ -139,12 +141,20 @@ class NodeExecutor:
         if attempt < 1:
             raise DeepAgentConfigurationError("attempt must be at least 1")
         self.workspace.require_request_documents()
+        request_paths = [
+            item["path"] for item in self.workspace.list_request_documents()
+        ]
+        resource_paths = [
+            item["path"] for item in self.workspace.list_resources()
+        ]
         node_instruction = assemble_node_instruction(
             node_id=node.node_id,
             attempt=attempt,
             node=node.node,
             graph_guidance=node.graph_guidance,
             node_guidance=node.node_guidance,
+            request_documents=request_paths,
+            resources=resource_paths,
             output_schema=node.output_schema,
         )
         system_prompt = (
@@ -152,30 +162,34 @@ class NodeExecutor:
             f"{node_instruction.lstrip()}"
         )
         backend, permissions, skills = self._resources_for(node)
-        self._usage_callback = UsageCallback(
-            record_model_calls=self.record_model_calls
-        )
-        response_format = (
-            NodeResult
-            if node.output_schema is None
-            else build_node_result_schema(node.output_schema)
-        )
+        self._usage_callback = UsageCallback()
         agent = create_deep_agent(
             model=self.model,
-            tools=request_document_tools(self.workspace.request_documents),
+            tools=[
+                *request_document_tools(
+                    self.workspace.request_documents,
+                    session_reads=self._session_document_reads,
+                    max_per_node=MAX_DOCUMENT_READS_PER_NODE,
+                    max_per_session=MAX_DOCUMENT_READS_PER_SESSION,
+                ),
+                *self.additional_tool_list,
+            ],
             subagents=[],
             system_prompt=system_prompt,
             memory=self.memory_sources,
             backend=backend,
             permissions=permissions,
             skills=skills,
-            response_format=response_format,
+            # Force tool-calling structured output; Bedrock's native
+            # outputConfig is rejected by some models (e.g. Claude Sonnet).
+            response_format=ToolStrategy(node.result_model),
             checkpointer=self.checkpointer,
         )
         thread_id = f"{self.workspace.execution_id}:{node.node_id}:{attempt}"
         return agent.invoke(
             {"messages": [dict(message) for message in messages]},
             config={
+                "recursion_limit": NODE_RECURSION_LIMIT,
                 "configurable": {"thread_id": thread_id},
                 "callbacks": [self._usage_callback],
             },

@@ -1,8 +1,10 @@
 """Typed one-time run requests and bounded document access."""
 
 import base64
+import functools
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -73,10 +75,12 @@ class RequestDocument:
         }
         if retained:
             result["path"] = self.reference
+        elif isinstance(self.value, Path):
+            result["source_path"] = str(self.value)
         return result
 
     def read(self, offset: int, limit: int) -> bytes:
-        """Read at most limit bytes from a zero-based offset."""
+        """Read a bounded byte range without changing storage."""
 
         if isinstance(self.value, bytes):
             return self.value[offset : offset + limit]
@@ -130,118 +134,219 @@ def list_request_documents(
 
 def read_request_document(
     documents: tuple[RequestDocument, ...],
-    reference: str,
+    relative_path: str,
+    offset: int = 0,
+    limit: int = MAX_DOCUMENT_BYTES,
 ) -> bytes:
-    """Read one complete request document by logical reference."""
+    """Read a bounded byte range of one request document by logical path.
 
+    Accepts a path with or without the "files/" prefix reported by
+    list_request_documents. Shared by ExecutionWorkspace.read_request_document()
+    (plain bytes) and the read_request_document tool, which layers its own
+    media-type branching, base64 encoding, and read-count cap on top of the
+    bytes this function returns.
+    """
+
+    reference = (
+        relative_path
+        if relative_path.startswith("files/")
+        else f"files/{relative_path.lstrip('/')}"
+    )
     document = next(
         (item for item in documents if item.reference == reference),
         None,
     )
     if document is None:
-        raise ValueError(f"Unknown request document: {reference}")
-    return document.read(0, MAX_DOCUMENT_BYTES)
+        raise ValueError(f"Unknown request document: {relative_path}")
+    return document.read(offset, limit)
+
+
+def _tool_error_boundary(func: Callable[..., Any]) -> Callable[..., Any]:
+    """Let tool logic raise ValueError normally; return it as tool output.
+
+    A tool that raises instead crashes the whole node attempt (the exception
+    propagates out of agent.invoke()); returning the message as a string lets
+    the model see it as a normal tool result and self-correct within the same
+    attempt.
+    """
+
+    @functools.wraps(func)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return func(*args, **kwargs)
+        except ValueError as error:
+            return f"ERROR: {error}"
+
+    return wrapper
 
 
 def request_document_tools(
     documents: tuple[RequestDocument, ...],
+    *,
+    session_reads: dict[str, int] | None = None,
+    max_per_node: int | None = None,
+    max_per_session: int | None = None,
 ) -> list[BaseTool]:
-    """Wrap request-document access for agent use."""
+    """Wrap request-document access for agent use.
+
+    When ``max_per_node`` and/or ``max_per_session`` are set, the full bytes of
+    a large image or document are returned only until the relevant cap is hit;
+    subsequent reads of the same reference return a short redirect that tells the
+    agent to reuse the content already provided and to follow the Response rules
+    when the value still cannot be found. ``session_reads`` is a caller-owned
+    counter shared across nodes so the session cap spans the whole graph run;
+    pass a fresh empty dict per node to reset the per-node counter.
+    """
 
     if not documents:
         return []
-    documents_by_reference = {
-        document.reference: document for document in documents
-    }
+    node_reads: dict[str, int] = {}
+    session_counter = session_reads if session_reads is not None else {}
 
     @tool("list_request_documents")
+    @_tool_error_boundary
     def list_request_documents_tool() -> str:
-        """List request documents available to the current execution.
-
-        Call this before read_request_document to discover each document's
-        logical path, filename, media type, and byte size. The returned paths
-        are stable references and do not expose local filesystem locations.
-
-        Returns:
-            A JSON array containing metadata for every request document.
-        """
+        """List the request documents available to this execution."""
 
         return json.dumps(
             list_request_documents(documents),
             ensure_ascii=False,
         )
 
-    @tool("read_request_document", parse_docstring=True)
+    @tool("read_request_document")
+    @_tool_error_boundary
     def read_request_document_tool(
         relative_path: str,
-        offset: int = -1,
-        limit: int = 16_000,
+        offset: int = 0,
+        limit: int = MAX_TEXT_CHUNK_BYTES,
     ) -> str | list[dict[str, Any]]:
-        """Read an entire request document or an optional byte chunk.
+        """Read bounded text or open one image/document by logical path."""
 
-        By default, this returns the complete document up to the executor's
-        12 MB maximum. Text-like documents return decoded text. Images and
-        supported office or PDF documents return model-compatible content
-        blocks. Use chunked reading only when a smaller text range is useful.
-
-        Args:
-            relative_path: Logical path returned by list_request_documents.
-            offset: Use -1 to read the entire file, or a nonnegative value to
-                start a chunked read at that zero-based byte position.
-            limit: Maximum bytes to return for a chunked read. Used only when
-                offset is nonnegative.
-        """
-
-        if offset < -1 or offset > MAX_DOCUMENT_BYTES:
-            raise ValueError("offset must be -1 or within the supported range")
-        if offset >= 0 and (limit < 1 or limit > MAX_TEXT_CHUNK_BYTES):
+        if offset < 0 or offset > MAX_DOCUMENT_BYTES:
+            raise ValueError(
+                "offset is outside the supported range. it must be "
+                "between 0 and MAX_DOCUMENT_BYTES"
+            )
+        if limit < 1 or limit > MAX_TEXT_CHUNK_BYTES:
             raise ValueError(
                 f"limit must be between 1 and {MAX_TEXT_CHUNK_BYTES} bytes"
             )
-        document = documents_by_reference.get(relative_path)
+        reference = (
+            relative_path
+            if relative_path.startswith("files/")
+            else f"files/{relative_path.lstrip('/')}"
+        )
+        document = next(
+            (item for item in documents if item.reference == reference),
+            None,
+        )
         if document is None:
-            raise ValueError(f"Unknown request document: {relative_path}")
+            raise ValueError(
+                f"Unknown request document: {relative_path!r}. "
+                "Call list_request_documents to see valid paths."
+            )
 
         is_image = document.media_type.startswith("image/")
         is_document = document.media_type in _DOCUMENT_TYPES
-        if is_image or is_document:
-            data = document.read(0, MAX_DOCUMENT_BYTES)
-            encoded = base64.b64encode(data).decode("ascii")
-        else:
-            read_offset = 0 if offset == -1 else offset
-            read_limit = MAX_DOCUMENT_BYTES if offset == -1 else limit
-            data = document.read(read_offset, read_limit)
 
-        if is_image:
-            return [
-                {
-                    "type": "image",
-                    "source": {
-                        "type": "base64",
-                        "media_type": document.media_type,
-                        "data": encoded,
-                    },
-                }
+        if is_image or is_document:
+            _document_read_capped(
+                reference,
+                node_reads,
+                session_counter,
+                max_per_node,
+                max_per_session,
+            )
+            
+            data = read_request_document(documents, relative_path)
+            encoded = base64.b64encode(data).decode("ascii")
+
+            if is_image:
+                return [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": document.media_type,
+                            "data": encoded,
+                        },
+                    }
+                ]
+            if is_document:
+                return [
+                    {
+                        "type": "file",
+                        "base64": encoded,
+                        "mime_type": document.media_type,
+                        "name": Path(document.name).stem or "request-document",
+                    }
             ]
-        if is_document:
-            return [
-                {
-                    "type": "file",
-                    "base64": encoded,
-                    "mime_type": document.media_type,
-                    "filename": document.name,
-                }
-            ]
-        if (
-            document.media_type.startswith("text/")
-            or document.media_type in _TEXT_TYPES
-        ):
-            return data.decode("utf-8", errors="replace")
-        try:
-            return data.decode("utf-8")
-        except UnicodeDecodeError as error:
-            raise ValueError(
-                f"Unsupported request document type: {document.media_type}"
-            ) from error
+        else:
+            _document_read_capped(
+                reference,
+                node_reads,
+                session_counter,
+                max_per_node,
+                max_per_session,
+            )
+
+            data = read_request_document(documents, relative_path, offset, limit)
+
+            if (
+                document.media_type.startswith("text/")
+                or document.media_type in _TEXT_TYPES
+            ):
+                text = data.decode("utf-8", errors="replace")
+            else:
+                try:
+                    text = data.decode("utf-8")
+                except UnicodeDecodeError as error:
+                    raise ValueError(
+                        f"Unsupported request document type: {document.media_type}"
+                    ) from error
+            end = offset + len(data)
+            return (
+                f"{text}\n\n"
+                f"[Read bytes {offset}-{end} of {document.size} total "
+                f"(offset={offset}, limit={limit}). Call again with "
+                f"offset={end} to continue if more content is needed.]"
+            )
 
     return [list_request_documents_tool, read_request_document_tool]
+
+
+def _document_read_capped(
+    reference: str,
+    node_reads: dict[str, int],
+    session_reads: dict[str, int],
+    max_per_node: int | None,
+    max_per_session: int | None,
+) -> str | None:
+    """Count one large read; return a redirect message when a cap is exceeded.
+
+    Returns None when the read is allowed (and records it). When a cap is hit,
+    the message points the agent at the content already provided above and to
+    the Response rules, so a capped read fails through to the defined fallback
+    instead of prompting more re-reads.
+    """
+
+    node_count = node_reads.get(reference, 0)
+    session_count = session_reads.get(reference, 0)
+    if max_per_node is not None and node_count >= max_per_node:
+        raise ValueError(
+            f"{reference} was already provided above {node_count} time(s) in "
+            "this node; reuse that content instead of re-reading. If the value "
+            "you need is still not present in the material already provided, "
+            "stop reading and follow the Response rules in your instructions."
+        )
+    if max_per_session is not None and session_count >= max_per_session:
+        raise ValueError(
+            f"{reference} was already provided earlier in this run "
+            f"{session_count} time(s); reuse that content instead of "
+            "re-reading. If the value you need is still not present in the "
+            "material already provided, stop reading and follow the Response "
+            "rules in your instructions."
+        )
+    node_reads[reference] = node_count + 1
+    session_reads[reference] = session_count + 1
+    return None

@@ -524,8 +524,6 @@ class VisualizationState:
                 model_id=executor_model,
                 profile_key=profile_key,
                 checkpointer=checkpointer,
-                reasoning_effort=None,
-                record_model_calls=record.record_model_calls,
             )
             hook = HookExecutor(
                 workspace=record.workspace,
@@ -533,8 +531,6 @@ class VisualizationState:
                 model_id=hook_model_id,
                 profile_key=hook_profile_key,
                 checkpointer=checkpointer,
-                reasoning_effort=None,
-                record_model_calls=record.record_model_calls,
             )
             record.coordinator = ExecutionCoordinator(
                 workspace=record.workspace,

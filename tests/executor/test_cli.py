@@ -54,6 +54,11 @@ def test_run_resume_and_inspect_commands_are_deterministic(
     )
     monkeypatch.setattr(
         cli_module,
+        "load_bedrock_model_ids",
+        lambda: {"executor": "test-model-id"},
+    )
+    monkeypatch.setattr(
+        cli_module,
         "ChatBedrockConverse",
         lambda **_: FakeMessagesListChatModel(responses=[]),
     )
@@ -70,7 +75,6 @@ def test_run_resume_and_inspect_commands_are_deterministic(
         attempt: int,
         messages: Any,
     ) -> dict[str, Any]:
-        assert self.record_model_calls is True
         return {
             "structured_response": {
                 "summary": "Completed from deterministic CLI evidence.",
@@ -83,9 +87,6 @@ def test_run_resume_and_inspect_commands_are_deterministic(
         str(workspace.root),
         "--policy-package",
         str(package),
-        "--provider",
-        "aws",
-        "--record-model-calls",
     ]
 
     assert main(["run", *common]) == 0
@@ -99,14 +100,7 @@ def test_run_resume_and_inspect_commands_are_deterministic(
     assert resume_output["command"] == "resume"
     assert resume_output["status"] == "completed"
 
-    assert main(
-        [
-            "inspect",
-            str(workspace.root),
-            "--policy-package",
-            str(package),
-        ]
-    ) == 0
+    assert main(["inspect", *common]) == 0
     history = json.loads(capsys.readouterr().out)
     assert history["history_metadata"]["execution_id"] == (
         workspace.execution_id
@@ -114,65 +108,6 @@ def test_run_resume_and_inspect_commands_are_deterministic(
     assert len(history["entries"]) == 1
     assert history["entries"][0]["node_id"] == "process"
     assert history["entries"][0]["status"] == "completed"
-
-
-def test_configured_codex_provider_does_not_construct_bedrock_client(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    model = FakeMessagesListChatModel(responses=[])
-    model_arguments: list[dict[str, Any]] = []
-
-    def fake_codex_model(**kwargs: Any) -> FakeMessagesListChatModel:
-        model_arguments.append(kwargs)
-        return model
-
-    monkeypatch.setattr(
-        cli_module,
-        "CodexAppServerChatModel",
-        fake_codex_model,
-    )
-    monkeypatch.setattr(
-        cli_module,
-        "create_bedrock_client",
-        lambda _: pytest.fail("Bedrock must not be constructed."),
-    )
-    workspace, _ = create_workspace(
-        tmp_path,
-        entries=["process"],
-        nodes={"process": node("process")},
-    )
-
-    coordinator = cli_module._coordinator(workspace)
-    configured = cli_module.load_agent_model_settings().agents["executor"]
-    configured_hook = cli_module.load_agent_model_settings().agents["hook"]
-    expected_model = configured.model_for("codex")
-    expected_reasoning = configured.reasoning_for("codex")
-
-    assert coordinator.executor.model is model
-    assert coordinator.hook.model is model
-    assert coordinator.executor.model_id == expected_model
-    assert model_arguments == [
-        {
-            "model": expected_model,
-            "reasoning_effort": expected_reasoning,
-        },
-        {
-            "model": configured_hook.model_for("codex"),
-            "reasoning_effort": configured_hook.reasoning_for("codex"),
-        },
-    ]
-
-
-def test_coordinator_rejects_unknown_provider(tmp_path: Path) -> None:
-    workspace, _ = create_workspace(
-        tmp_path,
-        entries=["process"],
-        nodes={"process": node("process")},
-    )
-
-    with pytest.raises(ValueError, match="Unsupported model provider"):
-        cli_module._coordinator(workspace, "unknown")
 
 
 def test_init_and_aws_check_commands_emit_deterministic_json(
@@ -183,6 +118,11 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
     request_file = tmp_path / "case.md"
     request_file.write_text("Evidence.\n", encoding="utf-8")
     runtime_root = tmp_path / "runtime"
+    monkeypatch.setattr(
+        cli_module,
+        "load_bedrock_model_ids",
+        lambda: {"executor": "test-model"},
+    )
     monkeypatch.setattr(
         cli_module,
         "load_aws_settings",
@@ -242,23 +182,38 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
     assert "ResponseMetadata" not in live
 
 
-def test_init_requires_retention_for_request_files(
+def test_init_without_retention_persists_source_paths(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     request_file = tmp_path / "case.md"
     request_file.write_text("Evidence.\n", encoding="utf-8")
+    monkeypatch.setattr(
+        cli_module,
+        "load_bedrock_model_ids",
+        lambda: {"executor": "test-model"},
+    )
 
     exit_code = main(
         [
             "init",
             "--policy-package",
             str(POLICY_PACKAGE),
+            "--request-text",
+            "test",
             "--request-file",
             str(request_file),
+            "--workspace-store-root",
+            str(tmp_path / "workspaces"),
         ]
     )
 
-    assert exit_code == 1
-    assert "requires --retain-documents" in capsys.readouterr().err
+    assert exit_code == 0
+    output = json.loads(capsys.readouterr().out)
+    workspace_root = Path(output["workspace"])
+    request_record = json.loads(
+        (workspace_root / "request" / "request.json").read_text(encoding="utf-8")
+    )
+    assert request_record["retain_documents"] is False
+    assert request_record["documents"][0]["source_path"] == str(request_file)

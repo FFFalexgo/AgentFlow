@@ -73,7 +73,6 @@ def test_policy_graph_rejects_non_directory_skills_path(
     tmp_path: Path,
 ) -> None:
     package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
-    (package_root / "skills").rmdir()
     (package_root / "skills").write_text("invalid\n", encoding="utf-8")
     with pytest.raises(ValueError, match="skills must be a directory"):
         PolicyGraph.load(package_root)
@@ -82,8 +81,11 @@ def test_policy_graph_rejects_non_directory_skills_path(
 def test_policy_graph_accepts_missing_empty_and_nested_resources(
     tmp_path: Path,
 ) -> None:
-    package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
-    shutil.rmtree(package_root / "resources")
+    package_root = shutil.copytree(
+        POLICY_PACKAGE,
+        tmp_path / "policy-package",
+        ignore=shutil.ignore_patterns("resources"),
+    )
     assert PolicyGraph.load(package_root).resources_directory is None
     resources = package_root / "resources"
     resources.mkdir()
@@ -95,8 +97,11 @@ def test_policy_graph_accepts_missing_empty_and_nested_resources(
 
 
 def test_policy_graph_rejects_non_directory_resources(tmp_path: Path) -> None:
-    package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
-    shutil.rmtree(package_root / "resources")
+    package_root = shutil.copytree(
+        POLICY_PACKAGE,
+        tmp_path / "policy-package",
+        ignore=shutil.ignore_patterns("resources"),
+    )
     (package_root / "resources").write_text("invalid\n", encoding="utf-8")
     with pytest.raises(ValueError, match="resources must be a real directory"):
         PolicyGraph.load(package_root)

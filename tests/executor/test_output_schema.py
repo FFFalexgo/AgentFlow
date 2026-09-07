@@ -1,9 +1,12 @@
-import pytest
-from jsonschema import Draft202012Validator
+from pathlib import Path
 
-from executor.node import build_node_result_schema
+import pytest
+from pydantic import ValidationError
+
+from executor.node import NodeResult, build_node_result_model
 from executor.prompt import assemble_node_instruction
-from executor.validation import ValidationError, validate_structured_result
+
+ROOT = Path(__file__).resolve().parents[2]
 
 CALC_SCHEMA = {
     "type": "object",
@@ -45,39 +48,70 @@ PROCESS_NODE = {
 }
 
 
-def test_result_schema_requires_matching_structured_result() -> None:
-    schema = build_node_result_schema(CALC_SCHEMA)
-    validator = Draft202012Validator(schema)
-    valid = {
-        "summary": "Recomputed.",
-        "structured_result": {
-            "calculation": "1 = 1",
-            "stated": 5.0,
-            "valid": True,
-            "sources": {},
-        },
-    }
-    assert not list(validator.iter_errors(valid))
-    assert list(validator.iter_errors({"summary": "Missing."}))
-
-
-def test_structured_result_validation_uses_json_schema_refs() -> None:
-    validate_structured_result(
+def test_build_model_is_node_result_subclass_enforcing_schema() -> None:
+    model = build_node_result_model("check_current_base_pay", CALC_SCHEMA)
+    assert issubclass(model, NodeResult)
+    instance = model.model_validate(
         {
-            "Current_EI": {"present": True, "value": "38.65"},
-            "valid": True,
-        },
-        REF_SCHEMA,
+            "summary": "Recomputed.",
+            "structured_result": {
+                "calculation": "1 = 1",
+                "stated": "",
+                "valid": True,
+                "sources": {"Regular_Pay": "1"},
+            },
+        }
     )
+    dumped = instance.model_dump(exclude_none=True, by_alias=True)
+    assert dumped["structured_result"]["sources"] == {"Regular_Pay": "1"}
+
+
+def test_build_model_accepts_union_typed_stated() -> None:
+    model = build_node_result_model("n", CALC_SCHEMA)
+    numeric = model.model_validate(
+        {
+            "summary": "s",
+            "structured_result": {
+                "calculation": "",
+                "stated": 5.0,
+                "valid": True,
+                "sources": {},
+            },
+        }
+    )
+    assert numeric.structured_result.stated == 5.0
+
+
+def test_build_model_requires_structured_result() -> None:
+    model = build_node_result_model("n", CALC_SCHEMA)
     with pytest.raises(ValidationError):
-        validate_structured_result(
-            {"Current_EI": {"present": True}, "valid": True},
-            REF_SCHEMA,
+        model.model_validate({"summary": "s"})
+
+
+def test_build_model_rejects_missing_required_field() -> None:
+    model = build_node_result_model("n", CALC_SCHEMA)
+    with pytest.raises(ValidationError):
+        model.model_validate(
+            {"summary": "s", "structured_result": {"valid": True}}
         )
 
 
-def test_prompt_includes_schema_only_when_present() -> None:
-    with_schema = assemble_node_instruction(
+def test_build_model_resolves_local_refs() -> None:
+    model = build_node_result_model("check_ei", REF_SCHEMA)
+    instance = model.model_validate(
+        {
+            "summary": "s",
+            "structured_result": {
+                "Current_EI": {"present": True, "value": "38.65"},
+                "valid": True,
+            },
+        }
+    )
+    assert instance.structured_result.Current_EI.value == "38.65"
+
+
+def test_prompt_injects_output_schema() -> None:
+    text = assemble_node_instruction(
         node_id="check_current_base_pay",
         attempt=1,
         node=PROCESS_NODE,
@@ -85,13 +119,16 @@ def test_prompt_includes_schema_only_when_present() -> None:
         node_guidance="",
         output_schema=CALC_SCHEMA,
     )
-    without_schema = assemble_node_instruction(
+    assert "## Required output schema" in text
+    assert "structured_result" in text
+
+
+def test_prompt_omits_output_schema_when_absent() -> None:
+    text = assemble_node_instruction(
         node_id="check_current_base_pay",
         attempt=1,
         node=PROCESS_NODE,
         graph_guidance="",
         node_guidance="",
     )
-    assert "## Required output schema" in with_schema
-    assert "structured_result" in with_schema
-    assert "Required output schema" not in without_schema
+    assert "Required output schema" not in text

@@ -28,8 +28,6 @@
 
 - Read variable definitions and scopes before assigning values.
 - Match variables by meaning and scope.
-- Treat populated document-scope predefined variables as the captured request evidence for the current execution. Use them before consulting request documents.
-- Do not reopen a request document for a value or source locator already captured in memory. Consult the request document only when a required observation is missing or explicitly marked ambiguous.
 - Update an existing matching variable instead of creating a duplicate.
 - Create a structured working-memory variable only when no existing variable matches.
 - Do not copy node history into `memory.md`.
@@ -38,6 +36,8 @@
 ## Workspace boundaries
 
 - Treat `/resources` and request documents as references, not default context. Consult them only when the current node needs their evidence, and read only the smallest relevant files or ranges. When request evidence is needed, discover its available names with the request-document tools before reading a relevant document.
+- Request documents are not on the filesystem. Access them only through `list_request_documents` and `read_request_document`; never use file search to find them.
+- Prefer values already captured in `/memory.md` by a prior step; do not re-open a request document to re-derive a value that memory already provides. Open a large binary document such as an image at most once per node, and only when the value is not already in memory.
 - Read and update shared working memory only at `/memory.md`.
 - Read finalized prior results from `/node-history.json` when the current node requires them.
 - Do not read files under `/audit`.
@@ -48,6 +48,8 @@
 
 - Return only the structured semantic result.
 - If required information is unavailable, explain what is missing in `summary`, return `reason_codes: ["missing_input"]`, leave `evidence_refs` empty, and omit `outcome`.
+- If a document read is capped ("already provided above"), reuse the content already shown; do not keep re-reading. If the needed value is still not present in the material already provided, stop reading and either record the field as absent or empty where the node permits it, or return `reason_codes: ["missing_input"]` with an explanation when a required input is genuinely unavailable.
 - For Decide nodes, return exactly one allowed outcome.
+- For Observe and Process nodes, do not return an outcome.
 - Never return a next-node ID.
 - Include evidence required by the node category and result requirement.

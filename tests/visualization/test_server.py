@@ -329,7 +329,6 @@ def test_live_execution_uses_session_model_selection(
 
     configured = executor_arguments[0]
     assert configured["model_id"] == "session-executor-model"
-    assert configured["record_model_calls"] is True
     assert isinstance(configured["checkpointer"], InMemorySaver)
     assert set(coordinator_arguments) == {
         "workspace",
@@ -341,7 +340,6 @@ def test_live_execution_uses_session_model_selection(
     assert coordinator_arguments["hook"].model_id == (
         "global.anthropic.claude-sonnet-5"
     )
-    assert coordinator_arguments["hook"].record_model_calls is True
     assert state.execution_snapshot()["status"] == "completed"
     assert state.current.request_documents[0].value == b"image-bytes"
     assert not (request_directory / "files").exists()
@@ -361,7 +359,6 @@ def test_live_execution_uses_session_model_selection(
     assert state.current.thread is not None
     state.current.thread.join(timeout=2)
     assert len(executor_arguments) == 2
-    assert executor_arguments[1]["record_model_calls"] is False
     assert executor_arguments[0]["checkpointer"] is not (
         executor_arguments[1]["checkpointer"]
     )

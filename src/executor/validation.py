@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Iterator, Mapping
 
-from jsonschema import Draft202012Validator, FormatChecker, SchemaError
+from jsonschema import Draft202012Validator, FormatChecker
 
 if TYPE_CHECKING:
     from executor.node import NodeResult
@@ -148,28 +148,6 @@ class HistoryGraphValidationError(ValueError):
 
 class NodeResultCategoryError(ValueError):
     """Raised when a result violates its graph node category."""
-
-
-def validate_json_schema(schema: dict[str, Any], node_id: str) -> None:
-    """Reject an invalid per-node JSON Schema before execution."""
-
-    try:
-        Draft202012Validator.check_schema(schema)
-    except SchemaError as error:
-        raise ValueError(
-            f"Invalid output_schema for node {node_id}: {error.message}"
-        ) from error
-
-
-def validate_structured_result(
-    value: object,
-    schema: dict[str, Any],
-) -> None:
-    """Validate one structured node result against its overlay schema."""
-
-    issues = _schema_issues(value, schema)
-    if issues:
-        raise ValidationError(issues)
 
 
 @dataclass(frozen=True, slots=True)
@@ -346,26 +324,21 @@ def validate_node_result(
 
     category = node.get("category")
     if category == "observe":
-        if result.outcome is not None:
-            raise NodeResultCategoryError(
-                "Observe results must not include an outcome."
-            )
         if not result.evidence_refs:
             raise NodeResultCategoryError(
                 "Observe results require at least one evidence reference."
             )
     elif category == "process":
-        if result.outcome is not None:
-            raise NodeResultCategoryError(
-                "Process results must not include an outcome."
-            )
+        # ProcessResult has no `outcome` field; nothing further to validate.
+        pass
     elif category == "decide":
         if not result.evidence_refs:
             raise NodeResultCategoryError(
                 "Decide results require at least one evidence reference."
             )
         allowed_outcomes = node.get("branches", {})
-        if result.outcome not in allowed_outcomes:
+        outcome = getattr(result, "outcome", None)
+        if outcome not in allowed_outcomes:
             declared = ", ".join(allowed_outcomes) or "<none>"
             raise NodeResultCategoryError(
                 f"Decide outcome must be one of: {declared}."
