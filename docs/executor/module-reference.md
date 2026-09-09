@@ -18,7 +18,7 @@ This is the `python -m executor` entry point. It contains no classes.
 
 ## `src/executor/cli.py`
 
-The CLI instantiates `PolicyGraph`, `ExecutionWorkspace`, SQLite-backed node and hook executors, and `ExecutionCoordinator` directly.
+The CLI loads `PolicyGraph` and `ExecutionWorkspace` and constructs its configured AWS models. Its `_coordinator(workspace, checkpointer)` delegates assembly to `create_coordinator`. The `run` and `resume` handlers manage checkpoint resources with LangGraph's `SqliteSaver.from_conn_string` context manager.
 
 ### Classes
 
@@ -37,6 +37,7 @@ No classes are defined. `argparse.ArgumentParser` and `argparse.Namespace` are u
 | `_codex_check(arguments)` | No command-specific values | Prints app-server authentication state without a model turn | Offline account diagnostics. |
 | `_codex_login(arguments)` | No command-specific values | Starts ChatGPT device login and waits for completion | Establishes subscription-backed app-server authentication. |
 | `_load_workspace(arguments)` | Parsed workspace and package | `ExecutionWorkspace` | Shared load path for run/resume/inspect. The execution ID is inferred from the workspace directory name. |
+| `_coordinator(workspace, checkpointer)` | Loaded workspace and open SQLite saver | `ExecutionCoordinator` | Loads model IDs, tracking, AWS client/models, and delegates assembly to `create_coordinator`. |
 | `_print_status(command, workspace, status)` | Command name, workspace, execution status | JSON to stdout | Stable machine-readable run/resume response. |
 | `_print_json(document)` | Mapping | Sorted, indented UTF-8 JSON to stdout | Common deterministic presentation. |
 
@@ -196,6 +197,37 @@ This module performs deterministic current-node prompt assembly and defines no c
 For decide nodes, the function adds outcome names and descriptions. It does not include successor node IDs, preventing the model from taking over routing.
 
 ## `src/executor/runtime.py`
+
+### create_coordinator
+
+`create_coordinator` is a plain public function shared by the CLI and evaluator. It supplies the caller's checkpointer to both node and hook executors and returns their `ExecutionCoordinator`. It does not open/close checkpoint resources, create/delete workspaces, load provider configuration, close caller-owned models, or suppress exceptions. Callers use LangGraph's checkpoint context manager for cleanup, including construction and execution failures.
+
+```python
+from langgraph.checkpoint.sqlite import SqliteSaver
+from executor.runtime import create_coordinator
+
+with SqliteSaver.from_conn_string(str(workspace.raw_checkpoints_path)) as checkpointer:
+    coordinator = create_coordinator(workspace=workspace, model=model, checkpointer=checkpointer, profile_key="aws", additional_tools=tools)
+    status = coordinator.run()
+```
+
+Use `resume()` instead of `run()` for an existing execution, or call `step()` as appropriate while the supplied checkpointer remains available. With SQLite, checkpoint data remains on disk after the context exits and can be reopened later. Other callers may supply a different `BaseCheckpointSaver`, including an in-memory saver.
+
+| Parameter | Type / default | Meaning |
+| --- | --- | --- |
+| `workspace` | `ExecutionWorkspace`, required | Already initialized or loaded workspace. |
+| `model` | `BaseChatModel`, required | Caller-owned node model. |
+| `checkpointer` | `BaseCheckpointSaver[Any]`, required | Open caller-owned saver, shared by node and hook executors. |
+| `model_id` | `str \| None = None` | Optional node model identifier. |
+| `hook_model` | `BaseChatModel \| None = None` | Defaults to the node model. |
+| `hook_model_id` | `str \| None = None` | Defaults to `model_id`. |
+| `profile_key` | `str = "aws"` | Node harness profile key; pass the key matching the supplied model. |
+| `hook_profile_key` | `str \| None = None` | Defaults to `profile_key`; allows separate hook profiles. |
+| `additional_tools` | `Sequence[BaseTool] = ()` | Extra node tools, supplied as native LangChain tools; no evaluator dependency. |
+| `tracking` | `TrackingSettings \| None = None` | Defaults to fresh tracking settings; shared with coordinator and hook flags. |
+
+All arguments are keyword-only. The CLI explicitly preserves its `"amazon_bedrock"` profile and configured hook model ID. The evaluator supplies its resolved profiles and converted benchmark tools. The former CLI `build_checkpointer` helper is replaced by direct use of LangGraph's checkpoint context manager.
+
 
 This module is the deterministic scheduler and control-policy engine.
 

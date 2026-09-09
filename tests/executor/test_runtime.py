@@ -3,10 +3,14 @@ from pathlib import Path
 from typing import Any, get_args
 
 import pytest
+from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+from langgraph.checkpoint.memory import InMemorySaver
 
 from executor.runtime import (
     ExecutionStatus,
+    create_coordinator,
 )
+from executor.settings import TrackingSettings
 from tests.executor.runtime_helpers import (
     ScriptedRunner,
     control,
@@ -383,3 +387,34 @@ def test_invocation_error_terminal_controls(
     entry = workspace.history.entries[0]
     assert entry["status"] == expected
     assert entry["errors"][0]["code"] == "invocation_error"
+
+
+def test_create_coordinator_uses_shared_model_and_checkpointer(tmp_path):
+    workspace, _ = create_workspace(tmp_path, nodes={"check": node("process")}, entries=["check"])
+    model = FakeMessagesListChatModel(responses=[])
+    checkpointer = InMemorySaver()
+    coordinator = create_coordinator(workspace=workspace, model=model, checkpointer=checkpointer)
+
+    assert coordinator.workspace is workspace
+    assert coordinator.executor.model is coordinator.hook.model is model
+    assert coordinator.executor.checkpointer is coordinator.hook.checkpointer is checkpointer
+    assert coordinator.hook.profile_key == "aws"
+
+
+def test_create_coordinator_accepts_separate_hook_configuration(tmp_path):
+    workspace, _ = create_workspace(tmp_path, nodes={"check": node("process")}, entries=["check"])
+    model = FakeMessagesListChatModel(responses=[])
+    hook_model = FakeMessagesListChatModel(responses=[])
+    tracking = TrackingSettings(usage=False, trajectory=False)
+    coordinator = create_coordinator(
+        workspace=workspace, model=model, checkpointer=InMemorySaver(),
+        hook_model=hook_model, hook_model_id="hook-model", hook_profile_key="hook-provider",
+        tracking=tracking,
+    )
+
+    assert coordinator.hook.model is hook_model
+    assert coordinator.hook.model_id == "hook-model"
+    assert coordinator.hook.profile_key == "hook-provider"
+    assert coordinator.tracking is tracking
+    assert coordinator.hook.track_usage is False
+    assert coordinator.hook.track_trajectory is False

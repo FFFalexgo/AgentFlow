@@ -1,8 +1,12 @@
 """Deterministic execution loop for policy graph node attempts."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from typing import Any, Literal
+
+from langchain_core.language_models import BaseChatModel
+from langchain_core.tools import BaseTool
+from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from executor.agent.deepagent import NodeExecutor
 from executor.hooks import HookExecutor
@@ -403,6 +407,51 @@ class ExecutionCoordinator:
             "model": self.executor.model_id,
             "reasoning_effort": "unspecified",
         }
+
+
+def create_coordinator(
+    *,
+    workspace: ExecutionWorkspace,
+    model: BaseChatModel,
+    checkpointer: BaseCheckpointSaver[Any],
+    model_id: str | None = None,
+    hook_model: BaseChatModel | None = None,
+    hook_model_id: str | None = None,
+    profile_key: str = "aws",
+    hook_profile_key: str | None = None,
+    additional_tools: Sequence[BaseTool] = (),
+    tracking: TrackingSettings | None = None,
+) -> ExecutionCoordinator:
+    """Assemble a coordinator using caller-owned models and checkpointer.
+
+    The caller manages checkpoint lifetime and can run, resume, or step the
+    coordinator while those resources remain available.
+    """
+
+    tracking = tracking if tracking is not None else TrackingSettings()
+    executor = NodeExecutor(
+        workspace=workspace,
+        model=model,
+        model_id=model_id,
+        profile_key=profile_key,
+        checkpointer=checkpointer,
+        additional_tool_list=list(additional_tools),
+    )
+    hook = HookExecutor(
+        workspace=workspace,
+        model=hook_model if hook_model is not None else model,
+        model_id=hook_model_id if hook_model_id is not None else model_id,
+        profile_key=hook_profile_key if hook_profile_key is not None else profile_key,
+        checkpointer=checkpointer,
+        track_usage=tracking.usage,
+        track_trajectory=tracking.trajectory,
+    )
+    return ExecutionCoordinator(
+        workspace=workspace,
+        executor=executor,
+        hook=hook,
+        tracking=tracking,
+    )
 
 
 def _deterministic_route(

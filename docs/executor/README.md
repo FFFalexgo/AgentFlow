@@ -37,6 +37,7 @@ Aggregate usage remains in `node-history.json`. The option creates or appends `m
 | Workspace and persistence | `src/executor/workspace.py`, `src/executor/history.py` |
 | Node contracts and prompt | `src/executor/node.py`, `src/executor/prompt.py` |
 | Scheduling | `src/executor/runtime.py` |
+| Shared coordinator assembly | `src/executor/runtime.py` |
 | Agent boundary | `src/executor/agent/deepagent.py` |
 | Codex provider | `src/codex_provider/model.py` |
 | OpenRouter provider | `src/openrouter_provider/model.py` |

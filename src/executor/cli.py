@@ -3,7 +3,6 @@
 import argparse
 import json
 import mimetypes
-import sqlite3
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -19,14 +18,12 @@ from aws import (
     load_aws_settings,
     load_bedrock_model_ids,
 )
-from executor.agent.deepagent import NodeExecutor
 from executor.graph import PolicyGraph
-from executor.hooks import HookExecutor
 from executor.request import (
     RequestDocument,
     RunRequest,
 )
-from executor.runtime import ExecutionCoordinator
+from executor.runtime import ExecutionCoordinator, create_coordinator
 from executor.settings import load_tracking_settings
 from executor.workspace import ExecutionWorkspace
 
@@ -122,13 +119,15 @@ def _validate(arguments: argparse.Namespace) -> None:
 
 def _run(arguments: argparse.Namespace) -> None:
     workspace = _load_workspace(arguments)
-    status = _coordinator(workspace).run()
+    with SqliteSaver.from_conn_string(str(workspace.raw_checkpoints_path)) as checkpointer:
+        status = _coordinator(workspace, checkpointer).run()
     _print_status("run", workspace, status)
 
 
 def _resume(arguments: argparse.Namespace) -> None:
     workspace = _load_workspace(arguments)
-    status = _coordinator(workspace).resume()
+    with SqliteSaver.from_conn_string(str(workspace.raw_checkpoints_path)) as checkpointer:
+        status = _coordinator(workspace, checkpointer).resume()
     _print_status("resume", workspace, status)
 
 
@@ -210,15 +209,7 @@ def _load_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
         graph=PolicyGraph.load(arguments.policy_package),
     )
 
-def build_checkpointer(workspace: ExecutionWorkspace) -> SqliteSaver:
-    return SqliteSaver(
-        sqlite3.connect(
-            workspace.raw_checkpoints_path,
-            check_same_thread=False,
-        )
-    )
-
-def _coordinator(workspace: ExecutionWorkspace) -> ExecutionCoordinator:
+def _coordinator(workspace: ExecutionWorkspace, checkpointer: SqliteSaver) -> ExecutionCoordinator:
     model_id = _executor_model_id()
     hook_model_id = _hook_model_id(model_id)
     tracking = load_tracking_settings()
@@ -238,28 +229,14 @@ def _coordinator(workspace: ExecutionWorkspace) -> ExecutionCoordinator:
         )
     )
 
-    checkpointer = build_checkpointer(workspace)
-
-    executor = NodeExecutor(
+    return create_coordinator(
         workspace=workspace,
         model=model,
+        checkpointer=checkpointer,
         model_id=model_id,
+        hook_model=hook_model,
+        hook_model_id=hook_model_id,
         profile_key="amazon_bedrock",
-        checkpointer=checkpointer,
-    )
-    hook = HookExecutor(
-        workspace=workspace,
-        model=hook_model,
-        model_id=hook_model_id,
-        profile_key="amazon_bedrock",
-        checkpointer=checkpointer,
-        track_usage=tracking.usage,
-        track_trajectory=tracking.trajectory,
-    )
-    return ExecutionCoordinator(
-        workspace=workspace,
-        executor=executor,
-        hook=hook,
         tracking=tracking,
     )
 

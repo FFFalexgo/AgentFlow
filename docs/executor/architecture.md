@@ -64,7 +64,7 @@ flowchart LR
 | Agent boundary | `NodeExecutor` | Create one fresh Deep Agent for each attempt with structured output, bounded filesystem permissions, skill mounts, and a caller-configured checkpointer. | Retry, routing, finalized history, or checkpoint storage selection. |
 | Hook boundary | `HookExecutor`, `Hook` | Own both lifecycle phases, hook model resources, dynamic loading, hook attempts, result application, and hook history. | Graph-node scheduling or routing. |
 
-Checkpoint storage is selected at the interface boundary and shared by `NodeExecutor` and `HookExecutor`. CLI executions use a SQLite saver for durable resume behavior. The visualization creates an in-memory saver for each execution so checkpoint state is session-local and never shared between runs.
+Checkpoint storage is shared by `NodeExecutor` and `HookExecutor`. The CLI and evaluator both use `executor.runtime.create_coordinator` to assemble these components with a supplied saver. They open SQLite through LangGraph's `SqliteSaver.from_conn_string` context manager, which closes the connection on every context exit, including construction and execution errors. Workspaces, models, and checkpoint lifetime remain caller-owned. Other callers can supply a different saver; the visualization uses an in-memory saver for each execution.
 
 ## Policy package lifecycle
 
