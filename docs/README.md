@@ -12,6 +12,16 @@ The current `src/executor` implementation is documented in the [executor documen
 | [Lifecycle hooks](executor/hooks-design.md) | Overlay schema and node-like Python lifecycle-hook contract. |
 | [AI providers](ai-provider/README.md) | Codex app-server and OpenRouter authentication, configuration, and trust boundaries. |
 
+## Evaluator
+
+The current `src/evaluator` implementation is documented in the [evaluator documentation index](evaluator/README.md).
+
+| Document | Contents |
+| --- | --- |
+| [Architecture](evaluator/architecture.md) | Benchmark/agent boundaries, execution lifecycle, conversation history, failures, and persistence. |
+| [Data model](evaluator/data-model.md) | Requests, tools, reports, scores, identity, provenance, and saved results. |
+| [Module reference](evaluator/module-reference.md) | Evaluator classes/functions and current tau2 integration APIs. |
+
 ## Paper ideas
 
 | Document | Contents |

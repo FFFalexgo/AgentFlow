@@ -1,10 +1,10 @@
 # AgentFlow Benchmark Bridge Design
 
-Status: runtime scope design
+Status: core runtime implemented; provider integrations pending
 
-Date: 2026-09-01
+Date: 2026-09-01 (updated 2026-09-04 to match the implemented core under `src/evaluator`)
 
-All benchmark bridge production code is isolated under `src/evaluator`. Work is divided into the [evaluator implementation subplans](../evaluator/README.md), while Section 17 defines the complete file layout.
+The general-purpose bridge core is isolated under `src/evaluator`; benchmark-specific integrations live outside it under `benchmark/integrations/<name>/`. Work is divided into the [evaluator implementation subplans](../evaluator/README.md), while Section 17 defines the complete file layout.
 
 This document defines the user-facing API and internal component boundary for evaluating AgentFlow or a baseline against benchmark datasets, tools, environments, simulators, and evaluators.
 
@@ -32,7 +32,7 @@ The bridge minimizes integration work by requiring a benchmark integration to ex
 
 The bridge owns case scheduling, AgentFlow invocation, result correlation, failure recording, and optional case-level concurrency.
 
-No benchmark bridge contract, runner, provider integration, or benchmark-specific tool wrapper is implemented outside `src/evaluator`.
+The general-purpose bridge core (contracts, shared loop, tools, and the AgentFlow boundary) lives under `src/evaluator`. Benchmark-specific integrations are not implemented there; each lives under `benchmark/integrations/<name>/`, inherits the `Benchmark` and `PreparedCase` base classes from `src/evaluator`, and is driven by the shared `evaluate` loop. The core must never import benchmark code.
 
 ## 2. Public API
 
@@ -57,7 +57,7 @@ BenchmarkRun
   agent_reports
 ```
 
-`benchmark_results` contains benchmark-owned scores and diagnostics. `agent_reports` contains AgentFlow or baseline execution outputs, usage, traces, and failures. Corresponding records share one bridge-generated `case_run_id`, but their ownership is not merged. Provider-native case and trial identifiers remain inside the benchmark result when the provider defines them.
+`benchmark_results` contains benchmark-owned scores and diagnostics. `agent_reports` contains AgentFlow or baseline execution outcomes and references to the artifacts the agent already persisted (usage, trajectory, and errors are read from those artifacts rather than copied inline). Corresponding records share one bridge-generated `run_id`, but their ownership is not merged. Provider-native case and trial identifiers remain inside the benchmark result when the provider defines them.
 
 To support a benchmark, a developer implements its public benchmark class and the benchmark-specific side of the prepared-case boundary. The implementation must:
 
@@ -73,18 +73,17 @@ To support a benchmark, a developer implements its public benchmark class and th
 The concrete class has this conceptual shape without requiring a shared base class:
 
 ```python
-class SupportedBenchmark:
-    def cases(self) -> Iterable[NativeCase]:
+class SupportedBenchmark(Benchmark):
+    def cases(self) -> Iterable[Any]:
         ...
 
-    def prepare_case(self, case: NativeCase) -> PreparedCase:
+    def prepare_case(self, case: Any) -> PreparedCase:
         ...
 
-    async def evaluate(self, agent: Agent) -> BenchmarkRun:
-        ...
+    # evaluate is provided by the Benchmark base class and drives the shared loop.
 ```
 
-The benchmark-support developer does not implement another runner, scheduler, AgentFlow execution path, result correlator, retry mechanism, or concurrency framework. Sections 4 and 5 define the `BenchmarkProvider`, `PreparedCase`, and shared evaluation-loop contracts used by these implementations.
+The benchmark-support developer does not implement another runner, scheduler, AgentFlow execution path, result correlator, retry mechanism, or concurrency framework. `Benchmark.evaluate` is concrete and delegates to the shared `evaluate` loop, so a subclass only implements `cases` and `prepare_case`. Sections 4 and 5 define the `Benchmark`, `PreparedCase`, and shared evaluation-loop contracts used by these implementations.
 
 The following initial benchmark classes are concrete examples of this same API and developer contract.
 
@@ -191,26 +190,31 @@ The agent never receives gold answers, evaluation assertions, hidden simulator o
 
 The bridge has five runtime concepts:
 
-- `BenchmarkProvider`.
+- `Benchmark`.
 - `PreparedCase`.
 - `AgentRequest`.
-- Agent-callable `Tool` values.
+- Agent-callable `Tool` values (`EvaluatorTool`).
 - Separate `AgentReport` and `BenchmarkResult` records collected in `BenchmarkRun`.
 
-### 4.1 BenchmarkProvider
+### 4.1 Benchmark
 
-A benchmark integration exposes two operations:
+A benchmark integration subclasses the `Benchmark` abstract base class and implements two operations; `evaluate` is inherited:
 
 ```python
-class BenchmarkProvider(Protocol):
-    def cases(self) -> Iterable[NativeCase]:
+class Benchmark(ABC):
+    @abstractmethod
+    def cases(self) -> Iterable[Any]:
         ...
 
-    def prepare_case(self, case: NativeCase) -> PreparedCase:
+    @abstractmethod
+    def prepare_case(self, case: Any) -> PreparedCase:
         ...
+
+    async def evaluate(self, agent: Agent) -> BenchmarkRun:
+        ...  # provided: delegates to the shared evaluate loop
 ```
 
-`NativeCase` remains benchmark-specific. The bridge does not define a universal case ontology or copy native benchmark configuration into a shared schema.
+The native case type remains benchmark-specific and is typed as `Any` at the boundary. The bridge does not define a universal case ontology or copy native benchmark configuration into a shared schema.
 
 `cases` applies the benchmark's selected dataset, split, case, repetition, and seed configuration and yields one native case value for each configured execution.
 
@@ -218,17 +222,19 @@ class BenchmarkProvider(Protocol):
 
 ### 4.2 PreparedCase
 
-`PreparedCase` owns one case's live native state:
+`PreparedCase` is an abstract base class that owns one case's live native state:
 
 ```python
-class PreparedCase(Protocol):
-    request: AgentRequest
-    tools: list[Tool]
+class PreparedCase(ABC):
+    def __init__(self, request: AgentRequest, tools: Sequence[Tool]) -> None:
+        self.request = request
+        self.tools = tools
 
+    @abstractmethod
     def evaluate(self, report: AgentReport) -> BenchmarkResult:
         ...
 
-    def close(self) -> None:
+    def close(self) -> None:  # default no-op; override when the case holds resources
         ...
 ```
 
@@ -252,13 +258,12 @@ Only `request` and `tools` cross into the agent. Hidden native state remains acc
 
 ```text
 AgentRequest
-  case_run_id
+  run_id
   text
   documents
-  seed and limits visible to the agent
 ```
 
-`case_run_id` is bridge metadata used to correlate the agent report with the benchmark result. It is not added to the model prompt. `text`, `documents`, and explicitly visible limits form the model-visible input. The initial integrations do not require a separate conversation-history field.
+`run_id` is bridge metadata used to correlate the agent report with the benchmark result. It is not added to the model prompt. `text` and `documents` form the model-visible input. Each document is a `RequestDocumentSpec` (`name`, `media_type`, `content`). Benchmark-specific limits remain in benchmark configuration and are enforced by its tools. The initial integrations do not require a separate conversation-history field.
 
 The request excludes:
 
@@ -271,17 +276,17 @@ The request excludes:
 
 ### 4.4 Tool
 
-Every benchmark capability exposed to the agent uses one callable tool shape:
+Every benchmark capability exposed to the agent is described by an `EvaluatorTool` (aliased as `Tool`), a small frozen dataclass in `evaluator.tools`:
 
 ```text
-Tool
+EvaluatorTool
   name
   description
-  input schema
-  invoke(arguments) -> result
+  func            # authoritative native implementation (or a trajectory-recording wrapper)
+  args_schema     # native tool schema; inferred from func when omitted
 ```
 
-The provider integration converts a native tool into this shape with a plain wrapper function. The wrapper calls the authoritative native implementation and records any native request and result objects needed by the evaluator.
+The provider integration wraps a native tool as an `EvaluatorTool` whose `func` calls the authoritative native implementation and records any native request and result objects needed by the evaluator. `evaluator.tools.build_base_tool` / `build_base_tools` convert these into the LangChain `BaseTool` values the executor currently consumes; this conversion is the only place the LangChain coupling lives, isolating it from the benchmark-facing contracts. `build_base_tools` also rejects duplicate tool names.
 
 Tool errors remain explicit. The wrapper must not silently coerce invalid inputs, fabricate results, or bypass native state synchronization.
 
@@ -312,30 +317,28 @@ async run(
 ) -> AgentReport
 ```
 
-For AgentFlow, `run` creates one isolated execution workspace from the existing validated `PolicyGraphPackage`, makes the prepared tools available to the graph executor, runs the graph to a terminal state, and returns an `AgentReport`.
+For AgentFlow, `run` creates one isolated execution workspace from the existing validated `PolicyGraphPackage`, makes the prepared tools available to the graph executor, runs the graph to a terminal state, and returns an `AgentReport`. The injected model client is released once per run through `AgentFlow.aclose()` (and async-context-manager support), not per case.
 
 The bridge does not generate, assemble, publish, or redesign the policy package.
 
 ### 4.7 Results
 
-`AgentReport` contains agent-owned information:
+`AgentReport` contains agent-owned information and is intentionally lean: instead of copying execution detail, it references the artifacts the agent already persisted.
 
-- The shared `case_run_id` copied from `AgentRequest`.
-- Agent identity and terminal status.
-- Terminal output.
-- Tool-call ledger.
-- Usage and latency.
-- Agent errors.
-- Optional graph outcomes, typed outputs, and trace references.
+- The shared `run_id` copied from `AgentRequest`.
+- Terminal `status`.
+- Terminal `output` (or, when empty, read from the referenced `memory` artifact via `read_output`).
+- `artifacts`: a mapping of names to paths. For AgentFlow: `workspace`, `memory`, and `history`. Usage, the tool trajectory, and per-node errors are read from these artifacts.
+- `diagnostics`: a mapping for failure phase and error detail.
 
 `BenchmarkResult` contains provider-owned information:
 
-- The shared `case_run_id` and any provider-native identifiers.
-- Benchmark terminal reason.
-- Reward or score.
-- Optional reward components.
-- Evaluator version.
-- Benchmark diagnostics.
+- The shared `run_id`.
+- `native_ids`: any provider-native identifiers (including evaluator version when the provider records one).
+- `score`.
+- `score_components`: optional reward breakdown.
+- `terminal_reason`.
+- `diagnostics`.
 
 `BenchmarkRun` collects both without merging ownership:
 
@@ -351,7 +354,7 @@ The shared loop is intentionally small:
 
 ```python
 async def evaluate(
-    benchmark: BenchmarkProvider,
+    benchmark: Benchmark,
     agent: Agent,
 ) -> BenchmarkRun:
     benchmark_results = []
@@ -381,7 +384,7 @@ Production code must record preparation, execution, evaluation, and cleanup fail
 
 Case-level concurrency may run multiple iterations in parallel only when every prepared case owns isolated mutable state and the configured agent supports independent workspaces. Concurrency changes scheduling, not the provider contract.
 
-V1 does not retry a failed case in place. A repeat explicitly requested by benchmark configuration prepares fresh state and receives a new `case_run_id`.
+V1 does not retry a failed case in place. A repeat explicitly requested by benchmark configuration prepares fresh state and receives a new `run_id`.
 
 ## 6. Supported benchmark shapes
 
@@ -489,13 +492,13 @@ The bridge may call provider components but must not reinterpret their business 
 | BR-009 | `AgentReport` and `BenchmarkResult` must remain separate but correlatable |
 | BR-010 | Every case execution must receive fresh mutable environment and simulator state |
 | BR-011 | Case cleanup must run after success or failure |
-| BR-012 | A repeated case execution must prepare fresh state and use a new `case_run_id` |
+| BR-012 | A repeated case execution must prepare fresh state and use a new `run_id` |
 | BR-013 | Benchmark, dataset, tool, simulator, evaluator, policy package, agent, and model versions must be recordable |
 | BR-014 | The same prepared-case path must support AgentFlow and baseline agents |
 | BR-015 | Benchmark-specific code must be limited to case loading, preparation, native component wrapping, and evaluation |
-| BR-016 | All benchmark bridge production code must be implemented under `src/evaluator` |
-| BR-017 | Provider-specific dependencies must be imported only by their corresponding evaluator integration module |
-| BR-018 | `src/evaluator` may depend on public executor APIs, but executor and provider packages must not depend on `src/evaluator` |
+| BR-016 | The general-purpose bridge core must live under `src/evaluator`; benchmark-specific integrations must live outside it under `benchmark/integrations/<name>/` |
+| BR-017 | Benchmark-specific dependencies must be imported only by their corresponding benchmark integration package |
+| BR-018 | `src/evaluator` may depend on public executor APIs; the executor must not depend on `src/evaluator`. Benchmark integrations depend on the `src/evaluator` contracts, but `src/evaluator` must never import a benchmark integration |
 
 ## 13. Required AgentFlow capabilities
 
@@ -505,7 +508,7 @@ The bridge may call provider components but must not reinterpret their business 
 | AF-002 | AgentFlow must create an isolated workspace for every case execution |
 | AF-003 | AgentFlow must run an existing validated `PolicyGraphPackage` without constructing it in the bridge |
 | AF-004 | AgentFlow must validate required package tools against available package-owned and case-scoped tools before execution |
-| AF-005 | AgentFlow must return an `AgentReport` with terminal status, output, usage, tool ledger, errors, and optional graph diagnostics |
+| AF-005 | AgentFlow must return a lean `AgentReport` with terminal status, output, and references to the persisted workspace artifacts (`workspace`, `memory`, `history`); usage, tool trajectory, and errors are read from those artifacts rather than copied inline |
 | AF-006 | AgentFlow must not receive or inspect prepared-case hidden state except through declared tool results |
 | AF-007 | Independent AgentFlow workspaces must be safe for configured case-level concurrency |
 
@@ -553,91 +556,96 @@ The benchmark bridge does not define or implement:
 10. A simulator is a case-scoped callable capability, not an external conversation orchestrator.
 11. Benchmark-specific code does not implement another execution loop.
 12. Baseline comparisons prepare fresh equivalent case state and change only the agent.
-13. Repeated case executions start from fresh state with a new `case_run_id`.
+13. Repeated case executions start from fresh state with a new `run_id`.
 14. Offline policy package construction remains upstream and outside bridge scope.
-15. All bridge contracts, evaluation code, AgentFlow adaptation, and benchmark integrations live under `src/evaluator`.
-16. The dependency direction is from `src/evaluator` to public executor and provider APIs; neither depends on evaluator code.
+15. The general-purpose bridge core (contracts, evaluation loop, tools, and AgentFlow adaptation) lives under `src/evaluator`; benchmark integrations live outside it under `benchmark/integrations/<name>/`.
+16. The dependency direction is: benchmark integrations depend on the `src/evaluator` core, and the core depends on public executor and benchmark APIs; the executor does not depend on evaluator code, and the core never imports a benchmark integration.
 
 ## 17. Package isolation and code file plan
 
-`src/evaluator` is the only production package for the benchmark bridge. The package is currently empty and will be implemented with this initial layout:
+`src/evaluator` is the general-purpose bridge core. It contains no benchmark-specific code. The core (contracts, shared loop, tools, and the AgentFlow boundary) is implemented:
 
 ```text
 src/evaluator/
-  __init__.py
-  contracts.py
-  evaluate.py
-  agentflow.py
-  tau2.py
-  sop_bench.py
-  smart_dispute.py
+  __init__.py      # implemented
+  contracts.py     # implemented
+  tools.py         # implemented
+  evaluate.py      # implemented
+  agentflow.py     # implemented
 ```
 
-The initial files have the following responsibilities:
+Benchmark-specific integrations live outside the core, one package per benchmark under `benchmark/integrations/<name>/`:
+
+```text
+benchmark/integrations/
+  tau2/            # Tau2Benchmark / Tau2PreparedCase (implemented)
+  <sop_bench>/     # pending
+  <smart_dispute>/ # pending
+```
+
+The core files have the following responsibilities:
 
 | File | Responsibility |
 |---|---|
-| `src/evaluator/__init__.py` | Export the stable core consumer API without importing provider-specific modules or initializing external clients |
-| `src/evaluator/contracts.py` | Define `BenchmarkProvider`, `PreparedCase`, `Agent`, `AgentRequest`, `Tool`, `AgentReport`, `BenchmarkResult`, and `BenchmarkRun` |
+| `src/evaluator/__init__.py` | Export the stable core consumer API without importing benchmark-specific modules or initializing external clients |
+| `src/evaluator/contracts.py` | Define `Benchmark`, `PreparedCase`, `Agent`, `AgentRequest`, `RequestDocumentSpec`, `AgentReport`, `BenchmarkResult`, and `BenchmarkRun`, and re-export `Tool` from `tools` |
+| `src/evaluator/tools.py` | Define `EvaluatorTool` and the `build_base_tool` / `build_base_tools` conversion to LangChain `BaseTool`, isolating the executor/LangChain coupling |
 | `src/evaluator/evaluate.py` | Implement the shared `evaluate` loop, case preparation, result correlation, failure recording, and guaranteed cleanup |
 | `src/evaluator/agentflow.py` | Implement the public `AgentFlow` evaluation boundary over the existing executor and convert executor outcomes into `AgentReport` |
-| `src/evaluator/tau2.py` | Implement `Tau2Benchmark`, its prepared case, native environment-tool wrappers, simulator wrapper, trajectory recording, and evaluator call |
-| `src/evaluator/sop_bench.py` | Implement `SOPBench`, its prepared case, native tool wrappers, trajectory recording, and evaluator call |
-| `src/evaluator/smart_dispute.py` | Implement `SmartDisputeBenchmark`, its prepared case, approved internal tool and simulator wrappers, protected trajectory handling, and evaluator call |
+
+Each benchmark package under `benchmark/integrations/<name>/` implements its `Benchmark` subclass, `PreparedCase` subclass, native tool wrappers, optional simulator wrapper, trajectory recording, and evaluator call, importing only its own benchmark dependencies and the shared `evaluator` contracts.
 
 The public imports are intended to be:
 
 ```python
 from evaluator import AgentFlow
-from evaluator.tau2 import Tau2Benchmark
-from evaluator.sop_bench import SOPBench
-from evaluator.smart_dispute import SmartDisputeBenchmark
+from benchmark.integrations.tau2 import Tau2Benchmark
 ```
 
-`evaluator.__init__` must not import tau2, SOP-Bench, or Smart Dispute modules. This keeps the core package importable when a provider dependency or proprietary integration is unavailable. Each provider module imports only its own provider dependencies and shared evaluator contracts.
+`evaluator.__init__` exports only the shared core and must not import any benchmark integration. This keeps the core package importable when a benchmark dependency or proprietary integration is unavailable. Each benchmark package imports only its own dependencies and the shared evaluator contracts.
 
-No separate adapter hierarchy, provider registry, factory package, runner package, error module, or configuration module is planned for V1. A concrete baseline needs no evaluator module when it already implements the shared `Agent.run` contract.
+No separate adapter hierarchy, provider registry, factory package, runner package, error module, or configuration module is planned for V1. A concrete baseline needs no benchmark package when it already implements the shared `Agent.run` contract.
 
 ### 17.1 Test file plan
 
-Tests mirror the production boundary under `tests/evaluator`:
+Core tests mirror the core boundary under `tests/evaluator`:
 
 ```text
 tests/evaluator/
   test_evaluate.py
   test_agentflow.py
-  test_tau2.py
-  test_sop_bench.py
-  test_smart_dispute.py
 ```
 
 | File | Required coverage |
 |---|---|
-| `tests/evaluator/test_evaluate.py` | Shared loop, `case_run_id` correlation, preparation failure, agent failure, evaluation failure, cleanup, fresh repeated cases, and deterministic ordering using small fake providers |
+| `tests/evaluator/test_evaluate.py` | Shared loop, `run_id` correlation, preparation failure, agent failure, evaluation failure, cleanup, fresh repeated cases, and deterministic ordering using small fake providers |
 | `tests/evaluator/test_agentflow.py` | Request and tool conversion, isolated workspace creation, executor failure mapping, report construction, and no hidden provider-state leakage |
-| `tests/evaluator/test_tau2.py` | Native case preparation, fresh environment state, environment-tool wrapping, `ask_customer`, native trajectory fidelity, and evaluator invocation |
-| `tests/evaluator/test_sop_bench.py` | SOP and task preparation, native tool wrapping, hidden ground truth, trajectory recording, and evaluator invocation |
-| `tests/evaluator/test_smart_dispute.py` | Approved input filtering, fresh protected state, internal capability wrapping, evaluator invocation, and absence of proprietary hidden data in requests, reports, logs, and exceptions |
 
-Unit tests use small provider fakes and remain offline. Tests requiring real provider packages, model calls, services, or proprietary data are marked and run separately.
+Benchmark-integration tests live with their integration under `benchmark/integrations/<name>/` (for example `benchmark/integrations/tau2/run_fake.py`) and cover native case preparation, fresh environment state, tool wrapping, simulator behavior, native trajectory fidelity, and evaluator invocation for that benchmark.
+
+Core unit tests use small provider fakes and remain offline. Tests requiring real benchmark packages, model calls, services, or proprietary data are marked and run separately.
 
 ### 17.2 Implementation order
 
-1. Implement `contracts.py`, `evaluate.py`, and `test_evaluate.py` with a fake provider and fake agent.
+1. Implement `contracts.py`, `tools.py`, `evaluate.py`, and `test_evaluate.py` with a fake provider and fake agent.
 2. Implement `agentflow.py` and `test_agentflow.py` against existing public executor APIs.
-3. Implement `tau2.py` and its focused tests, using the existing `feat/tau2` experiment only as evidence for native component mappings.
-4. Implement `sop_bench.py` and its focused tests.
-5. Implement `smart_dispute.py` and its focused tests inside the approved internal environment.
-6. Export only the stable core names from `evaluator.__init__` and verify that importing `evaluator` does not import unavailable provider packages.
+3. Implement the tau2 integration under `benchmark/integrations/tau2/` and its focused tests, using the existing `feat/tau2` experiment only as evidence for native component mappings.
+4. Implement the SOP-Bench integration under `benchmark/integrations/` and its focused tests.
+5. Implement the Smart Dispute integration under `benchmark/integrations/` and its focused tests inside the approved internal environment.
+6. Export only the stable core names from `evaluator.__init__` and verify that importing `evaluator` does not import any benchmark package.
 
-Each step must pass its focused offline tests before the next provider integration is added. This sequence establishes the generic boundary before introducing provider-specific code.
+Each step must pass its focused offline tests before the next benchmark integration is added. This sequence establishes the generic boundary before introducing benchmark-specific code.
 
 ## 18. Initial implementation decisions
 
-The following concrete decisions should be made while implementing the first shared package:
+The following decisions were made while implementing the shared core:
 
-- Whether the callable tool boundary uses the existing LangChain `BaseTool` type directly or a smaller project-owned typed callable converted at the AgentFlow boundary.
-- Whether `prepare_case`, `evaluate`, and `close` need async variants for current provider components.
+- The callable tool boundary uses a small project-owned `EvaluatorTool` dataclass, converted to a LangChain `BaseTool` at the `evaluator.tools` boundary rather than exposing `BaseTool` in the benchmark-facing contracts.
+- Provider model lifecycle is once-per-run: `AgentFlow.run` does not close the model, and `AgentFlow` exposes `aclose()` plus async-context-manager support so the caller releases the shared client once after the whole run (`async with AgentFlow(...) as agent:`). For a Bedrock (`boto3`) client this is effectively a no-op, so callers are not required to use the context manager today.
+- `prepare_case`, `PreparedCase.evaluate`, and `PreparedCase.close` are synchronous; only `Agent.run` and the shared `evaluate` are async. Async provider variants are deferred until a provider needs them.
+
+Open decisions for the provider integrations:
+
 - How configured case concurrency is bounded and how result ordering is preserved.
 - How partial trajectories are passed to evaluators after agent or tool failure.
 - How simulator stop and input-unavailable conditions are represented consistently without hiding provider-native status.
