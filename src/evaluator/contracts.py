@@ -30,7 +30,8 @@ class AgentRequest(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    run_id: str
+    execution_id: str = Field(min_length=1, pattern=r"\S")
+    task_id: str = Field(min_length=1, pattern=r"\S")
     text: str = ""
     documents: tuple[RequestDocumentSpec, ...] = ()
 
@@ -47,7 +48,7 @@ class AgentReport(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    run_id: str
+    execution_id: str = Field(min_length=1, pattern=r"\S")
     status: str
     output: str = ""
     history: tuple[dict[str, Any], ...] = ()
@@ -82,7 +83,7 @@ class BenchmarkResult(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    run_id: str
+    execution_id: str = Field(min_length=1, pattern=r"\S")
     native_ids: Mapping[str, Any] = Field(default_factory=dict)
     score: float
     score_components: Mapping[str, Any] = Field(default_factory=dict)
@@ -119,13 +120,20 @@ class Agent(ABC):
 class PreparedCase(ABC):
     """One isolated executable case owning its live native state.
 
-    A benchmark subclass builds its `request` and case-scoped `tools`, passes
-    them to ``super().__init__``, and implements ``evaluate``. Override ``close``
+    A benchmark subclass supplies visible inputs and case-scoped tools to
+    ``super().__init__`` and implements ``evaluate``. Override ``close``
     only when the case holds resources that must be released.
     """
 
-    def __init__(self, request: AgentRequest, tools: Sequence[Tool]) -> None:
-        self.request = request
+    def __init__(
+        self,
+        tools: Sequence[Tool],
+        *,
+        text: str = "",
+        documents: tuple[RequestDocumentSpec, ...] = (),
+    ) -> None:
+        self.text = text
+        self.documents = documents
         self.tools = tools
 
     @abstractmethod
@@ -140,14 +148,18 @@ class PreparedCase(ABC):
 class Benchmark(ABC):
     """A benchmark integration.
 
-    A subclass implements ``cases`` and ``prepare_case``; ``evaluate`` is
+    A subclass implements ``cases``, ``task_id``, and ``prepare_case``; ``evaluate`` is
     provided and drives the shared serial loop. The `@abstractmethod` gate means
-    a subclass that omits either method cannot be instantiated.
+    a subclass that omits a required method cannot be instantiated.
     """
 
     @abstractmethod
     def cases(self) -> Iterable[Any]:
         """Yield one native case per configured execution, in a stable order."""
+
+    @abstractmethod
+    def task_id(self, case: Any) -> str:
+        """Return the stable source task ID, shared by all of its trials."""
 
     @abstractmethod
     def prepare_case(self, case: Any) -> PreparedCase:

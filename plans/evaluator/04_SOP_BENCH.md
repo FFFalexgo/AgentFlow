@@ -1,10 +1,10 @@
 # Subplan 4: SOP-Bench Integration
 
-Status: blocked by Subplan 1
+Status: planned; Subplans 1–2 implemented
 
 Parent plan: [Evaluator Bridge Implementation Subplans](README.md)
 
-Depends on: [Core evaluator and tau2](01_CORE_AND_TAU2.md)
+Depends on: [Core evaluator and tau2](01_CORE_AND_TAU2.md) and [Results persistence](02_RESULTS_PERSISTENCE.md)
 
 ## Goal
 
@@ -39,7 +39,7 @@ The implementation reuses the `src/evaluator` core (`contracts.py`, `evaluate.py
 
 Before coding:
 
-1. Complete Subplan 1 and freeze the V1 shared contracts.
+1. Use the completed shared contracts and per-case persistence API from Subplans 1–2.
 2. Confirm the supported SOP-Bench version and its APIs for SOP loading, task loading, tool specifications, tool implementations, traces, ground truth, and evaluation.
 3. Identify the smallest representative benchmark used for development, beginning with Referral Abuse when available.
 4. Confirm which SOP text and task fields are agent-visible and which fields are evaluator-only.
@@ -55,17 +55,21 @@ Implement `SOPBench` with native configuration retained directly.
 - Expand configured repetitions into independent case executions.
 - Avoid copying SOP-Bench configuration into a bridge-owned schema.
 
+`SOPBench.task_id(case)` returns the stable native task ID or source locator. The shared evaluator assigns each attempt's `execution_id`; the integration does not generate it.
+
 `SOPBench.prepare_case` must:
 
-1. Create a new `run_id`.
+1. Create fresh case-owned state for the attempt.
 2. Retain the native task, ground truth, and evaluator inputs as hidden prepared-case state.
-3. Construct `AgentRequest.text` and documents from only the allowed SOP and task input.
+3. Supply prepared-case `text` and documents from only the allowed SOP and task input; the shared evaluator constructs `AgentRequest`.
 4. Wrap native tools with their authoritative names, descriptions, input schemas, and implementations.
 5. Record provider-native calls and results required by SOP-Bench metrics.
 6. Return a prepared case whose evaluator calls the native SOP-Bench evaluator.
 7. Release any task-owned resources during `close`.
 
 The provider module must not call SOP-Bench's CLI, model loop, worker orchestration, output writer, or built-in agent selection. The configured bridge `agent` remains the only system under test.
+
+After evaluation, the caller saves through `save_run_results(run, output_dir, provenance)`. Preserve the original source index in `native_ids["index"]` and the trial number when repeated. Ensure failed results also receive their known source identity before saving, following the existing tau2 runner pattern. Put benchmark version, selected SOP/tasks, and model/graph settings in caller provenance. Native scores and component meanings remain benchmark-owned; the shared summary is a list of case records, not a score aggregate. Use `create_eval_run_dir` only when an output location is needed before execution and pass its `cases/` subtree as AgentFlow's store root. Do not change executor APIs or add another persistence format.
 
 ## Shared-contract change rule
 
@@ -86,7 +90,8 @@ The SOP-Bench integration tests (under `benchmark/integrations/sop_bench/`) cove
 - Provider trajectory fidelity.
 - Native evaluator invocation and score mapping.
 - Cleanup after success and failure.
-- `run_id` correlation.
+- Stable task identity and `execution_id` correlation across requests, reports, and scores.
+- Saved case records and summary links preserve native scores/components, provenance, source indices, trials, and failure diagnostics without exposing hidden evaluator data.
 - Import isolation from tau2 and Smart Dispute.
 
 Ordinary tests use small, non-networked provider fixtures. Live model runs and full provider evaluations are opt-in.
@@ -101,6 +106,7 @@ This subplan is complete when:
 - Importing `evaluator` still succeeds without SOP-Bench installed.
 - Existing core and tau2 tests remain unchanged and pass.
 - Focused SOP-Bench tests pass.
+- Representative outcomes, including failures, can be inspected through the shared per-case record and summary format.
 
 ## Out of scope
 

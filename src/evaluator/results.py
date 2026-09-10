@@ -2,13 +2,51 @@
 
 import json
 from collections.abc import Mapping, Sequence
-from pathlib import Path
+from datetime import datetime, timezone
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from evaluator.contracts import BenchmarkRun
 
 
-def save_results(
+DEFAULT_RESULTS_ROOT = Path("benchmark/results")
+
+
+def create_eval_run_dir(
+    policy_id: str,
+    *,
+    results_root: str | Path = DEFAULT_RESULTS_ROOT,
+    eval_run_id: str | None = None,
+) -> Path:
+    """Validate and reserve a run directory with an empty cases subtree."""
+    timestamp = datetime.now(timezone.utc).strftime("eval_%Y%m%d_%H%M%S")
+    sequence = 1
+    candidate_id = eval_run_id if eval_run_id is not None else f"{timestamp}_{sequence:04d}"
+    for label, value in (("policy_id", policy_id), ("eval_run_id", candidate_id)):
+        if (
+            not value
+            or value in {".", ".."}
+            or value.endswith((".", " "))
+            or any(character in '<>:"/\\|?*' or ord(character) < 32 for character in value)
+            or PureWindowsPath(value).is_reserved()
+        ):
+            raise ValueError(f"{label} must be a plain, portable directory name.")
+    output = Path(results_root).resolve() / policy_id / candidate_id
+    output.parent.mkdir(parents=True, exist_ok=True)
+    while True:
+        try:
+            output.mkdir()
+        except FileExistsError:
+            if eval_run_id is not None:
+                raise
+            sequence += 1
+            output = output.with_name(f"{timestamp}_{sequence:04d}")
+            continue
+        (output / "cases").mkdir()
+        return output
+
+
+def save_run_results(
     run: BenchmarkRun,
     output_dir: Path,
     provenance: Mapping[str, Any],
@@ -40,7 +78,7 @@ def save_results(
             **provenance,
             "index": index,
             "trial": trial,
-            "run_id": score.run_id,
+            "execution_id": report.execution_id,
             "native_ids": dict(score.native_ids),
             "status": report.status,
             "score": score.score,

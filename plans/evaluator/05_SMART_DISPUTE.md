@@ -1,10 +1,10 @@
 # Subplan 5: Smart Dispute Integration
 
-Status: blocked by Subplan 1 and approved internal access
+Status: pending approved internal access; Subplans 1–2 implemented
 
 Parent plan: [Evaluator Bridge Implementation Subplans](README.md)
 
-Depends on: [Core evaluator and tau2](01_CORE_AND_TAU2.md)
+Depends on: [Core evaluator and tau2](01_CORE_AND_TAU2.md), [Results persistence](02_RESULTS_PERSISTENCE.md), and approved internal access
 
 ## Goal
 
@@ -39,7 +39,7 @@ The implementation reuses the shared `src/evaluator` contracts and loop. It does
 
 Before coding:
 
-1. Complete Subplan 1 and freeze the V1 shared contracts.
+1. Use the completed shared contracts and per-case persistence API from Subplans 1–2.
 2. Work only in the approved internal environment with authorized Smart Dispute components.
 3. Identify the approved case loader, environment factory, tools, retrieval or workflow capabilities, simulator facilities, trajectory types, terminal rules, and evaluator.
 4. Classify every case field as agent-visible, tool-internal, evaluator-only, credential, or prohibited from persistence.
@@ -57,12 +57,14 @@ Implement `SmartDisputeBenchmark` with its approved internal configuration retai
 - Preserve provider ordering and configured repetitions.
 - Avoid logging or serializing raw case content during selection.
 
+`SmartDisputeBenchmark.task_id(case)` returns an approved stable source identifier or locator. The shared evaluator assigns each attempt's `execution_id`; the integration does not generate it.
+
 `SmartDisputeBenchmark.prepare_case` must:
 
-1. Create a new `run_id`.
+1. Select the approved agent-visible inputs for the attempt.
 2. Create fresh native environment and simulator state for the case execution.
 3. Retain proprietary evidence, evaluator assertions, privileged state, and credentials only in protected prepared-case state or provider-owned facilities.
-4. Construct `AgentRequest` from the explicitly approved agent-visible projection.
+4. Supply prepared-case text and documents from that projection; the shared evaluator constructs `AgentRequest`.
 5. Wrap approved native tools, retrieval operations, workflows, and simulator facilities as case-scoped callable tools.
 6. Preserve native input validation, authorization, errors, mutations, and synchronization.
 7. Record only the native trajectory and final state required by the evaluator.
@@ -70,6 +72,8 @@ Implement `SmartDisputeBenchmark` with its approved internal configuration retai
 9. Release case resources and provider clients during `close`.
 
 The implementation must not serialize proprietary hidden state into execution workspaces, prompts, agent reports, ordinary logs, exceptions, test snapshots, or repository fixtures.
+
+After evaluation, the caller uses `save_run_results(run, approved_output_dir, approved_provenance)` and optionally `save_summary` within approved storage. Supply original nonnegative source indices and optional trial numbers in every result's `native_ids`, including failures, before saving. The writer includes provenance in each record and copies report output, inline or artifact history, scores/components, artifact paths, and both sets of diagnostics; all of these must satisfy the existing data classification before writing. It performs no redaction. Native component interpretation remains in the integration. Do not add a separate writer, manifest, generic aggregate, or executor API change.
 
 ## Security and data-handling checks
 
@@ -102,7 +106,8 @@ The Smart Dispute integration tests (under `benchmark/integrations/smart_dispute
 - Approved evaluator invocation.
 - Cleanup after success and failure.
 - Sanitized reports and exceptions.
-- `run_id` correlation.
+- Stable approved task identity and `execution_id` correlation across requests, reports, and scores.
+- Shared per-case records and summary links preserve approved provenance, source index/trial, native scores/components, and failures while excluding prohibited values from every persisted field.
 - Import isolation from tau2 and SOP-Bench.
 
 Real internal component and model tests are opt-in, access-controlled, and executed only in the approved environment.
@@ -118,6 +123,7 @@ This subplan is complete when:
 - Importing `evaluator` succeeds outside the internal Smart Dispute environment.
 - Existing core and tau2 tests remain unchanged and pass.
 - Focused synthetic and approved internal tests pass.
+- Approved outcomes use the shared per-case record and summary format in approved storage; synthetic fixtures verify persistence offline.
 
 ## Out of scope
 

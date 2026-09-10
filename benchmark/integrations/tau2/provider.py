@@ -17,7 +17,6 @@ from pathlib import Path
 
 from evaluator.contracts import (
     AgentReport,
-    AgentRequest,
     Benchmark,
     BenchmarkResult,
     PreparedCase,
@@ -46,11 +45,6 @@ class Tau2Case:
     task: Tau2Task
     trial: int
 
-    @property
-    def run_id(self) -> str:
-        return f"{self.task.domain}:{self.task.id}:trial{self.trial}"
-
-
 class Tau2PreparedCase(PreparedCase):
     """One isolated tau2 case: a customer simulator and the agent-visible request."""
 
@@ -63,10 +57,7 @@ class Tau2PreparedCase(PreparedCase):
         opening = user.respond_to(_GREETING)
         self._stopped = user.is_stop(opening)
         super().__init__(
-            request=AgentRequest(
-                run_id=case.run_id,
-                text=opening,
-            ),
+            text=opening,
             tools=[
                 EvaluatorTool(
                     name="ask_customer",
@@ -91,7 +82,7 @@ class Tau2PreparedCase(PreparedCase):
         matched = [info for info in required if info in output]
         score = 1.0 if required and len(matched) == len(required) else float(not required)
         return BenchmarkResult(
-            run_id=self._case.run_id,
+            execution_id=report.execution_id,
             native_ids={"index": self._case.task.index, "task_id": self._case.task.id, "trial": self._case.trial},
             score=score,
             score_components={
@@ -119,6 +110,9 @@ class Tau2Benchmark(Benchmark):
         for task in tasks:
             for trial in range(self._config.num_trials):
                 yield Tau2Case(task=task, trial=trial)
+
+    def task_id(self, case: Tau2Case) -> str:
+        return case.task.id
 
     def prepare_case(self, case: Tau2Case) -> PreparedCase:
         user = UserSimulator(self._chat_model, instructions=case.task.instructions)

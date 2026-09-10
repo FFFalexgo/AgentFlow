@@ -18,11 +18,14 @@ All fields are required. This boundary model does not impose executor filename o
 
 | Field | Type / default | Meaning |
 | --- | --- | --- |
-| `run_id` | `str`, required | Correlation identifier supplied by the prepared case. |
+| `execution_id` | `str`, required and nonblank | Allocated once before preparation and preserved through report, score, and workspace. |
+| `task_id` | `str`, required and nonblank | Stable source task identity supplied by the benchmark integration; no fallback. |
 | `text` | `str = ""` | Initial visible task text. |
 | `documents` | `tuple[RequestDocumentSpec, ...] = ()` | Optional visible attachments. |
 
 Native expected answers, scoring criteria, and simulator instructions belong to the prepared case, not automatically to this request. Case tools are passed separately to `Agent.run`.
+
+`PreparedCase(tools, *, text="", documents=())` stores only visible inputs and tools alongside benchmark-owned scoring state. It has no `AgentRequest`, execution ID, or workspace path. The evaluator constructs the request after preparation, validates its inputs, and supplies both identities. Invalid prepared inputs produce a preparation failure and the prepared case is still closed.
 
 ### EvaluatorTool and Tool
 
@@ -43,7 +46,7 @@ Native expected answers, scoring criteria, and simulator instructions belong to 
 
 | Field | Type / default | Meaning |
 | --- | --- | --- |
-| `run_id` | `str`, required | Execution identity. |
+| `execution_id` | `str`, required | Original request correlation key, also used by the benchmark result. |
 | `status` | `str`, required | Agent execution status; exact `"failed"` bypasses normal benchmark scoring. |
 | `output` | `str = ""` | Final textual answer, if returned. |
 | `history` | `tuple[dict[str, Any], ...] = ()` | Inline serialized message history, used by the baseline. |
@@ -60,7 +63,7 @@ AgentFlow normally leaves inline history empty and returns `artifacts` keys `wor
 
 | Field | Type / default | Meaning |
 | --- | --- | --- |
-| `run_id` | `str`, required | Case execution identity. |
+| `execution_id` | `str`, required | Case execution identity. |
 | `native_ids` | `Mapping[str, Any] = {}` | Source index, trial, and benchmark-native identifiers. |
 | `score` | `float`, required | Benchmark score; the model does not enforce a fixed range. |
 | `score_components` | `Mapping[str, Any] = {}` | Benchmark-specific component values. |
@@ -99,7 +102,7 @@ output_with_trials/
 | --- | --- |
 | Caller provenance fields | Top-level expansion of the supplied mapping. |
 | `index`, `trial`, `native_ids` | Benchmark native IDs; trial defaults to zero. |
-| `run_id` | Benchmark result. |
+| `execution_id` | Benchmark result. |
 | `status` | Agent report. |
 | `score`, `score_components`, `terminal_reason` | Benchmark result. |
 | `output` | `report.read_output()`. |

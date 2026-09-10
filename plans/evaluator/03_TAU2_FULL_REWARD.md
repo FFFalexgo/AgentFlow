@@ -4,7 +4,7 @@ Status: planned
 
 Parent plan: [Evaluator Bridge Implementation Subplans](README.md)
 
-Depends on: [Core evaluator and tau2](01_CORE_AND_TAU2.md)
+Depends on: [Core evaluator and tau2](01_CORE_AND_TAU2.md) and [Results persistence](02_RESULTS_PERSISTENCE.md)
 
 ## Goal
 
@@ -98,7 +98,9 @@ Preflight judge availability when selected cases require actual NL checks. Missi
 
 ### Provenance
 
-The run manifest (subplan 2) records the tau2 source version, task split and explicit task ids, domain data version, graph package, model and judge settings, and simulator seed. The remote experiment used a sibling tau2 checkout without pinning its revision; do not assume the current dataset clone is the historical source. Compare archived results only for matching tasks and disclose source or configuration differences.
+Pass the tau2 source version, task split and explicit task ids, domain data version, graph package, model and judge settings, and simulator seed as JSON-serializable provenance to `save_run_results`. Subplan 2 stores that provenance inside each case record; there is no separate manifest. The remote experiment used a sibling tau2 checkout without pinning its revision; do not assume the current dataset clone is the historical source. Compare archived results only for matching tasks and disclose source or configuration differences.
+
+After evaluation, the caller uses `save_run_results(run, output_dir, provenance)` and optionally `save_summary` to combine groups. Preserve source `native_ids["index"]` and `native_ids["trial"]` for every result, including preparation, agent, and scoring failures; retain the current runner's failure-identity handling. Separate agent/domain groups when their indices overlap. The shared writer preserves `score_components` and diagnostics without interpreting them; native reward combination remains in this integration. Persist only approved native trajectory content through benchmark-owned result fields, and do not assume the agent's history is the native scoring transcript. Keep hidden scoring inputs out of saved records.
 
 ## Entry checks
 
@@ -139,6 +141,7 @@ Offline tests under `benchmark/integrations/tau2/`, using a real committed `db.j
 - A missing or failed required judge produces incomplete evaluation, retains available components, and never produces a purported full native score.
 - Aggregation matches the native combined evaluator for active bases, including `DB` plus `ENV_ASSERTION`, and relevant termination and missing-criteria cases.
 - Two cases run back to back do not share database state.
+- Saved case records preserve native component values, evaluation completeness, diagnostics, source index/trial, and reproduction settings, including failures. Summary entries link to those records without recalculating rewards.
 
 An opt-in test may exercise `NL_ASSERTION` with a configured judge; it is marked and excluded from the default offline run.
 
@@ -159,6 +162,7 @@ This subplan is complete when:
 - Required NL checks use a verified judge backend; unavailable or failed scoring is explicitly incomplete and never presented as full reward.
 - Offline component, aggregation, initialization, transcript, and isolation tests pass without network access, preserving native scoring semantics.
 - Five retail and five telecom fixtures have reviewable AgentFlow results with native scoring or explicit failures, including communication/NL checks where applicable and comparison with matching archived results.
+- Acceptance outputs use the shared per-case record format and summary lists, with provenance in each record and no new writer or executor persistence changes.
 
 ## Out of scope
 

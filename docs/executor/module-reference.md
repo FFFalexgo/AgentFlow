@@ -134,10 +134,6 @@ This module owns validated in-memory history and crash-resistant finalized write
 
 ### `HistorySession` operations
 
-History creation reads the format version from `HistoryMetadata.properties.schema_version.const` in the selected history schema. Loading validates the saved version without rewriting it; incompatible histories are rejected and their files stay untouched. Missing optional `hook_entries` are defaulted to an empty list after validation.
-
-New workspaces retain `metadata.json` beside history. The executor's `Metadata` model validates its format when written and loaded. It records bundled graph and overlay schema identifiers, the history schema identifier and version, and artifact versions read from the workspace's audit copies. Overlay node output schema identifiers are included when present. Unversioned formats are null; absent overlay keys are omitted. Graph and overlay schema identifiers describe the bundled contracts, not custom schemas passed to `PolicyGraph.load()`. Loading preserves metadata and still accepts older workspaces without it. Metadata tracks schema and artifact versions; it does not identify the executor's Git revision or guarantee execution compatibility.
-
 | Operation | Input | Output or side effect | Why and where needed |
 | --- | --- | --- | --- |
 | `initialize()` | New path, execution ID, graph, optional schema and timestamp | Writes and returns empty graph-bound history | Workspace initialization. |

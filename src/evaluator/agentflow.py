@@ -7,8 +7,8 @@ and provider-native state is never placed in the executor request or the report.
 """
 
 from collections.abc import Sequence
-from pathlib import Path
-from tempfile import mkdtemp
+from pathlib import Path, PureWindowsPath
+from urllib.parse import quote
 
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -80,12 +80,23 @@ class AgentFlow(Agent):
     ) -> AgentReport:
         """Execute one isolated workspace and return its agent report."""
 
-        self._workspace_store_root.mkdir(parents=True, exist_ok=True)
-        case_root = Path(mkdtemp(prefix="case_", dir=self._workspace_store_root))
+        case_name = quote(request.task_id, safe="").replace(".", "%2E")
+        if PureWindowsPath(case_name).is_reserved():
+            case_name = f"%{ord(case_name[0]):02X}{case_name[1:]}"
+        case_root = self._workspace_store_root.resolve() / case_name
+        if (
+            request.execution_id in {".", ".."}
+            or request.execution_id.endswith((".", " "))
+            or any(character in '<>:"/\\|?*' or ord(character) < 32 for character in request.execution_id)
+            or PureWindowsPath(request.execution_id).is_reserved()
+        ):
+            raise ValueError("execution_id must be a plain directory name.")
+        attempt_root = case_root / request.execution_id
+        attempt_root.mkdir(parents=True, exist_ok=False)
         workspace = ExecutionWorkspace.initialize(
             graph=self._graph,
             request=self._to_run_request(request),
-            workspace_store_root=case_root,
+            workspace_store_root=attempt_root,
         )
         with SqliteSaver.from_conn_string(str(workspace.raw_checkpoints_path)) as checkpointer:
             coordinator = create_coordinator(
@@ -101,7 +112,7 @@ class AgentFlow(Agent):
             )
             status = coordinator.run()
         return AgentReport(
-            run_id=request.run_id,
+            execution_id=request.execution_id,
             status=status,
             artifacts={
                 "workspace": str(workspace.root),

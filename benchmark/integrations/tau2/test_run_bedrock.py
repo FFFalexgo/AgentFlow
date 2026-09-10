@@ -59,9 +59,10 @@ def test_five_workers_save_trials_and_close_clients(monkeypatch, tmp_path, fail_
             assert request.text == "Customer reply"
             self.model.invoke(request.text)
             assert tools[0].func("Clarify please") == "Customer reply"
-            if fail_case and request.run_id.endswith(":2:trial1"):
+            self.calls = getattr(self, "calls", 0) + 1
+            if fail_case and request.task_id == "2" and self.calls == 2:
                 raise RuntimeError("Fixture failure")
-            return AgentReport(run_id=request.run_id, status="completed", output=request.run_id)
+            return AgentReport(execution_id=request.execution_id, status="completed", output=request.execution_id)
 
     def tasks(domain, *, task_ids=None, **kwargs):
         return [
@@ -114,9 +115,11 @@ def test_five_workers_save_trials_and_close_clients(monkeypatch, tmp_path, fail_
         assert record["simulator_model"] == expected_customer
         assert record["region"] == "us-east-1"
         assert record["workers"] == 5
-        assert record["run_id"] == f"{row['domain']}:{row['index']}:trial{row['trial']}"
+        assert record["execution_id"].startswith("exec_")
+        assert record["native_ids"]["task_id"] == str(row["index"])
+        assert "run_id" not in record
         if not failed:
-            assert record["output"] == record["run_id"]
+            assert record["output"] == record["execution_id"]
 
     assert len(agents) == 20
     assert len(clients) == 20

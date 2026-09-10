@@ -34,7 +34,9 @@ class BaselineDeepAgent(Agent):
         self.system_prompt = system_prompt
         self.max_steps = max_steps
 
-    async def run(self, request: AgentRequest, tools: Sequence[Tool]) -> AgentReport:
+    async def run(
+        self, request: AgentRequest, tools: Sequence[Tool],
+    ) -> AgentReport:
         message = HumanMessage(content=request.text)
         if request.documents:
             blocks: list[ContentBlock] = []
@@ -71,13 +73,13 @@ class BaselineDeepAgent(Agent):
                 messages = state["messages"]
         except Exception as error:
             return AgentReport(
-                run_id=request.run_id,
+                execution_id=request.execution_id,
                 status="failed",
                 history=tuple(messages_to_dict(messages)),
                 diagnostics={"phase": "agent", "error": f"{type(error).__name__}: {error}"},
             )
         return AgentReport(
-            run_id=request.run_id,
+            execution_id=request.execution_id,
             status="completed",
             output=messages[-1].text,
             history=tuple(messages_to_dict(messages)),

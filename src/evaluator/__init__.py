@@ -19,7 +19,11 @@ from evaluator.contracts import (
     Tool,
 )
 from evaluator.evaluate import evaluate
-from evaluator.results import save_results, save_summary
+from evaluator.results import (
+    create_eval_run_dir,
+    save_run_results,
+    save_summary,
+)
 from evaluator.tools import EvaluatorTool, build_base_tool, build_base_tools
 
 __all__ = [
@@ -38,6 +42,7 @@ __all__ = [
     "build_base_tool",
     "build_base_tools",
     "evaluate",
-    "save_results",
+    "create_eval_run_dir",
+    "save_run_results",
     "save_summary",
 ]

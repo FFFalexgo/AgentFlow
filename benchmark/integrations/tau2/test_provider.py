@@ -25,10 +25,13 @@ def test_customer_stop_prevents_further_model_calls(token, stop_at_opening):
         max_ask_customer=5,
     )
     ask = case.tools[0].func
+    assert case.text == (token if stop_at_opening else "Please help.")
+    assert not hasattr(case, "request")
     if not stop_at_opening:
         assert ask("Anything else?") == token
     for _ in range(2):
         assert "no longer available" in ask("Another question?")
     assert len(calls) == (1 if stop_at_opening else 2)
-    report = AgentReport(run_id=case.request.run_id, status="completed")
+    report = AgentReport(execution_id="exec_fixture", status="completed")
     assert case.evaluate(report).terminal_reason == "user_stop"
+    assert case.evaluate(report).execution_id == report.execution_id

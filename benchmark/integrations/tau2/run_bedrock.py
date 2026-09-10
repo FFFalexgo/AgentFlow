@@ -11,7 +11,7 @@ from time import perf_counter
 from langchain_aws import ChatBedrockConverse
 
 from aws import AWSConfigurationError, AWSSettings, create_bedrock_client, load_aws_settings, load_bedrock_model_ids
-from evaluator import AgentFlow, BaselineDeepAgent, BenchmarkRun, save_results, save_summary
+from evaluator import AgentFlow, BaselineDeepAgent, BenchmarkRun, save_run_results, save_summary
 from executor.graph import PolicyGraph
 
 from .dataset import load_tasks
@@ -139,11 +139,11 @@ def main() -> None:
                 }
                 if agent_name == "baseline":
                     provenance["max_steps"] = args.max_steps
-                summary.extend(save_results(run, output / agent_name / domain, provenance))
+                summary.extend(save_run_results(run, output / agent_name / domain, provenance))
                 save_summary(summary, output)
                 for report, result in zip(run.agent_reports, run.benchmark_results, strict=True):
                     failed |= report.status != "completed" or result.terminal_reason.endswith("_error")
-                    print(f"{agent_name} {report.run_id}: status={report.status}, communication_smoke_score={result.score}", flush=True)
+                    print(f"{agent_name} {report.execution_id}: status={report.status}, communication_smoke_score={result.score}", flush=True)
     if failed:
         raise SystemExit("Some smoke cases failed; inspect the saved reports.")
 

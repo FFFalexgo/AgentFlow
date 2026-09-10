@@ -27,7 +27,8 @@ class ScriptedModel(FakeMessagesListChatModel):
 
 
 @pytest.mark.parametrize("use_tool", [False, True])
-def test_baseline_uses_supplied_model_prompt_and_isolated_cases(use_tool):
+def test_baseline_uses_supplied_model_prompt_and_isolated_cases(use_tool, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     calls = []
 
     def lookup(reference: str) -> str:
@@ -49,18 +50,19 @@ def test_baseline_uses_supplied_model_prompt_and_isolated_cases(use_tool):
 
     async def execute():
         return [
-            await baseline.run(AgentRequest(run_id=f"case:{i}", text=f"Review {i}."), tools)
+            await baseline.run(AgentRequest(task_id="task", execution_id=f"case:{i}", text=f"Review {i}."), tools)
             for i in range(2)
         ]
 
     reports = asyncio.run(execute())
+    assert list(tmp_path.iterdir()) == []
     assert isinstance(baseline, Agent)
     assert len(baseline.model._system_prompts) == (4 if use_tool else 2)
     assert all("Use the supplied review policy." in prompt for prompt in baseline.model._system_prompts)
     assert {"write_todos", "read_file", "write_file"} <= baseline.model._tool_names
     assert calls == (["case", "case"] if use_tool else [])
     for i, report in enumerate(reports):
-        assert report.run_id == f"case:{i}"
+        assert report.execution_id == f"case:{i}"
         assert report.status == "completed"
         assert report.output == "Request approved."
         assert report.artifacts == {}
@@ -79,7 +81,7 @@ def test_baseline_enforces_configured_step_budget():
     }])])
     baseline = BaselineDeepAgent(model, system_prompt="Check repeatedly.", max_steps=2)
     tool = EvaluatorTool(name="lookup", description="Check again.", func=lookup)
-    report = asyncio.run(baseline.run(AgentRequest(run_id="bounded", text="Check."), [tool]))
+    report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="bounded", text="Check."), [tool]))
     assert report.status == "failed"
     assert "GraphRecursionError" in report.diagnostics["error"]
     assert report.output == ""
@@ -112,9 +114,9 @@ def test_baseline_retains_emitted_history_on_execution_failure(failure):
     ])
     baseline = BaselineDeepAgent(model, system_prompt="Look up both records.", max_steps=200)
     tool = EvaluatorTool(name="lookup", description="Look up a record.", func=lookup)
-    report = asyncio.run(baseline.run(AgentRequest(run_id="failure", text="Review records."), [tool]))
+    report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="failure", text="Review records."), [tool]))
 
-    assert report.run_id == "failure"
+    assert report.execution_id == "failure"
     assert report.status == "failed"
     assert report.output == ""
     assert report.diagnostics == {
@@ -158,7 +160,7 @@ def test_one_run_supports_multiple_customer_exchanges_with_history():
     ])
     baseline = BaselineDeepAgent(model, system_prompt="Assist the customer.", max_steps=200)
     tool = EvaluatorTool(name="ask_customer", description="Contact the customer.", func=ask_customer)
-    report = asyncio.run(baseline.run(AgentRequest(run_id="conversation", text="Cancel my order."), [tool]))
+    report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="conversation", text="Cancel my order."), [tool]))
 
     assert calls == questions
     assert len(model._system_prompts) == 3
@@ -181,7 +183,7 @@ def test_baseline_supplies_documents_with_case_tools_and_isolates_cases(text):
     async def execute():
         return [
             await baseline.run(
-                AgentRequest(run_id=str(index), text=text, documents=(
+                AgentRequest(task_id="task", execution_id=str(index), text=text, documents=(
                     RequestDocumentSpec(name="policy.txt", media_type="text/plain", content=content),
                 )),
                 [case_tool],
@@ -211,7 +213,7 @@ def test_baseline_preserves_binary_document_content_blocks(name, media_type, blo
     content = b"binary fixture\x00\xff"
     model = ScriptedModel(responses=[AIMessage(content="Received.")])
     baseline = BaselineDeepAgent(model, system_prompt="Inspect the attachment.", max_steps=200)
-    report = asyncio.run(baseline.run(AgentRequest(run_id="binary", documents=(
+    report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="binary", documents=(
         RequestDocumentSpec(name=name, media_type=media_type, content=content),
     )), []))
     blocks = report.history[0]["data"]["content"]
@@ -228,5 +230,5 @@ def test_baseline_rejects_invalid_utf8_text():
     baseline = BaselineDeepAgent(model, system_prompt="Review.", max_steps=200)
     document = RequestDocumentSpec(name="policy.txt", media_type="text/plain", content=b"\xff")
     with pytest.raises(UnicodeDecodeError):
-        asyncio.run(baseline.run(AgentRequest(run_id="invalid", documents=(document,)), []))
+        asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="invalid", documents=(document,)), []))
     assert model._system_prompts == []

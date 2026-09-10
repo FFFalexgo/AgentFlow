@@ -32,7 +32,7 @@ class FakeAgent:
         ask = next(t for t in tools if t.name == "ask_customer")
         ask.func("Could you share your order number?")
         return AgentReport(
-            run_id=request.run_id,
+            execution_id=request.execution_id,
             status="completed",
             output="I have resolved your request.",
         )
@@ -44,7 +44,7 @@ def main() -> None:
     run = asyncio.run(benchmark.evaluate(FakeAgent()))
     for result in run.benchmark_results:
         print(
-            f"{result.run_id}: score={result.score} "
+            f"{result.execution_id}: score={result.score} "
             f"components={dict(result.score_components)} reason={result.terminal_reason}"
         )
 
