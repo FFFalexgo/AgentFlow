@@ -87,10 +87,12 @@ Use OOP to clarify the code, not to decorate it.
 - Use the project virtual-environment interpreter at `.\.venv\Scripts\python.exe`.
 - Use modern syntax and built-in generics such as `list[str]`, `dict[str, int]`, and `X | None`.
 - Do not add `from __future__ import annotations` unless a concrete compatibility need requires it.
-- Follow PEP 8 and the existing project style.
+- Follow PEP 8 for Python code style and PEP 257 for docstring conventions.
 - Use clear names, explicit returns, and small focused functions.
 - Type public functions, methods, and meaningful module boundaries.
-- Use concise docstrings for public classes and non-obvious behavior.
+- Document public APIs and non-obvious helpers; keep simple docstrings to one line.
+- For complex functions, explain behavior and side effects; include Google-style `Args`, `Returns`, and `Raises` where useful.
+- Keep docstrings synchronized with implementation. Use inline comments to explain reasoning and constraints rather than restating the code.
 - Prefer the standard library and existing dependencies before adding third-party packages.
 - Do not install this project in editable mode (`pip install -e`). Install declared dependencies normally unless the user explicitly requests an editable install.
 - Use Pydantic models, dataclasses, enums, protocols, or typed mappings when data crosses a package, provider, API, model, or persistence boundary.
