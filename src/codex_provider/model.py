@@ -42,6 +42,7 @@ class CodexAppServerChatModel(BaseChatModel):
     model_name: str | None = Field(default=None, alias="model")
     reasoning_effort: str | None = None
     _client: Codex | None = PrivateAttr(default=None)
+    _directory: TemporaryDirectory | None = PrivateAttr(default=None)
     _effective_model_name: str = PrivateAttr(default="subscription-default")
     _effective_reasoning_effort: str = PrivateAttr(default="unspecified")
     _lock: threading.Lock = PrivateAttr(default_factory=threading.Lock)
@@ -98,6 +99,9 @@ class CodexAppServerChatModel(BaseChatModel):
             if self._client is not None:
                 self._client.close()
                 self._client = None
+            if self._directory is not None:
+                self._directory.cleanup()
+                self._directory = None
 
     def _generate(
         self,
@@ -113,15 +117,15 @@ class CodexAppServerChatModel(BaseChatModel):
         if self.reasoning_effort is not None:
             thread_config["model_reasoning_effort"] = self.reasoning_effort
 
-        with self._lock, TemporaryDirectory(
-            prefix="policy-codex-provider-"
-        ) as directory:
+        with self._lock:
             client = self._get_client()
+            if self._directory is None:
+                self._directory = TemporaryDirectory(prefix="policy-codex-provider-")
             thread = client.thread_start(
                 approval_mode=ApprovalMode.deny_all,
                 base_instructions=_BASE_INSTRUCTIONS,
                 config=thread_config,
-                cwd=str(Path(directory).resolve()),
+                cwd=str(Path(self._directory.name).resolve()),
                 ephemeral=True,
                 model=self.model_name,
                 sandbox=Sandbox.read_only,
@@ -283,6 +287,8 @@ def _image_data_url(block: Any) -> str | None:
     if not isinstance(block, Mapping):
         return None
     if block.get("type") == "image":
+        if isinstance(block.get("mime_type"), str) and isinstance(block.get("base64"), str):
+            return f"data:{block['mime_type']};base64,{block['base64']}"
         source = block.get("source")
         if not isinstance(source, Mapping) or source.get("type") != "base64":
             return None

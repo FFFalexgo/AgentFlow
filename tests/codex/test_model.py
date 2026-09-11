@@ -1,9 +1,10 @@
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from openai_codex import ImageInput, TextInput
 from pydantic import BaseModel
 
@@ -174,13 +175,16 @@ def test_bound_tools_are_returned_without_execution() -> None:
     assert response.tool_calls[0]["id"].startswith("call_")
 
 
-def test_image_blocks_use_native_app_server_inputs() -> None:
+@pytest.mark.parametrize("standard", [False, True])
+def test_image_blocks_use_native_app_server_inputs(standard: bool) -> None:
     model = CodexAppServerChatModel()
     image_data = "YWJj"
 
     model.invoke(
         [
-            ToolMessage(
+            HumanMessage(content_blocks=[{
+                "type": "image", "mime_type": "image/jpeg", "base64": image_data,
+            }]) if standard else ToolMessage(
                 content=[
                     {
                         "type": "image",
@@ -241,5 +245,8 @@ def test_close_stops_reused_app_server() -> None:
     model.invoke("Second turn")
 
     assert len(FakeCodex.instances) == 1
+    directory = Path(FakeCodex.instances[0].thread_arguments["cwd"])
+    assert directory.is_dir()
     model.close()
     assert FakeCodex.instances[0].closed is True
+    assert not directory.exists()
