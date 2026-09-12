@@ -1,74 +1,33 @@
-# benchmark
+# Benchmark integrations
 
-Benchmark-specific code lives here, **outside** `src/evaluator`. The core under
-`src/evaluator` is general purpose and must never import benchmark code.
+Benchmark-specific implementations live outside `src/evaluator`. The shared evaluator is general purpose and never imports benchmark code.
 
 ## Layout
 
-- `benchmark/dataset/<name>/` — the original benchmark dataset or repo checkout
-  (git-ignored, not vendored). For tau2: `benchmark/dataset/tau2/`.
-- `benchmark/integrations/<name>/` — the user-developed evaluator interface layer
-  for that benchmark. It implements the `src/evaluator` contracts
-  (`Benchmark` / `PreparedCase`) and is driven by the shared
-  `evaluate(benchmark, agent)` loop.
-
 ```text
 benchmark/
-  dataset/
-    tau2/            # tau2 clone; only the curated dataset is tracked (see .gitignore)
+  experiments.py      # shared benchmark scheduling, agent selection, and persistence
+  dataset/tau2/       # required original source and data, allowlisted in .gitignore
   integrations/
-    tau2/            # tau2 interface layer (this repo's code)
-      run_fake.py    # tau2-layer offline smoke run
-    run_fake.py      # general offline smoke run of the core loop
+    tau2/             # task loading, native tools/state, customer simulation, scoring
+      experiments.py  # prepare caller-selected tau2 tasks and judge preflight
+      tests/          # dataset, provider, scoring, and tool checks
 ```
 
-## Design intent
+An integration subclasses `Benchmark` to supply cases, task identity, and prepared cases. Its `PreparedCase` exposes visible text/documents/tools and implements scoring. The shared loop owns opening, finalization, and cleanup; see the [evaluator contracts](../../docs/evaluator/module-reference.md).
 
-To support a benchmark you **inherit two base classes** from the core
-(`evaluator`) and implement only their abstract methods:
+For interactions, a case can own a shared `ToolSession` from `evaluator.tools` and a `ModelConversation` from `evaluator.interaction`. These handle role-specific tool dispatch/recording and the model response loop. Supply native prompts, role permissions, domain functions with their synchronization/error rules, and any termination check. Benchmarks that already own suitable native execution/evidence can keep it; neither helper is required by the lifecycle contract.
 
-- `Benchmark` — implement `cases()` and `prepare_case(case)`. `evaluate(agent)`
-  is provided and drives the shared serial loop.
-- `PreparedCase` — pass your `request` and case-scoped `tools` to
-  `super().__init__(...)` and implement `evaluate(report)`. Override `close()`
-  only if the case holds resources.
+`benchmark.experiments.run(groups, provider, output_dir, ...)` accepts named groups of ordinary functions. Each function receives private role models and returns a fresh `Benchmark` configured with its native cases. One worker pool schedules functions across groups; each benchmark uses the existing serial evaluator. The runner handles AgentFlow/baseline selection, model lifetime, fresh retries, progress, ordered results, and persistence. It requires only an agent model; select `ModelProvider(roles=("agent",))` when a benchmark needs no other roles. Graphs and optional provenance are keyed by group. The Python runner imports no benchmark integration and leaves native scoring to the benchmark. CLI dispatch selects an integration to prepare its task factories; see [batch commands and configuration](../../docs/benchmarks/experiments.md).
 
-The `@abstractmethod` gate is the correctness check: a subclass that omits a
-required method cannot be instantiated. There is no per-benchmark test harness to
-set up.
+Tau2's `integrations/tau2/experiments.py` supplies task constructors and provenance through `prepare()` and performs its judge preflight before calling the shared runner. Callers choose domains, splits, task IDs, and trials through `Tau2Config`; there is no fixed acceptance batch. Tests define their own case selections. Each domain's authoritative graph package lives under `benchmark/graph/tau2/<domain>/package/`. The integration accepts caller-owned models; model configuration and cleanup use the evaluator's existing `ModelProvider` service.
 
-A layer takes only what it needs from a benchmark. For tau2 that is:
+See [tau2 usage, source adaptations, and experiments](../../docs/benchmarks/tau2/README.md) for configuration, required source/data, and live acceptance. Required original domain code and databases are tracked alongside tasks; do not replace them with an unadapted upstream checkout.
 
-1. **Dataset task cases** — read the task JSON directly from
-   `benchmark/dataset/tau2/data/tau2/domains/<domain>/tasks.json`. Do **not**
-   import the `tau2` Python package or pull in its heavy dependencies.
-2. **User-simulator LLM call** — drive the customer side with an injected chat
-   model, using the tau2 user-simulator guidelines as the system prompt.
+## Offline checks
 
-See `tau2/provider.py` for the full example (`Tau2Benchmark(Benchmark)` and
-`Tau2PreparedCase(PreparedCase)`).
-
-## Clone the tau2 dataset
-
-```bash
-git clone --depth 1 https://github.com/sierra-research/tau2-bench.git benchmark/dataset/tau2
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/evaluator benchmark/integrations/tau2/tests -q --show-capture=no
 ```
 
-Only the curated dataset is committed: `.gitignore` tracks the per-domain
-`tasks.json` files and `user_simulator/*.md` guidelines, and ignores the rest of
-the clone (its `.git`, `results`, per-domain databases, `web`, `src`, voice
-audio, etc.) so the heavy checkout is never pushed. After cloning you may delete
-the ignored directories to reclaim disk; the tracked dataset is enough for the
-interface layer.
-
-## Running the examples (offline)
-
-```bash
-# General bridge pattern (fake benchmark + agent):
-PYTHONPATH=src ./.venv/bin/python benchmark/integrations/run_fake.py
-
-# tau2 layer (real dataset cases, fake chat model + agent):
-PYTHONPATH=src:benchmark/integrations ./.venv/bin/python -m tau2.run_fake
-```
-
-Neither makes a model or network call.
+This command does not make model or network calls. Scripted native tests exercise the same benchmark path as real experiments.

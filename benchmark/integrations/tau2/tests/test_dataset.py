@@ -2,7 +2,7 @@
 
 import json
 
-from .dataset import load_tasks
+from ..dataset import load_tasks
 
 
 def test_selection_preserves_source_indexes(tmp_path):

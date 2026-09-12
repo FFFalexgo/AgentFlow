@@ -1,43 +1,41 @@
-"""tau2 interface layer.
+"""Tau2 cases own live databases and tools; the shared evaluator owns execution."""
 
-Benchmark-specific code, outside `src/evaluator`. It inherits the bridge base
-classes (`Benchmark`, `PreparedCase`) and only implements the abstract methods.
-It depends on the core contracts and the local tau2 dataset — not on the tau2
-Python package. From tau2 it uses just the task cases and a user-simulator LLM
-call (via an injected chat model).
-
-Scoring here is intentionally light: it checks the task's ``communicate_info``
-against the agent's final output. Environment/DB-state scoring is not part of
-this dependency-free layer.
-"""
-
+import json
+import tomllib
 from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
 
 from evaluator.contracts import (
-    AgentReport,
-    Benchmark,
-    BenchmarkResult,
-    PreparedCase,
+    AgentReport, Benchmark, BenchmarkResult, ConversationMessage, PreparedCase,
 )
-from evaluator.tools import EvaluatorTool
+from evaluator.tools import EvaluatorTool, ToolSession, TrajectoryMessage
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.tools import ToolException
 
-from .dataset import Tau2Task, load_tasks
-from .usersim import ChatModel, UserSimulator
+from .dataset import Tau2Task, _DEFAULT_DATASET_ROOT, load_tasks, validate_native_task
+from .scoring import score_task
+from .tools import discover_tools, get_tool_class
+from .usersim import UserSimulator, load_guidelines
 
 _GREETING = "Hello, thank you for contacting support. How can I help you today?"
 
 
 @dataclass(frozen=True, slots=True)
 class Tau2Config:
-    """Selection and simulator settings for a tau2 run."""
-
+    """Task selection and bounded customer conversation settings."""
     domain: str
     task_ids: tuple[str, ...] | None = None
     num_trials: int = 1
     dataset_root: Path | None = None
-    max_ask_customer: int = 20
+    max_ask_customer: int = 40
+    task_split: str | None = None
+    max_user_tool_turns: int = 20
+
+    def __post_init__(self):
+        if any(type(n) is not int or n < 1 for n in (self.num_trials, self.max_ask_customer, self.max_user_tool_turns)):
+            raise ValueError("Trial and conversation limits must be positive integers.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,79 +43,274 @@ class Tau2Case:
     task: Tau2Task
     trial: int
 
+
+def initialize_state(task: Tau2Task, dataset_root: Path) -> dict[str, object]:
+    """Load fresh domain databases and apply private task setup in source order."""
+    from tau2.domains.retail.data_model import RetailDB
+    from tau2.domains.telecom.data_model import TelecomDB
+    from tau2.domains.telecom.user_data_model import TelecomUserDB
+    from tau2.utils.pydantic_utils import update_pydantic_model_with_dict
+    from tau2.domains.telecom.sync import sync_telecom
+
+    models = {"retail": {"agent": (RetailDB, "db.json")}, "telecom": {
+        "agent": (TelecomDB, "db.toml"), "simulator": (TelecomUserDB, "user_db.toml"),
+    }}
+    if task.domain not in models:
+        raise ValueError("Unsupported native domain.")
+    objects = {}
+    initial = task.raw.get("initial_state") or {}
+    patches = initial.get("initialization_data") or {}
+    for role, (model, filename) in models[task.domain].items():
+        path = dataset_root / "domains" / task.domain / filename
+        text = path.read_text(encoding="utf-8")
+        db = model.model_validate(json.loads(text) if path.suffix == ".json" else tomllib.loads(text))
+        patch = patches.get("agent_data" if role == "agent" else "user_data")
+        if patch is not None:
+            db = update_pydantic_model_with_dict(db, patch)
+        objects[role] = get_tool_class(task.domain, role)(db)
+    if patches.get("user_data") is not None and "simulator" not in objects:
+        raise ValueError("This domain has no customer database.")
+    for call in initial.get("initialization_actions") or []:
+        role = "agent" if call["env_type"] == "assistant" else "simulator"
+        getattr(objects[role], call["func_name"])(**call["arguments"])
+        if task.domain == "telecom":
+            sync_telecom(objects["agent"], objects["simulator"])
+    if task.domain == "telecom":
+        sync_telecom(objects["agent"], objects["simulator"])
+    return objects
+
+
 class Tau2PreparedCase(PreparedCase):
-    """One isolated tau2 case: a customer simulator and the agent-visible request."""
+    """An isolated case with a live tool surface and a private scoring transcript."""
 
-    def __init__(self, case: Tau2Case, user: UserSimulator, *, max_ask_customer: int):
-        self._case = case
-        self._user = user
-        self._max_ask = max_ask_customer
+    def __init__(
+        self, case: Tau2Case, model: BaseChatModel, config: Tau2Config,
+        judge_model: BaseChatModel | None = None,
+    ) -> None:
+        self._case, self._config, self._judge = case, config, judge_model
+        self._root = config.dataset_root or _DEFAULT_DATASET_ROOT
         self._ask_count = 0
-
-        opening = user.respond_to(_GREETING)
-        self._stopped = user.is_stop(opening)
-        super().__init__(
-            text=opening,
-            tools=[
-                EvaluatorTool(
-                    name="ask_customer",
-                    description="Ask the customer a question and read their reply.",
-                    func=self._ask_customer,
-                )
-            ],
+        self._stopped = False
+        self._limit = False
+        self._evaluated = False
+        self._tool_types = {}
+        self._objects = {}
+        domain_tools: dict[str, list[EvaluatorTool]] = {}
+        if not callable(getattr(model, "invoke", None)):
+            raise ValueError("Customer model must implement BaseChatModel.invoke.")
+        validate_native_task(case.task)
+        criteria = case.task.raw.get("evaluation_criteria") or {}
+        if "NL_ASSERTION" in criteria.get("reward_basis", ["DB", "COMMUNICATE"]) and criteria.get("nl_assertions") and judge_model is None:
+            raise ValueError("This task requires a judge model.")
+        self._objects = initialize_state(case.task, self._root)
+        for role, instance in self._objects.items():
+            discovered = discover_tools(instance)
+            self._tool_types.update({t.name: t.func.__tool_type__.value for t in discovered})
+            if role == "simulator":
+                allowed = case.task.raw.get("user_tools")
+                if allowed is not None:
+                    if set(allowed) - {t.name for t in discovered}:
+                        raise ValueError("Unknown customer tool restriction.")
+                    discovered = [t for t in discovered if t.name in allowed]
+            requestor = "assistant" if role == "agent" else "user"
+            domain_tools[requestor] = [self._bind_domain_tool(tool) for tool in discovered]
+        if "simulator" not in self._objects and case.task.raw.get("user_tools"):
+            raise ValueError("This domain has no customer tools.")
+        self._session = ToolSession(domain_tools, before_turn=self._check_interaction)
+        self.trajectory = self._session.trajectory
+        customer_tools = domain_tools.get("user", [])
+        guidelines_name = (
+            "simulation_guidelines_tools.md" if customer_tools else "simulation_guidelines.md"
         )
+        guidelines = self._root / "user_simulator" / guidelines_name
+        self._user = UserSimulator(
+            model, case.task.instructions, guidelines=load_guidelines(guidelines),
+            process_turn=self._session.process_turn,
+            tools=customer_tools, max_tool_turns=config.max_user_tool_turns,
+        )
+        self._user.prefill((case.task.raw.get("initial_state") or {}).get("message_history") or [])
+        ask_customer = EvaluatorTool(
+            name="ask_customer",
+            description="Ask the customer a question and read their reply.",
+            func=self._ask_customer,
+        )
+        super().__init__(text="", tools=[
+            ask_customer,
+            *(self._session.wrap_tool("assistant", tool.name) for tool in domain_tools["assistant"]),
+        ])
+
+    def open(self) -> None:
+        """Generate the customer opening after the shared loop owns this case."""
+        opening = self._user.respond_to(_GREETING)
+        self._stopped = self._user.is_stop(opening)
+        self.text = (
+            f"Help the customer with their {self._case.task.domain} support request. "
+            "Use ask_customer for customer communication and requests for missing information."
+        )
+
+    def conversation(self) -> tuple[ConversationMessage, ...]:
+        """Expose delivered dialogue from the scoring transcript, excluding private device activity."""
+        with self._session.lock:
+            return tuple(
+                ConversationMessage(role=message.role, content=message.content)
+                for message in self.trajectory
+                if message.role in {"assistant", "user"} and not message.tool_calls and message.content is not None
+            )
+
+    def _bind_domain_tool(self, tool: EvaluatorTool) -> EvaluatorTool:
+        """Keep native business-error classification and telecom synchronization around each call.
+
+        The shared ToolSession validates arguments, records calls/results, and serializes execution. Synchronization belongs here because native calls may mutate state before failing; it runs for both roles in that case too. Synchronization errors remain fatal rather than becoming recoverable tool results.
+        """
+        @wraps(tool.func)
+        def execute(**arguments) -> object:
+            try:
+                return tool.func(**arguments)
+            except ValueError as error:
+                raise ToolException(str(error)) from error
+            finally:
+                if self._case.task.domain == "telecom":
+                    from tau2.domains.telecom.sync import sync_telecom
+                    try:
+                        sync_telecom(self._objects["agent"], self._objects["simulator"])
+                    except Exception as error:
+                        raise RuntimeError("Telecom synchronization failed.") from error
+        return EvaluatorTool(
+            name=tool.name, description=tool.description,
+            func=execute, args_schema=tool.args_schema,
+        )
+
+    def _check_interaction(self) -> None:
+        """Reject delivered turns and domain calls after native customer termination or limits."""
+        if self._stopped or self._limit or self._user.limit_reached:
+            raise ValueError("The customer interaction has ended.")
 
     def _ask_customer(self, message: str) -> str:
-        if self._stopped or self._ask_count >= self._max_ask:
-            return "The customer is no longer available to answer questions."
-        self._ask_count += 1
-        reply = self._user.respond_to(message)
-        if self._user.is_stop(reply):
-            self._stopped = True
-        return reply
+        with self._session.lock:
+            if self._stopped or self._session.closed or self._limit or self._user.limit_reached:
+                return "The customer is no longer available to answer questions."
+            if self._ask_count >= self._config.max_ask_customer:
+                self._limit = True
+                return "The customer is no longer available to answer questions."
+            self._ask_count += 1
+            try:
+                reply = self._user.respond_to(message)
+            except Exception as error:
+                self._session.execution_error = type(error).__name__
+                raise
+            self._stopped = self._user.is_stop(reply)
+            return reply
 
     def evaluate(self, report: AgentReport) -> BenchmarkResult:
-        output = report.read_output()
-        required = self._case.task.communicate_info
-        matched = [info for info in required if info in output]
-        score = 1.0 if required and len(matched) == len(required) else float(not required)
-        return BenchmarkResult(
-            execution_id=report.execution_id,
-            native_ids={"index": self._case.task.index, "task_id": self._case.task.id, "trial": self._case.trial},
-            score=score,
-            score_components={
-                "communicate_matched": len(matched),
-                "communicate_total": len(required),
-            },
-            terminal_reason="user_stop" if self._stopped else "agent_stop",
-            diagnostics={"agent_status": report.status},
+        """Score the completed live state and delivered conversation using tau2 reward rules."""
+        if self._session.execution_error:
+            raise RuntimeError("Case execution failed: " + self._session.execution_error)
+        if not self._evaluated and report.output and not (self._stopped or self._limit or self._user.limit_reached):
+            self.trajectory.append(TrajectoryMessage(role="assistant", content=report.output))
+        self._evaluated = True
+        if self._stopped:
+            termination = "user_stop"
+        elif self._limit or self._user.limit_reached or report.status in {"max_steps", "max_turns"}:
+            termination = "max_steps"
+        elif report.status == "completed":
+            termination = "agent_stop"
+        else:
+            termination = "agent_error"
+        task = self._case.task
+        criteria = task.raw.get("evaluation_criteria")
+        dbs = dict(actual_agent_db=None, reference_agent_db=None, actual_user_db=None, reference_user_db=None)
+        assertions = []
+        reference_errors = []
+        needs_state = criteria is not None and (
+            criteria.get("actions") is not None or criteria.get("env_assertions") is not None
         )
+        if termination in {"user_stop", "agent_stop"} and needs_state:
+            reference = initialize_state(task, self._root)
+            reference_methods = {role: {tool.name: tool for tool in discover_tools(instance)} for role, instance in reference.items()}
+            for i, action in enumerate(criteria.get("actions") or []):
+                role = "agent" if action.get("requestor", "assistant") == "assistant" else "simulator"
+                try:
+                    method = reference_methods[role][action["name"]]
+                    try:
+                        method.func(**method.args_schema.model_validate(action["arguments"]).model_dump())
+                    finally:
+                        if task.domain == "telecom":
+                            from tau2.domains.telecom.sync import sync_telecom
+                            sync_telecom(reference["agent"], reference["simulator"])
+                except Exception as error:
+                    reference_errors.append({"index": i, "exception_type": type(error).__name__})
+            for role, label in (("agent", "agent"), ("simulator", "user")):
+                if role in self._objects:
+                    dbs[f"actual_{label}_db"] = json.dumps(self._objects[role].db.model_dump(), sort_keys=True, default=str)
+                    dbs[f"reference_{label}_db"] = json.dumps(reference[role].db.model_dump(), sort_keys=True, default=str)
+            for assertion in criteria.get("env_assertions") or []:
+                role = "agent" if assertion["env_type"] == "assistant" else "simulator"
+                result = getattr(self._objects[role], assertion["func_name"])(**assertion["arguments"])
+                if type(result) is not bool:
+                    raise ValueError("State assertion must return a boolean.")
+                assertions.append(result == assertion.get("assert_value", True))
+        result = score_task(
+            task, report, tuple(self.trajectory),
+            assertion_results=tuple(assertions), tool_types=self._tool_types,
+            termination=termination, judge_model=self._judge, **dbs,
+        )
+        if reference_errors:
+            result = result.model_copy(update={"diagnostics": {**result.diagnostics, "reference_errors": reference_errors}})
+        return result
+
+    def close(self) -> None:
+        self._session.close()
+        self._objects.clear()
 
 
 class Tau2Benchmark(Benchmark):
-    """Enumerate tau2 cases and prepare them; ``evaluate`` comes from the base."""
+    """Supply native cases, identity, and diagnostics to the shared lifecycle."""
 
-    def __init__(self, config: Tau2Config, chat_model: ChatModel) -> None:
-        self._config = config
-        self._chat_model = chat_model
+    def __init__(
+        self, config: Tau2Config, chat_model: BaseChatModel, *,
+        judge_model: BaseChatModel | None = None,
+    ) -> None:
+        self._config, self._chat_model, self._judge_model = config, chat_model, judge_model
 
     def cases(self) -> Iterator[Tau2Case]:
         tasks = load_tasks(
-            self._config.domain,
-            dataset_root=self._config.dataset_root,
-            task_ids=self._config.task_ids,
+            self._config.domain, dataset_root=self._config.dataset_root,
+            task_ids=self._config.task_ids, task_split=self._config.task_split,
         )
         for task in tasks:
             for trial in range(self._config.num_trials):
-                yield Tau2Case(task=task, trial=trial)
+                yield Tau2Case(task, trial)
 
     def task_id(self, case: Tau2Case) -> str:
         return case.task.id
 
+    def native_ids(self, case: Tau2Case) -> dict[str, str | int | None]:
+        """Preserve source identity even if case preparation fails."""
+        return {"index": case.task.index, "task_id": case.task.id, "trial": case.trial}
+
     def prepare_case(self, case: Tau2Case) -> PreparedCase:
-        user = UserSimulator(self._chat_model, instructions=case.task.instructions)
-        return Tau2PreparedCase(
-            case,
-            user,
-            max_ask_customer=self._config.max_ask_customer,
+        return Tau2PreparedCase(case, self._chat_model, self._config, self._judge_model)
+
+    def finalize_result(
+        self, case: Tau2Case, prepared: Tau2PreparedCase | None, result: BenchmarkResult,
+    ) -> BenchmarkResult:
+        """Complete every native result before the shared loop closes case state.
+
+        Supply defaults for unevaluated components and serialize the available conversation once. Calculated rewards, checks, completeness, and failure diagnostics take precedence over defaults; an early-termination zero remains a complete evaluation. Preparation failures use an empty trajectory and no unvalidated criteria.
+        """
+        # Criteria are trusted only after a prepared case was returned successfully.
+        criteria = case.task.raw.get("evaluation_criteria") if prepared else None
+        components = dict(
+            scoring_mode="native", native_evaluation_complete=False,
+            reward_basis=criteria.get("reward_basis", ["DB", "COMMUNICATE"]) if criteria is not None else None,
+            environment_reward=None, db_reward=None, action_reward=None,
+            communicate_reward=None, nl_reward=None, db_match=None, checks=[],
         )
+        components.update(result.score_components)
+        diagnostic = dict(result.diagnostics)
+        diagnostic.update(
+            trajectory_version=1,
+            trajectory=[m.model_dump(mode="json") for m in prepared.trajectory] if prepared else [],
+            native_termination=diagnostic.get("native_termination", "user_stop" if prepared and prepared._stopped else "agent_error" if diagnostic.get("phase") == "agent" else None),
+        )
+        return result.model_copy(update={"diagnostics": diagnostic, "score_components": components})

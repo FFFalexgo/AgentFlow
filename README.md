@@ -7,6 +7,7 @@ The repository currently contains:
 - JSON Schemas and examples for graphs, overlays, memory, and node history.
 - A policy-to-graph authoring skill under `p2g/policy2graph`.
 - A Python executor built around Deep Agents and LangGraph.
+- A shared evaluator for AgentFlow and baseline agents, with benchmark-owned cases and scoring.
 - AWS Bedrock, Codex app-server, and OpenRouter model providers for CLI execution.
 - A local visualization with graph inspection, preview execution, and AWS-backed live execution.
 - A generated paystub fixture that demonstrates a complete policy graph package.
@@ -38,8 +39,9 @@ Graph routing and validation are deterministic. Models are used for semantic nod
 
 | Folder | Purpose |
 | --- | --- |
+| `benchmark/` | Benchmark datasets, integrations, graphs, batch configuration, and the experiment CLI. |
 | `config/` | Non-secret runtime configuration. `agents.toml` selects the global provider and per-agent models; `aws.toml` configures the Bedrock client. |
-| `docs/` | Durable executor architecture, data-model, lifecycle-hook, module, and AI-provider documentation. |
+| `docs/` | Durable executor, evaluator, benchmark, and AI-provider documentation. |
 | `fixtures/` | Checked-in example inputs and generated graph packages. `fixtures/paystub/package` is the main runnable example. |
 | `notebook/` | Exploratory notebooks for Bedrock execution and checkpoint inspection. |
 | `p2g/` | Policy-to-graph authoring skill, supporting references, schemas, and scripts. It produces graph packages; it is separate from runtime execution. |
@@ -48,9 +50,10 @@ Graph routing and validation are deterministic. Models are used for semantic nod
 | `schema/` | JSON Schemas, examples, and human-readable documentation for graph, overlay, memory, and history contracts. |
 | `src/aws/` | AWS Bedrock settings and client construction. |
 | `src/codex_provider/` | LangChain chat-model adapter backed by Codex app-server and a ChatGPT subscription. |
+| `src/evaluator/` | Shared benchmark contracts, case lifecycle, model/tool interactions, agent adapters, and result persistence. |
 | `src/executor/` | CLI, graph loading, validation, Deep Agents integration, hooks, scheduling, usage collection, workspaces, and persistence. |
 | `src/openrouter_provider/` | OpenRouter LangChain model construction and API-key loading. |
-| `tests/` | Offline unit and integration tests grouped by AWS, Codex, executor, and visualization. |
+| `tests/` | Offline unit and integration tests grouped by provider, evaluator, executor, and visualization. |
 | `visualization/` | Python HTTP server, React source, and committed production frontend bundle. |
 
 ## Requirements
@@ -353,6 +356,9 @@ Live-provider tests are intentionally opt-in because they require credentials, n
 
 ## Further documentation
 
+- [Evaluator guide](docs/evaluator/README.md): shared APIs, public conversation input, model ownership, and result persistence.
+- [Batch experiments](docs/benchmarks/experiments.md): configuration, command-line execution, retries, progress, and saved attempts.
+- [Tau2 integration](docs/benchmarks/tau2/README.md): domain tools, simulator behavior, native scoring, and source adaptations.
 - `docs/executor/architecture.md`: execution lifecycle, workspace layout, and trust boundaries.
 - `docs/executor/data-model.md`: graph, overlay, history, and runtime data relationships.
 - `docs/executor/module-reference.md`: source-module responsibilities and APIs.

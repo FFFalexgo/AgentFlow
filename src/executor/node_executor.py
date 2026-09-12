@@ -14,7 +14,7 @@ from executor.request import request_document_tools
 from executor.usage import Usage, UsageCallback
 from executor.workspace import ExecutionWorkspace
 
-NODE_RECURSION_LIMIT = 50
+NODE_RECURSION_LIMIT = 80
 
 MAX_DOCUMENT_READS_PER_NODE = 1
 MAX_DOCUMENT_READS_PER_SESSION = 10
