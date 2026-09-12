@@ -1,6 +1,6 @@
 # Evaluator Current Status
 
-Status: implementation snapshot from source inspected on 2026-09-11. This document replaces plans 01–03. It describes the current code, including changes made after those plans; it is not a claim that the latest refactors have completed fresh live acceptance.
+Status: implementation and evidence snapshot updated on 2026-09-12. This document replaces plans 01–03. Both 40-task Tau2 test splits completed live evaluation; seven subsequent diagnostic executions exercised the new batch CLI. Those seven cases validate that command's live path, not another full-split performance estimate.
 
 The shared evaluator and results writer are implemented. Tau2 is the only implemented benchmark integration. SOP-Bench and Smart Dispute source packages and integrations are not present in the inspected workspace.
 
@@ -13,8 +13,8 @@ The shared evaluator and results writer are implemented. Tau2 is the only implem
 | [src/evaluator/interaction.py](../../src/evaluator/interaction.py) | Optional model conversation support |
 | [benchmark/integrations/tau2](../../benchmark/integrations/tau2/) | Native task selection, case state, tool discovery and execution, customer simulation, trajectory, and reward adaptation |
 | [benchmark/dataset/tau2](../../benchmark/dataset/tau2/) | Required native domain source and benchmark data |
-| [benchmark/experiments.py](../../benchmark/experiments.py) | Shared experiment runner accepting named groups of benchmark constructors; owns concurrency, agent selection, and persistence |
-| [benchmark/integrations/tau2/experiments.py](../../benchmark/integrations/tau2/experiments.py) | Prepare caller-selected tau2 tasks, judge preflight, and provenance |
+| [benchmark/experiments.py](../../benchmark/experiments.py) | Shared experiment runner and TOML/CLI entry point; owns concurrency, fresh retries, progress, agent selection, and persistence |
+| [benchmark/integrations/tau2/experiments.py](../../benchmark/integrations/tau2/experiments.py) | Tau2 selection flags, native task validation, judge preflight, policy loading, and provenance |
 | [docs/evaluator](../../docs/evaluator/) | Shared package documentation |
 | [docs/benchmarks/tau2](../../docs/benchmarks/tau2/) | Tau2 usage, source adaptations, and recorded acceptance outcomes |
 
@@ -26,7 +26,7 @@ The public entry point is `await benchmark.evaluate(agent)`. [contracts.py](../.
 
 | Contract | Implemented behavior |
 |---|---|
-| `AgentRequest` | Attempt `execution_id`, source `task_id`, visible text, and optional document bytes |
+| `AgentRequest` | Attempt `execution_id`, source `task_id`, visible text, optional document bytes, and a callback supplying current public conversation |
 | `AgentReport` | Matching execution ID, agent status, optional output/history, artifact references, and diagnostics |
 | `BenchmarkResult` | Matching execution ID, native identifiers, score, native components, terminal reason, and diagnostics |
 | `BenchmarkRun` | Aligned report and result tuples in case order |
@@ -56,7 +56,7 @@ These hooks remove the need for integrations to override the evaluation loop, ma
 
 The shared tool conversion functions do not discover domain methods or execute calls. Optional `ToolSession` in `evaluator.tools` indexes role-specific tools, validates arguments, serializes execution, and records calls/results for a case. `ModelConversation` in `evaluator.interaction` supplies a bounded model/tool response loop using that session. Benchmarks retain domain discovery, state, synchronization, prompts, terminal rules, and scoring; existing lifecycle contracts are unchanged.
 
-[AgentFlow](../../src/evaluator/agentflow.py) accepts either a graph package path or an already-loaded `PolicyGraph`, plus a supplied model. It runs the existing executor and returns workspace artifact references. [BaselineDeepAgent](../../src/evaluator/baseline.py) uses the same request/tool boundary with a fresh model conversation and returns visible history and final output.
+[AgentFlow](../../src/evaluator/agentflow.py) accepts either a graph package path or an already-loaded `PolicyGraph`, plus a supplied model. It supplies request text and either full public conversation or the latest user message at each node attempt, runs the existing executor, and returns workspace artifact references. [BaselineDeepAgent](../../src/evaluator/baseline.py) uses the same request/tool boundary with a fresh model conversation and returns visible history and final output. It always receives the full initial public dialogue and retains later messages within its single loop; it has no conversation-selection option.
 
 [ModelProvider](../../src/evaluator/providers.py) is an optional shared convenience for Codex, AWS, and OpenRouter. It reads existing [agent configuration](../../config/agents.toml), supports requested roles and model overrides, and exposes non-secret resolved provenance. Each `open()` scope creates and closes its model clients. Benchmark integrations accept models from callers and do not select providers or close caller-owned clients.
 
@@ -92,8 +92,16 @@ Tau2 uses `native_ids` and `finalize_result` for identity and available diagnost
 
 ## Evidence and remaining work
 
-Existing offline coverage is under [tests/evaluator](../../tests/evaluator/) and [Tau2 tests](../../benchmark/integrations/tau2/tests/), including [experiment tests](../../benchmark/integrations/tau2/tests/test_experiments.py). The [Tau2 report](../../docs/benchmarks/tau2/README.md) records previous acceptance outcomes and source adaptations. Callers supply experiment selections through `Tau2Config`; tests define their own case selections. The shared experiment refactor was checked with these offline suites; live acceptance was not rerun. Historical acceptance results do not validate every subsequent refactor.
+Offline coverage is under [tests/evaluator](../../tests/evaluator/), [Tau2 tests](../../benchmark/integrations/tau2/tests/), and [shared batch tests](../../benchmark/test_experiments.py). It covers native state and scoring, lifecycle failures, model ownership, global worker limits, fresh retries, retained attempts, and CLI selection without model calls. All 220 relevant offline tests passed on 2026-09-12, and the standard 80-task configuration passed CLI dry-run validation.
 
-The shared loop remains serial. The shared experiment runner executes independent benchmark constructors in worker threads with private model scopes, retaining each benchmark's serial case order. Tau2 supplies one constructor per task with its serial trials. Native selections and judge checks remain in the integration; the runner imports no benchmark implementation and requires only an agent model. Shared interaction helpers are optional and case-owned. The shared evaluator has no automatic retries, checkpoint/resume, benchmark-specific simulator rules, native state replay, or report redaction.
+The [latest full-run verification](../../benchmark/results/tau2_test/eval_20260912_170816_0001/verification.md) records 80 complete terminal evaluations from 81 attempts: telecom reward 39/40 (97.5%), retail reward 27/40 (67.5%), and retail action reward 22/40 (55%). All 1,082 native domain calls have matching results. Agent/judge used OpenRouter Luna, the simulator used Sonnet 5, and customer/node limits were 40/80. Relative to the preceding run, both simulator and limits changed; the result does not isolate either effect. First-attempt and terminal scores remain separate, and retries are not independent trials.
 
-Plans [04](04_SOP_BENCH.md) and [05](05_SMART_DISPUTE.md) now begin from this implementation. Their first deliverable is a verified mapping to actual native components, which are absent locally. A new integration should implement only the missing benchmark behavior and use the lifecycle, model setup, tool conversion, and persistence that already exist.
+The [diagnosis and seven CLI reruns](../../docs/benchmarks/tau2/2026-09-12-simulator-diagnosis.md) distinguish structured-output failures, inefficient troubleshooting, early escalation, simulator drift, and scenario/reference ambiguity. All seven diagnostic executions completed scoring, with 60 paired domain calls and no node errors. They do not establish that the remaining behavioral issues are fixed.
+
+The shared evaluator loop remains serial. The [batch runner](../../docs/benchmarks/experiments.md) uses one worker pool across groups, with private models, state, conversations, and workspaces per attempt. Failed executions/evaluations can be retried; a complete zero reward is not retried. All attempts, first-attempt summaries, terminal summaries, and progress are saved. Retry-enabled jobs contain one case. No checkpoint/resume or actual-run state replay is added.
+
+The Python `run()` API is benchmark-independent. The CLI currently selects only Tau2 and still reads its domain/task settings and diagnostic metric names; adding SOP-Bench must make those CLI choices integration-specific. Native selection and judge checks stay in the integration. Neither the shared evaluator nor the Python runner imports benchmark implementations.
+
+Use the checked-in [Tau2 batch configuration](../../benchmark/configs/tau2_test.toml) and shared command for further runs. Six obsolete batch/progress scripts were removed from the two completed test runs and the stopped full-split run. Results, settings, logs, checkpoints, histories, and the offline verification script were retained. Local result artifacts remain outside version control; their linked paths require the retained workspace data.
+
+Plan [04: SOP-Bench](04_SOP_BENCH.md) is the next priority. Its first deliverable is a verified mapping to actual native components, which are absent locally. [Tau2 follow-ups](TAU2_FOLLOW_UPS.md) are tracked separately and do not block that integration. Plan [05: Smart Dispute](05_SMART_DISPUTE.md) remains pending access to its own native components. New integrations should implement only missing benchmark behavior and reuse the existing lifecycle, model setup, tools, batch runner, and persistence.
