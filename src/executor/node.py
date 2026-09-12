@@ -50,59 +50,6 @@ ReasonCodeText = Annotated[
 ]
 
 
-@dataclass(frozen=True, slots=True)
-class NodeExecutionSpec:
-    """Resolved graph and workspace inputs for executing one node."""
-
-    workspace: InitVar[ExecutionWorkspace]
-    node_id: str
-
-    node: dict[str, Any] = field(init=False)
-    graph_guidance: str = field(init=False)
-    node_guidance: str = field(init=False)
-    knowledge_refs: tuple[dict[str, Any], ...] = field(init=False)
-    skill_names: tuple[str, ...] = field(init=False)
-    output_schema: dict[str, Any] | None = field(init=False)
-    result_model: type["NodeResult"] = field(init=False)
-
-    def __post_init__(
-        self,
-        workspace: ExecutionWorkspace,
-    ) -> None:
-        try:
-            node = workspace.graph.node(self.node_id)
-        except KeyError as error:
-            raise NodeExecutionSpecError(
-                f"Graph node does not exist: {self.node_id}"
-            ) from error
-        skill_names = workspace.graph.skill_names(self.node_id)
-        missing = [name for name in skill_names if name not in workspace.skills]
-        if missing:
-            raise NodeExecutionSpecError("Workspace skills are unavailable: " + ", ".join(missing))
-        object.__setattr__(self, "node", node)
-        object.__setattr__(self, "graph_guidance", workspace.graph.graph_guidance)
-        object.__setattr__(self, "node_guidance", workspace.graph.node_guidance(self.node_id))
-        object.__setattr__(self, "knowledge_refs", tuple(workspace.graph.knowledge_refs(self.node_id)))
-        object.__setattr__(self, "skill_names", tuple(skill_names))
-        output_schema = workspace.graph.output_schema(self.node_id)
-        object.__setattr__(self, "output_schema", output_schema)
-
-        base_model = _RESULT_MODEL_BY_CATEGORY[node["category"]]
-
-        if output_schema is None:
-            result_model: type[NodeResult] = base_model
-        else:
-            try:
-                result_model = build_node_result_model(
-                    self.node_id, output_schema, base_model=base_model
-                )
-            except Exception as error:
-                raise NodeExecutionSpecError(
-                    f"Invalid output_schema for node {self.node_id}: {error}"
-                ) from error
-        object.__setattr__(self, "result_model", result_model)
-
-
 class NodeExecutionSpecError(ValueError):
     """Raised when a node execution specification cannot be prepared."""
 
@@ -112,14 +59,32 @@ class NodeResult(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    summary: SummaryText
+    summary: SummaryText = Field(
+        description=(
+            "Prose account of what this node found and concluded. "
+            "Narrative only — do not embed evidence, reason codes, "
+            "or output tags here; use the dedicated fields below."
+        )
+    )
     evidence_refs: list[ReferenceText] = Field(
         default_factory=list,
         max_length=50,
+        description=(
+            "Concrete locations backing this result, e.g. a request "
+            "document path, a /memory.md variable, or a /resources "
+            "file. Cite only what this node itself read. Empty when "
+            "there is nothing to cite."
+        ),
     )
     reason_codes: list[ReasonCodeText] = Field(
         default_factory=list,
         max_length=50,
+        description=(
+            "Short snake_case machine-readable codes explaining the "
+            "outcome. Include 'missing_input' when required "
+            "information is genuinely unavailable. Empty when there "
+            "is nothing to signal."
+        ),
     )
 
     @model_validator(mode="after")
@@ -144,7 +109,10 @@ class ProcessResult(NodeResult):
 class DecideResult(NodeResult):
     """Result for a decide-category node: selects the next branch via `outcome`."""
 
-    outcome: OutcomeText | None = None
+    outcome: OutcomeText | None = Field(
+        default=None,
+        description="The exact branch name from this node's allowed outcomes.",
+    )
 
 
 _RESULT_MODEL_BY_CATEGORY: dict[str, type[NodeResult]] = {
@@ -160,6 +128,61 @@ _SCALAR_TYPES: dict[str, type] = {
     "number": float,
     "boolean": bool,
 }
+
+
+@dataclass(frozen=True, slots=True)
+class NodeExecutionSpec:
+    """Resolved graph and workspace inputs for executing one node."""
+
+    workspace: InitVar[ExecutionWorkspace]
+    node_id: str
+
+    node: dict[str, Any] = field(init=False)
+    graph_guidance: str = field(init=False)
+    node_guidance: str = field(init=False)
+    knowledge_refs: tuple[dict[str, Any], ...] = field(init=False)
+    skill_names: tuple[str, ...] = field(init=False)
+    output_schema: dict[str, Any] | None = field(init=False)
+    agent_type: str | None = field(init=False)
+    result_model: type[NodeResult] = field(init=False)
+
+    def __post_init__(
+        self,
+        workspace: ExecutionWorkspace,
+    ) -> None:
+        try:
+            node = workspace.graph.node(self.node_id)
+        except KeyError as error:
+            raise NodeExecutionSpecError(
+                f"Graph node does not exist: {self.node_id}"
+            ) from error
+        skill_names = workspace.graph.skill_names(self.node_id)
+        missing = [name for name in skill_names if name not in workspace.skills]
+        if missing:
+            raise NodeExecutionSpecError("Workspace skills are unavailable: " + ", ".join(missing))
+        object.__setattr__(self, "node", node)
+        object.__setattr__(self, "graph_guidance", workspace.graph.graph_guidance)
+        object.__setattr__(self, "node_guidance", workspace.graph.node_guidance(self.node_id))
+        object.__setattr__(self, "knowledge_refs", tuple(workspace.graph.knowledge_refs(self.node_id)))
+        object.__setattr__(self, "skill_names", tuple(skill_names))
+        output_schema = workspace.graph.output_schema(self.node_id)
+        object.__setattr__(self, "output_schema", output_schema)
+        object.__setattr__(self, "agent_type", workspace.graph.agent_type(self.node_id))
+
+        base_model = _RESULT_MODEL_BY_CATEGORY[node["category"]]
+
+        if output_schema is None:
+            result_model: type[NodeResult] = base_model
+        else:
+            try:
+                result_model = build_node_result_model(
+                    self.node_id, output_schema, base_model=base_model
+                )
+            except Exception as error:
+                raise NodeExecutionSpecError(
+                    f"Invalid output_schema for node {self.node_id}: {error}"
+                ) from error
+        object.__setattr__(self, "result_model", result_model)
 
 
 def build_node_result_model(

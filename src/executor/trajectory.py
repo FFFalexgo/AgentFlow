@@ -44,24 +44,24 @@ def serialize_messages(messages: list[Any]) -> list[dict[str, Any]]:
 def write_trajectory(
     *,
     audit_directory: Path,
-    node_id: str,
+    owner_id: str,
     attempt: int,
     messages: list[Any],
 ) -> str:
-    """Write one node attempt's message history under the audit directory.
+    """Write one attempt's message history under the audit directory.
 
-    Input: audit_directory -- workspace.audit_directory; node_id, attempt --
-        identify the attempt; messages -- raw LangChain messages from that
-        attempt's Deep Agent invocation.
+    Input: audit_directory -- workspace.audit_directory; owner_id -- a graph
+        node ID or a hook ID; attempt -- the attempt number; messages -- raw
+        LangChain messages from that attempt's Deep Agent invocation.
     Output: str -- the path relative to audit_directory that was written.
     Example: write_trajectory(audit_directory=Path("/w/audit"),
-        node_id="check_income", attempt=1, messages=[...]) ->
+        owner_id="check_income", attempt=1, messages=[...]) ->
         "trajectories/check_income-1.json"
     """
 
     directory = audit_directory / TRAJECTORY_DIRECTORY_NAME
     directory.mkdir(parents=True, exist_ok=True)
-    relative_path = f"{TRAJECTORY_DIRECTORY_NAME}/{node_id}-{attempt}.json"
+    relative_path = f"{TRAJECTORY_DIRECTORY_NAME}/{owner_id}-{attempt}.json"
     (audit_directory / relative_path).write_text(
         json.dumps(serialize_messages(messages), indent=2, ensure_ascii=False)
         + "\n",
@@ -224,7 +224,11 @@ def _group_into_turns(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         → Turn 1: request=tool(read_file), response=ai[1], tools=[tool(NodeResult)]
     """
 
-    ai_indices = [i for i, m in enumerate(messages) if m.get("type") == "ai"]
+    ai_indices = [
+        index
+        for index, message in enumerate(messages)
+        if message.get("type") == "ai"
+    ]
     if not ai_indices:
         return []
 

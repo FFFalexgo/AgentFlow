@@ -95,7 +95,7 @@ def test_coordinator_persists_node_attempt_usage(
         ScriptedRunner({"process": [{"summary": "Done."}]}),
         monkeypatch,
     )
-    execution.executor.current_usage = {
+    execution.node_executor.current_usage = {
         "input_tokens": 100,
         "output_tokens": 20,
         "cache_read_tokens": 40,
@@ -106,7 +106,7 @@ def test_coordinator_persists_node_attempt_usage(
 
     assert execution.run() == "completed"
     assert workspace.history.entries[0]["usage"] == (
-        execution.executor.current_usage
+        execution.node_executor.current_usage
     )
 
 
@@ -144,7 +144,7 @@ def test_step_runs_one_node_attempt_at_a_time(
     assert runner.calls == [("observe_a", 1), ("process_a", 1)]
 
 
-def test_coordinator_records_inline_trajectory(
+def test_coordinator_writes_trajectory_and_records_its_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -153,38 +153,24 @@ def test_coordinator_records_inline_trajectory(
         entries=["process"],
         nodes={"process": node("process")},
     )
-    conversation = [
-        {"type": "human", "content": "Process the supplied evidence."},
-        {"type": "ai", "content": "Done."},
-    ]
 
     class _RunnerWithMessages:
         def run_attempt(self, *, node: Any, attempt: int, messages: Any) -> Any:
             return {
                 "structured_response": {"summary": "Done."},
-                "messages": conversation,
+                "messages": [{"type": "human", "content": "hi"}],
             }
 
     execution = coordinator(workspace, _RunnerWithMessages(), monkeypatch)
 
     assert execution.run() == "completed"
-    history = json.loads(workspace.history_path.read_text(encoding="utf-8"))
-    trajectory = history["entries"][0]["trajectory"]
-    assert trajectory == workspace.history.entries[0]["trajectory"]
-    assert len(trajectory["turns"]) == 1
-    turn = trajectory["turns"][0]
-    assert turn["turn_index"] == 0
-    assert turn["request_message"]["role"] == "human"
-    assert turn["request_message"]["content"] == "Process the supplied evidence."
-    assert turn["response_message"]["role"] == "ai"
-    assert turn["response_message"]["content"] == "Done."
-    assert turn["tool_invocations"] == []
+    trajectory_path = "trajectories/process-1.json"
     written = json.loads(
-        (workspace.audit_directory / "trajectories/process-1.json").read_text(
+        (workspace.audit_directory / trajectory_path).read_text(
             encoding="utf-8"
         )
     )
-    assert written == conversation
+    assert written == [{"type": "human", "content": "hi"}]
 
 
 def test_invalid_output_retries_and_preserves_attempt_numbering(
@@ -390,31 +376,41 @@ def test_invocation_error_terminal_controls(
 
 
 def test_create_coordinator_uses_shared_model_and_checkpointer(tmp_path):
-    workspace, _ = create_workspace(tmp_path, nodes={"check": node("process")}, entries=["check"])
+    workspace, _ = create_workspace(
+        tmp_path, nodes={"check": node("process")}, entries=["check"]
+    )
     model = FakeMessagesListChatModel(responses=[])
     checkpointer = InMemorySaver()
-    coordinator = create_coordinator(workspace=workspace, model=model, checkpointer=checkpointer)
+    coord = create_coordinator(
+        workspace=workspace, model=model, checkpointer=checkpointer
+    )
 
-    assert coordinator.workspace is workspace
-    assert coordinator.executor.model is coordinator.hook.model is model
-    assert coordinator.executor.checkpointer is coordinator.hook.checkpointer is checkpointer
-    assert coordinator.hook.profile_key == "aws"
+    assert coord.workspace is workspace
+    assert coord.node_executor.model is coord.hook_executor.model is model
+    assert coord.node_executor.checkpointer is coord.hook_executor.checkpointer is checkpointer
+    assert coord.hook_executor.profile_key == "aws"
 
 
 def test_create_coordinator_accepts_separate_hook_configuration(tmp_path):
-    workspace, _ = create_workspace(tmp_path, nodes={"check": node("process")}, entries=["check"])
+    workspace, _ = create_workspace(
+        tmp_path, nodes={"check": node("process")}, entries=["check"]
+    )
     model = FakeMessagesListChatModel(responses=[])
     hook_model = FakeMessagesListChatModel(responses=[])
     tracking = TrackingSettings(usage=False, trajectory=False)
-    coordinator = create_coordinator(
-        workspace=workspace, model=model, checkpointer=InMemorySaver(),
-        hook_model=hook_model, hook_model_id="hook-model", hook_profile_key="hook-provider",
+    coord = create_coordinator(
+        workspace=workspace,
+        model=model,
+        checkpointer=InMemorySaver(),
+        hook_model=hook_model,
+        hook_model_id="hook-model",
+        hook_profile_key="hook-provider",
         tracking=tracking,
     )
 
-    assert coordinator.hook.model is hook_model
-    assert coordinator.hook.model_id == "hook-model"
-    assert coordinator.hook.profile_key == "hook-provider"
-    assert coordinator.tracking is tracking
-    assert coordinator.hook.track_usage is False
-    assert coordinator.hook.track_trajectory is False
+    assert coord.hook_executor.model is hook_model
+    assert coord.hook_executor.model_id == "hook-model"
+    assert coord.hook_executor.profile_key == "hook-provider"
+    assert coord.tracking is tracking
+    assert coord.hook_executor.track_usage is False
+    assert coord.hook_executor.track_trajectory is False

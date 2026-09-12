@@ -15,11 +15,8 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import START, StateGraph
 from langgraph.prebuilt import ToolRuntime
 
-import executor.agent.deepagent as deepagent_module
-from executor.agent.deepagent import (
-    DeepAgentConfigurationError,
-    NodeExecutor,
-)
+import executor.agent.deepagent.builder as deepagent_module
+from executor.node_executor import AgentConfigurationError, NodeExecutor
 from executor.graph import PolicyGraph
 from executor.node import (
     NodeExecutionSpec,
@@ -33,8 +30,8 @@ from executor.request import (
 from executor.workspace import ExecutionWorkspace
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
-NODE_ID = "check_current_base_pay"
+POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
+NODE_ID = "base_pay_check"
 ATTEMPT_MESSAGES = [
     {
         "role": "user",
@@ -239,7 +236,7 @@ def test_model_must_be_chat_model(
     model: Any,
 ) -> None:
     workspace = initialized_workspace(tmp_path)
-    with pytest.raises(DeepAgentConfigurationError, match="model must"):
+    with pytest.raises(AgentConfigurationError, match="model must"):
         NodeExecutor(
             workspace=workspace,
             model=model,
@@ -303,7 +300,7 @@ def test_native_filesystem_permissions_allow_only_declared_access(
     tools = {tool.name: tool for tool in middleware.tools}
     tool_runtime = runtime()
 
-    for path in ["/resources/limits.csv", "/memory.md", "/node-history.json"]:
+    for path in ["/memory.md"]:
         message = tools["read_file"].func(
             file_path=path,
             runtime=tool_runtime,
@@ -311,12 +308,14 @@ def test_native_filesystem_permissions_allow_only_declared_access(
         assert message.status == "success"
 
     for path in [
+        "/resources/limits.csv",
         "/audit/source-graph.json",
         "/audit/source-memory-template.md",
         "/audit/langgraph-checkpoints.sqlite",
         "/.agents/executor.md",
         "/.complete",
         "/request/files/case.md",
+        "/node-history.json",
     ]:
         message = tools["read_file"].func(
             file_path=path,
@@ -595,8 +594,7 @@ def test_executor_prompt_contains_stable_contract() -> None:
         "Do not invent missing evidence",
         'reason_codes: ["missing_input"]',
         "Match variables by meaning and scope",
-        "Do not copy node history into `memory.md`",
-        "Do not read files under `/audit`",
+        "Do not read `/node-history.json` or anything under `/audit`",
         "For Decide nodes, return exactly one allowed outcome",
         "Never return a next-node ID",
     ]

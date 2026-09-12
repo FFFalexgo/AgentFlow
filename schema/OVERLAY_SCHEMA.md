@@ -1,4 +1,4 @@
-# Policy Workflow Graph Overlay Schema v2.1
+# Policy Workflow Graph Overlay Schema v2.2
 
 ## Purpose
 
@@ -9,10 +9,11 @@ An overlay may provide:
 - graph-wide guidance;
 - pre-run and post-run lifecycle hooks;
 - node-specific guidance;
+- node-specific pre-node and post-node hooks;
 - additional immutable knowledge references; and
 - additional node-specific skills.
 
-An overlay does not replace graph fields or modify routing. Guidance and node additions do not modify memory. A configured lifecycle hook may request a runtime memory replacement through its validated `HookResult`; it does not alter the source memory template.
+An overlay does not replace graph fields or modify routing. Guidance and node additions do not modify memory. A configured hook may request a runtime memory replacement through its validated `HookResult`; it does not alter the source memory template.
 
 ## Composition model
 
@@ -44,7 +45,7 @@ The resolved node input is the graph node’s prompt, knowledge, and skills plus
 
 ## `hooks`
 
-The closed `hooks` object permits at most one class reference for each lifecycle position:
+The closed `hooks` object permits at most one class reference for each graph-level position:
 
 ```json
 {
@@ -55,7 +56,7 @@ The closed `hooks` object permits at most one class reference for each lifecycle
 }
 ```
 
-Both fields are optional. Each value uses `<relative-python-path>:<class-name>`. The executor validates that the path stays inside the policy package, snapshots the source file into the execution workspace, and loads a concrete `Hook` subclass at runtime. Hooks add execution behavior without changing graph topology or routing.
+Both fields are optional. Each value uses `<relative-python-path>:<class-name>` and must name a concrete `GraphHook` subclass. The executor validates that the path stays inside the policy package, snapshots the source file into the execution workspace, and loads the class at runtime. Hooks add execution behavior without changing graph topology or routing.
 
 The root object is closed. Unsupported keys are rejected.
 
@@ -120,8 +121,10 @@ The overlay does not replace the graph prompt.
   "nodes": {
     "check_ei_cap": {
       "guidance": "...",
+      "hooks": {},
       "knowledge_refs": [],
-      "skills": []
+      "skills": [],
+      "agent_type": "deepagent"
     }
   }
 }
@@ -131,12 +134,33 @@ An overlay node may contain:
 
 | Key | Meaning |
 | --- | --- |
-| `guidance` | Human instruction appended to this node’s prompt |
+| `guidance` | Human instruction appended to this node's prompt |
+| `hooks` | Human-authored `pre_node` and `post_node` hook class references for this node |
 | `knowledge_refs` | Additional knowledge exposed to this node |
 | `skills` | Additional skills made available to this node |
 | `output_schema` | JSON Schema describing the structured result this node must return |
+| `agent_type` | Which agent runtime executes this node: `no_llm`, `deepagent`, or `reactagent` |
 
 An individual node overlay may be empty. An empty node entry makes no change to that node.
+
+## Node hooks
+
+The closed `hooks` object inside a node overlay permits at most one class reference for each node-level position:
+
+```json
+{
+  "nodes": {
+    "check_ei_cap": {
+      "hooks": {
+        "pre_node": "hooks/ei.py:PrepareEiInputs",
+        "post_node": "hooks/ei.py:VerifyEiResult"
+      }
+    }
+  }
+}
+```
+
+Both fields are optional. Each value uses `<relative-python-path>:<class-name>` and must name a concrete `NodeHook` subclass. `pre_node` runs once before the node's first attempt; `post_node` runs once after the node records a completed attempt and before routing advances. Neither may change routing, attempt counters, or execution status.
 
 ## Node guidance
 
@@ -191,17 +215,23 @@ An overlay-added skill is available to the node agent, which decides whether to 
 
 An empty or absent `output_schema` leaves the node result unconstrained beyond the standard result envelope.
 
+## `agent_type`
+
+`agent_type` is an optional switch selecting which agent runtime executes this node: `no_llm` (no LLM invocation), `deepagent` (the Deep Agents runtime), or `reactagent` (a LangChain ReAct agent). An absent `agent_type` uses the executor's default (`deepagent`). It does not change the node's category, prompt, or routing; it only selects which agent implementation runs the node's instructions.
+
 ## Permitted changes
 
 An overlay may add:
 
 ```text
 graph guidance
-lifecycle hooks
+graph hooks
 node guidance
+node hooks
 knowledge references
 skill names
 output schema
+agent type
 ```
 
 An overlay may not change:
@@ -252,6 +282,7 @@ For a touched node, the executor conceptually resolves:
     "<merged skill names>"
   ],
   "output_schema": "<overlay JSON Schema or absent>",
+  "agent_type": "<overlay agent_type, or the executor default>",
   "control": "<unchanged graph control>",
   "routing": "<unchanged graph next or branches>"
 }

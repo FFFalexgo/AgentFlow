@@ -1,0 +1,242 @@
+{
+  "plan_metadata": {
+    "policy_id": "dlmlfraud_124_paystub",
+    "graph_id": "dlmlfraud_124_paystub",
+    "graph_version": "1.0.0",
+    "generated_at": "2026-09-01T00:00:00Z",
+    "model": "GitHub Copilot",
+    "reasoning_effort": "medium"
+  },
+  "policy_sources": {
+    "policy": {
+      "title": "Paystub Checks (Implemented)",
+      "version": "0.1.0",
+      "uri": "policy.md"
+    }
+  },
+  "segments": [
+    {
+      "segment_id": "segment_1",
+      "title": "Summary and scope",
+      "locator": { "start": "## Summary", "end": "## 1. Pay Calculations & Validation" },
+      "text": "This policy defines the fraud-check requirements for paystub validation that are currently implemented by the skill. It covers the checks the tool actually performs:\n\n1. Pay Calculations & Validation — The tool recalculates and cross-checks base pay, gross pay, total deductions, and net pay for both current and YTD figures, and validates annual EI and CPP/QPP/CPP2 caps.\n2. Field Extraction & Identification — The tool confirms presence of expected fields (employer name, regular pay, YTD values, payment date, CPP/QPP, EI) and verifies that numerical fields contain valid content.\n\nThe rules below are ordered to match the skill's rule inventory."
+    },
+    {
+      "segment_id": "segment_2",
+      "title": "Pay Calculations & Validation",
+      "locator": { "start": "## 1. Pay Calculations & Validation", "end": "## 2. Field Extraction & Identification" },
+      "text": "### 1.1 Current base pay check\nInformation: The current base pay should equal rate × hours.\nDescription: Recalculate current base pay from rate and hours.\nRequirements: Calculate the current base pay as rate × hours. If the hours or rate values are missing, empty, non-numerical, or zero, leave the formula blank. If the rate already equals the current base pay, ignore hours and use the rate as the base pay.\nIf this fails: Invalid\n\n### 1.2 Current gross pay check\nInformation: The current gross pay should equal the sum of all current earnings items.\nDescription: Recalculate current gross pay from all current earnings items.\nRequirements: Calculate the current gross pay as the sum of all Current items that represent earnings. Excluding items that are not earnings (such as advanced repayment, pension plan contributions, union dues, and taxable benefits (TBI)). Exclude any item that uses non-numerical values from the calculation.\nIf this fails: Invalid\n\n### 1.3 YTD gross pay check\nInformation: The YTD gross pay should equal the sum of all YTD earnings items.\nDescription: Recalculate YTD gross pay from all YTD earnings items.\nRequirements: Calculate the YTD gross pay as the sum of all YTD items that represent earnings. Excluding items that are not earnings (such as advanced repayment, pension plan contributions, union dues, and taxable benefits (TBI)). Exclude any item that uses non-numerical values from the calculation.\nIf this fails: Invalid\n\n### 1.4 Current total deductions check\nInformation: The current total deductions should equal the sum of all current deduction items.\nDescription: Recalculate current total deductions from all current deduction items.\nRequirements: Calculate the total deductions as the sum of all Current deduction items. Exclude any item that uses non-numerical values from the calculation.\nIf this fails: Invalid\n\n### 1.5 YTD total deductions check\nInformation: The YTD total deductions should equal the sum of all YTD deduction items.\nDescription: Recalculate YTD total deductions from all YTD deduction items.\nRequirements: Calculate the total deductions as the sum of all YTD deduction items. Exclude any item that uses non-numerical values from the calculation.\nIf this fails: Invalid\n\n### 1.6 Current net pay check\nInformation: The current net pay should equal current gross pay - current total deductions.\nDescription: Recalculate current net pay from current gross pay and current total deductions.\nRequirements: Calculate the current net pay by subtracting Current Total Deductions from Current Gross Pay. Exclude any item that uses non-numerical values from the calculation.\nIf this fails: Invalid\n\n### 1.7 YTD net pay check\nInformation: The YTD net pay should equal YTD gross pay - YTD total deductions.\nDescription: Recalculate YTD net pay from YTD gross pay and YTD total deductions.\nRequirements: Calculate the YTD net pay by subtracting YTD Total Deductions from YTD Gross Pay. Exclude any item that uses non-numerical values from the calculation.\nIf this fails: Invalid"
+    },
+    {
+      "segment_id": "segment_3",
+      "title": "Field Extraction & Identification",
+      "locator": { "start": "## 2. Field Extraction & Identification", "end": "## 3. Government Deduction Cap Checks" },
+      "text": "### 2.1 Expected field presence check\nInformation: The expected fields must be present in the document.\nDescription: Confirm that the expected paystub fields are present and capture their values.\nRequirements: The tool should check whether each expected paystub field is present; if a field is present, capture its content/value, and if it is absent, record an empty value. Fields may appear in English or French. The expected fields are: Employer (Company) Name — can be found in the logo. Current Regular Pay/Salary Amount — the \"current\" amount for standard, regular pay or salary; may appear as \"Regular Time\", not the \"rate\" amount. YTD Regular Pay/Salary Amount — the \"YTD\" amount for standard, regular pay or salary; may appear as \"Regular Time\". Payment Date — may appear as \"Advice Date\". YTD CPP/QPP — may appear as Government Pension. Current CPP/QPP — may appear as Government Pension. YTD EI. Current EI.\nIf this fails: Invalid\n\n### 2.2 Numerical field content check\nInformation: All numerical fields have numerical values, not text.\nDescription: Verify that each cell contains the characters it is supposed to contain.\nRequirements: Check that every cell contains the type of characters it is supposed to. Cells that are empty, or that contain only numbers, symbols, or punctuation, are valid.\nIf this fails: Invalid"
+    },
+    {
+      "segment_id": "segment_4",
+      "title": "Government Deduction Cap Checks",
+      "locator": { "start": "## 3. Government Deduction Cap Checks", "end": "## Change Log" },
+      "text": "### 3.1 EI annual limit check\nInformation: YTD EI deductions should be within the annual limit if current EI deductions are 0.\nDescription: Validate the YTD EI deductions against the CRA EI annual cap when current EI is 0.\nRequirements: Compare the EI values against the CRA EI annual limit data, and include the pay date in the result. When Current EI is non-zero, skip the check and treat it as valid. When both Current and YTD EI are 0 or blank, skip this check and treat it as invalid. When Current EI is 0 or blank and YTD EI is not 0 or blank, treat this as valid if YTD EI ≤ the EI cap; otherwise treat it as invalid.\nIf this fails: Invalid\n\n### 3.2 CPP/CPP2/QPP annual limit check\nInformation: YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0.\nDescription: Validate the YTD CPP/CPP2/QPP deductions against the applicable CRA annual caps, based on province and pay date.\nRequirements: Compare the CPP/QPP and CPP2/QPP2 values in given paystub against the CRA annual caps (CPP, QPP, CPP2, and QPP2 data), and include the pay date in the result. If the document is not a Canadian paystub, skip the check and treat it as invalid, setting Current and YTD to blank. Determine the employee's province from the address on the paystub: use QPP/QPP2 data for Quebec, otherwise use CPP/CPP2 data. For pay dates before 2024-01-01, only check CPP/QPP (do not check CPP2/QPP2 or Government Pension): Valid when Current CPP/QPP is non-zero. Invalid when both Current and YTD CPP/QPP are 0 or blank. When Current is 0 or blank and YTD is not, valid if YTD CPP/QPP ≤ the CPP/QPP cap; otherwise invalid. For pay dates on or after 2024-01-01, evaluate CPP/QPP and CPP2/QPP2, handling cases where they are listed separately, combined under \"Government Pension\", or combined under CPP/QPP: CPP/QPP is valid when Current is non-zero, invalid when both Current and YTD are 0 or blank, and otherwise valid only when YTD ≤ the CPP/QPP cap. CPP2/QPP2 is valid when Current is non-zero; when both Current and YTD are 0 or blank it is valid if YTD Gross Pay ≤ the CPP/QPP pensionable cap, otherwise invalid; and when Current is 0 or blank with a YTD value it is valid only when YTD ≤ the CPP2/QPP2 cap. When the amounts are combined under Government Pension or under CPP/QPP, use a cap equal to the CPP/QPP cap plus the CPP2/QPP2 cap and validate the YTD value against that combined cap.\nIf this fails: Reject"
+    }
+  ],
+  "source_items": [
+    { "source_item_id": "item_summary", "segment_id": "segment_1", "text": "This policy defines the fraud-check requirements for paystub validation that are currently implemented by the skill; the rules below are ordered to match the skill's rule inventory.", "disposition": "descriptive" },
+    { "source_item_id": "item_base_pay", "segment_id": "segment_2", "text": "Calculate the current base pay as rate × hours. If the hours or rate values are missing, empty, non-numerical, or zero, leave the formula blank. If the rate already equals the current base pay, ignore hours and use the rate as the base pay. If this fails: Invalid.", "disposition": "node" },
+    { "source_item_id": "item_current_gross", "segment_id": "segment_2", "text": "Calculate the current gross pay as the sum of all Current items that represent earnings, excluding non-earnings items (advanced repayment, pension plan contributions, union dues, taxable benefits (TBI)) and any item with non-numerical values. If this fails: Invalid.", "disposition": "node" },
+    { "source_item_id": "item_ytd_gross", "segment_id": "segment_2", "text": "Calculate the YTD gross pay as the sum of all YTD items that represent earnings, excluding non-earnings items (advanced repayment, pension plan contributions, union dues, taxable benefits (TBI)) and any item with non-numerical values. If this fails: Invalid.", "disposition": "node" },
+    { "source_item_id": "item_current_deductions", "segment_id": "segment_2", "text": "Calculate the current total deductions as the sum of all Current deduction items, excluding any item with non-numerical values. If this fails: Invalid.", "disposition": "node" },
+    { "source_item_id": "item_ytd_deductions", "segment_id": "segment_2", "text": "Calculate the YTD total deductions as the sum of all YTD deduction items, excluding any item with non-numerical values. If this fails: Invalid.", "disposition": "node" },
+    { "source_item_id": "item_current_net", "segment_id": "segment_2", "text": "Calculate the current net pay by subtracting Current Total Deductions from Current Gross Pay, excluding any item with non-numerical values. If this fails: Invalid.", "disposition": "node" },
+    { "source_item_id": "item_ytd_net", "segment_id": "segment_2", "text": "Calculate the YTD net pay by subtracting YTD Total Deductions from YTD Gross Pay, excluding any item with non-numerical values. If this fails: Invalid.", "disposition": "node" },
+    { "source_item_id": "item_field_presence", "segment_id": "segment_3", "text": "Check whether each expected paystub field is present; if present capture its content/value, if absent record an empty value. Fields may appear in English or French. If this fails: Invalid.", "disposition": "node" },
+    { "source_item_id": "item_expected_field_list", "segment_id": "segment_3", "text": "Expected fields: Employer (Company) Name (in the logo); Current Regular Pay/Salary Amount (may appear as \"Regular Time\", not the rate amount); YTD Regular Pay/Salary Amount (may appear as \"Regular Time\"); Payment Date (may appear as \"Advice Date\"); YTD CPP/QPP (may appear as Government Pension); Current CPP/QPP (may appear as Government Pension); YTD EI; Current EI.", "disposition": "node" },
+    { "source_item_id": "item_numerical_content", "segment_id": "segment_3", "text": "Check that every cell contains the type of characters it is supposed to. Cells that are empty, or that contain only numbers, symbols, or punctuation, are valid. If this fails: Invalid.", "disposition": "node" },
+    { "source_item_id": "item_ei_cap", "segment_id": "segment_4", "text": "Compare the EI values against the CRA EI annual limit data, including the pay date. When Current EI is non-zero, skip and treat as valid. When both Current and YTD EI are 0 or blank, skip and treat as invalid. When Current EI is 0 or blank and YTD EI is not, valid if YTD EI ≤ the EI cap, otherwise invalid. If this fails: Invalid.", "disposition": "node" },
+    { "source_item_id": "item_cpp_cap", "segment_id": "segment_4", "text": "Compare CPP/QPP and CPP2/QPP2 values against the CRA annual caps, including the pay date. Skip and treat invalid (Current and YTD blank) if not a Canadian paystub. Use QPP/QPP2 for Quebec, otherwise CPP/CPP2. Before 2024-01-01 check only CPP/QPP; on or after 2024-01-01 evaluate CPP/QPP and CPP2/QPP2 including combined Government Pension / CPP/QPP presentations using a combined cap. If this fails: Reject.", "disposition": "node" }
+  ],
+  "target_nodes": [
+    {
+      "node_id": "base_pay_check",
+      "segment_id": "segment_2",
+      "source_item_ids": ["item_base_pay"],
+      "title": "Current base pay check",
+      "category": "process",
+      "prompt": "Recalculate the current base pay from the paystub in the case input directory and compare it to the reported current base pay.\n\nSteps:\n1. Read the current rate and current hours from the paystub.\n2. Compute expected base pay as rate × hours.\n3. If either hours or rate is missing, empty, non-numerical, or zero, leave the computed base pay blank (do not compute).\n4. Special case: if the rate value already equals the reported current base pay, ignore hours and treat the rate as the base pay.\n5. Compare the computed base pay to the reported current base pay.\n\nThe check is valid when the computed base pay matches the reported current base pay (or when the formula was correctly left blank per the rules). If it does not match, the finding is Invalid. Do not stop the overall workflow; record the finding and continue.",
+      "result_requirement": "A summary reporting the computed current base pay, the reported current base pay, and whether the check is valid or invalid.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_2" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": { "on_missing_input": "needs_review", "on_invalid_output": "retry", "on_error": "retry", "max_attempts": 3 },
+      "next": ["current_gross_pay_check"]
+    },
+    {
+      "node_id": "current_gross_pay_check",
+      "segment_id": "segment_2",
+      "source_item_ids": ["item_current_gross"],
+      "title": "Current gross pay check",
+      "category": "process",
+      "prompt": "Recalculate the current gross pay from the paystub in the case input directory and compare it to the reported current gross pay.\n\nSteps:\n1. Identify all Current-column items that represent earnings.\n2. Exclude items that are not earnings, such as advanced repayment, pension plan contributions, union dues, and taxable benefits (TBI).\n3. Exclude any item whose value is non-numerical.\n4. Sum the remaining Current earnings items to compute the expected current gross pay.\n5. Compare the computed value to the reported current gross pay.\n\nThe check is valid when the computed current gross pay matches the reported current gross pay; otherwise the finding is Invalid. Record the finding and continue the workflow.",
+      "result_requirement": "A summary listing the Current earnings items included, the computed current gross pay, the reported value, and whether the check is valid or invalid.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_2" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": { "on_missing_input": "needs_review", "on_invalid_output": "retry", "on_error": "retry", "max_attempts": 3 },
+      "next": ["ytd_gross_pay_check"]
+    },
+    {
+      "node_id": "ytd_gross_pay_check",
+      "segment_id": "segment_2",
+      "source_item_ids": ["item_ytd_gross"],
+      "title": "YTD gross pay check",
+      "category": "process",
+      "prompt": "Recalculate the year-to-date (YTD) gross pay from the paystub in the case input directory and compare it to the reported YTD gross pay.\n\nSteps:\n1. Identify all YTD-column items that represent earnings.\n2. Exclude items that are not earnings, such as advanced repayment, pension plan contributions, union dues, and taxable benefits (TBI).\n3. Exclude any item whose value is non-numerical.\n4. Sum the remaining YTD earnings items to compute the expected YTD gross pay.\n5. Compare the computed value to the reported YTD gross pay.\n\nThe check is valid when the computed YTD gross pay matches the reported YTD gross pay; otherwise the finding is Invalid. Record the finding and continue the workflow.",
+      "result_requirement": "A summary listing the YTD earnings items included, the computed YTD gross pay, the reported value, and whether the check is valid or invalid.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_2" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": { "on_missing_input": "needs_review", "on_invalid_output": "retry", "on_error": "retry", "max_attempts": 3 },
+      "next": ["current_total_deductions_check"]
+    },
+    {
+      "node_id": "current_total_deductions_check",
+      "segment_id": "segment_2",
+      "source_item_ids": ["item_current_deductions"],
+      "title": "Current total deductions check",
+      "category": "process",
+      "prompt": "Recalculate the current total deductions from the paystub in the case input directory and compare to the reported current total deductions.\n\nSteps:\n1. Identify all Current-column deduction items.\n2. Exclude any item whose value is non-numerical.\n3. Sum the remaining Current deduction items to compute the expected current total deductions.\n4. Compare the computed value to the reported current total deductions.\n\nThe check is valid when the computed current total deductions match the reported value; otherwise the finding is Invalid. Record the finding and continue the workflow.",
+      "result_requirement": "A summary listing the Current deduction items included, the computed current total deductions, the reported value, and whether the check is valid or invalid.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_2" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": { "on_missing_input": "needs_review", "on_invalid_output": "retry", "on_error": "retry", "max_attempts": 3 },
+      "next": ["ytd_total_deductions_check"]
+    },
+    {
+      "node_id": "ytd_total_deductions_check",
+      "segment_id": "segment_2",
+      "source_item_ids": ["item_ytd_deductions"],
+      "title": "YTD total deductions check",
+      "category": "process",
+      "prompt": "Recalculate the year-to-date (YTD) total deductions from the paystub in the case input directory and compare to the reported YTD total deductions.\n\nSteps:\n1. Identify all YTD-column deduction items.\n2. Exclude any item whose value is non-numerical.\n3. Sum the remaining YTD deduction items to compute the expected YTD total deductions.\n4. Compare the computed value to the reported YTD total deductions.\n\nThe check is valid when the computed YTD total deductions match the reported value; otherwise the finding is Invalid. Record the finding and continue the workflow.",
+      "result_requirement": "A summary listing the YTD deduction items included, the computed YTD total deductions, the reported value, and whether the check is valid or invalid.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_2" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": { "on_missing_input": "needs_review", "on_invalid_output": "retry", "on_error": "retry", "max_attempts": 3 },
+      "next": ["current_net_pay_check"]
+    },
+    {
+      "node_id": "current_net_pay_check",
+      "segment_id": "segment_2",
+      "source_item_ids": ["item_current_net"],
+      "title": "Current net pay check",
+      "category": "process",
+      "prompt": "Recalculate the current net pay from the paystub in the case input directory and compare to the reported current net pay.\n\nSteps:\n1. Determine the current gross pay (sum of Current earnings items) and the current total deductions (sum of Current deduction items), excluding any item with non-numerical values.\n2. Compute the expected current net pay as current gross pay minus current total deductions.\n3. Compare the computed value to the reported current net pay.\n\nThe check is valid when the computed current net pay matches the reported current net pay; otherwise the finding is Invalid. Record the finding and continue the workflow.",
+      "result_requirement": "A summary reporting the current gross pay and current total deductions used, the computed current net pay, the reported value, and whether the check is valid or invalid.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_2" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": { "on_missing_input": "needs_review", "on_invalid_output": "retry", "on_error": "retry", "max_attempts": 3 },
+      "next": ["ytd_net_pay_check"]
+    },
+    {
+      "node_id": "ytd_net_pay_check",
+      "segment_id": "segment_2",
+      "source_item_ids": ["item_ytd_net"],
+      "title": "YTD net pay check",
+      "category": "process",
+      "prompt": "Recalculate the year-to-date (YTD) net pay from the paystub in the case input directory and compare to the reported YTD net pay.\n\nSteps:\n1. Determine the YTD gross pay (sum of YTD earnings items) and the YTD total deductions (sum of YTD deduction items), excluding any item with non-numerical values.\n2. Compute the expected YTD net pay as YTD gross pay minus YTD total deductions.\n3. Compare the computed value to the reported YTD net pay.\n\nThe check is valid when the computed YTD net pay matches the reported YTD net pay; otherwise the finding is Invalid. Record the finding and continue the workflow.",
+      "result_requirement": "A summary reporting the YTD gross pay and YTD total deductions used, the computed YTD net pay, the reported value, and whether the check is valid or invalid.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_2" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": { "on_missing_input": "needs_review", "on_invalid_output": "retry", "on_error": "retry", "max_attempts": 3 },
+      "next": ["capture_expected_fields"]
+    },
+    {
+      "node_id": "capture_expected_fields",
+      "segment_id": "segment_3",
+      "source_item_ids": ["item_field_presence", "item_expected_field_list"],
+      "title": "Capture expected paystub fields",
+      "category": "observe",
+      "prompt": "Inspect the paystub in the case input directory and determine, for each expected field below, whether it is present and, if so, capture its content/value. If a field is absent, record an empty value. Fields may appear in English or French.\n\nExpected fields:\n- Employer (Company) Name — often found in the logo.\n- Current Regular Pay/Salary Amount — the current amount for standard, regular pay or salary; may appear as \"Regular Time\"; this is NOT the \"rate\" amount.\n- YTD Regular Pay/Salary Amount — the YTD amount for standard, regular pay or salary; may appear as \"Regular Time\".\n- Payment Date — may appear as \"Advice Date\".\n- YTD CPP/QPP — may appear as Government Pension.\n- Current CPP/QPP — may appear as Government Pension.\n- YTD EI.\n- Current EI.\n\nWrite the Payment Date to the `payment_date` runtime memory variable, keyed by the document identifier, because both annual-cap checks consume it. Leave the value blank when the field is absent.\n\nThe finding is Invalid if any expected field required by the policy is missing. Cite the evidence (location on the paystub) for each captured field.",
+      "result_requirement": "A summary listing each expected field, whether it was present, and the captured value (or empty), with at least one evidence reference identifying where each captured value was found.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_3" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": { "on_missing_input": "needs_review", "on_invalid_output": "retry", "on_error": "retry", "max_attempts": 3 },
+      "next": ["numerical_field_content_check"]
+    },
+    {
+      "node_id": "numerical_field_content_check",
+      "segment_id": "segment_3",
+      "source_item_ids": ["item_numerical_content"],
+      "title": "Numerical field content check",
+      "category": "process",
+      "prompt": "Verify that each cell on the paystub in the case input directory contains the type of characters it is supposed to contain.\n\nRules:\n- A numerical field must contain numerical content, not text.\n- Cells that are empty are valid.\n- Cells that contain only numbers, symbols, or punctuation are valid.\n- A numerical cell that contains disallowed text characters is invalid.\n\nThe check is valid when every numerical cell contains valid content per the rules above; otherwise the finding is Invalid. Record the finding and continue the workflow.",
+      "result_requirement": "A summary identifying any cells whose content is not of the expected type and whether the check is valid or invalid.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_3" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": { "on_missing_input": "needs_review", "on_invalid_output": "retry", "on_error": "retry", "max_attempts": 3 },
+      "next": ["ei_annual_limit_check"]
+    },
+    {
+      "node_id": "ei_annual_limit_check",
+      "segment_id": "segment_4",
+      "source_item_ids": ["item_ei_cap"],
+      "title": "EI annual limit check",
+      "category": "process",
+      "prompt": "Validate the YTD EI deductions against the CRA EI annual cap. Read Current EI and YTD EI directly from the paystub in the case input directory, and use the captured pay date from the `payment_date` runtime memory variable. Include the pay date in your result. Obtain the applicable CRA EI annual cap for the pay year of `payment_date` from the approved EI limit reference data.\n\nRules:\n- When Current EI is non-zero, skip the check and treat it as valid.\n- When both Current EI and YTD EI are 0 or blank, skip the check and treat it as invalid.\n- When Current EI is 0 or blank and YTD EI is not 0 or blank, treat it as valid if YTD EI ≤ the EI cap; otherwise treat it as invalid.\n\nRecord the finding (valid or invalid); the disposition on failure is Invalid. Record the finding and continue the workflow.",
+      "result_requirement": "A summary stating the pay date, the Current and YTD EI values used, the applicable EI cap, and whether the check is valid or invalid.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_4" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": { "on_missing_input": "needs_review", "on_invalid_output": "retry", "on_error": "retry", "max_attempts": 3 },
+      "next": ["cpp_qpp_annual_limit_check"]
+    },
+    {
+      "node_id": "cpp_qpp_annual_limit_check",
+      "segment_id": "segment_4",
+      "source_item_ids": ["item_cpp_cap"],
+      "title": "CPP/CPP2/QPP annual limit check",
+      "category": "process",
+      "prompt": "Validate the YTD CPP/CPP2/QPP deductions against the applicable CRA annual caps, based on province and pay date. Read the CPP/QPP and CPP2/QPP2 values directly from the paystub in the case input directory, use the captured pay date from the `payment_date` runtime memory variable, and include the pay date in your result. Obtain the applicable CRA caps (CPP, QPP, CPP2, QPP2, and the CPP/QPP pensionable cap) for the pay year of `payment_date` from the approved CRA cap reference data.\n\nRules:\n- If the document is not a Canadian paystub, skip the check and treat it as invalid, setting Current and YTD to blank.\n- Determine the employee's province from the address on the paystub: use QPP/QPP2 data for Quebec, otherwise use CPP/CPP2 data.\n- For pay dates before 2024-01-01, check only CPP/QPP (do not check CPP2/QPP2 or Government Pension): valid when Current CPP/QPP is non-zero; invalid when both Current and YTD CPP/QPP are 0 or blank; when Current is 0 or blank and YTD is not, valid if YTD CPP/QPP ≤ the CPP/QPP cap, otherwise invalid.\n- For pay dates on or after 2024-01-01, evaluate both CPP/QPP and CPP2/QPP2, handling cases where they are listed separately, combined under \"Government Pension\", or combined under CPP/QPP:\n  - CPP/QPP: valid when Current is non-zero; invalid when both Current and YTD are 0 or blank; otherwise valid only when YTD ≤ the CPP/QPP cap.\n  - CPP2/QPP2: valid when Current is non-zero; when both Current and YTD are 0 or blank, valid if YTD Gross Pay ≤ the CPP/QPP pensionable cap, otherwise invalid; when Current is 0 or blank with a YTD value, valid only when YTD ≤ the CPP2/QPP2 cap.\n  - When the amounts are combined under Government Pension or under CPP/QPP, use a cap equal to the CPP/QPP cap plus the CPP2/QPP2 cap and validate the YTD value against that combined cap.\n\nRecord the finding; the disposition on failure is Reject. This is the final check in the workflow.",
+      "result_requirement": "A summary stating the pay date, the determined province and data set (CPP/CPP2 or QPP/QPP2), the Current and YTD values used, the applicable caps, and whether the check is valid or a reject.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_4" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": { "on_missing_input": "needs_review", "on_invalid_output": "retry", "on_error": "retry", "max_attempts": 3 },
+      "next": []
+    }
+  ],
+  "entry_nodes": ["base_pay_check"],
+  "memory_variables": [
+    {
+      "name": "payment_date",
+      "definition": "Paystub payment date (also shown as Advice Date), used to select the applicable CRA annual caps and reported in the cap checks.",
+      "scope": "Document ID",
+      "kind": "runtime",
+      "consuming_node_ids": ["ei_annual_limit_check", "cpp_qpp_annual_limit_check"]
+    }
+  ],
+  "topology_transformations": [
+    {
+      "kind": "serialize",
+      "description": "The policy lists independent checks with no stated order dependency. They are serialized into a single linear chain in policy-inventory order, with the field-capture Observe node placed before the EI and CPP/QPP cap checks that consume its captured values.",
+      "affected_node_ids": ["base_pay_check", "current_gross_pay_check", "ytd_gross_pay_check", "current_total_deductions_check", "ytd_total_deductions_check", "current_net_pay_check", "ytd_net_pay_check", "capture_expected_fields", "numerical_field_content_check", "ei_annual_limit_check", "cpp_qpp_annual_limit_check"]
+    }
+  ],
+  "warnings": [
+    {
+      "code": "external_reference_data_unbound",
+      "message": "The CRA EI/CPP/QPP/CPP2/QPP2 annual cap values are not present in the source policy; the cap checks reference them conceptually. A human reviewer must bind approved knowledge references or a skill that supplies the year-specific CRA cap data before execution."
+    },
+    {
+      "code": "no_decide_nodes",
+      "message": "The policy describes independent pass/fail checks that each record a valid/invalid (or reject) finding without changing control flow, so all checks are Process nodes and the graph contains no Decide nodes. Aggregation of findings into an overall paystub disposition is not specified by this policy."
+    }
+  ],
+  "review_status": "generated"
+}

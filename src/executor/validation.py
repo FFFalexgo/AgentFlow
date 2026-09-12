@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Any, Iterator, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker
 
+from executor.hook_utils import format_hook_id
+
 if TYPE_CHECKING:
     from executor.node import NodeResult
 
@@ -40,15 +42,26 @@ def validate_relative_path(path_text: str) -> PurePosixPath:
         raise ValueError("Relative path must be a string")
     if "\0" in path_text:
         raise ValueError("Relative path must not contain NUL characters")
-    path = PurePosixPath(path_text)
+    if "\\" in path_text:
+        raise ValueError(f"Unsafe relative path: {path_text!r}")
+    posix_path = PurePosixPath(path_text)
     if (
-        path.is_absolute()
-        or ".." in path.parts
-        or path.as_posix() != path_text
-        or not path.parts
+        posix_path.is_absolute()
+        or ".." in posix_path.parts
+        or posix_path.as_posix() != path_text
+        or not posix_path.parts
     ):
         raise ValueError(f"Unsafe relative path: {path_text!r}")
-    return path
+    win_path = PureWindowsPath(path_text)
+    if (
+        win_path.is_absolute()
+        or ".." in win_path.parts
+        or win_path.as_posix() != path_text
+        or not win_path.parts
+    ):
+        raise ValueError(f"Unsafe relative path: {path_text!r}")
+
+    return posix_path
 
 
 def validate_resources_directory(candidate: Path) -> Path | None:
@@ -80,35 +93,50 @@ def validate_hook_sources(
     package_root: Path,
     overlay: dict[str, Any],
 ) -> None:
+    for phase, slot in overlay.get("hooks", {}).items():
+        hook_id = format_hook_id(phase, None)
+        _validate_hook_source(package_root, hook_id, slot["hook_class"])
+    for node_id, overlay_node in overlay.get("nodes", {}).items():
+        for phase, slot in overlay_node.get("hooks", {}).items():
+            hook_id = format_hook_id(phase, node_id)
+            _validate_hook_source(
+                package_root,
+                hook_id,
+                slot["hook_class"],
+            )
+
+
+def _validate_hook_source(
+    package_root: Path,
+    hook_id: str,
+    reference: str,
+) -> None:
     resolved_root = package_root.resolve()
-    for node_id, reference in overlay.get("hooks", {}).items():
-        path_text = reference.rpartition(":")[0]
-        try:
-            relative_path = validate_relative_path(path_text)
-        except ValueError as error:
-            raise ValueError(
-                f"Overlay hook {node_id!r} has an unsafe source path: "
-                f"{path_text}"
-            ) from error
-        candidate = package_root / Path(*relative_path.parts)
-        resolved = candidate.resolve()
-        if not resolved.is_relative_to(resolved_root):
-            raise ValueError(
-                f"Overlay hook {node_id!r} leaves the policy package: "
-                f"{path_text}"
-            )
-        current = package_root
-        has_symlink = False
-        for part in relative_path.parts:
-            current /= part
-            if current.is_symlink():
-                has_symlink = True
-                break
-        if has_symlink or not candidate.is_file():
-            raise ValueError(
-                f"Overlay hook {node_id!r} source does not exist as a "
-                f"regular file: {candidate}"
-            )
+    path_text = reference.rpartition(":")[0]
+    try:
+        relative_path = validate_relative_path(path_text)
+    except ValueError as error:
+        raise ValueError(
+            f"Overlay hook {hook_id!r} has an unsafe source path: {path_text}"
+        ) from error
+    candidate = package_root / Path(*relative_path.parts)
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(resolved_root):
+        raise ValueError(
+            f"Overlay hook {hook_id!r} leaves the policy package: {path_text}"
+        )
+    current = package_root
+    has_symlink = False
+    for part in relative_path.parts:
+        current /= part
+        if current.is_symlink():
+            has_symlink = True
+            break
+    if has_symlink or not candidate.is_file():
+        raise ValueError(
+            f"Overlay hook {hook_id!r} source does not exist as a "
+            f"regular file: {candidate}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,17 +254,17 @@ def validate_history(
             "graph_version": graph_version,
             "graph_hash": graph_hash,
         }
-        for field, expected in expected_graph.items():
-            if expected is not None and metadata[field] != expected:
+        for field_name, expected in expected_graph.items():
+            if expected is not None and metadata[field_name] != expected:
                 issues.append(
                     ValidationIssue(
-                        code=f"history_{field}_mismatch",
-                        path=f"$.history_metadata.{field}",
+                        code=f"history_{field_name}_mismatch",
+                        path=f"$.history_metadata.{field_name}",
                         message=(
-                            f"History {field.replace('_', ' ')} "
-                            f"{metadata[field]!r} does not match {expected!r}."
+                            f"History {field_name.replace('_', ' ')} "
+                            f"{metadata[field_name]!r} does not match {expected!r}."
                         ),
-                        invalid_value=metadata[field],
+                        invalid_value=metadata[field_name],
                     )
                 )
     if issues:
@@ -248,30 +276,30 @@ def validate_history_graph(history: dict[str, Any], graph: Any) -> None:
 
     hook_attempts: dict[str, int] = {}
     completed_hooks: set[str] = set()
-    configured_hooks = graph.hook_classes
+
     for index, entry in enumerate(history.get("hook_entries", [])):
-        node_id = entry["node_id"]
-        if node_id in completed_hooks:
+        hook_id = format_hook_id(entry["phase"], entry["node_id"])
+        if hook_id in completed_hooks:
             raise HistoryGraphValidationError(
-                f"Hook entry {index} follows a completed {node_id!r} hook."
+                f"Hook entry {index} follows a completed {hook_id!r} hook."
             )
-        expected_class = configured_hooks.get(node_id)
+        expected_class = graph.hook_class(entry["phase"], entry["node_id"])
         if expected_class is None:
             raise HistoryGraphValidationError(
-                f"Hook entry {index} references unconfigured hook {node_id!r}."
+                f"Hook entry {index} references unconfigured hook {hook_id!r}."
             )
         if entry["hook_class"] != expected_class:
             raise HistoryGraphValidationError(
                 f"Hook entry {index} does not match the configured hook class."
             )
-        expected_attempt = hook_attempts.get(node_id, 0) + 1
+        expected_attempt = hook_attempts.get(hook_id, 0) + 1
         if entry["attempt"] != expected_attempt:
             raise HistoryGraphValidationError(
-                f"Hook attempts for {node_id!r} must be contiguous from 1."
+                f"Hook attempts for {hook_id!r} must be contiguous from 1."
             )
-        hook_attempts[node_id] = entry["attempt"]
+        hook_attempts[hook_id] = entry["attempt"]
         if entry["status"] == "completed":
-            completed_hooks.add(node_id)
+            completed_hooks.add(hook_id)
 
     attempts: dict[str, int] = {}
     for index, entry in enumerate(history["entries"]):

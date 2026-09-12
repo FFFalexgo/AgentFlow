@@ -279,7 +279,7 @@ export function GraphPage({
   const configuredHooks = graph?.overlay?.hooks ?? {}
   const visibleHookPhases = hookPhases.filter((phase) => configuredHooks[phase])
   const hookEntry = (phase: HookPhase) =>
-    execution.hook_history.filter((entry) => entry.node_id === phase).at(-1) ??
+    execution.hook_history.filter((entry) => entry.phase === phase).at(-1) ??
     null
   const hookStatus = (phase: HookPhase) => {
     if (execution.current_hook_id === phase) return "running"

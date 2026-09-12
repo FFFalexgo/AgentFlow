@@ -6,7 +6,7 @@ from executor.graph import PolicyGraph
 from executor.prompt import assemble_node_instruction
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
+POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
 
 
 def instruction(
@@ -32,92 +32,151 @@ def graph() -> PolicyGraph:
 
 
 def test_observe_instruction_snapshot(graph: PolicyGraph) -> None:
-    assert instruction(graph, "capture_expected_fields", attempt=1) == (
+    assert instruction(graph, "capture_expected_fields") == (
         "# Graph Node Execution\n\n"
         "## Node identity\n\n"
         "Node ID: capture_expected_fields\n"
         "Category: observe\n"
         "Attempt: 1\n\n"
         "## Node instruction\n\n"
-        "Inspect the paystub for every expected field, accepting English or "
-        "French labels. For each field, capture its content when present or an "
-        "empty value when absent: Employer (Company) Name, including a name "
-        "found in the logo; Current Regular Pay/Salary Amount, meaning the "
-        "current standard regular pay or salary and possibly labeled Regular "
-        "Time, not the rate; YTD Regular Pay/Salary Amount, possibly labeled "
-        "Regular Time; Payment Date, possibly labeled Advice Date; YTD CPP/QPP "
-        "and Current CPP/QPP, possibly labeled Government Pension; YTD EI; and "
-        "Current EI. Write the captured Payment Date, YTD EI, and Current EI "
-        "values to the predefined memory variables `payment_date`, "
-        "`year_to_date_ei`, and `current_ei` for the applicable document. "
-        "Record the presence check as invalid if any expected field is absent "
-        "and valid only when all are present.\n\n"
+        "Inspect the paystub in the case input directory and determine, for "
+        "each expected field below, whether it is present and, if so, "
+        "capture its content/value. If a field is absent, record an empty "
+        "value. Fields may appear in English or French.\n\n"
+        "Expected fields:\n"
+        "- Employer (Company) Name — often found in the logo.\n"
+        "- Current Regular Pay/Salary Amount — the current amount for "
+        'standard, regular pay or salary; may appear as "Regular Time"; '
+        'this is NOT the "rate" amount.\n'
+        "- YTD Regular Pay/Salary Amount — the YTD amount for standard, "
+        'regular pay or salary; may appear as "Regular Time".\n'
+        '- Payment Date — may appear as "Advice Date".\n'
+        "- YTD CPP/QPP — may appear as Government Pension.\n"
+        "- Current CPP/QPP — may appear as Government Pension.\n"
+        "- YTD EI.\n"
+        "- Current EI.\n\n"
+        "Write the Payment Date to the `payment_date` runtime memory "
+        "variable, keyed by the document identifier, because both "
+        "annual-cap checks consume it. Leave the value blank when the field "
+        "is absent.\n\n"
+        "The finding is Invalid if any expected field required by the "
+        "policy is missing. Cite the evidence (location on the paystub) "
+        "for each captured field.\n\n"
         "## Result requirement\n\n"
-        "Return a summary listing every expected field, its captured or empty "
-        "value, and the overall valid or invalid finding. Confirm that "
-        "`payment_date`, `year_to_date_ei`, and `current_ei` were populated in "
-        "predefined memory for the applicable document. Include at least one "
-        "evidence reference to the inspected paystub and enough evidence "
-        "locators to support the captured fields. Do not return an outcome.\n"
+        "A summary listing each expected field, whether it was present, and "
+        "the captured value (or empty), with at least one evidence "
+        "reference identifying where each captured value was found.\n"
     )
 
 
 def test_process_instruction_snapshot(graph: PolicyGraph) -> None:
-    assert instruction(graph, "check_current_base_pay", attempt=2) == (
+    assert instruction(
+        graph,
+        "base_pay_check",
+        attempt=2,
+    ) == (
         "# Graph Node Execution\n\n"
         "## Node identity\n\n"
-        "Node ID: check_current_base_pay\n"
+        "Node ID: base_pay_check\n"
         "Category: process\n"
         "Attempt: 2\n\n"
         "## Node instruction\n\n"
-        "Review the paystub evidence and recalculate current base pay. Normally"
-        " calculate base pay as rate × hours. If hours or rate is missing, "
-        "empty, non-numerical, or zero, leave the formula blank. If the rate "
-        "already equals the reported current base pay, ignore hours and use the"
-        " rate as base pay. Compare the recalculated value or required blank "
-        "treatment with the reported current base pay and record the check as "
-        "valid when it complies or invalid when it fails.\n\n"
+        "Recalculate the current base pay from the paystub in the case "
+        "input directory and compare it to the reported current base "
+        "pay.\n\n"
+        "Steps:\n"
+        "1. Read the current rate and current hours from the paystub.\n"
+        "2. Compute expected base pay as rate × hours.\n"
+        "3. If either hours or rate is missing, empty, non-numerical, or "
+        "zero, leave the computed base pay blank (do not compute).\n"
+        "4. Special case: if the rate value already equals the reported "
+        "current base pay, ignore hours and treat the rate as the base "
+        "pay.\n"
+        "5. Compare the computed base pay to the reported current base "
+        "pay.\n\n"
+        "The check is valid when the computed base pay matches the "
+        "reported current base pay (or when the formula was correctly "
+        "left blank per the rules). If it does not match, the finding is "
+        "Invalid. Do not stop the overall workflow; record the finding and "
+        "continue.\n\n"
         "## Result requirement\n\n"
-        "Return a summary that states the rate, hours, reported current base "
-        "pay, applied calculation or blank treatment, recalculated base pay "
-        "when applicable, and the valid or invalid finding. Cite the paystub "
-        "evidence used when available. Do not return an outcome.\n"
+        "A summary reporting the computed current base pay, the reported "
+        "current base pay, and whether the check is valid or invalid.\n"
     )
 
 
 def test_decide_instruction_snapshot_with_guidance() -> None:
+    # The fixture graph has no decide-category node, so build one directly.
     node = {
         "category": "decide",
-        "prompt": "Decide whether the evidence supports the check.",
-        "result_requirement": "Return valid or invalid with supporting evidence.",
+        "prompt": (
+            "Compare EI values with the applicable CRA EI annual limit and "
+            "include the pay date in the result. If Current EI is "
+            "non-zero, skip the comparison and treat the check as valid. "
+            "If both Current and YTD EI are zero or blank, skip the "
+            "comparison and treat the check as invalid. If Current EI is "
+            "zero or blank and YTD EI is non-zero, treat the check as "
+            "valid only when YTD EI is less than or equal to the "
+            "applicable EI cap; otherwise treat it as invalid. Require "
+            "review if the approved cap data is unavailable."
+        ),
+        "result_requirement": (
+            "Return exactly one semantic outcome: valid or invalid. Retain "
+            "Current EI, YTD EI, pay date, applicable cap and source when "
+            "used, the triggered rule, calculation evidence, and outcome. "
+            "An invalid outcome is a Reject-level check failure."
+        ),
         "branches": {
-            "valid": {"description": "The check is supported.", "next": ["approved"]},
-            "invalid": {"description": "The check fails.", "next": ["rejected"]},
+            "valid": {
+                "description": (
+                    "The EI rule is valid under the applicable "
+                    "current/YTD condition and annual cap."
+                )
+            },
+            "invalid": {
+                "description": (
+                    "The EI rule is invalid under the applicable "
+                    "current/YTD condition or annual cap."
+                )
+            },
         },
     }
-    assert assemble_node_instruction(
-        node_id="review_evidence",
+    assembled = assemble_node_instruction(
+        node_id="ei_annual_limit_decision",
         attempt=1,
         node=node,
         graph_guidance="Preserve uncertainty.",
         node_guidance="Use only applicable evidence.",
-    ) == (
+    )
+    assert assembled == (
         "# Graph Node Execution\n\n"
         "## Node identity\n\n"
-        "Node ID: review_evidence\n"
+        "Node ID: ei_annual_limit_decision\n"
         "Category: decide\n"
         "Attempt: 1\n\n"
         "## Node instruction\n\n"
-        "Decide whether the evidence supports the check.\n\n"
+        "Compare EI values with the applicable CRA EI annual limit and "
+        "include the pay date in the result. If Current EI is non-zero, skip "
+        "the comparison and treat the check as valid. If both Current and "
+        "YTD EI are zero or blank, skip the comparison and treat the check "
+        "as invalid. If Current EI is zero or blank and YTD EI is non-zero, "
+        "treat the check as valid only when YTD EI is less than or equal to "
+        "the applicable EI cap; otherwise treat it as invalid. Require "
+        "review if the approved cap data is unavailable.\n\n"
         "## Human graph guidance\n\n"
         "Preserve uncertainty.\n\n"
         "## Human node guidance\n\n"
         "Use only applicable evidence.\n\n"
         "## Result requirement\n\n"
-        "Return valid or invalid with supporting evidence.\n\n"
+        "Return exactly one semantic outcome: valid or invalid. Retain "
+        "Current EI, YTD EI, pay date, applicable cap and source when used, "
+        "the triggered rule, calculation evidence, and outcome. An invalid "
+        "outcome is a Reject-level check failure.\n\n"
         "## Allowed outcomes\n\n"
-        "- valid: The check is supported.\n"
-        "- invalid: The check fails.\n"
+        "- valid: The EI rule is valid under the applicable current/YTD "
+        "condition and annual cap.\n"
+        "- invalid: The EI rule is invalid under the applicable current/YTD "
+        "condition or annual cap.\n"
     )
 
 
@@ -158,14 +217,13 @@ def test_available_inputs_section_lists_request_documents_and_resources() -> (
         graph_guidance=None,
         node_guidance=None,
         request_documents=["files/paystub.png"],
-        resources=["tables/ei_limits.csv"],
+        resources=["files/tables/ei_limits.csv"],
     )
     assert "## Available inputs" in assembled
     assert "files/paystub.png" in assembled
+    assert "files/tables/ei_limits.csv" in assembled
     assert "read_request_document" in assembled
     assert "not on the filesystem" in assembled
-    assert "/resources/tables/ei_limits.csv" in assembled
-    assert "read_file" in assembled
 
 
 def test_available_inputs_section_omitted_when_no_inputs() -> None:
@@ -187,9 +245,9 @@ def test_available_inputs_section_omitted_when_no_inputs() -> None:
 def test_instruction_preserves_graph_owned_text_and_hides_routes(
     graph: PolicyGraph,
 ) -> None:
-    node = graph.node("check_current_base_pay")
+    node = graph.node("ei_annual_limit_check")
     assembled = assemble_node_instruction(
-        node_id="check_current_base_pay",
+        node_id="ei_annual_limit_check",
         attempt=1,
         node=node,
         graph_guidance=None,
@@ -197,4 +255,4 @@ def test_instruction_preserves_graph_owned_text_and_hides_routes(
     )
     assert node["prompt"] in assembled
     assert node["result_requirement"] in assembled
-    assert "check_current_gross_pay" not in assembled
+    assert "cpp_qpp_annual_limit_check" not in assembled

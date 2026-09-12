@@ -33,9 +33,9 @@ from aws.settings import (
     load_aws_settings,
     load_bedrock_model_ids,
 )
-from executor.agent.deepagent import NodeExecutor
+from executor.node_executor import NodeExecutor
 from executor.graph import PolicyGraph
-from executor.hooks import HookExecutor
+from executor.hook_executor import HookExecutor
 from executor.runtime import ExecutionCoordinator
 from executor.request import RequestDocument, RunRequest
 from executor.workspace import ExecutionWorkspace
@@ -534,8 +534,8 @@ class VisualizationState:
             )
             record.coordinator = ExecutionCoordinator(
                 workspace=record.workspace,
-                executor=executor,
-                hook=hook,
+                node_executor=executor,
+                hook_executor=hook,
             )
 
         target = (

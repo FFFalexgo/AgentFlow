@@ -1,11 +1,15 @@
-"""Runtime agent construction."""
+"""Interchangeable node-agent executor_type implementations."""
 
-from executor.agent.deepagent import (
-    DeepAgentConfigurationError,
-    NodeExecutor,
+from executor.agent.registry import (
+    AGENT_BUILDERS,
+    AgentBuilder,
+    DEFAULT_EXECUTOR_TYPE,
+    ExecutorType,
 )
 
 __all__ = [
-    "DeepAgentConfigurationError",
-    "NodeExecutor",
+    "AGENT_BUILDERS",
+    "AgentBuilder",
+    "DEFAULT_EXECUTOR_TYPE",
+    "ExecutorType",
 ]

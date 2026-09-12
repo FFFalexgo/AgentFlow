@@ -1,0 +1,136 @@
+{
+  "metadata": {
+    "policy_id": "dlmlfraud_124_paystub",
+    "graph_id": "dlmlfraud_124_paystub",
+    "graph_version": "1.0.0",
+    "schema_version": "2.0.0",
+    "policy_title": "============================================================",
+    "policy_version": "unversioned",
+    "source_uri": "policy.md",
+    "identity_source": "explicit",
+    "generated_at": "2026-09-01T16:40:53Z"
+  },
+  "defaults": {
+    "control": {
+      "on_missing_input": "needs_review",
+      "on_invalid_output": "retry",
+      "on_error": "retry",
+      "max_attempts": 3
+    },
+    "lifecycle_status": "generated"
+  },
+  "paths": {
+    "policy_source": "/Users/acao03/ancao/agentflow/DigitalCoreAI-AutoClose_92517/policy/paystub_20260805.md",
+    "output_root": "/Users/acao03/ancao/agentflow/DigitalCoreAI-AutoClose_92517/fixtures/dlmlfraud_124_paystub",
+    "package_dir": "/Users/acao03/ancao/agentflow/DigitalCoreAI-AutoClose_92517/fixtures/dlmlfraud_124_paystub/package",
+    "artifacts_dir": "/Users/acao03/ancao/agentflow/DigitalCoreAI-AutoClose_92517/fixtures/dlmlfraud_124_paystub/artifacts"
+  },
+  "policy_text": "---\n# ============================================================\n# POLICY HEADER\n# ============================================================\npolicy_id: DLMLFRAUD-124-PAYSTUB\npolicy_type: \"Paystub Check\"\nversion: 0.1.0\nstatus: draft                         # draft | review | approved\nowner: \"\"\nlast_updated: 2026-07-09\n---\n\n# Paystub Checks (Implemented)\n\n---\n\n## Summary\n\nThis policy defines the fraud-check requirements for paystub validation that are currently implemented by the skill. It covers the checks the tool actually performs:\n\n1. **Pay Calculations & Validation** \u2014 The tool recalculates and cross-checks base pay, gross pay, total deductions, and net pay for both current and YTD figures, and validates annual EI and CPP/QPP/CPP2 caps.\n2. **Field Extraction & Identification** \u2014 The tool confirms presence of expected fields (employer name, regular pay, YTD values, payment date, CPP/QPP, EI) and verifies that numerical fields contain valid content.\n\nThe rules below are ordered to match the skill's rule inventory.\n\n---\n\n## 1. Pay Calculations & Validation\n\n### 1.1 Current base pay check\n\n**Information:** The current base pay should equal rate \u00d7 hours.\n\n- **Description:** Recalculate current base pay from rate and hours.\n\n- **Requirements:**\n  - Calculate the current base pay as rate \u00d7 hours.\n  - If the hours or rate values are missing, empty, non-numerical, or zero, leave the formula blank.\n  - If the rate already equals the current base pay, ignore hours and use the rate as the base pay.\n\n- **If this fails:** Invalid\n\n### 1.2 Current gross pay check\n\n**Information:** The current gross pay should equal the sum of all current earnings items.\n\n- **Description:** Recalculate current gross pay from all current earnings items.\n\n- **Requirements:**\n  - Calculate the current gross pay as the sum of all Current items that represent earnings.\n  - Excluding items that are not earnings (such as advanced repayment, pension plan contributions, union dues, and taxable benefits (TBI)).\n  - Exclude any item that uses non-numerical values from the calculation.\n\n- **If this fails:** Invalid\n\n### 1.3 YTD gross pay check\n\n**Information:** The YTD gross pay should equal the sum of all YTD earnings items.\n\n- **Description:** Recalculate YTD gross pay from all YTD earnings items.\n\n- **Requirements:**\n  - Calculate the YTD gross pay as the sum of all YTD items that represent earnings.\n  - Excluding items that are not earnings (such as advanced repayment, pension plan contributions, union dues, and taxable benefits (TBI)).\n  - Exclude any item that uses non-numerical values from the calculation.\n\n- **If this fails:** Invalid\n\n### 1.4 Current total deductions check\n\n**Information:** The current total deductions should equal the sum of all current deduction items.\n\n- **Description:** Recalculate current total deductions from all current deduction items.\n\n- **Requirements:**\n  - Calculate the total deductions as the sum of all Current deduction items.\n  - Exclude any item that uses non-numerical values from the calculation.\n\n- **If this fails:** Invalid\n\n### 1.5 YTD total deductions check\n\n**Information:** The YTD total deductions should equal the sum of all YTD deduction items.\n\n- **Description:** Recalculate YTD total deductions from all YTD deduction items.\n\n- **Requirements:**\n  - Calculate the total deductions as the sum of all YTD deduction items.\n  - Exclude any item that uses non-numerical values from the calculation.\n\n- **If this fails:** Invalid\n\n### 1.6 Current net pay check\n\n**Information:** The current net pay should equal current gross pay - current total deductions.\n\n- **Description:** Recalculate current net pay from current gross pay and current total deductions.\n\n- **Requirements:**\n  - Calculate the current net pay by subtracting Current Total Deductions from Current Gross Pay.\n  - Exclude any item that uses non-numerical values from the calculation.\n\n- **If this fails:** Invalid\n\n### 1.7 YTD net pay check\n\n**Information:** The YTD net pay should equal YTD gross pay - YTD total deductions.\n\n- **Description:** Recalculate YTD net pay from YTD gross pay and YTD total deductions.\n\n- **Requirements:**\n  - Calculate the YTD net pay by subtracting YTD Total Deductions from YTD Gross Pay.\n  - Exclude any item that uses non-numerical values from the calculation.\n\n- **If this fails:** Invalid\n\n---\n\n## 2. Field Extraction & Identification\n\n### 2.1 Expected field presence check\n\n**Information:** The expected fields must be present in the document.\n\n- **Description:** Confirm that the expected paystub fields are present and capture their values.\n\n- **Requirements:**\n  - The tool should check whether each expected paystub field is present; if a field is present, capture its content/value, and if it is absent, record an empty value.\n  - Fields may appear in English or French.\n  - The expected fields are:\n    - Employer (Company) Name \u2014 can be found in the logo.\n    - Current Regular Pay/Salary Amount \u2014 the \"current\" amount for standard, regular pay or salary; may appear as \"Regular Time\", not the \"rate\" amount.\n    - YTD Regular Pay/Salary Amount \u2014 the \"YTD\" amount for standard, regular pay or salary; may appear as \"Regular Time\".\n    - Payment Date \u2014 may appear as \"Advice Date\".\n    - YTD CPP/QPP \u2014 may appear as Government Pension.\n    - Current CPP/QPP \u2014 may appear as Government Pension.\n    - YTD EI.\n    - Current EI.\n\n- **If this fails:** Invalid\n\n### 2.2 Numerical field content check\n\n**Information:** All numerical fields have numerical values, not text.\n\n- **Description:** Verify that each cell contains the characters it is supposed to contain.\n\n- **Requirements:**\n  - Check that every cell contains the type of characters it is supposed to.\n  - Cells that are empty, or that contain only numbers, symbols, or punctuation, are valid.\n\n- **If this fails:** Invalid\n\n---\n\n## 3. Government Deduction Cap Checks\n\n### 3.1 EI annual limit check\n\n**Information:** YTD EI deductions should be within the annual limit if current EI deductions are 0.\n\n- **Description:** Validate the YTD EI deductions against the CRA EI annual cap when current EI is 0.\n\n- **Requirements:**\n  - Compare the EI values against the CRA EI annual limit data, and include the pay date in the result.\n  - When Current EI is non-zero, skip the check and treat it as valid.\n  - When both Current and YTD EI are 0 or blank, skip this check and treat it as invalid.\n  - When Current EI is 0 or blank and YTD EI is not 0 or blank, treat this as valid if YTD EI \u2264 the EI cap; otherwise treat it as invalid.\n\n- **If this fails:** Invalid\n\n### 3.2 CPP/CPP2/QPP annual limit check\n\n**Information:** YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0.\n\n- **Description:** Validate the YTD CPP/CPP2/QPP deductions against the applicable CRA annual caps, based on province and pay date.\n\n- **Requirements:**\n  - Compare the CPP/QPP and CPP2/QPP2 values in given paystub against the CRA annual caps (CPP, QPP, CPP2, and QPP2 data), and include the pay date in the result.\n  - If the document is not a Canadian paystub, skip the check and treat it as invalid, setting Current and YTD to blank.\n  - Determine the employee's province from the address on the paystub: use QPP/QPP2 data for Quebec, otherwise use CPP/CPP2 data.\n  - For pay dates before 2024-01-01, only check CPP/QPP (do not check CPP2/QPP2 or Government Pension):\n    - Valid when Current CPP/QPP is non-zero.\n    - Invalid when both Current and YTD CPP/QPP are 0 or blank.\n    - When Current is 0 or blank and YTD is not, valid if YTD CPP/QPP \u2264 the CPP/QPP cap; otherwise invalid.\n  - For pay dates on or after 2024-01-01, evaluate CPP/QPP and CPP2/QPP2, handling cases where they are listed separately, combined under \"Government Pension\", or combined under CPP/QPP:\n    - CPP/QPP is valid when Current is non-zero, invalid when both Current and YTD are 0 or blank, and otherwise valid only when YTD \u2264 the CPP/QPP cap.\n    - CPP2/QPP2 is valid when Current is non-zero; when both Current and YTD are 0 or blank it is valid if YTD Gross Pay \u2264 the CPP/QPP pensionable cap, otherwise invalid; and when Current is 0 or blank with a YTD value it is valid only when YTD \u2264 the CPP2/QPP2 cap.\n    - When the amounts are combined under Government Pension or under CPP/QPP, use a cap equal to the CPP/QPP cap plus the CPP2/QPP2 cap and validate the YTD value against that combined cap.\n\n- **If this fails:** Reject\n\n\n---\n\n## Change Log\n\n| Version | Date       | Author | Change          |\n|---------|------------|--------|-----------------|\n| 0.1.0   | 2026-07-09 |        | Initial policy. |\n",
+  "outline": [
+    {
+      "level": 1,
+      "title": "============================================================",
+      "line": 2
+    },
+    {
+      "level": 1,
+      "title": "POLICY HEADER",
+      "line": 3
+    },
+    {
+      "level": 1,
+      "title": "============================================================",
+      "line": 4
+    },
+    {
+      "level": 1,
+      "title": "Paystub Checks (Implemented)",
+      "line": 13
+    },
+    {
+      "level": 2,
+      "title": "Summary",
+      "line": 17
+    },
+    {
+      "level": 2,
+      "title": "1. Pay Calculations & Validation",
+      "line": 28
+    },
+    {
+      "level": 3,
+      "title": "1.1 Current base pay check",
+      "line": 30
+    },
+    {
+      "level": 3,
+      "title": "1.2 Current gross pay check",
+      "line": 43
+    },
+    {
+      "level": 3,
+      "title": "1.3 YTD gross pay check",
+      "line": 56
+    },
+    {
+      "level": 3,
+      "title": "1.4 Current total deductions check",
+      "line": 69
+    },
+    {
+      "level": 3,
+      "title": "1.5 YTD total deductions check",
+      "line": 81
+    },
+    {
+      "level": 3,
+      "title": "1.6 Current net pay check",
+      "line": 93
+    },
+    {
+      "level": 3,
+      "title": "1.7 YTD net pay check",
+      "line": 105
+    },
+    {
+      "level": 2,
+      "title": "2. Field Extraction & Identification",
+      "line": 119
+    },
+    {
+      "level": 3,
+      "title": "2.1 Expected field presence check",
+      "line": 121
+    },
+    {
+      "level": 3,
+      "title": "2.2 Numerical field content check",
+      "line": 142
+    },
+    {
+      "level": 2,
+      "title": "3. Government Deduction Cap Checks",
+      "line": 156
+    },
+    {
+      "level": 3,
+      "title": "3.1 EI annual limit check",
+      "line": 158
+    },
+    {
+      "level": 3,
+      "title": "3.2 CPP/CPP2/QPP annual limit check",
+      "line": 172
+    },
+    {
+      "level": 2,
+      "title": "Change Log",
+      "line": 196
+    }
+  ],
+  "diagnostics": {
+    "repeated_headings": [
+      "============================================================"
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:overlay-schema:2.1.0",
+  "$id": "urn:overlay-schema:2.3.0",
   "title": "Policy Workflow Graph Overlay",
   "description": "Human-owned additive instructions and references applied to one exact policy graph.",
   "type": "object",
@@ -82,6 +82,9 @@
         "guidance": {
           "type": "string"
         },
+        "hooks": {
+          "$ref": "#/$defs/NodeHooks"
+        },
         "knowledge_refs": {
           "type": "array",
           "uniqueItems": true,
@@ -98,6 +101,9 @@
         },
         "output_schema": {
           "type": "object"
+        },
+        "agent_type": {
+          "$ref": "#/$defs/AgentType"
         }
       }
     },
@@ -118,15 +124,48 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
     },
+    "AgentType": {
+      "type": "string",
+      "enum": ["no_llm", "deepagent", "reactagent"]
+    },
     "Hooks": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "pre_run": {
-          "$ref": "#/$defs/HookClassReference"
+          "$ref": "#/$defs/HookConfig"
         },
         "post_run": {
+          "$ref": "#/$defs/HookConfig"
+        }
+      }
+    },
+    "NodeHooks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pre_node": {
+          "$ref": "#/$defs/HookConfig"
+        },
+        "post_node": {
+          "$ref": "#/$defs/HookConfig"
+        }
+      }
+    },
+    "HookConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hook_class",
+        "max_attempts"
+      ],
+      "properties": {
+        "hook_class": {
           "$ref": "#/$defs/HookClassReference"
+        },
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },

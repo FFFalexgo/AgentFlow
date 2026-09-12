@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import executor.history as history_module
+import executor.utils as utils_module
 from executor.graph import PolicyGraph
 from executor.history import HistorySession
 from executor.validation import (
@@ -16,7 +17,7 @@ from executor.validation import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
+POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
 
 
 @pytest.fixture
@@ -332,7 +333,7 @@ def test_replace_failure_rolls_back_memory_and_preserves_file(
     def fail_replace(source: Path, target: Path) -> None:
         raise OSError("simulated replacement failure")
 
-    monkeypatch.setattr(history_module.os, "replace", fail_replace)
+    monkeypatch.setattr(utils_module.os, "replace", fail_replace)
     with pytest.raises(OSError, match="simulated replacement failure"):
         session.append(completed_entry)
     assert history_path.read_bytes() == before

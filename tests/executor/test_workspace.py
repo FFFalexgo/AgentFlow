@@ -13,7 +13,7 @@ from executor.request import (
 from executor.workspace import ExecutionWorkspace, WorkspaceError
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
+POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
 EXECUTION_ID = "exec_20260809_120000"
 
 

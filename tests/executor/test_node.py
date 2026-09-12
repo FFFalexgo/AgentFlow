@@ -8,7 +8,7 @@ from executor.node import DecideResult, NodeResult, ObserveResult, ProcessResult
 from executor.validation import NodeResultCategoryError, validate_node_result
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
+POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
 
 
 @pytest.fixture
@@ -103,7 +103,7 @@ def test_observe_result_requires_evidence(
 def test_process_result_allows_optional_evidence(
     graph: PolicyGraph,
 ) -> None:
-    node = graph.node("check_current_base_pay")
+    node = graph.node("base_pay_check")
     valid = ProcessResult(summary="Prepared note.")
     assert validate_node_result(valid, node) is valid
 
@@ -111,10 +111,7 @@ def test_process_result_allows_optional_evidence(
 def test_decide_result_requires_evidence_and_declared_outcome() -> None:
     node = {
         "category": "decide",
-        "branches": {
-            "valid": {"description": "Evidence supports the check.", "next": []},
-            "invalid": {"description": "Evidence fails the check.", "next": []},
-        },
+        "branches": {"valid": ["next"], "invalid": ["next"]},
     }
     valid = DecideResult(
         summary="The EI rule is valid.",

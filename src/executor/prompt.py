@@ -71,18 +71,12 @@ def _available_inputs_section(
 ) -> str | None:
     """Render the exact input names the node can read, or None when empty."""
 
-    lines: list[str] = []
-    if request_documents:
-        lines.append(
-            "Request documents (read only with `read_request_document`; "
-            "they are not on the filesystem):"
-        )
-        lines.extend(f"- {path}" for path in request_documents)
-    if resources:
-        if lines:
-            lines.append("")
-        lines.append("Graph resources (read with `read_file`):")
-        lines.extend(f"- /resources/{path}" for path in resources)
-    if not lines:
+    paths = [*request_documents, *resources]
+    if not paths:
         return None
+    lines = [
+        "Documents (read only with `read_request_document`; "
+        "they are not on the filesystem):",
+        *(f"- {path}" for path in paths),
+    ]
     return "## Available inputs\n\n" + "\n".join(lines)

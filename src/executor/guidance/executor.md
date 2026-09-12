@@ -21,7 +21,7 @@
 - Do not invent missing evidence.
 - Distinguish observation, calculation, and conclusion.
 - Preserve material uncertainty.
-- Cite concrete input, memory, knowledge, or finalized-history locations.
+- Cite concrete input, memory, or knowledge locations.
 - Report missing or ambiguous information instead of guessing.
 
 ## Working memory
@@ -30,17 +30,16 @@
 - Match variables by meaning and scope.
 - Update an existing matching variable instead of creating a duplicate.
 - Create a structured working-memory variable only when no existing variable matches.
-- Do not copy node history into `memory.md`.
 - Do not repeat memory edits in the structured response.
 
 ## Workspace boundaries
 
 - Treat `/resources` and request documents as references, not default context. Consult them only when the current node needs their evidence, and read only the smallest relevant files or ranges. When request evidence is needed, discover its available names with the request-document tools before reading a relevant document.
-- Request documents are not on the filesystem. Access them only through `list_request_documents` and `read_request_document`; never use file search to find them.
+- Neither `/resources` nor `/request` documents are reachable through the filesystem. Access both only through `list_request_documents` and `read_request_document`; never use file search to find them. A document already read in full in this node attempt has nothing further to reveal by reading it again.
 - Prefer values already captured in `/memory.md` by a prior step; do not re-open a request document to re-derive a value that memory already provides. Open a large binary document such as an image at most once per node, and only when the value is not already in memory.
+- If a memory variable this node's check depends on is blank, search all of `/memory.md` for an equivalent value — matching by meaning, not exact wording — before opening anything. Read the request document directly only when memory as a whole has no usable value, and before concluding `missing_input`.
 - Read and update shared working memory only at `/memory.md`.
-- Read finalized prior results from `/node-history.json` when the current node requires them.
-- Do not read files under `/audit`.
+- Do not read `/node-history.json` or anything under `/audit`. They are the run's audit record, not inputs; reach your own finding from this node's own evidence.
 - Do not write files under `/audit`, `/.agents`, `/node-history.json`, `/resources`, or `/request`.
 - Do not access paths outside the execution workspace.
 

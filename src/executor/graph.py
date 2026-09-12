@@ -152,19 +152,61 @@ class PolicyGraph:
         return self._overlay.get("graph_guidance", "")
 
     @property
-    def hook_classes(self) -> dict[str, str]:
-        """Return copied human-owned lifecycle hook class references."""
+    def graph_hooks(self) -> dict[str, dict[str, Any]]:
+        """Return copied human-owned pre-run and post-run hook slots."""
 
         if self._overlay is None:
             return {}
         return dict(self._overlay.get("hooks", {}))
 
-    def hook_source_path(self, node_id: str) -> Path:
-        """Return the validated package source path for one hook."""
+    def node_hooks(self, node_id: str) -> dict[str, dict[str, Any]]:
+        """Return copied pre-node and post-node hook slots for a node."""
 
-        reference = self.hook_classes[node_id]
-        path_text = reference.rpartition(":")[0]
-        return self._package_root / Path(*path_text.split("/"))
+        return dict(self._overlay_node(node_id).get("hooks", {}))
+
+    def hook_class(
+        self,
+        phase: str,
+        node_id: str | None = None,
+    ) -> str | None:
+        """Return the class reference configured for one hook slot."""
+
+        slot = self._hook_slot(phase, node_id)
+        return None if slot is None else slot["hook_class"]
+
+    def hook_max_attempts(
+        self,
+        phase: str,
+        node_id: str | None = None,
+    ) -> int | None:
+        """Return one hook slot's required attempt cap, or None if unconfigured."""
+
+        slot = self._hook_slot(phase, node_id)
+        return None if slot is None else slot["max_attempts"]
+
+    def _hook_slot(
+        self,
+        phase: str,
+        node_id: str | None,
+    ) -> dict[str, Any] | None:
+        if node_id is None:
+            return self.graph_hooks.get(phase)
+        return self.node_hooks(node_id).get(phase)
+
+    def hook_source_paths(self) -> tuple[Path, ...]:
+        """Return every validated package path referenced by a hook."""
+
+        if self._overlay is None:
+            return ()
+        references = list(self.graph_hooks.values())
+        for overlay_node in self._overlay["nodes"].values():
+            references.extend(overlay_node.get("hooks", {}).values())
+        paths = {
+            self._package_root
+            / Path(*reference["hook_class"].rpartition(":")[0].split("/"))
+            for reference in references
+        }
+        return tuple(sorted(paths, key=str))
 
     def node(self, node_id: str) -> dict[str, Any]:
         """Return an isolated copy of one graph node."""
@@ -202,6 +244,12 @@ class PolicyGraph:
         overlay_node = self._overlay_node(node_id)
         schema = overlay_node.get("output_schema")
         return copy.deepcopy(schema) if schema else None
+
+    def agent_type(self, node_id: str) -> str | None:
+        """Return the overlay agent_type for a node, or None."""
+
+        overlay_node = self._overlay_node(node_id)
+        return overlay_node.get("agent_type")
 
     def _overlay_node(self, node_id: str) -> dict[str, Any]:
         if self._overlay is None:

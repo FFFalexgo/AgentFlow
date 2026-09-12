@@ -11,7 +11,7 @@ from typing import Any
 
 from langchain_core.tools import BaseTool, tool
 
-from executor.validation import validate_filename
+from executor.validation import validate_relative_path
 
 MAX_DOCUMENT_BYTES = 12_000_000
 MAX_TEXT_CHUNK_BYTES = 64_000
@@ -29,6 +29,12 @@ _TEXT_TYPES = {
 }
 _MEDIA_TYPE = re.compile(r"^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$")
 
+class RecoverableException(ValueError):
+    """Indicates a recoverable error during request processing."""
+
+class NonRecoverableException(ValueError):
+    """Indicates a non-recoverable error during request processing."""
+
 @dataclass(frozen=True, slots=True)
 class RequestDocument:
     """One validated request document with a unique logical filename."""
@@ -38,24 +44,24 @@ class RequestDocument:
     value: bytes | Path
 
     def __post_init__(self) -> None:
-        validate_filename(self.name)
+        validate_relative_path(self.name)
         media_type = self.media_type.strip()
         if len(media_type) > 255 or not _MEDIA_TYPE.fullmatch(media_type):
-            raise ValueError("media_type must be a valid non-empty media type")
+            raise NonRecoverableException("media_type must be a valid non-empty media type")
         object.__setattr__(self, "media_type", media_type.lower())
         if isinstance(self.value, Path):
             if self.value.is_symlink():
-                raise ValueError(
+                raise NonRecoverableException(
                     "Request document paths must not be symbolic links"
                 )
             if not self.value.is_file():
-                raise ValueError(
+                raise NonRecoverableException(
                     f"Request document path is not a file: {self.value}"
                 )
         elif not isinstance(self.value, bytes):
-            raise ValueError("Request document value must be bytes or a Path")
+            raise NonRecoverableException("Request document value must be bytes or a Path")
         if self.size > MAX_DOCUMENT_BYTES:
-            raise ValueError("Request document exceeds the supported size")
+            raise NonRecoverableException("Request document exceeds the supported size")
 
     @property
     def reference(self) -> str:
@@ -103,10 +109,10 @@ class RunRequest:
         object.__setattr__(self, "text", text)
         object.__setattr__(self, "documents", documents)
         if not text and not documents:
-            raise ValueError("A run request requires text or documents")
+            raise NonRecoverableException("A run request requires text or documents")
         names = [document.name.casefold() for document in documents]
         if len(names) != len(set(names)):
-            raise ValueError("Request document names must be unique")
+            raise NonRecoverableException("Request document names must be unique")
 
     def metadata(self) -> dict[str, Any]:
         """Return the sanitized durable request record."""
@@ -132,6 +138,34 @@ def list_request_documents(
     ]
 
 
+def _resolve_document(
+    documents: tuple[RequestDocument, ...],
+    relative_path: str,
+) -> RequestDocument:
+    """Look up one request document by logical path.
+
+    Accepts a path with or without the "files/" prefix reported by
+    list_request_documents.
+    """
+
+    reference = (
+        relative_path
+        if relative_path.startswith("files/")
+        else f"files/{relative_path.lstrip('/')}"
+    )
+    document = None
+    for item in documents:
+        if item.reference == reference:
+            document = item
+            break
+    if document is None:
+        raise RecoverableException(
+            f"Unknown request document: {relative_path!r}. "
+            "Call list_request_documents to see valid paths."
+        )
+    return document
+
+
 def read_request_document(
     documents: tuple[RequestDocument, ...],
     relative_path: str,
@@ -140,24 +174,13 @@ def read_request_document(
 ) -> bytes:
     """Read a bounded byte range of one request document by logical path.
 
-    Accepts a path with or without the "files/" prefix reported by
-    list_request_documents. Shared by ExecutionWorkspace.read_request_document()
-    (plain bytes) and the read_request_document tool, which layers its own
-    media-type branching, base64 encoding, and read-count cap on top of the
-    bytes this function returns.
+    Shared by ExecutionWorkspace.read_request_document() (plain bytes) and
+    the read_request_document tool, which layers its own media-type
+    branching, base64 encoding, and read-count cap on top of the bytes this
+    function returns.
     """
 
-    reference = (
-        relative_path
-        if relative_path.startswith("files/")
-        else f"files/{relative_path.lstrip('/')}"
-    )
-    document = next(
-        (item for item in documents if item.reference == reference),
-        None,
-    )
-    if document is None:
-        raise ValueError(f"Unknown request document: {relative_path}")
+    document = _resolve_document(documents, relative_path)
     return document.read(offset, limit)
 
 
@@ -171,10 +194,10 @@ def _tool_error_boundary(func: Callable[..., Any]) -> Callable[..., Any]:
     """
 
     @functools.wraps(func)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
+    def wrapper(*args, **kwargs):
         try:
             return func(*args, **kwargs)
-        except ValueError as error:
+        except RecoverableException as error:
             return f"ERROR: {error}"
 
     return wrapper
@@ -223,42 +246,31 @@ def request_document_tools(
         """Read bounded text or open one image/document by logical path."""
 
         if offset < 0 or offset > MAX_DOCUMENT_BYTES:
-            raise ValueError(
+            raise RecoverableException(
                 "offset is outside the supported range. it must be "
                 "between 0 and MAX_DOCUMENT_BYTES"
             )
         if limit < 1 or limit > MAX_TEXT_CHUNK_BYTES:
-            raise ValueError(
+            raise RecoverableException(
                 f"limit must be between 1 and {MAX_TEXT_CHUNK_BYTES} bytes"
             )
-        reference = (
-            relative_path
-            if relative_path.startswith("files/")
-            else f"files/{relative_path.lstrip('/')}"
-        )
-        document = next(
-            (item for item in documents if item.reference == reference),
-            None,
-        )
-        if document is None:
-            raise ValueError(
-                f"Unknown request document: {relative_path!r}. "
-                "Call list_request_documents to see valid paths."
-            )
+        document = _resolve_document(documents, relative_path)
+        reference = document.reference
 
         is_image = document.media_type.startswith("image/")
         is_document = document.media_type in _DOCUMENT_TYPES
 
+        _document_read_capped(
+            reference,
+            node_reads,
+            session_counter,
+            max_per_node,
+            max_per_session,
+        )
+
         if is_image or is_document:
-            _document_read_capped(
-                reference,
-                node_reads,
-                session_counter,
-                max_per_node,
-                max_per_session,
-            )
             
-            data = read_request_document(documents, relative_path)
+            data = read_request_document(documents, reference)
             encoded = base64.b64encode(data).decode("ascii")
 
             if is_image:
@@ -282,15 +294,8 @@ def request_document_tools(
                     }
             ]
         else:
-            _document_read_capped(
-                reference,
-                node_reads,
-                session_counter,
-                max_per_node,
-                max_per_session,
-            )
 
-            data = read_request_document(documents, relative_path, offset, limit)
+            data = read_request_document(documents, reference, offset, limit)
 
             if (
                 document.media_type.startswith("text/")
@@ -301,7 +306,7 @@ def request_document_tools(
                 try:
                     text = data.decode("utf-8")
                 except UnicodeDecodeError as error:
-                    raise ValueError(
+                    raise NonRecoverableException(
                         f"Unsupported request document type: {document.media_type}"
                     ) from error
             end = offset + len(data)
@@ -333,14 +338,14 @@ def _document_read_capped(
     node_count = node_reads.get(reference, 0)
     session_count = session_reads.get(reference, 0)
     if max_per_node is not None and node_count >= max_per_node:
-        raise ValueError(
+        raise RecoverableException(
             f"{reference} was already provided above {node_count} time(s) in "
             "this node; reuse that content instead of re-reading. If the value "
             "you need is still not present in the material already provided, "
             "stop reading and follow the Response rules in your instructions."
         )
     if max_per_session is not None and session_count >= max_per_session:
-        raise ValueError(
+        raise RecoverableException(
             f"{reference} was already provided earlier in this run "
             f"{session_count} time(s); reuse that content instead of "
             "re-reading. If the value you need is still not present in the "

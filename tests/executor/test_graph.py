@@ -8,7 +8,7 @@ from executor.graph import PolicyGraph
 from executor.validation import ValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
+POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
 
 
 def test_policy_graph_exposes_identity_and_isolated_nodes() -> None:
@@ -17,10 +17,10 @@ def test_policy_graph_exposes_identity_and_isolated_nodes() -> None:
     assert graph.graph_id == "dlmlfraud_124_paystub"
     assert graph.graph_version == "1.0.0"
     assert graph.graph_hash.startswith("sha256:")
-    assert graph.entry_nodes == ("check_current_base_pay",)
-    node = graph.node("check_current_base_pay")
+    assert graph.entry_nodes == ("base_pay_check",)
+    node = graph.node("base_pay_check")
     node["prompt"] = "Changed"
-    assert graph.node("check_current_base_pay")["prompt"] != "Changed"
+    assert graph.node("base_pay_check")["prompt"] != "Changed"
 
 
 def test_policy_graph_retains_source_path() -> None:
@@ -81,13 +81,12 @@ def test_policy_graph_rejects_non_directory_skills_path(
 def test_policy_graph_accepts_missing_empty_and_nested_resources(
     tmp_path: Path,
 ) -> None:
-    package_root = shutil.copytree(
-        POLICY_PACKAGE,
-        tmp_path / "policy-package",
-        ignore=shutil.ignore_patterns("resources"),
-    )
-    assert PolicyGraph.load(package_root).resources_directory is None
+    package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    # Remove resources if it exists to test the missing case
     resources = package_root / "resources"
+    if resources.exists():
+        shutil.rmtree(resources)
+    assert PolicyGraph.load(package_root).resources_directory is None
     resources.mkdir()
     assert PolicyGraph.load(package_root).resources_directory == resources
     nested = resources / "tables" / "limits.csv"
@@ -97,11 +96,11 @@ def test_policy_graph_accepts_missing_empty_and_nested_resources(
 
 
 def test_policy_graph_rejects_non_directory_resources(tmp_path: Path) -> None:
-    package_root = shutil.copytree(
-        POLICY_PACKAGE,
-        tmp_path / "policy-package",
-        ignore=shutil.ignore_patterns("resources"),
-    )
-    (package_root / "resources").write_text("invalid\n", encoding="utf-8")
+    package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    resources = package_root / "resources"
+    # Remove the existing resources directory and replace it with a file
+    if resources.is_dir():
+        shutil.rmtree(resources)
+    resources.write_text("invalid\n", encoding="utf-8")
     with pytest.raises(ValueError, match="resources must be a real directory"):
         PolicyGraph.load(package_root)

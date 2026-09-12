@@ -38,7 +38,7 @@ Every attempt produces its own immutable entry. A later retry never replaces or 
 | Key | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `history_metadata` | object | yes | Pins the history to one execution and one exact graph |
-| `hook_entries` | array | no | Stores finalized pre-run and post-run hook attempts |
+| `hook_entries` | array | no | Stores finalized graph-hook and node-hook attempts |
 | `entries` | array | yes | Stores finalized node attempts in append order |
 | `execution_graph_summary` | object | no | Aggregate statistics across the entire execution (written at finalize) |
 
@@ -59,9 +59,11 @@ The graph identity and hash allow every history entry to be checked against the 
 
 ## Lifecycle hook entries
 
-`hook_entries` stores node-like attempts for the reserved `pre_run` and `post_run` lifecycle IDs. Each entry records `node_id`, the configured `hook_class`, attempt number, status, timestamps, a `HookResult` or null, optional agent and usage records, errors, and a `trajectory` containing the full LLM conversation trace.
+`hook_entries` stores node-like attempts for the four hook phases `pre_run`, `post_run`, `pre_node`, and `post_node`. Each entry records `phase`, `node_id`, `node_attempt`, the configured `hook_class`, attempt number, status, timestamps, a `HookResult` or null, optional agent and usage records, errors, and a `trajectory` containing the full LLM conversation trace.
 
-Hook entries do not contain graph category or routing fields because lifecycle hooks are declared by the human-owned overlay and do not participate in graph topology. Attempts for each lifecycle ID are contiguous from one and stop after the first completed attempt.
+`node_id` names the target graph node for `pre_node` and `post_node` entries and is null for graph hooks. `node_attempt` binds a `post_node` entry to the completed node attempt it reviewed and is null for graph hooks and `pre_node` entries.
+
+Hook entries do not contain graph category or routing fields because hooks are declared by the human-owned overlay and do not participate in graph topology. A hook slot is identified by `(phase, node_id)`; attempts within a slot are contiguous from one and stop after the first completed attempt.
 
 ## Append-only entries
 
@@ -172,7 +174,7 @@ The one exception: `entry.usage.call_latency_ms` is unique to the entry-level ag
 | Key | Meaning | Presence |
 | --- | --- | --- |
 | `total_nodes` | Total node entries including retries | always |
-| `total_hooks` | Total hook entries (pre_run, post_run) | always |
+| `total_hooks` | Total hook entries (all phases) | always |
 | `total_elapsed_ms` | Wall-clock from earliest start to latest completion | always |
 | `nodes_by_status` | Breakdown: completed/failed/blocked/needs_review (nodes only) | always |
 | `total_usage` | Aggregate token usage and latency for the entire execution | only when usage tracking enabled |

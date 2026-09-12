@@ -16,7 +16,7 @@ from visualization.server import (
     create_server,
 )
 
-PACKAGE_PATH = "fixtures/paystub/package"
+PACKAGE_PATH = "fixtures/partial_paystub_check/package"
 
 
 @pytest.fixture(autouse=True)
@@ -69,7 +69,7 @@ def test_load_graph_returns_validated_graph_and_overlay_layers() -> None:
     document = state.load_graph(PACKAGE_PATH)
 
     assert document["graph_metadata"]["graph_id"] == (
-        "dlmlfraud_124_paystub"
+        "partial_paystub_check"
     )
     assert document["package"]["path"] == PACKAGE_PATH
     assert document["package"]["has_overlay"] is True
@@ -77,7 +77,10 @@ def test_load_graph_returns_validated_graph_and_overlay_layers() -> None:
         "EI.csv"
     ]
     assert document["overlay"]["hooks"] == {
-        "pre_run": "hooks/paystub_ingest.py:PreRunHook"
+        "pre_run": {
+            "hook_class": "hooks/paystub_ingest.py:PreRunHook",
+            "max_attempts": 3,
+        }
     }
 
 
@@ -332,12 +335,12 @@ def test_live_execution_uses_session_model_selection(
     assert isinstance(configured["checkpointer"], InMemorySaver)
     assert set(coordinator_arguments) == {
         "workspace",
-        "executor",
-        "hook",
+        "node_executor",
+        "hook_executor",
     }
     assert coordinator_arguments["workspace"] is configured["workspace"]
-    assert isinstance(coordinator_arguments["executor"], FakeExecutor)
-    assert coordinator_arguments["hook"].model_id == (
+    assert isinstance(coordinator_arguments["node_executor"], FakeExecutor)
+    assert coordinator_arguments["hook_executor"].model_id == (
         "global.anthropic.claude-sonnet-5"
     )
     assert state.execution_snapshot()["status"] == "completed"

@@ -11,11 +11,11 @@ from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langchain_aws import ChatBedrockConverse
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-import executor.agent.deepagent as deepagent_module
+import executor.agent.deepagent.builder as deepagent_module
 from aws.bedrock import create_bedrock_client
 from aws.settings import load_aws_settings, load_bedrock_model_ids
-from executor.agent.deepagent import NodeExecutor
-from executor.hooks import HookExecutor
+from executor.node_executor import NodeExecutor
+from executor.hook_executor import HookExecutor
 from executor.runtime import ExecutionCoordinator
 from tests.executor.runtime_helpers import create_workspace, node
 
@@ -72,8 +72,8 @@ def test_one_bounded_node_runs_live_through_bedrock(
     started = time.perf_counter()
     status = ExecutionCoordinator(
         workspace=workspace,
-        executor=executor,
-        hook=HookExecutor(
+        node_executor=executor,
+        hook_executor=HookExecutor(
             workspace=workspace,
             model=model,
             model_id=model_id.strip(),

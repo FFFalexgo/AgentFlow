@@ -2,13 +2,12 @@
 
 import copy
 import json
-import os
-import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from executor.utils import atomic_write_text
 from executor.graph import PolicyGraph
 from executor.trajectory import build_execution_summary
 from executor.validation import (
@@ -69,7 +68,7 @@ class HistorySession:
             graph_hash=graph.graph_hash,
             schema_path=schema_path,
         )
-        _atomic_write_json(path, document)
+        atomic_write_text(path, json.dumps(document, indent=2, ensure_ascii=False) + "\n")
         return cls(
             path=path,
             execution_id=execution_id,
@@ -122,13 +121,19 @@ class HistorySession:
     def find_entry(
         self,
         node_id: str,
-        attempt: int,
+        attempt: int | None = None,
+        status: str | None = None,
     ) -> dict[str, Any] | None:
-        """Return one isolated finalized attempt without copying history."""
+        """Return one node's most recent matching attempt without copying history."""
 
-        for entry in self._document["entries"]:
-            if entry["node_id"] == node_id and entry["attempt"] == attempt:
-                return copy.deepcopy(entry)
+        for entry in reversed(self._document["entries"]):
+            if entry["node_id"] != node_id:
+                continue
+            if attempt is not None and entry["attempt"] != attempt:
+                continue
+            if status is not None and entry["status"] != status:
+                continue
+            return copy.deepcopy(entry)
         return None
 
     def append(self, entry: dict[str, Any]) -> None:
@@ -149,7 +154,7 @@ class HistorySession:
             self._document["hook_entries"],
         )
         self._document["execution_graph_summary"] = summary
-        _atomic_write_json(self.path, self._document)
+        atomic_write_text(self.path, json.dumps(self._document, indent=2, ensure_ascii=False) + "\n")
 
     def _append(self, collection: str, entry: dict[str, Any]) -> None:
         self._document[collection].append(copy.deepcopy(entry))
@@ -162,30 +167,7 @@ class HistorySession:
                 graph_hash=self.graph.graph_hash,
                 schema_path=self.schema_path,
             )
-            _atomic_write_json(self.path, self._document)
+            atomic_write_text(self.path, json.dumps(self._document, indent=2, ensure_ascii=False) + "\n")
         except Exception:
             self._document[collection].pop()
             raise
-
-def _atomic_write_json(path: Path, document: dict[str, Any]) -> None:
-    temporary_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary:
-            temporary_path = Path(temporary.name)
-            json.dump(document, temporary, indent=2, ensure_ascii=False)
-            temporary.write("\n")
-            temporary.flush()
-            os.fsync(temporary.fileno())
-        os.replace(temporary_path, path)
-    except Exception:
-        if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
-        raise

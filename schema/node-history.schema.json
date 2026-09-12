@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:node-history-schema:1.1.0",
+  "$id": "urn:node-history-schema:1.2.0",
   "title": "Policy Workflow Execution History",
   "description": "Unified execution record with inlined trajectory data. A single file captures all agent behavior including per-turn messages, tool calls, and token usage.",
   "type": "object",
@@ -57,7 +57,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "1.1.0"
+          "const": "1.2.0"
         },
         "execution_id": {
           "$ref": "#/$defs/NonEmptyString"
@@ -354,7 +354,9 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "phase",
         "node_id",
+        "node_attempt",
         "hook_class",
         "attempt",
         "status",
@@ -365,9 +367,23 @@
         "errors"
       ],
       "properties": {
-        "node_id": {
+        "phase": {
           "type": "string",
-          "enum": ["pre_run", "post_run"]
+          "enum": ["pre_run", "post_run", "pre_node", "post_node"]
+        },
+        "node_id": {
+          "description": "Target graph node for pre_node/post_node hooks; null for graph hooks.",
+          "oneOf": [
+            { "$ref": "#/$defs/Identifier" },
+            { "type": "null" }
+          ]
+        },
+        "node_attempt": {
+          "description": "Node attempt this hook is bound to; null for graph hooks and pre_node hooks.",
+          "oneOf": [
+            { "type": "integer", "minimum": 1 },
+            { "type": "null" }
+          ]
         },
         "hook_class": {
           "$ref": "#/$defs/HookClassReference"

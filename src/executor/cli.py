@@ -119,14 +119,16 @@ def _validate(arguments: argparse.Namespace) -> None:
 
 def _run(arguments: argparse.Namespace) -> None:
     workspace = _load_workspace(arguments)
-    with SqliteSaver.from_conn_string(str(workspace.raw_checkpoints_path)) as checkpointer:
+    conn_string = str(workspace.raw_checkpoints_path)
+    with SqliteSaver.from_conn_string(conn_string) as checkpointer:
         status = _coordinator(workspace, checkpointer).run()
     _print_status("run", workspace, status)
 
 
 def _resume(arguments: argparse.Namespace) -> None:
     workspace = _load_workspace(arguments)
-    with SqliteSaver.from_conn_string(str(workspace.raw_checkpoints_path)) as checkpointer:
+    conn_string = str(workspace.raw_checkpoints_path)
+    with SqliteSaver.from_conn_string(conn_string) as checkpointer:
         status = _coordinator(workspace, checkpointer).resume()
     _print_status("resume", workspace, status)
 
@@ -209,7 +211,9 @@ def _load_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
         graph=PolicyGraph.load(arguments.policy_package),
     )
 
-def _coordinator(workspace: ExecutionWorkspace, checkpointer: SqliteSaver) -> ExecutionCoordinator:
+def _coordinator(
+    workspace: ExecutionWorkspace, checkpointer: SqliteSaver
+) -> ExecutionCoordinator:
     model_id = _executor_model_id()
     hook_model_id = _hook_model_id(model_id)
     tracking = load_tracking_settings()

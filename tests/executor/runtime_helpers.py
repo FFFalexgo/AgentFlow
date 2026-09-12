@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from executor.graph import PolicyGraph
-from executor.hooks import HookExecutor
+from executor.hook_executor import HookExecutor
 from executor.request import RunRequest
 from executor.runtime import ExecutionCoordinator
 from executor.validation import canonical_graph_hash
@@ -60,6 +60,7 @@ def create_workspace(
     nodes: dict[str, dict[str, Any]],
     entries: list[str],
     hook_classes: dict[str, str] | None = None,
+    node_hook_classes: dict[str, dict[str, str]] | None = None,
     hook_module: str | None = None,
     skill_names: Sequence[str] = (),
 ) -> tuple[ExecutionWorkspace, Path]:
@@ -93,13 +94,28 @@ def create_workspace(
         "# Memory\n\nExecution ID: <execution_id>\n",
         encoding="utf-8",
     )
-    if hook_classes is not None:
+    if hook_classes is not None or node_hook_classes is not None:
         hooks_directory = package / "hooks"
         hooks_directory.mkdir()
         (hooks_directory / "runtime_hooks.py").write_text(
             hook_module or "",
             encoding="utf-8",
         )
+        # Convert hook class strings to HookConfig objects.
+        hooks_config = {
+            phase: {"hook_class": cls_ref, "max_attempts": 3}
+            for phase, cls_ref in (hook_classes or {}).items()
+        }
+        # Convert node hook class strings to HookConfig objects.
+        nodes_config = {
+            node_id: {
+                "hooks": {
+                    phase: {"hook_class": cls_ref, "max_attempts": 3}
+                    for phase, cls_ref in phases.items()
+                }
+            }
+            for node_id, phases in (node_hook_classes or {}).items()
+        }
         overlay = {
             "overlay_metadata": {
                 "overlay_id": "runtime_test_overlay",
@@ -109,8 +125,8 @@ def create_workspace(
                     "graph_hash": canonical_graph_hash(graph_document),
                 },
             },
-            "hooks": hook_classes,
-            "nodes": {},
+            "hooks": hooks_config,
+            "nodes": nodes_config,
         }
         (package / "overlay.json").write_text(
             json.dumps(overlay, indent=2) + "\n",
@@ -190,6 +206,6 @@ def coordinator(
     )
     return ExecutionCoordinator(
         workspace=workspace,
-        executor=executor,  # type: ignore[arg-type]
-        hook=HookExecutor(workspace=workspace),
+        node_executor=executor,  # type: ignore[arg-type]
+        hook_executor=HookExecutor(workspace=workspace),
     )

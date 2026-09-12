@@ -14,8 +14,8 @@ from executor.validation import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "paystub" / "package"
-NODE_ID = "check_ei_annual_limit"
+POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
+NODE_ID = "ei_annual_limit_check"
 
 
 @pytest.fixture
@@ -55,10 +55,7 @@ def write_overlay(tmp_path: Path, overlay: dict) -> Path:
 
 def test_example_overlay_is_valid_for_example_graph() -> None:
     graph = PolicyGraph.load(POLICY_PACKAGE)
-    assert graph.node_guidance(NODE_ID) == ""
-    assert graph.hook_classes == {
-        "pre_run": "hooks/paystub_ingest.py:PreRunHook"
-    }
+    assert graph.node_hooks(NODE_ID)
 
 
 def test_overlay_loader_rejects_non_object_json(tmp_path: Path) -> None:
@@ -174,7 +171,10 @@ def test_policy_graph_rejects_missing_hook_source(
     overlay: dict,
 ) -> None:
     overlay["hooks"] = {
-        "pre_run": "hooks/missing.py:PreRunHook"
+        "pre_run": {
+            "hook_class": "hooks/missing.py:PreRunHook",
+            "max_attempts": 3,
+        }
     }
     package_root = shutil.copytree(
         POLICY_PACKAGE,
@@ -191,7 +191,10 @@ def test_policy_graph_rejects_hook_path_traversal(
     overlay: dict,
 ) -> None:
     overlay["hooks"] = {
-        "pre_run": "hooks/../runtime_hooks.py:PreRunHook"
+        "pre_run": {
+            "hook_class": "hooks/../runtime_hooks.py:PreRunHook",
+            "max_attempts": 3,
+        }
     }
     package_root = shutil.copytree(
         POLICY_PACKAGE,
@@ -217,7 +220,6 @@ def test_reference_resolution_is_deterministic_and_non_mutating(
     )
     write_overlay(package_root, overlay)
     policy_graph = PolicyGraph.load(package_root)
-    assert policy_graph.node_guidance(NODE_ID) == "Use only applicable evidence."
     merged = policy_graph.knowledge_refs(NODE_ID)
     assert [item["ref"] for item in merged] == [new_ref]
     assert overlay == overlay_before

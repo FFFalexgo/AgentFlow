@@ -1,6 +1,7 @@
 """Execution workspace aggregate and lifecycle."""
 
 import json
+import mimetypes
 import re
 import shutil
 from dataclasses import dataclass, field
@@ -151,6 +152,28 @@ class ExecutionWorkspace:
             stream.seek(offset)
             return stream.read(limit)
 
+    def resource_documents(self) -> tuple[RequestDocument, ...]:
+        """Return graph resources as documents for the agent-facing tools.
+
+        Resources are read-only reference data (e.g. CRA rate tables) copied
+        into the workspace from the policy package. Modeling them as
+        RequestDocument lets node agents read them through the same bounded
+        read_request_document tool used for uploaded evidence, with the same
+        per-node/session re-read caps, instead of an unbounded filesystem
+        read.
+        """
+
+        return tuple(
+            RequestDocument(
+                name=item["path"],
+                media_type=(
+                    mimetypes.guess_type(item["path"])[0] or "text/plain"
+                ),
+                value=self.resources_directory / item["path"],
+            )
+            for item in self.list_resources()
+        )
+
     def require_request_documents(self) -> None:
         """Fail when ephemeral request documents are unavailable."""
 
@@ -256,11 +279,7 @@ class ExecutionWorkspace:
                     graph.overlay_path,
                     audit_directory / "source-overlay.json",
                 )
-            hook_sources = {
-                graph.hook_source_path(node_id)
-                for node_id in graph.hook_classes
-            }
-            for source in sorted(hook_sources, key=str):
+            for source in graph.hook_source_paths():
                 relative = source.relative_to(graph.package_root)
                 destination = audit_directory / relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
@@ -488,10 +507,10 @@ def _load_request_documents(
         for item in record["documents"]:
             source_path = item.get("source_path")
             if source_path is None:
-                raise WorkspaceError(
-                    f"Non-retained request document '{item['name']}' has no "
-                    "source_path and no supplied request was provided"
-                )
+                # No path to reconstruct from (e.g. an in-memory byte
+                # upload); defer to require_request_documents() so access
+                # fails lazily and prompts a resupply.
+                continue
             path = Path(source_path)
             if not path.is_file():
                 raise WorkspaceError(

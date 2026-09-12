@@ -64,9 +64,12 @@ export type OverlayNode = {
   guidance?: string
   knowledge_refs?: Array<Record<string, string>>
   skills?: Array<Record<string, unknown> | string>
+  hooks?: Partial<Record<NodeHookPhase, string>>
 }
 
 export type HookPhase = "pre_run" | "post_run"
+
+export type NodeHookPhase = "pre_node" | "post_node"
 
 export type GraphDocument = {
   graph_metadata: {
@@ -125,7 +128,9 @@ export type HistoryEntry = {
 }
 
 export type HookHistoryEntry = {
-  node_id: HookPhase
+  phase: HookPhase | NodeHookPhase
+  node_id: string | null
+  node_attempt: number | null
   hook_class: string
   attempt: number
   status: string
@@ -155,7 +160,7 @@ export type ExecutionSnapshot = {
   execution_id: string | null
   status: string
   current_node_id: string | null
-  current_hook_id: HookPhase | null
+  current_hook_id: string | null
   history: HistoryEntry[]
   hook_history: HookHistoryEntry[]
   usage: Usage | null

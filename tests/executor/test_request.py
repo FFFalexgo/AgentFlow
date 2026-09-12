@@ -55,13 +55,13 @@ def test_request_document_tools_list_and_read_upload_and_path(
     ]
     assert read_document.invoke({"relative_path": "files/case.json"}) == (
         '{"status": "ok"}\n\n'
-        "[Read bytes 0-16 of 16 total (offset=0, limit=64000). "
-        "Call again with offset=16 to continue if more content is needed.]"
+        "[Read bytes 0-16 of 16 total (offset=0, limit=64000). Call again "
+        "with offset=16 to continue if more content is needed.]"
     )
     assert read_document.invoke({"relative_path": "files/notes.txt"}) == (
         "path evidence\n\n"
-        "[Read bytes 0-13 of 13 total (offset=0, limit=64000). "
-        "Call again with offset=13 to continue if more content is needed.]"
+        "[Read bytes 0-13 of 13 total (offset=0, limit=64000). Call again "
+        "with offset=13 to continue if more content is needed.]"
     )
     assert read_document.invoke(
         {
@@ -71,8 +71,8 @@ def test_request_document_tools_list_and_read_upload_and_path(
         }
     ) == (
         "evidence\n\n"
-        "[Read bytes 5-13 of 13 total (offset=5, limit=8). "
-        "Call again with offset=13 to continue if more content is needed.]"
+        "[Read bytes 5-13 of 13 total (offset=5, limit=8). Call again "
+        "with offset=13 to continue if more content is needed.]"
     )
 
 
@@ -160,7 +160,6 @@ def test_reads_are_uncapped_by_default() -> None:
     [
         "../case.txt",
         r"..\case.txt",
-        "folder/case.txt",
         r"folder\case.txt",
         "/case.txt",
         r"C:\case.txt",
@@ -169,7 +168,7 @@ def test_reads_are_uncapped_by_default() -> None:
 def test_request_document_name_must_be_one_portable_filename(
     name: str,
 ) -> None:
-    with pytest.raises(ValueError, match="Unsafe filename"):
+    with pytest.raises(ValueError, match="Unsafe relative path"):
         RequestDocument(
             name=name,
             media_type="text/plain",
