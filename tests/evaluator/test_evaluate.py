@@ -6,6 +6,7 @@ import pytest
 from evaluator import (
     AgentReport,
     AgentRequest,
+    Benchmark,
     BenchmarkResult,
     EvaluatorTool,
     PreparedCase,
@@ -24,40 +25,26 @@ def run_eval(provider, agent):
 
 
 class FakePreparedCase(PreparedCase):
-    """A small stateful prepared case with observable lifecycle."""
+    """Expose visible inputs and record scoring and cleanup."""
 
-    def __init__(self, case_run_id: str, *, score: float = 1.0):
-        self.task_id = case_run_id
-        self.state = {"calls": 0}
-        tools = [
-            EvaluatorTool(
-                name="ping",
-                description="record one call",
-                func=self._ping,
-            )
-        ]
-        super().__init__(tools, text=f"do {case_run_id}")
-        self._score = score
+    def __init__(self, task_id: str):
+        self.task_id = task_id
+        super().__init__(
+            [EvaluatorTool(name="ping", description="Ping.", func=lambda: "pong")],
+            text=f"do {task_id}",
+        )
         self.closed = False
         self.evaluated_report: AgentReport | None = None
 
-    def _ping(self) -> str:
-        self.state["calls"] += 1
-        return "pong"
-
     def evaluate(self, report: AgentReport) -> BenchmarkResult:
         self.evaluated_report = report
-        return BenchmarkResult(
-            execution_id=report.execution_id,
-            score=self._score,
-            score_components={"env": self._score},
-        )
+        return BenchmarkResult(execution_id=report.execution_id, score=1.0)
 
     def close(self) -> None:
         self.closed = True
 
 
-class FakeProvider:
+class FakeProvider(Benchmark):
     def __init__(self, prepared_cases: list[FakePreparedCase]):
         self._prepared = prepared_cases
 
@@ -86,39 +73,148 @@ class FakeAgent:
         )
 
 
-def test_successful_execution_and_correlation(tmp_path):
-    prepared = [FakePreparedCase("c0"), FakePreparedCase("c1")]
-    agent = FakeAgent()
-    run = run_eval(FakeProvider(prepared), agent)
+@pytest.mark.parametrize("failure", [
+    "none", "preparation", "opening", "agent", "returned_failure", "evaluation",
+    "finalization", "cleanup", "agent_and_finalization", "agent_and_cleanup",
+])
+def test_shared_lifecycle_preserves_generic_identity_and_finalizes_once(failure, tmp_path):
+    events = []
+    failed_report = AgentReport(
+        execution_id="pending", status="failed",
+        history=({"type": "human", "data": {"content": "Partial conversation"}},),
+        diagnostics={"phase": "agent", "exception_type": "RuntimeError"},
+    )
+    identities = [{"suite": "synthetic", "example": str(i), "labels": {"source": "original"}} for i in range(2)]
 
-    assert [r.execution_id for r in run.agent_reports] == agent.seen_case_ids
-    assert all(not hasattr(case, "request") for case in prepared)
-    assert list(tmp_path.iterdir()) == []
-    assert [r.native_ids["task_id"] for r in run.benchmark_results] == ["c0", "c1"]
-    for report, result in zip(run.agent_reports, run.benchmark_results):
+    class Case(FakePreparedCase):
+        def open(self):
+            events.append((self.task_id, "open"))
+            self.text = "Opened " + self.task_id
+            if self.task_id == "c0" and failure == "opening":
+                raise RuntimeError("private opening details")
+
+        def evaluate(self, report):
+            if self.task_id == "c0" and failure == "evaluation":
+                raise RuntimeError("private scoring details")
+            return super().evaluate(report)
+
+        def close(self):
+            events.append((self.task_id, "close"))
+            super().close()
+            if self.task_id == "c0" and failure in {"cleanup", "agent_and_cleanup"}:
+                raise RuntimeError("private cleanup details")
+
+    class Provider(FakeProvider):
+        def native_ids(self, case):
+            return identities[case]
+
+        def prepare_case(self, case):
+            identities[case]["labels"]["source"] = "changed during preparation"
+            if case == 0 and failure == "preparation":
+                raise RuntimeError("private preparation details")
+            return super().prepare_case(case)
+
+        def finalize_result(self, case, prepared, result):
+            events.append((f"c{case}", "finalize"))
+            assert result.native_ids["labels"] == {"source": "original"}
+            assert prepared is None or not prepared.closed
+            if case == 0 and failure in {"finalization", "agent_and_finalization"}:
+                raise RuntimeError("private finalization details")
+            return result.model_copy(update={"diagnostics": {**result.diagnostics, "state_available": prepared is not None}})
+
+    class Agent(FakeAgent):
+        async def run(self, request, tools):
+            assert request.text == "Opened " + request.task_id
+            if request.task_id == "c0":
+                if failure in {"agent", "agent_and_finalization", "agent_and_cleanup"}:
+                    raise RuntimeError("private agent details")
+                if failure == "returned_failure":
+                    return failed_report.model_copy(update={"execution_id": request.execution_id})
+            return await super().run(request, tools)
+
+    cases = [Case("c0"), Case("c1")]
+    run = run_eval(Provider(cases), Agent())
+    assert len(run.agent_reports) == len(run.benchmark_results) == 2
+    for i, (report, result) in enumerate(zip(run.agent_reports, run.benchmark_results)):
         assert report.execution_id == result.execution_id
-        assert report.status == "completed"
-        assert result.score == 1.0
-    assert all(case.closed for case in prepared)
+        assert result.native_ids == {"task_id": f"c{i}", "suite": "synthetic", "example": str(i), "labels": {"source": "original"}}
+        assert events.count((f"c{i}", "finalize")) == 1
+        assert events.count((f"c{i}", "close")) == (0 if i == 0 and failure == "preparation" else 1)
+    first = run.benchmark_results[0]
+    phase = "preparation" if failure == "opening" else "agent" if failure.startswith("agent") or failure == "returned_failure" else failure
+    primary_failure = phase in {"preparation", "agent", "evaluation"}
+    assert first.score == (0 if primary_failure else 1)
+    assert run.agent_reports[0].status == ("failed" if phase in {"preparation", "agent"} else "completed")
+    assert first.terminal_reason == (phase + "_error" if primary_failure else "")
+    for secondary in ("finalization", "cleanup"):
+        if secondary in failure:
+            assert first.diagnostics[secondary + "_error"] == {"exception_type": "RuntimeError"}
+    assert "private" not in run.model_dump_json()
+    assert run.benchmark_results[1].score == 1
+    assert cases[1].evaluated_report is run.agent_reports[1]
+    if failure == "returned_failure":
+        assert cases[0].evaluated_report is None
+        assert run.agent_reports[0].history == failed_report.history
+        assert run.agent_reports[0].diagnostics == failed_report.diagnostics
+        assert first.diagnostics["exception_type"] == "RuntimeError"
+    assert list(tmp_path.iterdir()) == []
 
 
-def test_deterministic_ordering():
-    prepared = [FakePreparedCase(f"c{i}") for i in range(5)]
-    run = run_eval(FakeProvider(prepared), FakeAgent())
-    assert [r.native_ids["task_id"] for r in run.benchmark_results] == [f"c{i}" for i in range(5)]
+@pytest.mark.parametrize("where", ["scoring", "finalization", "nested_finalization"])
+def test_native_identity_conflicts_cannot_replace_captured_values(where):
+    class Case(FakePreparedCase):
+        def evaluate(self, report):
+            result = super().evaluate(report)
+            return result.model_copy(update={"native_ids": {"example": "wrong"}}) if where == "scoring" else result
+
+    class Provider(FakeProvider):
+        def native_ids(self, case):
+            return {"example": "original", "labels": {"source": "original"}}
+
+        def finalize_result(self, case, prepared, result):
+            if where == "nested_finalization":
+                result.native_ids["labels"]["source"] = "changed"
+            return result.model_copy(update={"native_ids": {"example": "wrong"}}) if where == "finalization" else result
+
+    run = run_eval(Provider([Case("c0")]), FakeAgent())
+    result = run.benchmark_results[0]
+    assert result.native_ids["example"] == "original"
+    assert result.native_ids["labels"] == {"source": "original"}
+    if where == "scoring":
+        assert result.terminal_reason == "evaluation_error"
+    else:
+        assert result.diagnostics["finalization_error"] == {"exception_type": "ValueError"}
 
 
-def test_repeated_cases_get_fresh_state():
-    prepared = [FakePreparedCase("rep"), FakePreparedCase("rep")]
-    run = run_eval(FakeProvider(prepared), FakeAgent())
-    assert prepared[0] is not prepared[1]
-    assert prepared[0].state == {"calls": 0}
-    assert prepared[1].state == {"calls": 0}
-    assert len({r.execution_id for r in run.agent_reports}) == 2
-    assert [result.native_ids["task_id"] for result in run.benchmark_results] == ["rep", "rep"]
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+@pytest.mark.parametrize("phase", ["opening", "finalization"])
+def test_interruption_closes_once_and_retains_secondary_diagnostic(cleanup_fails, phase):
+    closed = []
+    cancellation = asyncio.CancelledError()
+
+    class Case(FakePreparedCase):
+        def open(self):
+            if phase == "opening":
+                raise cancellation
+
+        def close(self):
+            closed.append(self)
+            if cleanup_fails:
+                raise RuntimeError("cleanup failed")
+
+    class Provider(FakeProvider):
+        def finalize_result(self, case, prepared, result):
+            raise cancellation
+
+    case = Case("c0")
+    with pytest.raises(asyncio.CancelledError) as caught:
+        run_eval(Provider([case]), FakeAgent())
+    assert caught.value is cancellation
+    assert getattr(caught.value, "__notes__", []) == (["cleanup_error: RuntimeError"] if cleanup_fails else [])
+    assert closed == [case]
 
 
-def test_concurrent_evaluations_use_uuid_suffixes_without_directories(tmp_path, monkeypatch):
+def test_execution_ids_are_unique_without_creating_directories(tmp_path, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from datetime import datetime, timezone
     from importlib import import_module
@@ -142,129 +238,13 @@ def test_concurrent_evaluations_use_uuid_suffixes_without_directories(tmp_path, 
     identities = {run.agent_reports[0].execution_id for run in runs}
     assert len(identities) == 8
     assert all(re.fullmatch(r"exec_20260909143012_[0-9a-f]{4}", identity) for identity in identities)
-    assert list(tmp_path.iterdir()) == []
-
-
-def test_duplicate_uuid_fragments_are_retried_within_evaluation(monkeypatch, tmp_path):
-    from datetime import datetime, timezone
-    from importlib import import_module
-    from uuid import UUID
-
-    evaluate_module = import_module("evaluator.evaluate")
-
-    class FrozenClock:
-        @classmethod
-        def now(cls, tz):
-            return datetime(2026, 9, 9, 14, 30, 12, tzinfo=timezone.utc)
 
     fragments = iter(["abcd", "abcd", "ef01"])
-    monkeypatch.setattr(evaluate_module, "datetime", FrozenClock)
     monkeypatch.setattr(evaluate_module, "uuid4", lambda: UUID(next(fragments) + "0" * 28))
-    run = run_eval(FakeProvider([FakePreparedCase("task"), FakePreparedCase("task")]), FakeAgent())
-    assert [report.execution_id for report in run.agent_reports] == ["exec_20260909143012_abcd", "exec_20260909143012_ef01"]
-    assert all(report.status == "completed" for report in run.agent_reports)
+    repeated = run_eval(FakeProvider([FakePreparedCase("task"), FakePreparedCase("task")]), FakeAgent())
+    assert [report.execution_id for report in repeated.agent_reports] == ["exec_20260909143012_abcd", "exec_20260909143012_ef01"]
+    assert [result.native_ids["task_id"] for result in repeated.benchmark_results] == ["task", "task"]
     assert list(tmp_path.iterdir()) == []
-
-
-class RaisingPrepareProvider:
-    def cases(self):
-        return [0, 1, 2]
-
-    def task_id(self, case):
-        return f"source-row-{case}"
-
-    def prepare_case(self, case):
-        raise RuntimeError("prepare boom")
-
-
-def test_preparation_failure_recorded(tmp_path):
-    run = run_eval(RaisingPrepareProvider(), FakeAgent())
-    expected_ids = [report.execution_id for report in run.agent_reports]
-    assert all(identity.startswith("exec_") for identity in expected_ids)
-    assert [result.native_ids["task_id"] for result in run.benchmark_results] == [f"source-row-{index}" for index in range(3)]
-    assert [result.execution_id for result in run.benchmark_results] == expected_ids
-    assert [report.execution_id for report in run.agent_reports] == expected_ids
-    for result in run.benchmark_results:
-        assert result.score == 0.0
-        assert result.terminal_reason == "preparation_error"
-    for report in run.agent_reports:
-        assert report.diagnostics["phase"] == "preparation"
-    assert list(tmp_path.iterdir()) == []
-
-
-class RaisingAgent:
-    async def run(self, request, tools):
-        raise RuntimeError("agent boom")
-
-
-def test_agent_failure_recorded_and_case_closed():
-    prepared = [FakePreparedCase("c0")]
-    run = run_eval(FakeProvider(prepared), RaisingAgent())
-    assert run.benchmark_results[0].terminal_reason == "agent_error"
-    assert run.agent_reports[0].status == "failed"
-    assert prepared[0].closed is True
-
-
-def test_returned_failure_preserves_report_skips_scoring_and_continues():
-    failed = AgentReport(
-        execution_id="c0",
-        status="failed",
-        history=({"type": "human", "data": {"content": "Partial conversation"}},),
-        diagnostics={"phase": "agent", "error": "RuntimeError: model unavailable"},
-    )
-
-    class ReportingAgent(FakeAgent):
-        async def run(self, request, tools):
-            if request.task_id == "c0":
-                return failed.model_copy(update={"execution_id": request.execution_id})
-            return await super().run(request, tools)
-
-    prepared = [FakePreparedCase("c0"), FakePreparedCase("c1")]
-    run = run_eval(FakeProvider(prepared), ReportingAgent())
-    assert run.agent_reports[0].history == failed.history
-    assert run.agent_reports[0].execution_id == run.benchmark_results[0].execution_id
-    assert run.benchmark_results[0].score == 0.0
-    assert run.benchmark_results[0].terminal_reason == "agent_error"
-    assert run.benchmark_results[0].diagnostics == failed.diagnostics
-    assert prepared[0].evaluated_report is None
-    assert run.benchmark_results[1].score == 1.0
-    assert prepared[1].evaluated_report is run.agent_reports[1]
-    assert all(case.closed for case in prepared)
-
-
-class EvalRaisingCase(FakePreparedCase):
-    def evaluate(self, report):
-        raise RuntimeError("eval boom")
-
-
-def test_evaluation_failure_recorded():
-    prepared = [EvalRaisingCase("c0")]
-    run = run_eval(FakeProvider(prepared), FakeAgent())
-    assert run.benchmark_results[0].terminal_reason == "evaluation_error"
-    assert prepared[0].closed is True
-
-
-class CleanupRaisingCase(FakePreparedCase):
-    def close(self):
-        raise RuntimeError("close boom")
-
-
-def test_cleanup_failure_preserves_primary_result():
-    prepared = [CleanupRaisingCase("c0")]
-    run = run_eval(FakeProvider(prepared), FakeAgent())
-    result = run.benchmark_results[0]
-    assert result.score == 1.0  # primary success preserved
-    assert "close boom" in result.diagnostics["cleanup_error"]
-
-
-def test_baseline_uses_same_prepared_path():
-    prepared_a = [FakePreparedCase("c0")]
-    prepared_b = [FakePreparedCase("c0")]
-    run_a = run_eval(FakeProvider(prepared_a), FakeAgent())
-    run_b = run_eval(FakeProvider(prepared_b), FakeAgent())
-    assert run_a.benchmark_results[0].native_ids == run_b.benchmark_results[0].native_ids
-    assert prepared_a[0].evaluated_report is not None
-    assert prepared_b[0].evaluated_report is not None
 
 
 @pytest.mark.parametrize("task_id", [None, "", "   "])

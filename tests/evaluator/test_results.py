@@ -10,20 +10,21 @@ from evaluator import AgentReport, BenchmarkResult, BenchmarkRun, save_run_resul
 from evaluator.results import create_eval_run_dir
 
 
-def test_concurrent_run_allocation_uses_timestamp_and_sequence(tmp_path, monkeypatch):
-    from datetime import datetime, timezone
+def test_concurrent_run_allocation_uses_utc_default_root_and_sequence(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
 
     import evaluator.results as results_module
 
     class FrozenClock:
         @classmethod
         def now(cls, tz):
-            return datetime(2026, 9, 9, 14, 30, 12, tzinfo=timezone.utc).astimezone(tz)
+            return datetime(2026, 9, 9, 10, 30, 12, tzinfo=timezone(timedelta(hours=-4))).astimezone(tz)
 
     monkeypatch.setattr(results_module, "datetime", FrozenClock)
+    monkeypatch.chdir(tmp_path)
 
     def allocate():
-        return create_eval_run_dir("policy", results_root=tmp_path)
+        return create_eval_run_dir("policy")
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         futures = [pool.submit(allocate) for _ in range(8)]
@@ -32,6 +33,7 @@ def test_concurrent_run_allocation_uses_timestamp_and_sequence(tmp_path, monkeyp
         f"eval_20260909_143012_{sequence:04d}" for sequence in range(1, 9)
     }
     for output in outputs:
+        assert output.parent.samefile(tmp_path / "benchmark" / "results" / "policy")
         assert (output / "cases").is_dir()
 
 
@@ -41,26 +43,6 @@ def test_explicit_run_reservation_never_reuses_a_directory(tmp_path):
     with pytest.raises(FileExistsError):
         create_eval_run_dir("policy", results_root=tmp_path, eval_run_id="external-id")
     assert list(output.iterdir()) == [output / "cases"]
-
-
-def test_allocation_uses_utc_and_default_results_root(monkeypatch, tmp_path):
-    from datetime import datetime, timedelta, timezone
-
-    import evaluator.results as results_module
-
-    instant = datetime(2026, 9, 5, 10, 30, 12, tzinfo=timezone(timedelta(hours=-4)))
-
-    class FrozenClock:
-        @classmethod
-        def now(cls, tz):
-            return instant.astimezone(tz)
-
-    monkeypatch.setattr(results_module, "datetime", FrozenClock)
-    monkeypatch.chdir(tmp_path)
-    path = create_eval_run_dir("policy")
-    assert path == tmp_path / "benchmark" / "results" / "policy" / "eval_20260905_143012_0001"
-    assert (path / "cases").is_dir()
-    assert create_eval_run_dir("policy").name == "eval_20260905_143012_0002"
 
 
 @pytest.mark.parametrize("invalid", ["", ".", "..", "a/b", "a\\b", "/absolute", "C:drive", "NUL", "trailing.", "trailing ", "bad\x00name"])
@@ -134,11 +116,31 @@ def test_results_include_artifact_history_and_default_trial(tmp_path):
     assert result["trial"] == 0
 
 
-def test_results_require_source_index_instead_of_inventing_counter(tmp_path):
+@pytest.mark.parametrize("identity", ["native", "../outside", "C:\\escape", "NUL", "trailing.", "a/b", "a%2Fb"])
+def test_results_without_source_index_preserve_identity_inside_output_directory(tmp_path, identity):
+    from urllib.parse import unquote
+
+    native_ids = {"example_id": identity, "labels": {"source": "original"}}
     run = BenchmarkRun(
-        agent_reports=(AgentReport(execution_id="native", status="completed"),),
-        benchmark_results=(BenchmarkResult(execution_id="native", native_ids={"example_id": "native"}, score=1.0),),
+        agent_reports=(AgentReport(execution_id=identity, status="failed"),),
+        benchmark_results=(BenchmarkResult(execution_id=identity, native_ids=native_ids, score=0),),
     )
-    with pytest.raises(ValueError, match="source index"):
+    summary = save_run_results(run, tmp_path, {})
+    path = Path(summary[0]["result"])
+    assert path.parent.parent == tmp_path
+    assert unquote(path.parent.name.removeprefix("execution_")) == identity
+    saved = json.loads(path.read_text())
+    assert saved["native_ids"] == native_ids
+    assert saved["index"] is None and saved["trial"] is None
+    with pytest.raises(FileExistsError):
+        save_run_results(run, tmp_path, {})
+
+
+def test_writer_rejects_mismatched_report_and_result_before_writing(tmp_path):
+    run = BenchmarkRun(
+        agent_reports=(AgentReport(execution_id="left", status="completed"),),
+        benchmark_results=(BenchmarkResult(execution_id="right", score=1),),
+    )
+    with pytest.raises(ValueError, match="IDs must match"):
         save_run_results(run, tmp_path / "results", {})
     assert not (tmp_path / "results").exists()

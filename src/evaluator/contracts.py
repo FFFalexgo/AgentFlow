@@ -6,13 +6,14 @@ simulators, trajectories, and evaluators stay inside each provider's
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from evaluator.tools import EvaluatorTool as Tool
+from evaluator.tools import index_tools
 
 
 class RequestDocumentSpec(BaseModel):
@@ -25,8 +26,23 @@ class RequestDocumentSpec(BaseModel):
     content: bytes
 
 
+class ConversationMessage(BaseModel):
+    """One delivered, agent-visible dialogue message; no private prompts or tool records."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    role: Literal["user", "assistant"]
+    content: str
+
+
+_CONVERSATION = TypeAdapter(tuple[ConversationMessage, ...])
+
+
 class AgentRequest(BaseModel):
-    """Agent-visible inputs for one prepared case execution."""
+    """Agent-visible task instructions, public dialogue, and attachments for one execution.
+
+    Text is a brief task description; policy rules belong to the agent's graph or configured system prompt. Conversation supplies only delivered public messages, independently of that text and the benchmark's private scoring state.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -34,6 +50,21 @@ class AgentRequest(BaseModel):
     task_id: str = Field(min_length=1, pattern=r"\S")
     text: str = ""
     documents: tuple[RequestDocumentSpec, ...] = ()
+    conversation: Callable[[], Sequence[ConversationMessage]] | None = Field(default=None, exclude=True, repr=False)
+
+    def messages(self, mode: Literal["latest", "full"] = "full") -> list[dict[str, str]]:
+        """Read current public dialogue and select node-entry context without changing history.
+
+        Static request text precedes the selected dialogue. Full includes every visible message; latest includes only the most recent user message and relies on agent working memory for earlier facts. The optional callback is execution-only, must have no side effects, and stays valid until the case closes. Its messages are validated on every read; private tool records and system instructions are not accepted as dialogue.
+        """
+        if mode not in {"latest", "full"}:
+            raise ValueError("Conversation mode must be latest or full.")
+        dialogue = _CONVERSATION.validate_python(tuple(self.conversation())) if self.conversation else ()
+        if mode == "latest":
+            latest = next((message for message in reversed(dialogue) if message.role == "user"), None)
+            dialogue = (latest,) if latest is not None else ()
+        messages = [{"role": "user", "content": self.text}] if self.text else []
+        return messages + [message.model_dump() for message in dialogue]
 
 
 class AgentReport(BaseModel):
@@ -77,8 +108,7 @@ class AgentReport(BaseModel):
 class BenchmarkResult(BaseModel):
     """Benchmark-owned score and diagnostics for one prepared case.
 
-    For shared file output, native_ids includes the source case ``index`` and,
-    for repeated executions, ``trial``. Other native identifiers stay intact.
+    Native identifiers are benchmark-owned metadata. Optional numeric ``index`` and ``trial`` retain the legacy output layout; records without an index use their execution ID.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -121,8 +151,7 @@ class PreparedCase(ABC):
     """One isolated executable case owning its live native state.
 
     A benchmark subclass supplies visible inputs and case-scoped tools to
-    ``super().__init__`` and implements ``evaluate``. Override ``close``
-    only when the case holds resources that must be released.
+    ``super().__init__`` and implements ``evaluate``. Override ``open`` for initialization that must happen after the loop owns the case, and ``close`` for resource cleanup.
     """
 
     def __init__(
@@ -132,9 +161,24 @@ class PreparedCase(ABC):
         text: str = "",
         documents: tuple[RequestDocumentSpec, ...] = (),
     ) -> None:
+        """Store visible inputs and an ordered, validated tuple of bound tools."""
         self.text = text
         self.documents = documents
-        self.tools = tools
+        self.tools: tuple[Tool, ...] = tuple(index_tools(tools).values())
+
+    def open(self) -> None:
+        """Finish initialization after the loop takes ownership; default no-op.
+
+        The loop calls this before building the agent request. If opening fails, the returned case remains available for result finalization and cleanup. Resources allocated before prepare_case returns remain that method's responsibility.
+        """
+        return None
+
+    def conversation(self) -> Sequence[ConversationMessage]:
+        """Return current agent-visible dialogue; nonconversational cases return no messages.
+
+        Override with a read-only view of the case's existing records, including its initial dialogue and subsequently delivered exchanges. Exclude private scenario instructions, grading inputs, and simulator-only tool activity. The shared loop keeps this source available throughout agent execution.
+        """
+        return ()
 
     @abstractmethod
     def evaluate(self, report: AgentReport) -> BenchmarkResult:
@@ -161,9 +205,25 @@ class Benchmark(ABC):
     def task_id(self, case: Any) -> str:
         """Return the stable source task ID, shared by all of its trials."""
 
+    def native_ids(self, case: Any) -> Mapping[str, JsonValue]:
+        """Return optional JSON identifiers to preserve before preparation.
+
+        The loop retains these values on every result without interpreting their benchmark-specific meaning. If task_id is supplied here, it must agree with task_id(case). No source index or trial is required.
+        """
+        return {}
+
     @abstractmethod
     def prepare_case(self, case: Any) -> PreparedCase:
-        """Create one isolated, ready-to-run case."""
+        """Create an isolated case; the loop then calls its open method."""
+
+    def finalize_result(
+        self, case: Any, prepared: PreparedCase | None, result: BenchmarkResult,
+    ) -> BenchmarkResult:
+        """Attach benchmark diagnostics once, before case cleanup.
+
+        Called on success and ordinary failures, with prepared=None if preparation never returned a case. The default preserves the result. Overrides must retain execution and captured native identifiers; this hook does not retry execution or scoring. A hook failure is recorded as a secondary diagnostic on the original result.
+        """
+        return result
 
     async def evaluate(self, agent: Agent) -> BenchmarkRun:
         """Run every case against `agent` and return correlated records."""

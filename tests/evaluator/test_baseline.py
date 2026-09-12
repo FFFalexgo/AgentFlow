@@ -8,7 +8,7 @@ from langchain_core.language_models.fake_chat_models import FakeMessagesListChat
 from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import PrivateAttr
 
-from evaluator import Agent, AgentRequest, BaselineDeepAgent, EvaluatorTool, RequestDocumentSpec
+from evaluator import Agent, AgentRequest, BaselineDeepAgent, ConversationMessage, EvaluatorTool, RequestDocumentSpec
 
 
 class ScriptedModel(FakeMessagesListChatModel):
@@ -26,50 +26,33 @@ class ScriptedModel(FakeMessagesListChatModel):
         return super()._generate(messages, **kwargs)
 
 
-@pytest.mark.parametrize("use_tool", [False, True])
-def test_baseline_uses_supplied_model_prompt_and_isolated_cases(use_tool, tmp_path, monkeypatch):
+def test_baseline_uses_supplied_model_prompt_and_isolated_cases(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    calls = []
-
-    def lookup(reference: str) -> str:
-        calls.append(reference)
-        return "Approved"
-
-    responses = [AIMessage(content="Request approved.")]
-    if use_tool:
-        responses.insert(0, AIMessage(content="", tool_calls=[{
-            "name": "lookup", "args": {"reference": "case"},
-            "id": "lookup-call", "type": "tool_call",
-        }]))
     baseline = BaselineDeepAgent(
-        ScriptedModel(responses=responses),
+        ScriptedModel(responses=[AIMessage(content="Request approved.")]),
         system_prompt="Use the supplied review policy.",
         max_steps=200,
     )
-    tools = [EvaluatorTool(name="lookup", description="Look up a case.", func=lookup)] if use_tool else []
 
     async def execute():
         return [
-            await baseline.run(AgentRequest(task_id="task", execution_id=f"case:{i}", text=f"Review {i}."), tools)
+            await baseline.run(AgentRequest(task_id="task", execution_id=f"case:{i}", text=f"Review {i}."), [])
             for i in range(2)
         ]
 
     reports = asyncio.run(execute())
     assert list(tmp_path.iterdir()) == []
     assert isinstance(baseline, Agent)
-    assert len(baseline.model._system_prompts) == (4 if use_tool else 2)
+    assert len(baseline.model._system_prompts) == 2
     assert all("Use the supplied review policy." in prompt for prompt in baseline.model._system_prompts)
     assert {"write_todos", "read_file", "write_file"} <= baseline.model._tool_names
-    assert calls == (["case", "case"] if use_tool else [])
     for i, report in enumerate(reports):
         assert report.execution_id == f"case:{i}"
         assert report.status == "completed"
         assert report.output == "Request approved."
         assert report.artifacts == {}
-        messages = report.history
-        assert messages[0]["data"]["content"] == f"Review {i}."
-        assert sum(message["type"] == "human" for message in messages) == 1
-        assert sum(message["type"] == "tool" for message in messages) == int(use_tool)
+        assert report.history[0]["data"]["content"] == f"Review {i}."
+        assert [message["type"] for message in report.history] == ["human", "ai"]
 
 
 def test_baseline_enforces_configured_step_budget():
@@ -83,7 +66,7 @@ def test_baseline_enforces_configured_step_budget():
     tool = EvaluatorTool(name="lookup", description="Check again.", func=lookup)
     report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="bounded", text="Check."), [tool]))
     assert report.status == "failed"
-    assert "GraphRecursionError" in report.diagnostics["error"]
+    assert report.diagnostics["exception_type"] == "GraphRecursionError"
     assert report.output == ""
     assert report.history[0]["data"]["content"] == "Check."
     assert any(message["type"] == "ai" and message["data"]["tool_calls"] for message in report.history)
@@ -121,7 +104,7 @@ def test_baseline_retains_emitted_history_on_execution_failure(failure):
     assert report.output == ""
     assert report.diagnostics == {
         "phase": "agent",
-        "error": f"RuntimeError: {'tool' if failure == 'tool' else 'model'} unavailable",
+        "exception_type": "RuntimeError",
     }
     types = [message["type"] for message in report.history]
     if failure == "initial_model":
@@ -138,6 +121,11 @@ def test_baseline_retains_emitted_history_on_execution_failure(failure):
 
 
 def test_one_run_supports_multiple_customer_exchanges_with_history():
+    dialogue = (
+        ConversationMessage(role="user", content="I need help with an order."),
+        ConversationMessage(role="assistant", content="What would you like to do?"),
+        ConversationMessage(role="user", content="Cancel it, please."),
+    )
     replies = ["My order is 42.", "Yes, please cancel it."]
     questions = ["What is your order number?", "Should I cancel order 42?"]
     calls = []
@@ -148,6 +136,7 @@ def test_one_run_supports_multiple_customer_exchanges_with_history():
 
     class ConversationModel(ScriptedModel):
         def _generate(self, messages, **kwargs):
+            assert [message.content for message in messages[2:5]] == [message.content for message in dialogue]
             received = [message.content for message in messages if isinstance(message, ToolMessage)]
             assert received == replies[:self.i]
             return super()._generate(messages, **kwargs)
@@ -160,11 +149,11 @@ def test_one_run_supports_multiple_customer_exchanges_with_history():
     ])
     baseline = BaselineDeepAgent(model, system_prompt="Assist the customer.", max_steps=200)
     tool = EvaluatorTool(name="ask_customer", description="Contact the customer.", func=ask_customer)
-    report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="conversation", text="Cancel my order."), [tool]))
+    report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="conversation", text="Assist with the request.", conversation=lambda: dialogue), [tool]))
 
     assert calls == questions
     assert len(model._system_prompts) == 3
-    assert [message["type"] for message in report.history] == ["human", "ai", "tool", "ai", "tool", "ai"]
+    assert [message["type"] for message in report.history] == ["human", "human", "ai", "human", "ai", "tool", "ai", "tool", "ai"]
     assert report.output == "Cancellation confirmed."
 
 

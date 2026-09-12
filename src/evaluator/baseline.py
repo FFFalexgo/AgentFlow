@@ -5,7 +5,7 @@ from collections.abc import Sequence
 
 from deepagents import create_deep_agent
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import HumanMessage, messages_to_dict
+from langchain_core.messages import HumanMessage, convert_to_messages, messages_to_dict
 from langchain_core.messages.content import ContentBlock
 
 from evaluator.contracts import Agent, AgentReport, AgentRequest, Tool
@@ -28,6 +28,7 @@ class BaselineDeepAgent(Agent):
         system_prompt: str,
         max_steps: int,
     ) -> None:
+        """Configure one continuous run with the complete initial dialogue."""
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1.")
         self.model = model
@@ -37,7 +38,7 @@ class BaselineDeepAgent(Agent):
     async def run(
         self, request: AgentRequest, tools: Sequence[Tool],
     ) -> AgentReport:
-        message = HumanMessage(content=request.text)
+        messages = convert_to_messages(request.messages())
         if request.documents:
             blocks: list[ContentBlock] = []
             if request.text:
@@ -57,13 +58,17 @@ class BaselineDeepAgent(Agent):
                         "extras": {"filename": document.name},
                     })
             message = HumanMessage(content_blocks=blocks)
+            if request.text:
+                messages[0] = message
+            else:
+                messages.insert(0, message)
         agent = create_deep_agent(
             model=self.model,
             tools=build_base_tools(tools),
             system_prompt=self.system_prompt,
             subagents=[],
         )
-        messages = [message]
+        messages = messages or [HumanMessage(content="")]
         try:
             for state in agent.stream(
                 {"messages": messages},
@@ -76,7 +81,7 @@ class BaselineDeepAgent(Agent):
                 execution_id=request.execution_id,
                 status="failed",
                 history=tuple(messages_to_dict(messages)),
-                diagnostics={"phase": "agent", "error": f"{type(error).__name__}: {error}"},
+                diagnostics={"phase": "agent", "exception_type": type(error).__name__},
             )
         return AgentReport(
             execution_id=request.execution_id,

@@ -2,6 +2,17 @@
 
 The shared boundary models are defined in [contracts.py](../../src/evaluator/contracts.py). They are Pydantic models with `frozen=True`: fields cannot be reassigned, but nested dictionaries are not deeply immutable. Status and terminal-reason fields are strings, not enums. The schemas do not validate benchmark-specific metadata or enforce cross-record identity.
 
+## Optional interaction records
+
+[tools.py](../../src/evaluator/tools.py) provides records for cases that use shared tool execution and model conversations. These do not add fields to `AgentRequest`, `AgentReport`, or `BenchmarkResult`, and benchmarks can keep native evidence formats instead.
+
+| Record | Fields and rules |
+| --- | --- |
+| `ToolCallRecord` | Nonempty `id`, `name`, and `requestor`; JSON `arguments`. IDs are unique within each caller role. |
+| `TrajectoryMessage` | Nonempty `role`, optional text `content`, ordered `tool_calls`, and result-only `id`, `requestor`, and `error` fields. Only the `tool` role is reserved. A call's requestor must match its message role. A result requires text and call identity. |
+
+Both are strict, frozen Pydantic models that reject extra fields. Nested argument dictionaries are not deeply immutable; `ToolSession` copies incoming records and serializes results as they occur so later tool mutations cannot change retained evidence. It permits arbitrary caller-defined speaker roles. `validate_trajectory` checks call/result pairing when complete evidence is required; unexpected failures can leave unfinished batches for diagnostics. The benchmark selects and serializes its transcript when producing results. Model system prompts are kept in conversation context and are not automatically included in the transcript.
+
 ## Agent-visible input
 
 ### RequestDocumentSpec
@@ -20,12 +31,21 @@ All fields are required. This boundary model does not impose executor filename o
 | --- | --- | --- |
 | `execution_id` | `str`, required and nonblank | Allocated once before preparation and preserved through report, score, and workspace. |
 | `task_id` | `str`, required and nonblank | Stable source task identity supplied by the benchmark integration; no fallback. |
-| `text` | `str = ""` | Initial visible task text. |
+| `text` | `str = ""` | Brief task instructions, without domain policy. `messages()` places it before selected dialogue; AgentFlow also copies it into the executor request record. |
 | `documents` | `tuple[RequestDocumentSpec, ...] = ()` | Optional visible attachments. |
+| `conversation` | `Callable[[], Sequence[ConversationMessage]] \| None = None` | Optional read-only live public dialogue source; excluded from serialization and repr. |
+
+`ConversationMessage` is a strict frozen model with `role: Literal["user", "assistant"]` and `content: str`; additional fields are rejected. It carries delivered speech, with no tool-call, system-prompt, or native state fields. The benchmark maps its native speaker names to these agent-facing roles.
+
+`AgentRequest.messages(mode="full")` reads and validates that source on every call, prepends static `text` when present, and returns plain role/content dictionaries. `full` includes all public dialogue; `latest` includes only its most recent user message, or none if there is no user message yet. Selection leaves the source untouched. The callback must remain valid throughout agent execution, have no side effects, and return only public dialogue; it cannot be restored from a serialized request.
 
 Native expected answers, scoring criteria, and simulator instructions belong to the prepared case, not automatically to this request. Case tools are passed separately to `Agent.run`.
 
-`PreparedCase(tools, *, text="", documents=())` stores only visible inputs and tools alongside benchmark-owned scoring state. It has no `AgentRequest`, execution ID, or workspace path. The evaluator constructs the request after preparation, validates its inputs, and supplies both identities. Invalid prepared inputs produce a preparation failure and the prepared case is still closed.
+AgentFlow's policy instructions come from graph/node prompts; a baseline's policy belongs in its configured `system_prompt`. `AgentRequest` serves every evaluator agent. `RunRequest` is a separate executor type for workspace initialization and attachment retention. Its `text` is persisted rather than automatically added to model context. AgentFlow's evaluator-owned node subclass separately supplies `request.messages(conversation_mode)` at each attempt. For dialogue-only requests, an initial public-dialogue rendering satisfies the executor's text-or-documents requirement without creating an attachment or changing the original request.
+
+`PreparedCase(tools, *, text="", documents=())` stores visible inputs and tools alongside benchmark-owned scoring state. It has no `AgentRequest`, execution ID, or workspace path. The loop takes ownership after preparation returns, calls optional `open()`, and then constructs the request. Opening or input-validation failure produces a preparation failure; the case is finalized and closed. Optional `Benchmark.native_ids(case)` supplies JSON metadata before preparation. It defaults to an empty mapping and does not change agent-visible inputs.
+
+Optional `PreparedCase.conversation()` defaults to an empty sequence. Conversational integrations return a projection of their existing transcript, including opening/prefill and subsequently delivered exchanges. The loop passes the bound method to `AgentRequest`; it does not copy private state or create a second conversation store. Ordinary callback/validation failures during agent execution follow the existing agent failure path.
 
 ### EvaluatorTool and Tool
 
@@ -38,7 +58,9 @@ Native expected answers, scoring criteria, and simulator instructions belong to 
 | `func` | `Callable[..., Any]`, required | Case-owned implementation; must be callable. |
 | `args_schema` | `type[BaseModel] \| None = None` | Optional explicit argument schema; otherwise inferred from the callable. |
 
-`build_base_tools` rejects duplicate names within the supplied case tool list. It creates LangChain tools without copying the case state; calls reach the original callable and its owning case.
+`index_tools(tools)` returns an ordinary name-to-`EvaluatorTool` dictionary in input order, rejecting duplicate names and non-tool entries. Values are the original objects, so lookup preserves the bound callable and its case. Indices belong to their callers; identical names in different cases or roles are independent. Missing-name lookup raises `KeyError`; there is no global registry or source-path loading.
+
+`PreparedCase` uses this validation and stores its exposed tools as a tuple. Editing the caller's original list cannot alter that tuple. The existing `Agent.run(request, tools)` contract still receives a sequence. `build_base_tools` uses the same indexing check for direct agent callers, then converts to LangChain tools without copying case state. The index and conversion do not execute tools, serialize results, or record benchmark events; those remain the case's responsibility.
 
 ## Execution and scoring records
 
@@ -51,7 +73,7 @@ Native expected answers, scoring criteria, and simulator instructions belong to 
 | `output` | `str = ""` | Final textual answer, if returned. |
 | `history` | `tuple[dict[str, Any], ...] = ()` | Inline serialized message history, used by the baseline. |
 | `artifacts` | `Mapping[str, str] = {}` | Named paths to files/directories already created by the agent. |
-| `diagnostics` | `Mapping[str, Any] = {}` | Execution diagnostics, including `phase` and `error` on caught failures. |
+| `diagnostics` | `Mapping[str, Any] = {}` | Execution diagnostics; bridge/baseline caught failures use `phase` and `exception_type`. |
 
 `read_output()` returns nonempty `output`; otherwise it reads the UTF-8 file at `artifacts["memory"]`. Missing memory or an `OSError` returns an empty string. This method does not derive a final answer from chat history.
 
@@ -70,7 +92,7 @@ AgentFlow normally leaves inline history empty and returns `artifacts` keys `wor
 | `terminal_reason` | `str = ""` | Benchmark stop reason or shared-loop error reason. |
 | `diagnostics` | `Mapping[str, Any] = {}` | Scoring/failure/cleanup details. |
 
-Shared-loop errors use score zero and `preparation_error`, `agent_error`, or `evaluation_error`. Cleanup normally augments the primary result. Automatically created failure results have no native IDs; the integration runner must supply them before persistence.
+Shared-loop errors use score zero and `preparation_error`, `agent_error`, or `evaluation_error`. All results retain the task ID and optional native identifiers captured before preparation. `Benchmark.finalize_result(case, prepared, result)` can attach diagnostics before cleanup; its default is a no-op. Finalization and cleanup failures add secondary diagnostics without replacing the primary outcome. No integration-side identity repair is needed.
 
 ### BenchmarkRun
 
@@ -79,13 +101,13 @@ Shared-loop errors use score zero and `preparation_error`, `agent_error`, or `ev
 | `benchmark_results` | `tuple[BenchmarkResult, ...] = ()` | Scores in execution order. |
 | `agent_reports` | `tuple[AgentReport, ...] = ()` | Reports in the same order. |
 
-Records remain separate until saving. The writer pairs them with `zip(..., strict=True)` to reject different lengths; it does not validate matching run IDs. Providers and agents are responsible for preserving the request identity.
+Records remain separate until saving. The writer pairs them with `zip(..., strict=True)` to reject different lengths and checks that paired execution IDs match before writing the record.
 
 ## Saved results
 
-The writer requires `native_ids["index"]` to be a nonnegative integer; booleans are rejected. `native_ids["trial"]` defaults to zero and has the same constraints. The index comes from the source dataset or split selected by the integration, not from an execution counter. Native IDs such as `task_id` or `example_id` retain their own names and values.
+The writer does not require an index. A supplied non-null `native_ids["index"]` must be a nonnegative integer; booleans are rejected. With an index, `native_ids["trial"]` defaults to zero and must also be a nonnegative integer. These optional numeric fields select the legacy directory layout. Other native IDs such as `suite` or `example_id` retain their own names and values.
 
-If any result in the batch has a nonzero trial, every result in that batch uses a trial subdirectory. Otherwise paths omit the trial directory, including a batch containing only trial zero.
+If an indexed result in the batch has a nonzero trial, indexed results use trial subdirectories. Otherwise indexed paths omit that directory. Results without an index always use `execution_<escaped execution_id>/result.json`, with null `index` and null `trial` when absent. The execution ID is reversibly percent-escaped, including periods, so it cannot introduce path separators or traversal; the prefix avoids reserved device names on Windows. This supports benchmarks with string identifiers without assigning synthetic source indices.
 
 ```text
 output/
@@ -101,7 +123,7 @@ output_with_trials/
 | `result.json` field | Source |
 | --- | --- |
 | Caller provenance fields | Top-level expansion of the supplied mapping. |
-| `index`, `trial`, `native_ids` | Benchmark native IDs; trial defaults to zero. |
+| `index`, `trial`, `native_ids` | Benchmark native IDs; missing index is null, and missing trial defaults to zero only for indexed records. |
 | `execution_id` | Benchmark result. |
 | `status` | Agent report. |
 | `score`, `score_components`, `terminal_reason` | Benchmark result. |

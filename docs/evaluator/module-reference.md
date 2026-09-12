@@ -1,10 +1,27 @@
 # Evaluator module reference
 
-This reference covers the classes and functions currently implemented in `src/evaluator`, followed by the current tau2 integration. Field-level contracts and saved JSON are described in the [data model](data-model.md); lifecycle and ownership are described in the [architecture](architecture.md).
+This reference covers the general-purpose classes and functions implemented in `src/evaluator`. Field-level contracts and saved JSON are described in the [data model](data-model.md); lifecycle and ownership are described in the [architecture](architecture.md).
 
 ## Public package exports
 
-[src/evaluator/__init__.py](../../src/evaluator/__init__.py) exports `Agent`, `AgentFlow`, `BaselineDeepAgent`, `AgentRequest`, `RequestDocumentSpec`, `AgentReport`, `Benchmark`, `PreparedCase`, `BenchmarkResult`, `BenchmarkRun`, `EvaluatorTool`, `Tool`, `build_base_tool`, `build_base_tools`, `evaluate`, `save_run_results`, and `save_summary`. Benchmark integrations are not imported by this package. Top-level imports do load the AgentFlow executor dependencies.
+[src/evaluator/__init__.py](../../src/evaluator/__init__.py) exports `Agent`, `AgentFlow`, `BaselineDeepAgent`, `AgentRequest`, `RequestDocumentSpec`, `ConversationMessage`, `AgentReport`, `Benchmark`, `PreparedCase`, `BenchmarkResult`, `BenchmarkRun`, `EvaluatorTool`, `Tool`, `index_tools`, `build_base_tool`, `build_base_tools`, `evaluate`, `ModelProvider`, `PolicyGraph`, `create_eval_run_dir`, `save_run_results`, and `save_summary`. Optional interaction exports are `ToolSession`, `ModelConversation`, `ToolCallRecord`, and `TrajectoryMessage`. Benchmark integrations are not imported by this package. Top-level imports do load the AgentFlow executor dependencies; concrete model providers are loaded only when selected.
+
+## providers.py and graph loading
+
+Source: [providers.py](../../src/evaluator/providers.py). This optional service reuses `codex_provider`, `openrouter_provider`, `aws`, and LangChain AWS instead of duplicating their connection settings or implementing a provider registry. The shared evaluation loop still accepts caller-created agents and benchmarks.
+
+| Member | Inputs and output | Behavior |
+| --- | --- | --- |
+| `ModelProvider(provider=None, *, roles=("agent", "simulator", "judge"), model_ids=None, reasoning_effort=None, config_path=DEFAULT_MODEL_CONFIG)` | Provider selection and optional settings | Read the existing agent TOML; default the provider, model IDs, and Codex/OpenRouter reasoning from it. Explicit provider selection accepts `codex`, `aws`, or `openrouter`. Per-role overrides replace only the named models. Roles are arbitrary distinct nonempty names. AWS connection settings use `aws.load_aws_settings()`. Construction creates no clients. |
+| `open()` | Context manager → role-to-model dictionary | Create private LangChain models for the scope. Codex and OpenRouter use one client per role; AWS roles share a scope-local Bedrock client. OpenRouter enters its SDK's synchronous context manager. Cleanup runs on exit, including partial setup failures. Multiple scopes may run in separate threads. |
+| `provenance` | Property → JSON-compatible mapping | Resolved provider, profile, role models, Codex/OpenRouter reasoning, and AWS region; no credentials. |
+| `profile_key` | Attribute → `str` | Matching AgentFlow harness key: `codex`, `amazon_bedrock`, or `openrouter`. |
+
+`DEFAULT_MODEL_CONFIG` points to the repository's `config/agents.toml`. Model defaults use `agents.executor.models.<provider>`; Codex/OpenRouter reasoning uses `agents.executor.reasoning.<provider>`. Codex falls back to `low`; OpenRouter leaves reasoning unspecified when omitted. OpenRouter credentials are loaded by its existing factory when the scope opens. Unknown providers, invalid roles, unknown override keys, and empty model IDs raise `ValueError`. Configuration and provider failures propagate.
+
+The scope owns cleanup: finish agents, simulators, and judges before leaving `open()` and do not independently close its models. Role names carry no benchmark-specific behavior. The service has no task, scoring, scheduling, or persistence logic.
+
+`PolicyGraph` reexports the existing [executor graph class](../../src/executor/graph.py). `PolicyGraph.load(Path(source))` loads and validates the graph package, including any overlay binding. It does not rewrite source files or migrate benchmark archives. The loaded object can be reused by AgentFlow instances with separate execution workspaces.
 
 ## contracts.py
 
@@ -13,7 +30,9 @@ Source: [contracts.py](../../src/evaluator/contracts.py).
 | Class or member | Inputs and output | Responsibility and behavior |
 | --- | --- | --- |
 | `RequestDocumentSpec` | Required name, media type, bytes | Frozen boundary model for one visible attachment. |
-| `AgentRequest` | Required task ID and execution ID; optional text/documents | Visible inputs for one case. |
+| `ConversationMessage` | Required user/assistant role and text content | Exported strict frozen model for delivered public dialogue. |
+| `AgentRequest` | Required task ID and execution ID; optional text/documents/conversation callback | Visible inputs for one case; callback excluded from serialization. |
+| `AgentRequest.messages(mode="full")` | Optional full/latest selection → role/content dictionaries | Read and validate current public dialogue; prepend static text. Latest selects only the most recent user message. |
 | `AgentReport` | Required execution ID/status; optional output/history/artifacts/diagnostics | Agent-owned outcome, independent of benchmark scoring. |
 | `AgentReport.read_output()` | No arguments → `str` | Prefer inline output, otherwise read the memory artifact; return empty on missing reference or an `OSError`. |
 | `BenchmarkResult` | Required execution ID/score; optional native IDs/components/reason/diagnostics | Benchmark-owned outcome. |
@@ -21,12 +40,16 @@ Source: [contracts.py](../../src/evaluator/contracts.py).
 | `Agent` | Abstract base | Contract implemented by both execution architectures. |
 | `Agent.name` | Property → `str` | Defaults to the concrete class name; subclasses can override it for provenance. The writer does not insert it automatically. |
 | `Agent.run(request, tools)` | Async abstract method → `AgentReport` | Execute a single prepared case; tools are supplied separately from the request. |
-| `PreparedCase.__init__(tools, *, text="", documents=())` | Tool sequence and visible inputs | Stores inputs without an execution ID or workspace; subclasses own any additional native state. |
+| `PreparedCase.__init__(tools, *, text="", documents=())` | Tool sequence and visible inputs | Rejects duplicate names and non-tool entries, retaining the original tool objects in a tuple independent of the input list. Stores visible inputs without an execution ID or workspace; subclasses own native state. |
+| `PreparedCase.open()` | No arguments → `None` | Default no-op. Runs after the loop owns the case and before request construction; opening failures still allow finalization and cleanup. |
+| `PreparedCase.conversation()` | No arguments → `Sequence[ConversationMessage]` | Default empty. Optional read-only projection of initial and live public dialogue, valid until cleanup. |
 | `PreparedCase.evaluate(report)` | Abstract method → `BenchmarkResult` | Score the agent using case-owned native state and criteria. |
 | `PreparedCase.close()` | No arguments → `None` | Default no-op; override to release case resources. Called after execution/scoring even on failure. |
 | `Benchmark.task_id(case)` | Native case → nonblank `str` | Required stable source identity, shared across repeated trials. |
+| `Benchmark.native_ids(case)` | Native case → `Mapping[str, JsonValue]` | Optional JSON identity metadata, default empty. Captured before preparation and preserved on all results. |
 | `Benchmark.cases()` | Abstract method → `Iterable[Any]` | Enumerate executions in a stable integration-defined order. |
 | `Benchmark.prepare_case(case)` | Native case → `PreparedCase` | Abstract method for allocating isolated visible inputs and native state. |
+| `Benchmark.finalize_result(case, prepared, result)` | Native case, optional prepared case, result → `BenchmarkResult` | Optional diagnostic finalization once before cleanup. Default returns the result. Must preserve captured identity; failures add secondary diagnostics to the original result. |
 | `Benchmark.evaluate(agent)` | Async method → `BenchmarkRun` | Delegates to the shared loop through a local import to avoid a module cycle. |
 | `Tool` | Alias | Refers to `EvaluatorTool` from `tools.py`; it is not a second wrapper type. |
 
@@ -38,10 +61,37 @@ Source: [tools.py](../../src/evaluator/tools.py).
 | --- | --- | --- |
 | `EvaluatorTool` | Name, description, callable, optional Pydantic argument schema | Frozen dataclass holding the actual case callable. |
 | `EvaluatorTool.__post_init__()` | Dataclass fields → validation | Reject blank names and non-callable implementations. |
+| `index_tools(tools)` | Iterable of evaluator tools → `dict[str, EvaluatorTool]` | Preserve input order and original tool objects; reject duplicate names and non-tool entries. The caller owns the returned mapping. No global registration or dispatch. |
 | `build_base_tool(tool)` | `EvaluatorTool` → LangChain `BaseTool` | Creates `StructuredTool.from_function` using the supplied name, description, function, and schema. Without a schema, LangChain infers it. |
-| `build_base_tools(tools)` | Iterable of evaluator tools → list of `BaseTool` | Converts in order and raises `ValueError` on duplicate case-tool names. |
+| `build_base_tools(tools)` | Iterable of evaluator tools → list of `BaseTool` | Validates the collection with `index_tools`, then converts in order. |
 
 The conversion is shared evaluator infrastructure. It does not import the executor or instantiate a benchmark environment. Runtime tool exceptions follow the consuming agent framework's handling; the wrapper does not add its own retry policy.
+
+### Optional tool execution and recording
+
+Prepared cases can use these helpers from `evaluator.tools` independently of the shared loop. `ToolCallRecord` and `TrajectoryMessage` define their [records](data-model.md#optional-interaction-records). No benchmark source, environment, prompt, or reward rule is imported.
+
+| Member | Inputs and output | Behavior |
+| --- | --- | --- |
+| `ToolSession(tools, *, before_turn=None)` | Role-to-tool sequences and optional availability check | Own role-specific indices, a reentrant `lock`, `trajectory`, `execution_error`, and `closed`. The caller owns domain state and model clients. |
+| `wrap_tool(role, name)` | Tool identity → `EvaluatorTool` | Preserve name/description/schema, generate call IDs, and route execution through this session. |
+| `process_turn(message)` | `TrajectoryMessage` → tuple of result messages | Validate availability, call IDs and arguments; execute serially; freeze recorded inputs/results. Text-only turns return no results. `ToolException` and invalid arguments become error results; unexpected failures set a type-only error and propagate. |
+| `close()` | No arguments | Block future turns and clear tool indices; retain the transcript. Call from the prepared case's cleanup. |
+| `serialize_tool_result(value)` | JSON/text, nested Pydantic models, or dates → string | Freeze results as text; reject unsupported/nonfinite JSON values. |
+| `validate_trajectory(messages)` | Tuple of conversation records → `None` | Require unique IDs per role and exactly one paired result per call. Incomplete failed turns can remain available for diagnostics without passing this complete-trajectory check. |
+
+Availability checks run before recording. Unexpected failures retain preceding mutations and a generic failed result for the current call; later calls in that batch do not run. No retry, rollback, or state restoration occurs. Native code must translate expected business errors to `langchain_core.tools.ToolException` and perform any synchronization around its own function. The benchmark decides termination, scoring consequences, and which transcript content is persisted.
+
+## interaction.py
+
+Source: [interaction.py](../../src/evaluator/interaction.py). Model conversations use the tool records and schema conversion from `evaluator.tools`, delegating execution and recording to the caller's callback.
+
+| Member | Inputs and output | Behavior |
+| --- | --- | --- |
+| `ModelConversation(model, system_prompt, *, process_turn, tools=(), max_tool_turns=20, speaker="assistant", partner="user")` | Caller model, prompt, execution callback, and role mapping | Bind visible tools and maintain model context. `process_turn` is the single execution/recording owner. |
+| `prefill(history)` | Sequence of text-only `TrajectoryMessage` values | Record history and map speaker/partner into AI/Human messages without model calls. |
+| `respond_to(text)` | Partner text → reply string or `None` | Process tool batches until text, a stop response, or exhaustion. Preserve original call IDs and error statuses in model context. Exhaustion sets `limit_reached`; subsequent responses return `None` without invoking the model. |
+| `is_stop(text)` | Text → boolean | Default false. Subclasses can recognize native stop text without embedding benchmark rules in the shared loop. |
 
 ## evaluate.py
 
@@ -49,15 +99,16 @@ Source: [evaluate.py](../../src/evaluator/evaluate.py).
 
 ### evaluate(benchmark, agent)
 
-Returns `BenchmarkRun` asynchronously after visiting each native case serially. It obtains and validates `benchmark.task_id(case)`, assigns an execution ID in memory, calls `prepare_case(case)`, constructs a validated `AgentRequest`, and executes the agent. It scores reports other than exact `status="failed"` and closes every successfully prepared case in `finally`. It records preparation, input validation, execution, scoring, and cleanup failures and continues to subsequent cases. Invalid source task identities propagate; the loop does not invent a task ID. Report and score ID mismatches become phase-specific failures. Every result retains the task ID in `native_ids`. The loop creates no files or directories.
+Returns `BenchmarkRun` asynchronously after visiting each native case serially. It validates `task_id(case)` and JSON metadata from `native_ids(case)`, captures identity, allocates an execution ID, calls `prepare_case(case)`, and then calls `prepared.open()`. After constructing `AgentRequest`, it executes the agent and scores reports other than exact `status="failed"`. Every ordinary outcome passes through `finalize_result` once before the returned case is closed once in `finally`. One report/result pair is appended with the captured identity. Invalid identity hooks fail before execution; report and scoring identity conflicts become phase-specific failures. Finalization conflicts retain the original result with secondary diagnostics. Cancellation propagates after cleanup. The loop creates no files or directories.
 
 An agent-returned failed report is preserved, including its history/artifacts. The loop produces a zero-score `agent_error` result with report diagnostics and skips case scoring. A raised agent exception instead creates a new failed report with diagnostics but no partial history. No model client is created or closed by the shared loop.
 
 | Internal function | Inputs and output | Purpose |
 | --- | --- | --- |
-| `_failure_result(execution_id, phase, error)` | Identity, phase, exception → `BenchmarkResult` | Zero score, `<phase>_error`, and exception type/message diagnostics. |
-| `_failure_report(execution_id, phase, error)` | Identity, phase, exception → `AgentReport` | Failed execution report with the same phase/error details. |
-| `_record_cleanup_failure(results, execution_id, error)` | Mutable result list, identity, exception → `None` | Adds `cleanup_error` to the matching last result; if none matches, appends a cleanup failure result. |
+| `_failure_result(execution_id, phase, error)` | Identity, phase, exception → `BenchmarkResult` | Zero score, `<phase>_error`, and structured phase/type diagnostics without exception text. |
+| `_failure_report(execution_id, phase, error)` | Identity, phase, exception → `AgentReport` | Failed execution report with the same phase/type details. |
+| `_record_secondary_failure(result, phase, error)` | Existing result, phase, exception → `BenchmarkResult` | Adds `finalization_error` or `cleanup_error` without replacing the primary outcome. |
+| `_validate_result(result, execution_id, native_ids)` | Result and captured identity → `None` | Rejects conflicting execution or native identifiers from scoring/finalization. |
 
 These helpers are implementation details. Integrations should use `Benchmark.evaluate` or the exported `evaluate` function rather than call the private failure helpers.
 
@@ -67,24 +118,25 @@ Source: [agentflow.py](../../src/evaluator/agentflow.py).
 
 ### AgentFlow constructor
 
-`AgentFlow(policy_graph_package, *, model, model_id=None, hook_model=None, profile_key="aws", tracking=None, workspace_store_root=None)` loads the graph immediately.
+`AgentFlow(policy_graph_package, *, model, model_id=None, hook_model=None, profile_key="aws", tracking=None, workspace_store_root=None, conversation_mode="full")` loads a package path immediately or uses an already-loaded `PolicyGraph`.
 
 | Parameter | Meaning |
 | --- | --- |
-| `policy_graph_package: str \| Path` | Existing package accepted by `PolicyGraph.load`. |
+| `policy_graph_package: str \| Path \| PolicyGraph` | Existing package path or already-loaded graph. |
 | `model: BaseChatModel` | Required node-execution model instance; supplied by the caller. |
 | `model_id: str \| None` | Optional model identifier passed to executor and hook construction. |
 | `hook_model: BaseChatModel \| None` | Optional separate hook model; defaults to the node model. |
 | `profile_key: str \| None = "aws"` | Harness registration key for both executor and hooks. Explicit `None` infers each model's provider separately. |
 | `tracking: TrackingSettings \| None` | Executor tracking configuration; omitted value creates default `TrackingSettings`. |
 | `workspace_store_root: str \| Path \| None` | Parent of task directories for all AgentFlow calls; set to the evaluation folder's `cases/` path for co-location. |
+| `conversation_mode: Literal["latest", "full"] = "full"` | Dialogue selected at each node attempt. Full retains all public speech; latest selects the most recent user message. Brief task text is always included. |
 
 An invalid graph raises during construction. Harness keys should match the supplied models; the key does not configure authentication.
 
 | Member | Inputs and output | Behavior |
 | --- | --- | --- |
-| `_to_run_request(request)` | Static conversion → executor `RunRequest` | Converts each attachment to `RequestDocument`; retains documents when present. Executor validation applies. |
-| `run(request, tools)` | Async method → `AgentReport` | Creates an isolated workspace under its configured store using the request's task and execution IDs, opens a checkpointer, calls `create_coordinator`, runs it synchronously, and returns status plus workspace/memory/history paths. The context closes the checkpoint connection. |
+| `_to_run_request(request)` | Static conversion → executor `RunRequest` | Copies brief task text, converts attachments, and retains them when present. Dialogue-only requests use an initial public-dialogue rendering for the executor's input record. |
+| `run(request, tools)` | Async method → `AgentReport` | Creates an isolated workspace, opens a checkpointer, and assembles a case-specific node executor with the existing hook/coordinator constructors. Runs synchronously and returns status, conversation mode, and workspace/memory/history paths. The context closes the checkpoint connection. |
 | `aclose()` | Async method → `None` | Calls available synchronous `close()` methods on distinct model objects. Does not delete workspaces. |
 | `__aenter__()` | Async context entry → same AgentFlow instance | No new resources are allocated by entry itself. |
 | `__aexit__(*exc_info)` | Async context exit → `None` | Calls `aclose()` and does not suppress the body exception. |
@@ -93,19 +145,23 @@ Policy execution details belong to the [executor module reference](../executor/m
 
 The reusable assembly API is `executor.runtime.create_coordinator`, also used by the executor CLI. It receives workspace, models, checkpointer, model IDs, profile keys, native LangChain tools, and tracking settings and returns a coordinator. Workspace initialization, checkpoint lifetime, and model cleanup remain with callers. It has no evaluator imports or custom context-manager implementation.
 
+AgentFlow imports `NodeExecutor` from `executor.node_executor` and `HookExecutor` from `executor.hook_executor`, then passes them to `ExecutionCoordinator` as `node_executor` and `hook_executor`. The case-specific node executor overrides only `run_attempt` and prepends current `request.messages(conversation_mode)` to the coordinator's input messages before calling `super()`. Agent construction remains in `executor.agent` and follows the node's configured agent type. `ModelProvider` continues to own model selection and client lifetime independently of that agent type. See [public conversation input](README.md#public-conversation-input) for assembly and ownership.
+
 ## baseline.py
 
 Source: [baseline.py](../../src/evaluator/baseline.py).
 
 ### BaselineDeepAgent constructor
 
-`BaselineDeepAgent(model, *, system_prompt, max_steps)` accepts a caller-owned `BaseChatModel`, policy/instructions string, and positive graph recursion budget. A value below one raises `ValueError`. It does not load a graph, create a filesystem workspace, or configure a provider. The caller is responsible for model cleanup.
+`BaselineDeepAgent(model, *, system_prompt, max_steps)` accepts a caller-owned `BaseChatModel`, policy/instructions string, and positive graph recursion budget. A budget below one raises `ValueError`. It does not load a graph, create a filesystem workspace, or configure a provider. The caller is responsible for model cleanup.
 
 ### BaselineDeepAgent.run(request, tools)
 
 Creates a fresh DeepAgent per case, converts benchmark tools, and supplies `subagents=[]` plus the configured system prompt. Text-only requests remain a single text message. Attached documents become labeled LangChain content blocks in that initial user message: UTF-8 text for supported text media, base64 image blocks for images, and base64 file blocks for other binary content. No executor helper or document-access tool is used.
 
-Runs `agent.stream(..., stream_mode="values")` with `recursion_limit=max_steps`, retaining the latest emitted messages. On completion it returns status `completed`, the last message's text, and serialized history. A caught streaming exception returns status `failed`, empty output, the available history, and phase/error diagnostics. Setup or input-conversion exceptions propagate to the shared evaluator. No result files are written here.
+The complete initial public dialogue follows text/attachments as ordinary AI/Human messages. The continuing DeepAgent loop retains later messages and tool results. There is no conversation-mode selection or corresponding report diagnostic.
+
+Runs `agent.stream(..., stream_mode="values")` with `recursion_limit=max_steps`, retaining the latest emitted messages. On completion it returns status `completed`, the last message's text, and serialized history. A caught streaming exception returns status `failed`, empty output, the available history, and phase/type diagnostics without exception text. Setup or input-conversion exceptions propagate to the shared evaluator. No result files are written here.
 
 DeepAgent owns the model/tool iteration: multiple customer exchanges can occur inside a single `run`. It is not a manual loop around repeated invocations, and later `run` calls do not inherit a previous case's state. Native customer termination rules must be supplied by the integration.
 
@@ -117,64 +173,14 @@ The package also exports `create_eval_run_dir` for locating execution artifacts 
 
 ### save_run_results(run, output_dir, provenance)
 
-Accepts a `BenchmarkRun`, `Path`, and JSON-serializable provenance mapping; returns a list of summary dictionaries. It resolves the output directory, requires nonnegative native integer indices/trials, pairs report/result sequences with strict length checking, and creates an exclusive directory for each case. It writes the merged `result.json`, then writes the group's `summary.json` through `save_summary`.
+Accepts a `BenchmarkRun`, `Path`, and JSON-serializable provenance mapping; returns a list of summary dictionaries. It pairs report/result sequences with strict length and execution-ID checks, and creates an exclusive directory for each case. Optional nonnegative numeric indices/trials retain the legacy layout. Without an index, it uses `execution_<escaped execution_id>` and leaves absent index/trial fields null. It writes the merged `result.json`, then the group's `summary.json` through `save_summary`.
 
-Inline report history takes precedence; otherwise a history artifact is read as JSON. `read_output()` supplies the saved answer. The writer preserves benchmark-specific native identifier names and component scores. It does not generate source indices, validate cross-record run IDs, copy artifacts, calculate costs, or invent provenance. Existing case directories raise `FileExistsError`; invalid identifiers, unreadable history, non-JSON values, and filesystem errors propagate to the caller. Earlier writes are not rolled back.
+Inline report history takes precedence; otherwise a history artifact is read as JSON. `read_output()` supplies the saved answer. The writer preserves benchmark-specific native identifier names and component scores. It does not generate source indices, copy artifacts, calculate costs, or invent provenance. Existing case directories raise `FileExistsError`; invalid identifiers, unreadable history, non-JSON values, and filesystem errors propagate to the caller. Earlier writes are not rolled back.
 
 ### save_summary(records, output_dir)
 
 Accepts a sequence of mappings and a `Path`; creates the output directory if needed, writes the complete sequence to `summary.json`, and returns that file's `Path`. Existing summary content is replaced. A caller can combine the summary lists from several `save_run_results` calls and write one experiment-level summary.
 
-## Current tau2 integration
+## Benchmark integrations
 
-These modules are outside the evaluator core. They read tau2 dataset files and use an injected customer model without importing tau2's runtime package. This is a communication smoke integration, not the remote branch's full environment/tool experiment.
-
-### dataset.py
-
-Source: [dataset.py](../../benchmark/integrations/tau2/dataset.py).
-
-| Symbol | Inputs/output and behavior |
-| --- | --- |
-| `Tau2Task` | Frozen dataclass: `id`, `domain`, `instructions`, optional `communicate_info=()`, `raw={}`, `index=None`. Retains the source task and its full-array index. |
-| `domain_tasks_path(domain, dataset_root=None)` | Returns `<root>/domains/<domain>/tasks.json`; default root is the repository's tau2 dataset data directory. |
-| `load_tasks(domain, *, dataset_root=None, task_ids=None)` | Loads a task list; assigns indices before filtering; returns requested ID order when supplied. Rejects missing files, non-list top-level JSON, duplicate requested IDs, and unknown requested IDs. |
-| `_instructions_text(user_scenario)` | Uses an instruction string directly, or assembles the recognized scenario fields and persona from a mapping. |
-| `_to_task(raw, domain, index)` | Converts one raw task into `Tau2Task`, including communication criteria and its original source index. |
-
-### usersim.py
-
-Source: [usersim.py](../../benchmark/integrations/tau2/usersim.py).
-
-| Symbol | Inputs/output and behavior |
-| --- | --- |
-| `ChatModel.__call__(system, messages)` | Runtime-checkable protocol for a callable returning the next simulator response as text. Messages contain role/content dictionaries. |
-| `load_guidelines(path=None)` | Reads UTF-8 guidelines from the supplied path or default dataset checkout. |
-| `UserSimulator(chat_model, instructions, *, guidelines=None)` | Builds the private simulator system prompt and fresh conversation list. Explicit guidelines bypass the default file read. |
-| `UserSimulator.is_stop(message)` | Static substring check for `###STOP###`, `###TRANSFER###`, or `###OUT-OF-SCOPE###`. |
-| `UserSimulator.respond_to(agent_message)` | Adds the agent message as simulator-side `user`, calls the model with accumulated turns, appends the reply as `assistant`, and returns it. |
-
-Selecting custom task data does not implicitly change simulator guidelines. `UserSimulator` itself does not enforce stop or call limits; the prepared case does.
-
-### provider.py
-
-Source: [provider.py](../../benchmark/integrations/tau2/provider.py).
-
-| Symbol | Inputs/output and behavior |
-| --- | --- |
-| `Tau2Config` | Frozen dataclass: required `domain`; defaults `task_ids=None`, `num_trials=1`, `dataset_root=None`, `max_ask_customer=20`. |
-| `Tau2Case` | Frozen pair of `task: Tau2Task` and integer `trial`. |
-| `Tau2Benchmark.task_id(case)` | Returns the native task ID; trial numbers are retained as benchmark metadata. |
-| `Tau2PreparedCase(case, user, *, max_ask_customer)` | Sends the initial support greeting, detects an opening stop, and stores the visible opening text plus one `ask_customer` tool. |
-| `Tau2PreparedCase._ask_customer(message)` | Calls the simulator until stopped or at the numeric limit. Subsequent calls return customer-unavailable text without contacting the model. |
-| `Tau2PreparedCase.evaluate(report)` | Checks required communication strings against `report.read_output()`. Score is one if all required strings match, or if none are required; otherwise zero. Returns component counts, native IDs, and user/agent stop reason. |
-| `Tau2Benchmark(config, chat_model)` | Stores selection settings and customer model. |
-| `Tau2Benchmark.cases()` | Loads selected tasks and yields each task's zero-based trials. |
-| `Tau2Benchmark.prepare_case(case)` | Creates a fresh simulator and prepared case using the configured call limit. |
-
-Scoring does not inspect all conversation turns or evaluate database changes, tool actions, or natural-language assertions. A score of one on a case with no communication requirements is vacuous, not native task success. Failed reports are intercepted by the shared evaluator before this scoring method.
-
-### Runner scripts
-
-| Source / symbol | Behavior |
-| --- | --- |
-| [run_fake.py](../../benchmark/integrations/tau2/run_fake.py): `FakeChatModel.__call__`, `FakeAgent.run`, `main()` | Offline illustrative runner with deterministic replies and a fake agent; verifies basic integration wiring, not real model quality. |
+Benchmark-specific implementation and usage are documented outside the shared evaluator. See the [tau2 integration documentation](../benchmarks/tau2/README.md).

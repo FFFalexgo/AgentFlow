@@ -1,6 +1,6 @@
 # AgentFlow Benchmark Bridge Design
 
-Status: core runtime implemented; provider integrations pending
+Status: historical design. [Current status](current_status.md) describes the implemented API and supersedes this document's implementation details. Use the [active plans](README.md) for remaining work.
 
 Date: 2026-09-01 (updated 2026-09-04 to match the implemented core under `src/evaluator`)
 
@@ -621,7 +621,7 @@ tests/evaluator/
 | `tests/evaluator/test_evaluate.py` | Shared loop, `run_id` correlation, preparation failure, agent failure, evaluation failure, cleanup, fresh repeated cases, and deterministic ordering using small fake providers |
 | `tests/evaluator/test_agentflow.py` | Request and tool conversion, isolated workspace creation, executor failure mapping, report construction, and no hidden provider-state leakage |
 
-Benchmark-integration tests live with their integration under `benchmark/integrations/<name>/` (for example `benchmark/integrations/tau2/run_fake.py`) and cover native case preparation, fresh environment state, tool wrapping, simulator behavior, native trajectory fidelity, and evaluator invocation for that benchmark.
+Benchmark-integration tests live with their integration under `benchmark/integrations/<name>/tests/` (for example `benchmark/integrations/tau2/tests/test_provider.py`) and cover native case preparation, fresh environment state, tool wrapping, simulator behavior, native trajectory fidelity, and evaluator invocation for that benchmark.
 
 Core unit tests use small provider fakes and remain offline. Tests requiring real benchmark packages, model calls, services, or proprietary data are marked and run separately.
 

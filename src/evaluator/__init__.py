@@ -1,8 +1,6 @@
 """AgentFlow benchmark evaluator bridge.
 
-Core contracts and the shared serial evaluation loop. Benchmark provider
-integrations live outside this package and are imported explicitly by callers,
-so the core stays importable when a provider's dependencies are unavailable.
+Core contracts, the shared serial evaluation loop, graph loading, and optional Codex/AWS model setup. Benchmark integrations live outside this package and are imported explicitly by callers. Concrete model providers are loaded only when selected.
 """
 
 from evaluator.agentflow import AgentFlow
@@ -14,17 +12,29 @@ from evaluator.contracts import (
     Benchmark,
     BenchmarkResult,
     BenchmarkRun,
+    ConversationMessage,
     PreparedCase,
     RequestDocumentSpec,
     Tool,
 )
 from evaluator.evaluate import evaluate
+from evaluator.interaction import ModelConversation
+from evaluator.providers import ModelProvider
 from evaluator.results import (
     create_eval_run_dir,
     save_run_results,
     save_summary,
 )
-from evaluator.tools import EvaluatorTool, build_base_tool, build_base_tools
+from evaluator.tools import (
+    EvaluatorTool,
+    ToolCallRecord,
+    ToolSession,
+    TrajectoryMessage,
+    build_base_tool,
+    build_base_tools,
+    index_tools,
+)
+from executor.graph import PolicyGraph
 
 __all__ = [
     "Agent",
@@ -35,12 +45,20 @@ __all__ = [
     "BenchmarkResult",
     "BenchmarkRun",
     "BaselineDeepAgent",
+    "ConversationMessage",
     "EvaluatorTool",
+    "ModelProvider",
+    "ModelConversation",
+    "PolicyGraph",
     "PreparedCase",
     "RequestDocumentSpec",
     "Tool",
+    "ToolCallRecord",
+    "ToolSession",
+    "TrajectoryMessage",
     "build_base_tool",
     "build_base_tools",
+    "index_tools",
     "evaluate",
     "create_eval_run_dir",
     "save_run_results",

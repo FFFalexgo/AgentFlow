@@ -1,12 +1,12 @@
 # Evaluator implementation documentation
 
-The evaluator runs a system under test against benchmark-owned cases, keeps execution reports separate from scores, and writes a shared result format. This documentation describes the current implementation in [src/evaluator](../../src/evaluator), including its DeepAgent baseline and the current tau2 integration. Implementation plans remain under `plans/evaluator`.
+The evaluator runs a system under test against benchmark-owned cases, keeps execution reports separate from scores, and writes a shared result format. This documentation describes the general-purpose implementation in [src/evaluator](../../src/evaluator), including its DeepAgent baseline. Benchmark details belong in their own documentation. Implementation plans remain under `plans/evaluator`.
 
 | Document | Contents |
 | --- | --- |
 | [Architecture](architecture.md) | Responsibilities, execution lifecycle, conversation loop, failures, and persistence. |
 | [Data model](data-model.md) | Request, report, score, tool, and saved-result fields and relationships. |
-| [Module reference](module-reference.md) | Every evaluator class/function and the current tau2 integration entry points. |
+| [Module reference](module-reference.md) | Evaluator contracts, lifecycle hooks, execution, and persistence functions. |
 
 ## Using an agent
 
@@ -22,9 +22,69 @@ baseline = BaselineDeepAgent(model=baseline_model, system_prompt=policy_text, ma
 baseline_run = await benchmark.evaluate(baseline)
 ```
 
-Each integration supplies a stable `task_id` and implements `prepare_case(case)` without execution plumbing. Prepared cases expose `text`, `documents`, and `tools`; the evaluator constructs `AgentRequest` and assigns its `execution_id`. Agents and scoring preserve that ID in their reports and results. Evaluation itself creates no files. Configure AgentFlow's `workspace_store_root` to place its artifacts inside a saved run; see [run persistence](#saving-results).
+Each integration supplies a stable `task_id` and implements `prepare_case(case)` without execution plumbing. Optional `native_ids(case)` returns additional JSON identifiers that the loop captures before preparation and preserves on every outcome. Prepared cases expose `text`, `documents`, and `tools`; the loop owns the case before calling optional `open()`, then constructs `AgentRequest`. Optional `finalize_result(case, prepared, result)` attaches benchmark diagnostics once before cleanup. Both new lifecycle hooks default to no-ops. Evaluation itself creates no files. Configure AgentFlow's `workspace_store_root` to place its artifacts inside a saved run; see [run persistence](#saving-results).
 
 `AgentFlow.aclose()` closes its supplied models, so use separate model instances or finish all consumers before closing a shared model. The baseline leaves model cleanup to its caller.
+
+Integrations that previously called `open()` inside `prepare_case()` must return the unopened object instead, letting the shared loop call `open()` once. Direct users of `prepare_case()` own opening and cleanup themselves. The optional hooks add no mandatory methods to existing `Benchmark` subclasses.
+
+## Public conversation input
+
+Conversational cases override `PreparedCase.conversation()` to return their current delivered dialogue as `ConversationMessage(role="user" | "assistant", content=...)` values. Include initial conversation and later exchanges from the case's existing transcript. Keep brief task instructions in `text` and attachments in `documents`. Policy rules belong in AgentFlow's graph/node prompts or the baseline's configured system prompt. Private simulator prompts, grading inputs, and simulator-only tools stay outside the public dialogue. No conversation JSON attachment is required.
+
+The shared loop supplies this read-only source on `AgentRequest`. `request.messages(mode)` validates the current dialogue and returns ordinary role/content messages, preceded by static request text. Its default `full` selection includes all delivered dialogue; custom agents can request `latest` to select the newest user message. Selection does not change the complete scoring transcript.
+
+`BaselineDeepAgent` always starts with the complete initial dialogue and retains subsequent messages and tool results in one continuous DeepAgent loop. It has no conversation-mode option. The callback is execution-only and excluded from request serialization; selected messages remain in the agent's ordinary history.
+
+AgentFlow supplies brief task text followed by current public dialogue before the coordinator's node-start instruction. An evaluator-owned `NodeExecutor` subclass overrides only `run_attempt(messages=...)` and delegates execution to the original implementation. `ExecutionCoordinator` and `HookExecutor` use their existing constructors; no executor callback, source change, new tool, or document is required. Set `AgentFlow(..., conversation_mode="full")` (default) for all public dialogue, or `"latest"` for the most recent user message. Selection is refreshed on every node attempt, including retries. Model/tool exchanges inside an attempt remain intact; later nodes receive public dialogue again and use workspace memory/history for earlier domain-tool evidence.
+
+`AgentRequest.text` is copied into `RunRequest.text` for the workspace record; that storage path does not itself feed the model. If both text and attachments are empty, the bridge records the initial public dialogue as executor request text to satisfy its existing input validation. Model messages still come from the original request, so that record is not injected twice. Both completely empty input and invalid dialogue fail through the existing failure handling.
+
+The shared `benchmark.experiments.run(..., conversation_mode="latest")` option selects AgentFlow context and records the choice. It does not change the baseline's continuous conversation. Supply baseline policy through `baseline_prompt`, either as one system-prompt string or a mapping from group name to prompt; the runner saves the resolved prompt only for baseline groups.
+
+## Optional tool execution and model conversations
+
+A prepared case can own a `ToolSession` to execute and record tools for one or more roles. Supply already-bound `EvaluatorTool` values; the session checks role availability, validates arguments, serializes execution under one lock, and retains a single transcript. Use `wrap_tool(role, name)` for an agent callable with generated IDs, or `process_turn(message)` when the caller already supplies tool-call IDs. A benchmark that records through its native runtime can continue doing so.
+
+`ModelConversation` maintains a supplied model's messages and bounded tool-response loop. It delegates execution and recording to the same session. Callers supply the full prompt and map model/input roles to transcript roles. For example, with caller-owned `agent_tools`, `customer_tools`, `customer_model`, and `customer_prompt`:
+
+```python
+from evaluator import ModelConversation, ToolSession
+
+session = ToolSession({"agent": agent_tools, "customer": customer_tools})
+exposed = [session.wrap_tool("agent", tool.name) for tool in agent_tools]
+conversation = ModelConversation(
+    customer_model, customer_prompt, process_turn=session.process_turn,
+    tools=customer_tools, speaker="customer", partner="agent", max_tool_turns=20,
+)
+reply = conversation.respond_to("Please describe the issue.")
+# The prepared case uses session.trajectory when scoring and closes the session in close().
+```
+
+Tool functions raise LangChain `ToolException` for expected business failures; the session records those and invalid arguments as recoverable error results. Other execution/serialization failures retain a sanitized result, set `execution_error` to the exception type, and propagate. The benchmark decides how that failure affects scoring. Domain synchronization belongs inside the supplied callable, including a `finally` block when mutation can precede an error. An optional `before_turn` callback can reject calls after benchmark-specific termination; it runs under the session's reentrant `lock`.
+
+Override `ModelConversation.is_stop(text)` to recognize native stop rules. Stop text suppresses accompanying tool calls; the benchmark decides whether to prohibit future interaction. Tool-turn exhaustion returns `None` and sets `limit_reached`, without recording synthetic speech. The session and conversation do not own model clients, domain databases, reward logic, or persistence. Existing `Benchmark`, `PreparedCase`, and shared-loop contracts remain unchanged. See the [module reference](module-reference.md#interactionpy) for the optional records and methods.
+
+## Model setup and graph loading
+
+`ModelProvider` handles Codex, AWS, and OpenRouter model setup and client cleanup. Select `"codex"`, `"aws"`, or `"openrouter"`, or omit the argument to use `provider` in `config/agents.toml`. Models default to `agents.executor.models.<provider>`; Codex/OpenRouter reasoning uses `agents.executor.reasoning.<provider>`. AWS connection settings and authentication come from the existing `aws` package. OpenRouter uses `OPENROUTER_API_KEY` or the legacy `OPEN_ROUTER_APIKEY` from the environment or ignored repository `.env` file.
+
+```python
+from pathlib import Path
+from evaluator import AgentFlow, ModelProvider, PolicyGraph
+
+provider = ModelProvider("codex")  # Also accepts "aws" or "openrouter".
+graph = PolicyGraph.load(Path("path/to/policy/package"))
+with provider.open() as models:
+    agent = AgentFlow(graph, model=models["agent"], profile_key=provider.profile_key)
+    # Construct and run your benchmark here using the simulator and judge models.
+```
+
+The default roles are `agent`, `simulator`, and `judge`; callers may supply other role names through `roles`. Override selected models with `model_ids={"judge": "your-judge-model"}`. The service reads settings at construction and creates private clients on each `open()` call, so worker threads can share the configuration while owning separate models. `provider.provenance` exposes resolved model, reasoning, profile, and region settings without credentials.
+
+Finish all model consumers inside the scope. The scope owns client cleanup, so use AgentFlow as an ordinary object there and leave closing to `ModelProvider.open()`. A caller that supplies models independently can continue using AgentFlow's async context manager.
+
+`PolicyGraph` is the existing executor graph class reexported by the evaluator. `PolicyGraph.load(path)` loads and validates a package from its source path. AgentFlow accepts either that object or a package path directly. Loading a current package needs no benchmark helper; migration of older benchmark artifacts belongs with that benchmark.
 
 ## Saving results
 
@@ -38,7 +98,7 @@ run = await benchmark.evaluate(agent)
 summary = save_run_results(run, Path("runtime/example"), provenance={"benchmark": "example", "model": model_id})
 ```
 
-Every benchmark result must include a nonnegative integer `native_ids["index"]` identifying its original source case, including failures. `native_ids["trial"]` defaults to zero. When any trial is nonzero, every record is nested beneath its trial directory. Other native identifiers are preserved unchanged.
+Source indices are optional. A nonnegative integer `native_ids["index"]` retains the existing task directory layout, with `native_ids["trial"]` defaulting to zero. If any indexed trial is nonzero, indexed records use trial directories. Records without an index use `execution_<escaped execution_id>/result.json`; no synthetic index is assigned. Other native identifiers are preserved unchanged.
 
 ```text
 <output_dir>/
@@ -69,11 +129,11 @@ async with AgentFlow(policy_graph_package, model=model, workspace_store_root=out
 summary = save_run_results(run, output, provenance)
 ```
 
-The caller must supply source indices in results before saving. The tau2 runners retain native indices for failed cases. For multiple agents or domains, pass separate group directories to the writer and use `save_summary` for their combined list.
+The shared loop preserves identifiers supplied by `native_ids(case)` on failures as well as successes; runners do not repair results before saving. For multiple agents or domains, pass separate group directories to the writer and use `save_summary` for their combined list.
 
 `create_eval_run_dir(policy_id, *, results_root=DEFAULT_RESULTS_ROOT, eval_run_id=None)` validates directory names, reserves `benchmark/results/<policy_id>/eval_YYYYMMDD_HHMMSS_NNNN/`, and creates an empty `cases/` subtree. The timestamp is UTC; a local integer starts at one and increments when exclusive directory creation encounters a collision. Explicit IDs are used exactly and fail if occupied. This function arranges workspace storage independently of serialization. The default results root is relative to the caller's working directory.
 
-AgentFlow exclusively creates `cases/<escaped_task_id>/<execution_id>/` and passes it as the executor's existing `workspace_store_root`. The executor creates its normal `<policy_id>/<executor_id>/` subtree beneath that attempt directory. Reports preserve the evaluator-assigned attempt ID and reference the executor's files through artifact paths. The executor's API, default layout, timestamp naming, and history remain unchanged. Task IDs are reversibly percent-escaped for portable directory names; duplicate attempt directories are rejected.
+AgentFlow exclusively creates `cases/<escaped_task_id>/<execution_id>/` and passes it as the executor's existing `workspace_store_root`. The executor creates its normal `<policy_id>/<executor_id>/` subtree beneath that attempt directory. Reports preserve the evaluator-assigned attempt ID and reference the executor's files through artifact paths. The executor's default layout, timestamp naming, and history format remain unchanged. Task IDs are reversibly percent-escaped for portable directory names; duplicate attempt directories are rejected.
 
 Evaluation itself creates no result files. Baselines and preparation failures need no attempt directory. A baseline can be evaluated without reserving a directory and saved afterward. The writer accepts an existing output directory containing workspaces, but rejects an existing case record directory. It never moves or copies workspaces. An empty run writes an empty summary list.
 
@@ -86,9 +146,9 @@ The former `save_results` name is replaced by `save_run_results`; no alias is re
 Run from the repository root:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/evaluator benchmark/integrations/tau2/test_provider.py benchmark/integrations/tau2/test_dataset.py -q
+.\.venv\Scripts\python.exe -m pytest tests/evaluator benchmark/integrations/tau2/tests/test_provider.py benchmark/integrations/tau2/tests/test_dataset.py -q
 ```
 
-These are offline checks. Current tau2 scores cover communication checks only; native environment, action, and full reward evaluation are not implemented in this integration.
+These are offline checks. Benchmark-specific capabilities and live acceptance instructions are documented separately; see the [tau2 integration](../benchmarks/tau2/README.md).
 
 Related documentation: [Executor](../executor/README.md), [AI providers](../ai-provider/README.md), [Project documentation](../README.md).

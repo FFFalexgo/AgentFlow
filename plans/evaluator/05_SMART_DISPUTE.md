@@ -1,134 +1,78 @@
-# Subplan 5: Smart Dispute Integration
+# Plan 05: Smart Dispute Integration
 
-Status: pending approved internal access; Subplans 1–2 implemented
+Status: pending access to the intended internal components and their actual APIs. No Smart Dispute source or integration is present in the inspected workspace.
 
-Parent plan: [Evaluator Bridge Implementation Subplans](README.md)
+Baseline: [Current status](current_status.md). Index: [Evaluator status and plans](README.md). Plan 04 need not be complete first.
 
-Depends on: [Core evaluator and tau2](01_CORE_AND_TAU2.md), [Results persistence](02_RESULTS_PERSISTENCE.md), and approved internal access
+## Outcome and scope
 
-## Goal
+Execute selected approved Smart Dispute cases through `await benchmark.evaluate(agent)`, call the native evaluator, and save the results in approved storage. Reuse the current shared lifecycle, agents, model setup, tools, and persistence while keeping internal business logic and private grading inputs with the benchmark.
 
-Implement Smart Dispute through the shared evaluator boundary while preserving proprietary-data controls and native evaluation behavior.
+Place the integration under `benchmark/integrations/smart_dispute/` in the approved workspace, focused tests under its `tests/` directory, and non-sensitive usage notes under `docs/benchmarks/smart_dispute/`. Begin with `__init__.py`, one `provider.py`, and tests. Add separate modules only for actual responsibilities that need them.
 
-```python
-from evaluator import AgentFlow
-from benchmark.integrations.smart_dispute import SmartDisputeBenchmark
+Do not copy proprietary source/data into this repository without authorization, reproduce native business rules, or create another agent runner, provider factory, environment framework, or results writer.
 
-agent = AgentFlow(policy_graph_package, model=agent_model)
-benchmark = SmartDisputeBenchmark(smart_dispute_config)
-run = await benchmark.evaluate(agent)
-```
+## 1. Identify the components and data boundary
 
-## Scope
+Inspect the authorized source and document its exact callable interfaces before writing the integration:
 
-Benchmark integration (outside the core, in the approved internal environment):
+| Component | Required finding |
+|---|---|
+| Configuration and selected cases | Approved loader, source version, stable identifiers, ordering, and repetitions |
+| Agent inputs | Which policy, case text, and evidence the selected agent/model may receive |
+| Executable capabilities | Existing tools, retrieval, or workflow functions needed by the selected cases, their schemas, and resource ownership |
+| State and interaction | Required case initialization, mutations, terminal rules, and any simulator; do not presume a simulator or environment is needed |
+| Native evaluator | Required evidence/state, authoritative score and component meanings, and examples with known outcomes |
+| Artifacts | Approved output location and which visible history, diagnostics, identifiers, and provenance may be retained |
 
-```text
-benchmark/integrations/smart_dispute/
-```
+Use the existing internal configuration directly where possible. Keep missing source, model-access, or storage details as explicit dependencies; do not infer proprietary schemas or introduce placeholder APIs that become an implementation contract.
 
-Tests live with the integration:
+Choose one approved representative development case and a synthetic counterpart for ordinary tests. Keep proprietary scoring examples and source attribution in their approved location when they cannot be published here.
 
-```text
-benchmark/integrations/smart_dispute/   # synthetic + approved internal tests
-```
+## 2. Implement the smallest prepared case
 
-The implementation reuses the shared `src/evaluator` contracts and loop. It does not reproduce the existing Smart Dispute orchestration loop and adds no Smart Dispute code to `src/evaluator`.
+Use `SmartDisputeBenchmark(Benchmark)` and one prepared-case implementation. Preserve native data types and callable implementations.
 
-## Entry checks
+| Existing API | Smart Dispute responsibility |
+|---|---|
+| `cases()` | Yield only selected approved native executions in stable order |
+| `task_id(case)` | Return an identifier approved for the request and persisted records |
+| `native_ids(case)` | Supply permitted source metadata before preparation; numeric index/trial are optional |
+| `prepare_case(case)` | Return visible inputs and approved native tools bound to fresh case-owned state |
+| `PreparedCase.open()` | Allocate resources requiring lifecycle cleanup after the loop owns the case, when needed |
+| `PreparedCase.evaluate(report)` | Invoke the native evaluator using private grading inputs and required execution evidence |
+| `finalize_result(case, prepared, result)` | Attach permitted benchmark diagnostics and evaluation completeness when needed, preserving primary failures and identity |
+| `PreparedCase.close()` | Release case-owned resources, including partially opened resources; do not close caller-owned clients |
 
-Before coding:
+Let native APIs discover tool capabilities when available. Expose the required functions through `EvaluatorTool`; use the shared index and LangChain conversion. Keep native validation and mutation behavior. Record native execution evidence only when the evaluator requires it, with one owner for state and trajectory.
 
-1. Use the completed shared contracts and per-case persistence API from Subplans 1–2.
-2. Work only in the approved internal environment with authorized Smart Dispute components.
-3. Identify the approved case loader, environment factory, tools, retrieval or workflow capabilities, simulator facilities, trajectory types, terminal rules, and evaluator.
-4. Classify every case field as agent-visible, tool-internal, evaluator-only, credential, or prohibited from persistence.
-5. Define non-sensitive test fixtures that exercise the integration shape without copying proprietary source data into the repository.
+Inherit the shared evaluation loop. It already correlates requests, reports, and scores, retains native identity on ordinary failures, finalizes once, and cleans up. A report with status `failed` skips native scoring and retains the shared agent-error result. Do not work around that behavior by reexecuting the agent or scoring in the finalizer. Document any proven mismatch with a native evaluation requirement before changing the shared contract.
 
-If approved components or data classifications are unavailable, stop. Do not infer proprietary schemas, rules, or evaluator behavior.
+## 3. Use the existing model and persistence boundaries
 
-## Implementation tasks
+Callers supply the agent and any native-required simulator/judge models. Use only model endpoints permitted for the selected data; the existing `ModelProvider` can supply configured role models when applicable. If it owns the model scope, it also owns client cleanup. No benchmark-specific model-selection layer is needed.
 
-Implement `SmartDisputeBenchmark` with its approved internal configuration retained directly.
+AgentFlow receives the matching validated policy graph separately from the benchmark. Use synthetic input and a synthetic graph for offline tests; use approved policy assets for internal acceptance. Do not place hidden grading instructions in graph documents or tool schemas.
 
-`SmartDisputeBenchmark.cases` must:
+Select permitted tool outputs before returning them to the agent: they may enter prompts, executor workspaces, and reports during execution. Keep private evaluator inputs in the case or native facilities. The finalization hook only changes `BenchmarkResult`; it cannot sanitize an `AgentReport` or erase previously written workspace artifacts.
 
-- Enumerate only approved selected cases.
-- Preserve provider ordering and configured repetitions.
-- Avoid logging or serializing raw case content during selection.
+Call `save_run_results(run, approved_output_dir, permitted_provenance)` after evaluation. The writer preserves output, history, artifact references, scores, identifiers, and diagnostics and performs no redaction. Configure workspace storage before execution and ensure those fields are permitted at their points of creation. The shared loop's type-only automatic exception diagnostics do not sanitize arbitrary native tool errors or caller-supplied report contents.
 
-`SmartDisputeBenchmark.task_id(case)` returns an approved stable source identifier or locator. The shared evaluator assigns each attempt's `execution_id`; the integration does not generate it.
+Record allowed source/data versions, selected case IDs, model/graph settings, and repetitions. Use the existing execution-ID layout when no numeric index exists. Do not invent indices, new identifier hashes, a separate manifest, or a parallel persistence format.
 
-`SmartDisputeBenchmark.prepare_case` must:
+## 4. Verify and accept
 
-1. Select the approved agent-visible inputs for the attempt.
-2. Create fresh native environment and simulator state for the case execution.
-3. Retain proprietary evidence, evaluator assertions, privileged state, and credentials only in protected prepared-case state or provider-owned facilities.
-4. Supply prepared-case text and documents from that projection; the shared evaluator constructs `AgentRequest`.
-5. Wrap approved native tools, retrieval operations, workflows, and simulator facilities as case-scoped callable tools.
-6. Preserve native input validation, authorization, errors, mutations, and synchronization.
-7. Record only the native trajectory and final state required by the evaluator.
-8. Call the approved internal evaluator without reproducing its rules.
-9. Release case resources and provider clients during `close`.
+| Stage | Exit evidence |
+|---|---|
+| Native discovery | Actual interfaces, selected cases, visible/private fields, resource ownership, model access, and output location are known |
+| Synthetic offline execution | A scripted shared agent exercises tool calls, mutations, native-input mapping, and result mapping using non-sensitive fixtures |
+| Lifecycle and persistence | Relevant success/failure paths preserve approved identity and primary outcomes, close owned resources, and write valid shared records |
+| Data boundary | Synthetic private sentinel values stay out of requests, tool outputs, workspace artifacts, reports, logs, and saved diagnostics |
+| Native scoring | Approved positive and negative examples agree with the internal evaluator's expected results |
+| Internal live acceptance | Selected real cases run through AgentFlow and the native evaluator, with all outcomes saved in approved storage |
 
-The implementation must not serialize proprietary hidden state into execution workspaces, prompts, agent reports, ordinary logs, exceptions, test snapshots, or repository fixtures.
+Keep ordinary tests deterministic and offline under `benchmark/integrations/smart_dispute/tests/`. Run them with relevant existing evaluator tests using `.\.venv\Scripts\python.exe -m pytest` once they exist. Internal-component and model tests are separate opt-in checks in the authorized environment. Verify that importing the shared evaluator does not require Smart Dispute and that this integration does not depend on Tau2 or SOP-Bench.
 
-After evaluation, the caller uses `save_run_results(run, approved_output_dir, approved_provenance)` and optionally `save_summary` within approved storage. Supply original nonnegative source indices and optional trial numbers in every result's `native_ids`, including failures, before saving. The writer includes provenance in each record and copies report output, inline or artifact history, scores/components, artifact paths, and both sets of diagnostics; all of these must satisfy the existing data classification before writing. It performs no redaction. Native component interpretation remains in the integration. Do not add a separate writer, manifest, generic aggregate, or executor API change.
+If a native requirement cannot fit the current shared contracts, explain it with a non-sensitive structural example and a focused core test. Make only the smallest justified shared change; keep confidential domain details in the integration.
 
-## Security and data-handling checks
-
-- Requests contain only fields approved for agent visibility.
-- Tool descriptions and schemas contain no internal credentials or hidden evaluator guidance.
-- Tool results expose only provider-approved values.
-- Exceptions are translated without embedding raw protected payloads.
-- Agent reports contain sanitized tool-ledger entries.
-- Debug logging is disabled or sanitized at the provider boundary.
-- Temporary resources remain within approved storage and are cleaned up according to internal retention rules.
-- Tests assert absence of representative protected field names and values from persisted evaluator artifacts.
-- No proprietary data is committed to the repository.
-
-## Shared-contract change rule
-
-Do not generalize the core evaluator around confidential Smart Dispute details. Adapt benchmark-specific shapes inside the Smart Dispute integration under `benchmark/integrations/smart_dispute/`.
-
-If the shared contract is insufficient, describe the requirement using a non-sensitive structural example, add a provider-neutral core test, and make the smallest contract change needed by more than the proprietary integration alone.
-
-## Tests
-
-The Smart Dispute integration tests (under `benchmark/integrations/smart_dispute/`) cover, with synthetic non-sensitive fixtures:
-
-- Approved case selection.
-- Fresh native state for every execution.
-- Agent-visible projection allowlisting.
-- Exclusion of evaluator-only and privileged values.
-- Native tool, retrieval, workflow, and simulator invocation.
-- Native mutation and trajectory recording.
-- Approved evaluator invocation.
-- Cleanup after success and failure.
-- Sanitized reports and exceptions.
-- Stable approved task identity and `execution_id` correlation across requests, reports, and scores.
-- Shared per-case records and summary links preserve approved provenance, source index/trial, native scores/components, and failures while excluding prohibited values from every persisted field.
-- Import isolation from tau2 and SOP-Bench.
-
-Real internal component and model tests are opt-in, access-controlled, and executed only in the approved environment.
-
-## Exit criteria
-
-This subplan is complete when:
-
-- `SmartDisputeBenchmark.evaluate(agent)` executes representative approved cases through the shared evaluator loop.
-- The approved evaluator receives the required native trajectory and final state.
-- Agent-visible input and output artifacts pass the internal leakage review.
-- No proprietary data or credentials appear in repository fixtures, workspaces, reports, logs, or exceptions.
-- Importing `evaluator` succeeds outside the internal Smart Dispute environment.
-- Existing core and tau2 tests remain unchanged and pass.
-- Focused synthetic and approved internal tests pass.
-- Approved outcomes use the shared per-case record and summary format in approved storage; synthetic fixtures verify persistence offline.
-
-## Out of scope
-
-- Publication or redistribution of Smart Dispute data, policy, tools, or evaluator rules.
-- Reimplementation of internal business rules.
-- Changes to access-control or credential systems.
-- A separate Smart Dispute execution framework.
-- Case-level concurrency until provider isolation is explicitly verified.
+Completion requires functioning native execution/scoring, focused passing tests, and documented internal live outcomes. Synthetic tests alone cannot establish completion. Publishing internal assets, changing access controls, adding concurrency, or rebuilding internal orchestration is outside this plan.

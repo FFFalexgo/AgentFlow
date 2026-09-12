@@ -13,12 +13,13 @@ from langchain_core.language_models.fake_chat_models import (
 from langchain_core.messages import AIMessage
 from pydantic import PrivateAttr
 
+from evaluator import PolicyGraph
 import executor.workspace as workspace_module
 from evaluator.agentflow import AgentFlow
-from evaluator.contracts import AgentRequest, Benchmark, BenchmarkResult, PreparedCase, RequestDocumentSpec
+from evaluator.contracts import AgentRequest, Benchmark, BenchmarkResult, ConversationMessage, PreparedCase, RequestDocumentSpec
 from evaluator.results import create_eval_run_dir, save_run_results
 from evaluator.tools import EvaluatorTool
-from tests.executor.runtime_helpers import create_workspace, node
+from tests.executor.runtime_helpers import control, create_workspace, node
 
 
 class ScriptedChatModel(FakeMessagesListChatModel):
@@ -26,6 +27,7 @@ class ScriptedChatModel(FakeMessagesListChatModel):
     _closed: int = PrivateAttr(default=0)
     _tool_names: set[str] = PrivateAttr(default_factory=set)
     _seen_messages: list = PrivateAttr(default_factory=list)
+    _contexts: list = PrivateAttr(default_factory=list)
 
     def _get_ls_params(self, stop=None, **kwargs):
         return {**super()._get_ls_params(stop=stop, **kwargs), "ls_provider": self.provider_name}
@@ -36,6 +38,7 @@ class ScriptedChatModel(FakeMessagesListChatModel):
 
     def _generate(self, messages, **kwargs):
         self._seen_messages.extend(messages)
+        self._contexts.append(list(messages))
         return super()._generate(messages, **kwargs)
 
     def close(self):
@@ -74,14 +77,16 @@ def scripted_model() -> ScriptedChatModel:
     ])
 
 
-@pytest.mark.parametrize("profile_options,provider_name", [
-    ({}, "aws"),
-    ({"profile_key": "codex"}, "codex"),
-    ({"profile_key": None}, "codex"),
+@pytest.mark.parametrize("profile_options,provider_name,preloaded", [
+    ({}, "aws", False),
+    ({"profile_key": "amazon_bedrock"}, "amazon_bedrock", False),
+    ({"profile_key": "codex"}, "codex", False),
+    ({"profile_key": None}, "codex", True),
+    ({"profile_key": "openrouter"}, "openrouter", True),
 ])
 def test_run_uses_real_tools_isolated_workspaces_and_artifacts(
     policy_package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-    profile_options: dict, provider_name: str,
+    profile_options: dict, provider_name: str, preloaded: bool,
 ) -> None:
     class FrozenClock:
         @classmethod
@@ -115,10 +120,11 @@ def test_run_uses_real_tools_isolated_workspaces_and_artifacts(
             raise AssertionError("This test calls only the AgentFlow boundary")
 
     cases = [Case("exec_fixture_0001"), Case("exec_fixture_0002")]
+    graph = PolicyGraph.load(policy_package) if preloaded else policy_package
 
     async def execute():
         async with AgentFlow(
-            policy_package, model=model, workspace_store_root=tmp_path / "runs",
+            graph, model=model, workspace_store_root=tmp_path / "runs",
             **profile_options,
         ) as agent:
             reports = [await agent.run(AgentRequest(task_id="task", execution_id=case.case_id, text=case.text), case.tools) for case in cases]
@@ -154,6 +160,86 @@ def test_run_uses_real_tools_isolated_workspaces_and_artifacts(
             if path.is_file():
                 assert secret.encode() not in path.read_bytes()
     assert secret not in str(model._seen_messages)
+    assert any(message.content == "Contact the customer." for message in model._seen_messages)
+
+
+@pytest.mark.parametrize("mode", ["full", "latest"])
+@pytest.mark.parametrize("text", ["Help the customer using the supplied tools.", ""])
+def test_live_dialogue_reaches_nodes_and_retries_without_pruning_tool_exchanges(tmp_path, mode, text):
+    _, package = create_workspace(tmp_path, nodes={
+        "collect": node("process", next_nodes=["finish"]),
+        "finish": node("process", node_control=control(error="retry")),
+    }, entries=["collect"])
+    dialogue = [
+        ConversationMessage(role="assistant", content="Welcome to support."),
+        ConversationMessage(role="user", content="Please cancel my order."),
+    ]
+    question, reply = "Which order?", "Order 42."
+
+    class Case(PreparedCase):
+        closed = False
+
+        def __init__(self):
+            super().__init__([EvaluatorTool("ask_customer", "Ask the customer.", self.ask)], text=text)
+
+        def conversation(self):
+            assert not self.closed
+            return tuple(dialogue)
+
+        def ask(self, message: str) -> str:
+            dialogue.extend([
+                ConversationMessage(role="assistant", content=message),
+                ConversationMessage(role="user", content=reply),
+            ])
+            return reply
+
+        def evaluate(self, report):
+            assert len(dialogue) == 4 and not self.closed
+            return BenchmarkResult(execution_id=report.execution_id, score=1)
+
+        def close(self):
+            self.closed = True
+
+    case = Case()
+
+    class ConversationBenchmark(Benchmark):
+        def cases(self):
+            return ["conversation"]
+
+        def task_id(self, case):
+            return case
+
+        def prepare_case(self, source):
+            return case
+
+    class RetryingModel(ScriptedChatModel):
+        def _generate(self, messages, **kwargs):
+            if len(self._contexts) == 2:
+                self._contexts.append(list(messages))
+                raise RuntimeError("Retry the second node once.")
+            return super()._generate(messages, **kwargs)
+
+    model = RetryingModel(responses=[
+        AIMessage(content="", tool_calls=[{"name": "ask_customer", "args": {"message": question}, "id": "ask"}]),
+        AIMessage(content="", tool_calls=[{"name": "ProcessResult", "args": {"summary": "Collected."}, "id": "collect"}]),
+        AIMessage(content="", tool_calls=[{"name": "ProcessResult", "args": {"summary": "Finished."}, "id": "finish"}]),
+    ])
+    agent = AgentFlow(package, model=model, workspace_store_root=tmp_path / "runs", conversation_mode=mode)
+    run = asyncio.run(ConversationBenchmark().evaluate(agent))
+    report = run.agent_reports[0]
+    assert report.status == "completed" and run.benchmark_results[0].score == 1 and case.closed
+    assert report.diagnostics["conversation_mode"] == mode
+    assert len(model._contexts) == 4
+    first, continuing, second, retry = model._contexts
+    assert any(message.content == dialogue[1].content for message in first)
+    assert any(message.content == dialogue[0].content for message in first) is (mode == "full")
+    assert any(message.type == "tool" and message.content == reply for message in continuing)
+    expected = [("ai" if message.role == "assistant" else "human", message.content) for message in dialogue]
+    for context in (second, retry):
+        actual = [(message.type, message.content) for message in context if isinstance(message.content, str) and message.content in {entry.content for entry in dialogue}]
+        assert actual == (expected if mode == "full" else expected[-1:])
+    if text:
+        assert all(any(message.content == text for message in context) for context in model._contexts)
 
 
 @pytest.mark.parametrize("task_id", ["simple-case", "../escape", "a\\b", "NUL", "name.", "a%3Ab"])
@@ -236,80 +322,48 @@ def test_real_agentflow_evaluation_persists_in_one_run_directory(policy_package,
             assert Path(artifact).is_relative_to(case_root)
 
 
-@pytest.mark.parametrize("separate_hook_model", [False, True])
-def test_run_failure_closes_models_after_context(
-    policy_package: Path, tmp_path: Path, separate_hook_model: bool,
-) -> None:
+@pytest.mark.parametrize("failure,separate_hook_model", [
+    ("model", False), ("model", True), ("setup", False),
+])
+def test_failures_close_models_after_context(policy_package, tmp_path, failure, separate_hook_model):
     class FailingModel(ScriptedChatModel):
         def _generate(self, messages, **kwargs):
             raise RuntimeError("scripted model failure")
 
     model = FailingModel(responses=[])
     hook_model = ScriptedChatModel(responses=[]) if separate_hook_model else model
+    duplicate = EvaluatorTool(name="duplicate", description="Duplicate", func=lambda: "ok")
+    tools = [duplicate, duplicate] if failure == "setup" else []
 
     async def execute():
         async with AgentFlow(
             policy_package, model=model, hook_model=hook_model,
             workspace_store_root=tmp_path / "runs",
         ) as agent:
-            report = await agent.run(AgentRequest(task_id="task", execution_id="failed", text="Run."), [])
+            report = await agent.run(AgentRequest(task_id="task", execution_id="failed", text="Run."), tools)
             assert model._closed == 0
             return report
 
-    report = asyncio.run(execute())
-    assert report.status == "failed"
-    history = Path(report.artifacts["history"]).read_text(encoding="utf-8")
-    assert "scripted model failure" in history
-    assert model._closed == 1
-    assert hook_model._closed == 1
+    if failure == "setup":
+        with pytest.raises(ValueError, match="Duplicate case-scoped tool"):
+            asyncio.run(execute())
+    else:
+        report = asyncio.run(execute())
+        assert report.status == "failed"
+        assert "scripted model failure" in Path(report.artifacts["history"]).read_text(encoding="utf-8")
+    assert model._closed == hook_model._closed == 1
 
 
-def test_raised_setup_error_closes_model(
-    policy_package: Path, tmp_path: Path,
-) -> None:
-    model = scripted_model()
-    duplicate = EvaluatorTool(
-        name="duplicate", description="Duplicate", func=lambda: "ok",
-    )
-
-    async def execute():
-        async with AgentFlow(
-            policy_package, model=model, workspace_store_root=tmp_path / "runs",
-        ) as agent:
-            await agent.run(
-                AgentRequest(task_id="task", execution_id="setup-error", text="Run."),
-                [duplicate, duplicate],
-            )
-
-    with pytest.raises(ValueError, match="Duplicate case-scoped tool"):
-        asyncio.run(execute())
-    assert model._closed == 1
-
-
-def test_to_run_request_converts_text_and_documents():
-    request = AgentRequest(
-        task_id="task",
-        execution_id="r0",
-        text="review paystub",
-        documents=(
-            RequestDocumentSpec(
-                name="paystub.pdf",
-                media_type="application/pdf",
-                content=b"%PDF-1.4 fake",
-            ),
-        ),
-    )
-    run_request = AgentFlow._to_run_request(request)
-    assert run_request.text == "review paystub"
-    assert run_request.retain_documents is True
-    assert len(run_request.documents) == 1
-    document = run_request.documents[0]
-    assert document.name == "paystub.pdf"
-    assert document.media_type == "application/pdf"
-
-
-def test_to_run_request_without_documents():
-    request = AgentRequest(task_id="task", execution_id="r0", text="just text")
-    run_request = AgentFlow._to_run_request(request)
-    assert run_request.documents == ()
-    assert run_request.retain_documents is False
+@pytest.mark.parametrize("with_document", [False, True])
+def test_to_run_request_preserves_visible_inputs(with_document):
+    documents = (RequestDocumentSpec(
+        name="paystub.pdf", media_type="application/pdf", content=b"%PDF-1.4 fake",
+    ),) if with_document else ()
+    request = AgentRequest(task_id="task", execution_id="r0", text="Review.", documents=documents)
+    converted = AgentFlow._to_run_request(request)
+    assert converted.text == request.text
+    assert converted.retain_documents is with_document
+    assert len(converted.documents) == len(documents)
+    for actual, expected in zip(converted.documents, documents):
+        assert actual.name == expected.name
+        assert actual.media_type == expected.media_type
