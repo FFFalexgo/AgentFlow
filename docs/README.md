@@ -22,10 +22,3 @@ The current `src/evaluator` implementation is documented in the [evaluator docum
 | [Data model](evaluator/data-model.md) | Requests, tools, reports, scores, identity, provenance, and saved results. |
 | [Module reference](evaluator/module-reference.md) | Shared evaluator classes, functions, and lifecycle contracts. |
 | [Instructions](evaluator/instructions.md) | Benchmark registration, configuration, execution, and monitoring. |
-
-## Paper ideas
-
-| Document | Contents |
-| --- | --- |
-| [AgentFlow paper strategy](paper-ideas/agentflow-paper-strategy.md) | Publication positioning, core contribution, evidence gaps, experiment design, and related-work risks. |
-| [AgentFlow and Graph Engineering deck](paper-ideas/decks/index.html) | Chinese HTML deck; the same directory also contains the English edition. |

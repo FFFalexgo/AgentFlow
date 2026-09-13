@@ -10,7 +10,7 @@ Create an OpenRouter API key and place it in the ignored repository `.env` file:
 OPENROUTER_API_KEY=your-key
 ```
 
-An existing process environment variable takes precedence over `.env`. The legacy `OPEN_ROUTER_APIKEY` name is also accepted; `OPENROUTER_API_KEY` takes precedence when both are set. Never put the key in `config/agents.toml` or commit the `.env` file.
+An existing process environment variable takes precedence over `.env`. The `OPEN_ROUTER_APIKEY` name is also accepted; `OPENROUTER_API_KEY` takes precedence when both are set. Never put the key in `config/agents.toml` or commit the `.env` file.
 
 ## Configuration
 
@@ -49,7 +49,7 @@ with provider.open() as models:
 
 All roles default to `agents.executor.models.openrouter`. Use `model_ids={"judge": "your-model-slug"}` for a role override. Reasoning uses `agents.executor.reasoning.openrouter`, or remains unspecified when omitted; `reasoning_effort` overrides it explicitly. Each role owns a separate SDK client managed by its synchronous context manager. Pass `provider.profile_key` to AgentFlow. This selection applies to the evaluator and experiment APIs; the executor CLI has its own model-construction path.
 
-The restored package also exports `create_openrouter_model(model_name, reasoning_effort=None)`, `BenchmarkChatOpenRouter`, and `OpenRouterConfigurationError`. The historical model retains `track_task()` and `benchmark_task_metrics()` for callers using task-scoped usage tracking. Direct callers manage the returned model's SDK client lifetime themselves.
+The package exports `create_openrouter_model(model_name, reasoning_effort=None)`, `BenchmarkChatOpenRouter`, and `OpenRouterConfigurationError`. `BenchmarkChatOpenRouter` provides `track_task()` and `benchmark_task_metrics()` for task-scoped usage tracking. Direct callers manage the returned model's SDK client lifetime themselves.
 
 ## Data and cost boundary
 
