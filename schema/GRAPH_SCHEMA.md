@@ -66,11 +66,7 @@ adapted graph node originates. Each segment contains:
 | `title` | Reader-facing segment title |
 | `node_ids` | Nodes assigned to the segment |
 
-For an adapted graph, the adapter assigns a target node to the segment
-containing its mapped legacy SOPStruct node. A target node must not be assigned
-to a different segment merely because its operation appears related. If one
-target node maps legacy nodes from different segments, adaptation requires
-review instead of choosing a segment silently.
+Each graph node belongs to the segment containing its source content. A node must not be assigned to a different segment merely because its operation appears related. A node combining content from different source segments requires review instead of choosing a segment silently.
 
 Segments are source-provenance metadata. They do not create edges,
 dependencies, entry points, or execution order. A segment may have an empty

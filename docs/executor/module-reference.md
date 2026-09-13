@@ -226,7 +226,7 @@ Use `resume()` instead of `run()` for an existing execution, or call `step()` as
 | `additional_tools` | `Sequence[BaseTool] = ()` | Extra node tools, supplied as native LangChain tools; no evaluator dependency. |
 | `tracking` | `TrackingSettings \| None = None` | Defaults to fresh tracking settings; shared with coordinator and hook flags. |
 
-All arguments are keyword-only. The CLI explicitly preserves its `"amazon_bedrock"` profile and configured hook model ID. The evaluator supplies its resolved profiles and converted benchmark tools. The former CLI `build_checkpointer` helper is replaced by direct use of LangGraph's checkpoint context manager.
+All arguments are keyword-only. The CLI supplies its `"amazon_bedrock"` profile and configured hook model ID. The evaluator supplies its resolved profiles and converted benchmark tools. Checkpoint connections use LangGraph's checkpoint context manager.
 
 
 This module is the deterministic scheduler and control-policy engine.

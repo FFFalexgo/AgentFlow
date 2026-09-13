@@ -37,7 +37,11 @@ class NodeExecutor:
         checkpointer: BaseCheckpointSaver[Any],
         additional_tool_list: list[BaseTool] = [],
         default_executor_agent_type: ExecutorType = DEFAULT_EXECUTOR_TYPE,
+        recursion_limit: int = NODE_RECURSION_LIMIT,
     ) -> None:
+        """Configure a positive LangGraph step limit applied afresh to each node attempt."""
+        if isinstance(recursion_limit, bool) or not isinstance(recursion_limit, int) or recursion_limit < 1:
+            raise AgentConfigurationError("recursion_limit must be a positive integer.")
         if not isinstance(model, BaseChatModel):
             raise AgentConfigurationError(
                 "model must be a BaseChatModel."
@@ -58,6 +62,7 @@ class NodeExecutor:
         self.checkpointer = checkpointer
         self.additional_tool_list = additional_tool_list
         self.default_executor_agent_type = default_executor_agent_type
+        self.recursion_limit = recursion_limit
         self.executor_prompt = workspace.executor_prompt_path.read_text(
             encoding="utf-8"
         )
@@ -137,7 +142,7 @@ class NodeExecutor:
         return agent.invoke(
             {"messages": [dict(message) for message in messages]},
             config={
-                "recursion_limit": NODE_RECURSION_LIMIT,
+                "recursion_limit": self.recursion_limit,
                 "configurable": {"thread_id": thread_id},
                 "callbacks": [self._usage_callback],
             },
