@@ -1,19 +1,21 @@
-"""Offline checks for batch retries, global worker ownership, and CLI selection."""
+"""Evaluator retries, worker ownership, persistence, and optional CLI reporting."""
 
 import json
 from collections import Counter
 from contextlib import contextmanager
-from pathlib import Path
 from threading import Barrier, get_ident
 from types import SimpleNamespace
 
 import pytest
 
-from benchmark import experiments
+from evaluator import evaluator as runtime
+from evaluator import cli
+from evaluator import EvaluationGroup, Evaluator
 from evaluator import AgentReport, Benchmark, BenchmarkResult, PreparedCase
 
 
-def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatch, tmp_path):
+@pytest.mark.parametrize("use_cli", [False, True])
+def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatch, tmp_path, capsys, use_cli):
     barrier = Barrier(2, timeout=10)
     counts, opened, closed = Counter(), [], []
 
@@ -59,10 +61,24 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
                 raise RuntimeError("Scripted agent failure")
             return AgentReport(execution_id=request.execution_id, status="completed")
 
-    monkeypatch.setattr(experiments, "BaselineDeepAgent", Agent)
+    monkeypatch.setattr(runtime, "BaselineDeepAgent", Agent)
     provider = SimpleNamespace(model_ids={"agent": "offline"}, provenance={}, open=open_models)
     groups = {name: [lambda models, name=name: Example(name)] for name in ("retry", "zero")}
-    rows = experiments.run(groups, provider, tmp_path, agents=("baseline",), workers=2, max_retries=2)
+    monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: provider)
+
+    class Batch(Evaluator):
+        def prepare(self):
+            return {name: EvaluationGroup((name,), factories) for name, factories in groups.items()}
+
+    config = {"output_dir": tmp_path, "agents": ("baseline",), "workers": 2, "max_retries": 2}
+    batch = Batch(config)
+    rows = cli.run_with_progress(batch) if use_cli else batch.run()
+    printed = capsys.readouterr().out
+    if use_cli:
+        assert "Batch finished: 2/2 jobs finished" in printed
+        assert printed.count(" scores=") == 4
+    else:
+        assert printed == ""
     assert [row["score"] for row in rows] == [1, 0]
     assert counts == {"retry": 3, "zero": 1}
     assert len(opened) == len(closed) == 4
@@ -73,40 +89,23 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
     progress = json.loads((tmp_path / "progress.json").read_text())
     assert progress["phase"] == "finished"
     assert [len(job["attempts"]) for job in progress["jobs"]] == [3, 1]
-    assert "2/2 jobs finished" in experiments.format_progress(progress)
     with pytest.raises(FileExistsError):
-        experiments.run(groups, provider, tmp_path, agents=("baseline",))
+        Batch(config).run()
 
 
-def test_runner_failure_is_saved_and_not_reported_as_success(tmp_path):
-    @contextmanager
+def test_runner_failure_is_saved_and_not_reported_as_success(monkeypatch, tmp_path):
     def fail():
         raise ValueError("Model construction failed")
-        yield
 
     provider = SimpleNamespace(model_ids={"agent": "offline"}, provenance={}, open=fail)
+    monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: provider)
+
+    class Broken(Evaluator):
+        def prepare(self):
+            return {"broken": EvaluationGroup(("task",), [lambda models: None])}
+
     with pytest.raises(RuntimeError, match="runner errors"):
-        experiments.run({"broken": [lambda models: None]}, provider, tmp_path, agents=("baseline",), max_retries=1)
+        Broken({"output_dir": tmp_path, "agents": ("baseline",), "max_retries": 1}).run()
     progress = json.loads((tmp_path / "progress.json").read_text())
     assert progress["phase"] == "failed" and len(progress["jobs"][0]["attempts"]) == 2
     assert len(list(tmp_path.glob("baseline/broken/job_0/attempt_*/failure.json"))) == 2
-
-
-def test_cli_config_overrides_validate_without_clients_or_writes(monkeypatch, tmp_path, capsys):
-    from evaluator import ModelProvider
-
-    def forbidden(*args, **kwargs):
-        raise AssertionError("Dry run must not open clients")
-
-    monkeypatch.setattr(ModelProvider, "open", forbidden)
-    config = Path("benchmark/configs/tau2.toml")
-    output = tmp_path / "output"
-    assert experiments.main(["--config", str(config), "--domains", "retail", "--task-indices", "39", "--workers", "1", "--output-dir", str(output), "--dry-run"]) == 0
-    settings = json.loads(capsys.readouterr().out)
-    assert settings["tasks"] == {"retail": ["39"]} and settings["workers"] == 1
-    assert settings["models"]["simulator"] == "anthropic/claude-sonnet-5"
-    assert not output.exists()
-    bad = tmp_path / "bad.toml"
-    bad.write_text('workers = 0\n', encoding="utf-8")
-    with pytest.raises(SystemExit):
-        experiments.main(["--config", str(bad), "--dry-run"])

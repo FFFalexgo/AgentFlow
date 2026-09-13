@@ -105,7 +105,7 @@ Records remain separate until saving. The writer pairs them with `zip(..., stric
 
 ## Saved results
 
-The writer does not require an index. A supplied non-null `native_ids["index"]` must be a nonnegative integer; booleans are rejected. With an index, `native_ids["trial"]` defaults to zero and must also be a nonnegative integer. These optional numeric fields select the legacy directory layout. Other native IDs such as `suite` or `example_id` retain their own names and values.
+The writer does not require an index. A supplied non-null `native_ids["index"]` must be a nonnegative integer; booleans are rejected. With an index, `native_ids["trial"]` defaults to zero and must also be a nonnegative integer. These optional numeric fields select `task_<index>` and trial directories. Other native IDs such as `suite` or `example_id` retain their own names and values.
 
 If an indexed result in the batch has a nonzero trial, indexed results use trial subdirectories. Otherwise indexed paths omit that directory. Results without an index always use `execution_<escaped execution_id>/result.json`, with null `index` and null `trial` when absent. The execution ID is reversibly percent-escaped, including periods, so it cannot introduce path separators or traversal; the prefix avoids reserved device names on Windows. This supports benchmarks with string identifiers without assigning synthetic source indices.
 

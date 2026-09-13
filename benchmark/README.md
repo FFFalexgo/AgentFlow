@@ -5,8 +5,8 @@ Start with the [benchmark developer guide](../docs/benchmarks/developing.md). It
 | Need | Documentation |
 |---|---|
 | Build a new benchmark integration | [Developer guide](../docs/benchmarks/developing.md) |
-| Run, configure, and monitor batches | [Batch experiments](../docs/benchmarks/experiments.md) |
+| Run, configure, and monitor batches | [Evaluator instructions](../docs/evaluator/instructions.md) |
 | Understand the shared bridge contracts | [Evaluator API](../docs/evaluator/module-reference.md) |
 | Inspect an existing integration | [Tau2](../docs/benchmarks/tau2/README.md) |
 
-Dataset-specific implementation belongs in `benchmark/integrations/<name>/`. The shared `benchmark/experiments.py` owns batch execution. Add dataset selection and configuration once per integration; subsequent experiments should use configuration and CLI flags.
+Dataset-specific implementation belongs in `benchmark/integrations/<name>/`. Each integration supplies an `Evaluator` subclass registered in `benchmark/configs/benchmarks.toml`. The shared evaluator owns batch execution; run its CLI with `.\.venv\Scripts\python.exe -m evaluator.cli --config PATH_TO_CONFIG` after setting `PYTHONPATH=src`. See the [evaluator instructions](../docs/evaluator/instructions.md) for configuration and commands.

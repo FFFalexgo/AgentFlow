@@ -357,7 +357,7 @@ Live-provider tests are intentionally opt-in because they require credentials, n
 ## Further documentation
 
 - [Evaluator guide](docs/evaluator/README.md): shared APIs, public conversation input, model ownership, and result persistence.
-- [Batch experiments](docs/benchmarks/experiments.md): configuration, command-line execution, retries, progress, and saved attempts.
+- [Evaluator instructions](docs/evaluator/instructions.md): configuration, command-line execution, retries, progress, and saved attempts.
 - [Tau2 integration](docs/benchmarks/tau2/README.md): domain tools, simulator behavior, native scoring, and source adaptations.
 - `docs/executor/architecture.md`: execution lifecycle, workspace layout, and trust boundaries.
 - `docs/executor/data-model.md`: graph, overlay, history, and runtime data relationships.

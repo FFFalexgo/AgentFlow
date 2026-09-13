@@ -22,8 +22,10 @@ flowchart TD
 | Component | Owns | Does not own |
 | --- | --- | --- |
 | Benchmark integration | Dataset selection, repetition, case identity, customer/native state, tools, scoring | Agent architecture and shared JSON output logic |
+| User-owned registry | Names of importable Evaluator subclasses | Native benchmark implementation or scheduling |
+| Evaluator base class and command | Shared configuration validation, graph/model setup, registered class loading, worker pool, retries, progress, saved attempts | Native datasets, policy logic, tools, or scoring |
 | Shared evaluation loop | Serial execution order, failure outcomes, prepared-case cleanup, aligned report/result sequences | Benchmark-specific scores, environments, model setup |
-| Optional ModelProvider service | Resolve existing Codex/AWS/OpenRouter settings, open role models, close scope-owned clients | Benchmark tasks, scoring, graph migration, scheduling |
+| Optional ModelProvider service | Resolve Codex/AWS/OpenRouter settings, open role models, close scope-owned clients | Benchmark tasks, scoring, graph preparation, scheduling |
 | Optional ToolSession, owned by a prepared case | Tool indices, serial execution, call/result identity, frozen transcript, execution errors | Domain state, native synchronization, business-error classification, scoring |
 | Optional ModelConversation | Supplied model context, role mapping, bounded response/tool batches | Tool execution, native prompts/stop rules, client lifetime |
 | AgentFlow | Translation into executor requests, case workspaces, executor/hook construction, artifact references | Benchmark-native answers and scoring |
@@ -102,7 +104,7 @@ The baseline retains the latest emitted message-state reference and serializes o
 
 ## Persistence
 
-`evaluate` performs no filesystem operations. AgentFlow owns workspace creation; a baseline returns its output and history in memory. `save_run_results` merges paired reports and scores into the [shared output format](data-model.md), and `save_summary` can combine summary entries across groups. Optional numeric source indices/trials retain the legacy paths; cases without an index use `execution_<escaped execution_id>/result.json`. No source index is invented.
+`evaluate` performs no filesystem operations. AgentFlow owns workspace creation; a baseline returns its output and history in memory. `save_run_results` merges paired reports and scores into the [shared output format](data-model.md), and `save_summary` can combine summary entries across groups. Optional numeric source indices/trials select `task_<index>` and trial directories; cases without an index use `execution_<escaped execution_id>/result.json`. No source index is invented.
 
 A runner can reserve a directory using `create_eval_run_dir` and configure AgentFlow with `workspace_store_root=output / "cases"` before evaluation. Afterward, `save_run_results` writes case records beside that subtree. Provenance is stored in each record; there is no separate manifest or whole-run serialization. See [run persistence](README.md#saving-results) for the layout.
 

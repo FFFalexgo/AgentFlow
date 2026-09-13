@@ -1,82 +1,69 @@
-# Plan 04: SOP-Bench Integration
+# Plan 04: SOP-Bench Acceptance and Evaluation
 
-Status: next integration priority as of 2026-09-12; pending native source/API discovery. No SOP-Bench source or integration is present in the inspected workspace. Existing manuscript diagrams are not executable benchmark source. [Tau2 follow-ups](TAU2_FOLLOW_UPS.md) are deferred separately.
+Revised 2026-09-13. Native referral-abuse v2 integration and one-case live AgentFlow acceptance are complete. A 200-row AgentFlow batch has been launched; its terminal state and results still need verification. Baseline live acceptance and additional SOP datasets remain separate work.
 
-Baseline: [Current status](current_status.md). Index: [Evaluator status and plans](README.md).
+Baseline: [Current status](current_status.md). Index: [Evaluator plans](README.md). Native source and implementation details: [SOP-Bench guide](../../docs/benchmarks/sop_bench/README.md) and [dataset catalog](../../benchmark/dataset/catalog.md).
 
-## Outcome and scope
+**Completed integration**
 
-Run and natively score a representative SOP-Bench case through `await benchmark.evaluate(agent)`, then execute that case through the existing `benchmark.experiments` command and save the paired report/result through the shared writer. The integration must demonstrate how little new benchmark code the current bridge requires.
-
-Implementation belongs under `benchmark/integrations/sop_bench/`, focused tests under its `tests/` directory, and usage/source notes under `docs/benchmarks/sop_bench/`. Start with `__init__.py`, one `provider.py`, and focused tests. Split loading, recording, or scoring into another module only when actual implemented responsibilities justify it.
-
-Reuse native loaders, executable tools, data definitions, and evaluator functions where available. Do not use the benchmark's agent runner, model-selection loop, CLI, scheduler, or results writer. Do not replicate Tau2's customer simulator, role registry, state synchronization, trajectory schema, or scoring components unless SOP-Bench actually requires the same behavior.
-
-## 1. Establish the native mapping
-
-Obtain the intended SOP-Bench source and version before implementing its runtime interface. Record the following in its benchmark documentation:
-
-The immediate missing input is the intended repository or local source path and dataset version. Once supplied, inspect its loader, tool bindings, and scorer and fill in the mapping below with actual symbol names and source locations. Select one existing development case and establish its native expected score before writing the bridge. Do not start by creating model classes, an environment, or a new runner.
-
-| Evidence to inspect | Decision required |
+| Component | Implemented scope |
 |---|---|
-| Native configuration and case loader | Exact calls for the selected SOP, tasks, ordering, stable IDs, and repetitions |
-| SOP and task fields | Inputs visible to the agent versus private ground truth and scoring instructions |
-| Native tool definitions and implementations | How to obtain the complete case tool surface, its schemas, bound state, and any resources |
-| Evaluator and expected input types | Required final output, tool activity, state, termination, and native score/component meanings |
-| Existing tests/examples | One positive and one negative native scoring example usable as an offline oracle |
-| Source dependencies and license | Minimal permitted reuse boundary and source attribution |
+| [provider.py](../../benchmark/integrations/sop_bench/provider.py) | All 200 original referral-abuse v2 CSV rows; ordered row/trial identities; fresh prepared case; six native tools; native parser/comparison; failure diagnostics |
+| [evaluator.py](../../benchmark/integrations/sop_bench/evaluator.py) | SOPBenchEvaluatorConfig and SOPBenchEvaluator; ordered groups, fresh task constructors, public SOP for baseline, and native provenance |
+| [Registration](../../benchmark/configs/benchmarks.toml) and [development configuration](../../benchmark/configs/sop_bench.toml) | Central `evaluator.cli` selection; one agent role; default development selection is row 0 |
+| [Graph package](../../benchmark/graph/sop_bench/referral_abuse_detection_v2/package/) | Migrated six-node referral-abuse graph, native SOP, memory template, and matching overlay |
+| [Offline tests](../../benchmark/integrations/sop_bench/tests/) | Real native calls/scoring, isolation, public/private inputs, final-summary extraction, cleanup, identity, persistence, import isolation, and CLI selection |
 
-Referral Abuse is a candidate development case only if the selected source provides it. Record the actual selected case ID and SOP; do not invent loader, environment, or evaluator APIs. A missing source interface is an unresolved implementation dependency, not a reason to create a speculative wrapper framework.
+`SOPBench` inherits `Benchmark.evaluate`; `SOPBenchEvaluator` inherits the existing batch lifecycle. Model scopes, workers, fresh retries, graphs, progress, and saving belong to the shared evaluator. No simulator, judge, Environment, native runner, custom parser hook, or new executor contract is required.
 
-## 2. Implement against the existing hooks
+Only `account_id` is supplied as task data. The case owns the labeled dataframe, exposes native evidence through tools, and keeps `final_decision` private. Scoring reuses `OutputParser.parse_decision` and `compare_decisions`, including native fuzzy matching. Native tool bodies and data are retained; documented adaptations cover standalone module loading, parser logging, and restoring the rehabilitation enum `None` after pandas parsing.
 
-Use `SOPBench(Benchmark)` and a stateful prepared case. Retain native task/configuration objects where they are already suitable; add no parallel schema that merely repeats them.
+Baseline scoring uses explicit report output. AgentFlow scoring reads the last completed node summary from history; the supplied terminal node puts its final XML there. Workspace memory is not a fallback. A completed wrong answer is a valid zero; execution/scoring failures retain incomplete evaluation. Tool accuracy measures call execution success, not whether the policy was followed.
 
-| Existing API | SOP-Bench responsibility |
-|---|---|
-| `cases()` | Yield the explicitly selected native executions in stable order, preserving configured repetitions |
-| `task_id(case)` | Return the native task ID or stable source locator |
-| `native_ids(case)` | Return useful source identifiers before preparation; include index/trial only when meaningful |
-| `prepare_case(case)` | Return fresh case-owned state, approved visible inputs, and bound `EvaluatorTool` values |
-| `PreparedCase.open()` | Initialize resources after ownership transfers to the loop, if needed; otherwise keep the default |
-| `PreparedCase.evaluate(report)` | Call the native evaluator with private grading inputs and required execution evidence; return `BenchmarkResult` using the report's execution ID |
-| `finalize_result(case, prepared, result)` | Attach available native diagnostics or an incomplete-evaluation indicator when needed, preserving identity and failure status |
-| `PreparedCase.close()` | Release resources owned by that case; keep caller-owned model clients open |
+The native source and graph origins, exact existing revisions, and graph compatibility changes are recorded in the linked source documents. Additional SOP-Bench datasets are not covered merely because their downloaded files are present.
 
-Use native tool discovery when available and preserve tool names, schemas, and executable functions. The shared tool index already checks duplicates and preserves bound objects. Add a recording closure only when the native evaluator requires evidence unavailable from the existing report or tool runtime. Keep one owner for any mutable state or recorded trajectory.
+**Evidence already available**
 
-If calls must be recorded, use the existing `ToolSession` for execution and recording. If native cases require a model-backed participant with tools, use `ModelConversation` for its bounded response loop. Otherwise omit both. Do not port Tau2's wrappers or recreate shared call validation, result pairing, and model-message handling.
+- The current offline evaluator and integration check passed 236 tests on 2026-09-13; both registered benchmark dry runs passed. The earlier native tool sweep recorded 1,200 serializable calls across all six tools and 200 rows.
+- [First development launch](../../benchmark/results/sop_bench/eval_20260913_011936_0001/summary.json): workspace failure, no native calls, incomplete evaluation.
+- [Second development launch](../../benchmark/results/sop_bench/eval_20260913_012017_0001/summary.json): failed agent report after 15 successful native calls, incomplete evaluation. Tool success did not establish agent completion.
+- [Accepted development run](../../benchmark/results/sop_bench/eval_20260913_012221_0001/summary.json): source row 0, one worker/trial, no fresh retries, OpenRouter `openai/gpt-5.6-luna`, high reasoning, resolved node limit 80. The report completed with native score 1, parsed decision `account closure`, and five successful paired native calls. Referenced workspace/history artifacts exist.
+- [Full-batch settings](../../benchmark/results/sop_bench/eval_20260913_171801_0001/run_settings.json): 200 rows, AgentFlow, five workers, one trial, two fresh retries, and node limit 80. Its [last inspected progress](../../benchmark/results/sop_bench/eval_20260913_171801_0001/progress.json), updated 2026-09-13 17:23:19 UTC, says `running`; no terminal summary was present. Process liveness and completion are unverified.
 
-Inherit `Benchmark.evaluate`. The shared loop already allocates execution IDs, preserves native identity through failures, invokes the lifecycle hooks, and skips scoring for an agent report with status `failed`. Do not add an attempt registry, a post-run identity repair, or a second execution loop. If native evaluation fails, retain the shared evaluation-error outcome; do not label its zero placeholder as a completed native score.
+The three development directories are separate launches, not three independent trials or automatic retries within one run. The accepted case establishes integration behavior, not full-dataset performance. Local evidence paths require retained workspace artifacts. The implementation guide's older “live acceptance pending” statement needs a dated evidence update.
 
-## 3. Connect agents and save results
+**Next: audit the existing full batch**
 
-The caller supplies an `AgentFlow` with a matching, validated SOP graph package or loaded `PolicyGraph`. Graph generation is a separate upstream activity. A `BaselineDeepAgent` can use the same benchmark instance type for comparison without a second integration path.
+1. Establish whether the launched process has ended and inspect saved progress, summaries, failure records, and available exit evidence. Do not infer liveness or successful completion from the progress phase alone.
+2. Account for all 200 selected original row IDs and every saved attempt. If interrupted, identify missing evaluations separately and preserve original records. Any recovery uses fresh selections/directories and a clearly labeled aggregation; there is no in-place resume.
+3. Verify execution status, `native_evaluation_complete`, parsed output, native score/components, graph/model settings, and accessible artifacts. Check that each recorded native call has exactly one result/error and private labels have not entered visible inputs or saved diagnostics.
+4. Report first-attempt and terminal outcomes separately with explicit denominators and missing/incomplete counts. Keep valid zeros. Aggregate native tool accuracy as total successful calls divided by total calls; averaging case ratios answers a different question.
+5. Review wrong answers and runtime failures separately. Diagnose graph behavior against the public SOP and observed evidence. Keep development examples separate from any later evaluation used to claim generalization.
+6. Record the verified outcome and limitations under `docs/benchmarks/sop_bench/`, linking the retained run evidence. A terminal progress state alone does not complete this step.
 
-Accept simulator/judge models only if native source inspection establishes that they are needed. Model creation stays with the caller, using existing `ModelProvider` configuration if desired. The integration neither selects Codex/AWS/OpenRouter nor creates another provider configuration layer.
+The [shared progress-publication issue](TAU2_FOLLOW_UPS.md) was observed during Tau2 baseline execution and has not been repaired. It is a relevant batch reliability dependency, not an established cause of the current SOP-Bench state.
 
-After evaluation, call `save_run_results(run, output_dir, provenance)`. Record the native source/data version, selected SOP/case IDs, repetitions, graph version, and actual model settings. Use the existing execution-ID directory layout for sources without numeric indices. Keep different experiment groups in distinct output directories and combine their records with `save_summary` when needed.
+**Then: baseline acceptance and comparison**
 
-For repeatable execution, add only native selection and preflight code in `benchmark/integrations/sop_bench/experiments.py`. It supplies fresh benchmark constructors and provenance to the existing Python `run()` function. Keep scheduling, retries, model lifetime, progress, and persistence in `benchmark/experiments.py`; no per-run Python or monitoring scripts.
+Use the existing configuration and shared command for baseline development validation:
 
-The current CLI supports only Tau2. Once the native mapping is known, extend its explicit benchmark selection to include `sop_bench`, resolving the selected benchmark from TOML or flags before adding native arguments. Move the current assumptions about `config.domain`, `config.task_ids`, required model roles, `expected_node_limit`, and environment/action metric names behind the selected integration's existing preparation functions. Keep generic CLI flags and `--status` shared. This change has two concrete benchmark callers; it needs no plugin discovery or new configuration/factory class.
+```powershell
+$env:PYTHONPATH = "src"
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/sop_bench.toml --set "agents=['baseline']" --dry-run
+```
 
-Add `benchmark/configs/sop_bench.toml` only after valid native IDs, required model roles, and graph paths are established. The intended entry point is `.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/sop_bench.toml`, with `PYTHONPATH=src`. That configuration does not exist yet. Start acceptance with one worker, one explicit case, and no retries so a failed first attempt remains visible. Tau2's limits, simulator, and score names are not defaults for this benchmark.
+A future live baseline acceptance run uses that same selection without `--dry-run`. Keep one explicit development case, one worker, one trial, and no fresh retries. Verify the native score and actual call evidence before expanding. A completed wrong answer remains a useful acceptance outcome if execution and scoring are correct.
 
-## 4. Verify and accept
+Before an AgentFlow-versus-baseline batch, fix the selected rows, native SOP/tool/parser versions, agent model/settings, and architecture-specific budgets. Use fresh state per architecture. Declare whether the experiment estimates first-attempt performance or recovery-assisted terminal performance; use `max_retries=0` for independent planned trials. The checked-in development config selects only row 0; a full selection must actually omit the task selector.
 
-| Stage | Exit evidence |
-|---|---|
-| Native discovery | Actual APIs, source version, selected case, visibility rules, and native scoring examples are documented |
-| Offline case execution | A scripted shared `Agent` invokes real bound native tools; state/output and native score match independently specified expectations |
-| Lifecycle and persistence | Preparation, opening, agent, and scoring failures retain identity; owned resources close; native components and provenance survive the shared writer |
-| Scoring fidelity | Native positive and negative examples produce the expected different scores; no grading data leaks into visible inputs or saved diagnostics |
-| CLI integration | SOP-Bench dry-run validates real selections without clients or writes; the existing Tau2 dry-run and shared batch tests still pass |
-| Live acceptance | The shared CLI runs at least one explicit development case through AgentFlow and the native evaluator with configured models; its first-attempt outcome, native score/components, required tool evidence, and provenance are saved and documented |
+**Exit criteria and deferred scope**
 
-Place deterministic tests under `benchmark/integrations/sop_bench/tests/`. Run those tests and relevant existing evaluator tests with `.\.venv\Scripts\python.exe -m pytest` once the tests exist. Mark source-dependent or live-model checks separately. Include import isolation: the evaluator must import without SOP-Bench installed, and this integration must not depend on Tau2.
+| Stage | Exit evidence | State |
+|---|---|---|
+| Native integration and offline compatibility | Current contracts, real tools/parser, shared CLI selection, and passing focused tests | Complete in current working tree |
+| AgentFlow development acceptance | Saved completed execution, native score, final decision, paired native calls, and accessible artifacts | Complete for row 0 |
+| AgentFlow full-batch verification | All 200 planned cases accounted for; audited first/terminal results, missingness, call evidence, and provenance | Pending verification of launched run |
+| Baseline development acceptance | Equivalent visible SOP/tools, saved native score and execution evidence | Pending |
+| Comparative evaluation | Explicit protocol, audited results for both architectures, denominators, budget differences, and limitations | Pending |
 
-If a concrete native requirement cannot fit the shared contracts, document the failing case and a small benchmark-independent example before making the smallest necessary shared change. Do not extend the core merely to match a native convenience API.
-
-Completion requires the native integration, shared CLI selection, focused passing tests, and reviewable live outcomes, including failures. An API mapping or synthetic-only demonstration does not complete this plan. Full-suite benchmarking, new scheduling infrastructure, and executor changes are outside this first integration. Existing worker/retry support is reused rather than reimplemented.
+Independent repeated trials, graph revisions, and additional SOP datasets require their own defined experiments. Smart Dispute depends on its own native components. This plan revision does not launch or restart a model batch.

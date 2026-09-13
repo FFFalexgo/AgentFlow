@@ -7,6 +7,7 @@ The evaluator runs a system under test against benchmark-owned cases, keeps exec
 | [Architecture](architecture.md) | Responsibilities, execution lifecycle, conversation loop, failures, and persistence. |
 | [Data model](data-model.md) | Request, report, score, tool, and saved-result fields and relationships. |
 | [Module reference](module-reference.md) | Evaluator contracts, lifecycle hooks, execution, and persistence functions. |
+| [Instructions](instructions.md) | User-owned benchmark registry, evaluator CLI, model roles, workers, retries, and progress. |
 
 ## Using an agent
 
@@ -22,11 +23,11 @@ baseline = BaselineDeepAgent(model=baseline_model, system_prompt=policy_text, ma
 baseline_run = await benchmark.evaluate(baseline)
 ```
 
-Each integration supplies a stable `task_id` and implements `prepare_case(case)` without execution plumbing. Optional `native_ids(case)` returns additional JSON identifiers that the loop captures before preparation and preserves on every outcome. Prepared cases expose `text`, `documents`, and `tools`; the loop owns the case before calling optional `open()`, then constructs `AgentRequest`. Optional `finalize_result(case, prepared, result)` attaches benchmark diagnostics once before cleanup. Both new lifecycle hooks default to no-ops. Evaluation itself creates no files. Configure AgentFlow's `workspace_store_root` to place its artifacts inside a saved run; see [run persistence](#saving-results).
+Each integration supplies a stable `task_id` and implements `prepare_case(case)` without execution plumbing. Optional `native_ids(case)` returns additional JSON identifiers that the loop captures before preparation and preserves on every outcome. Prepared cases expose `text`, `documents`, and `tools`; the loop owns the case before calling optional `open()`, then constructs `AgentRequest`. Optional `finalize_result(case, prepared, result)` attaches benchmark diagnostics once before cleanup. Both lifecycle hooks default to no-ops. Evaluation itself creates no files. Configure AgentFlow's `workspace_store_root` to place its artifacts inside a saved run; see [run persistence](#saving-results).
 
 `AgentFlow.aclose()` closes its supplied models, so use separate model instances or finish all consumers before closing a shared model. The baseline leaves model cleanup to its caller.
 
-Integrations that previously called `open()` inside `prepare_case()` must return the unopened object instead, letting the shared loop call `open()` once. Direct users of `prepare_case()` own opening and cleanup themselves. The optional hooks add no mandatory methods to existing `Benchmark` subclasses.
+`prepare_case()` returns an unopened case; the shared loop calls `open()` once. Direct users of `prepare_case()` own opening and cleanup themselves.
 
 ## Public conversation input
 
@@ -40,7 +41,7 @@ AgentFlow supplies brief task text followed by current public dialogue before th
 
 `AgentRequest.text` is copied into `RunRequest.text` for the workspace record; that storage path does not itself feed the model. If both text and attachments are empty, the bridge records the initial public dialogue as executor request text to satisfy its existing input validation. Model messages still come from the original request, so that record is not injected twice. Both completely empty input and invalid dialogue fail through the existing failure handling.
 
-The shared `benchmark.experiments.run(..., conversation_mode="latest")` option selects AgentFlow context and records the choice. It does not change the baseline's continuous conversation. Supply baseline policy through `baseline_prompt`, either as one system-prompt string or a mapping from group name to prompt; the runner saves the resolved prompt only for baseline groups.
+The shared `EvaluatorConfig.conversation_mode` setting selects AgentFlow context and records the choice. The baseline keeps its continuous conversation. Supply baseline policy through each `EvaluationGroup.baseline_prompt`; the runner saves the resolved prompt only for baseline jobs.
 
 ## Optional tool execution and model conversations
 
@@ -67,7 +68,7 @@ Override `ModelConversation.is_stop(text)` to recognize native stop rules. Stop 
 
 ## Model setup and graph loading
 
-`ModelProvider` handles Codex, AWS, and OpenRouter model setup and client cleanup. Select `"codex"`, `"aws"`, or `"openrouter"`, or omit the argument to use `provider` in `config/agents.toml`. Models default to `agents.executor.models.<provider>`; Codex/OpenRouter reasoning uses `agents.executor.reasoning.<provider>`. AWS connection settings and authentication come from the existing `aws` package. OpenRouter uses `OPENROUTER_API_KEY` or the legacy `OPEN_ROUTER_APIKEY` from the environment or ignored repository `.env` file.
+`ModelProvider` handles Codex, AWS, and OpenRouter model setup and client cleanup. Select `"codex"`, `"aws"`, or `"openrouter"`, or omit the argument to use `provider` in `config/agents.toml`. Models default to `agents.executor.models.<provider>`; Codex/OpenRouter reasoning uses `agents.executor.reasoning.<provider>`. AWS connection settings and authentication come from the `aws` package. OpenRouter uses `OPENROUTER_API_KEY` or `OPEN_ROUTER_APIKEY` from the environment or ignored repository `.env` file.
 
 ```python
 from pathlib import Path
@@ -84,11 +85,11 @@ The default roles are `agent`, `simulator`, and `judge`; callers may supply othe
 
 Finish all model consumers inside the scope. The scope owns client cleanup, so use AgentFlow as an ordinary object there and leave closing to `ModelProvider.open()`. A caller that supplies models independently can continue using AgentFlow's async context manager.
 
-`PolicyGraph` is the existing executor graph class reexported by the evaluator. `PolicyGraph.load(path)` loads and validates a package from its source path. AgentFlow accepts either that object or a package path directly. Loading a current package needs no benchmark helper; migration of older benchmark artifacts belongs with that benchmark.
+`PolicyGraph` is the executor graph class reexported by the evaluator. `PolicyGraph.load(path)` loads and validates a package from its source path. AgentFlow accepts either that object or a package path directly.
 
 ## Saving results
 
-`save_run_results(run, output_dir, provenance)` is the single result writer. It retains the former per-case record format and returns a list of summary records. Provenance is a caller-supplied JSON-serializable mapping included in each case record; no separate manifest or whole-run file is written.
+`save_run_results(run, output_dir, provenance)` writes per-case records and returns a list of summary records. Provenance is a caller-supplied JSON-serializable mapping included in each case record; no separate manifest or whole-run file is written.
 
 ```python
 from pathlib import Path
@@ -98,7 +99,7 @@ run = await benchmark.evaluate(agent)
 summary = save_run_results(run, Path("runtime/example"), provenance={"benchmark": "example", "model": model_id})
 ```
 
-Source indices are optional. A nonnegative integer `native_ids["index"]` retains the existing task directory layout, with `native_ids["trial"]` defaulting to zero. If any indexed trial is nonzero, indexed records use trial directories. Records without an index use `execution_<escaped execution_id>/result.json`; no synthetic index is assigned. Other native identifiers are preserved unchanged.
+Source indices are optional. A nonnegative integer `native_ids["index"]` selects a `task_<index>` directory, with `native_ids["trial"]` defaulting to zero. If any indexed trial is nonzero, indexed records use trial directories. Records without an index use `execution_<escaped execution_id>/result.json`; no synthetic index is assigned. Other native identifiers are preserved unchanged.
 
 ```text
 <output_dir>/
@@ -139,7 +140,7 @@ Evaluation itself creates no result files. Baselines and preparation failures ne
 
 Writes are synchronous and not transactional. A filesystem, serialization, or artifact-read failure can leave partial output; errors propagate to the caller. Artifact references are local paths, so the output is not a self-contained portable bundle.
 
-The former `save_results` name is replaced by `save_run_results`; no alias is retained. The duplicate `save_run`, `summarize`, and `RunProvenance` APIs are removed. Existing saved files are left untouched. See the [data model](data-model.md) for field definitions.
+See the [data model](data-model.md) for field definitions.
 
 ## Verification
 

@@ -4,7 +4,13 @@ This reference covers the general-purpose classes and functions implemented in `
 
 ## Public package exports
 
-[src/evaluator/__init__.py](../../src/evaluator/__init__.py) exports `Agent`, `AgentFlow`, `BaselineDeepAgent`, `AgentRequest`, `RequestDocumentSpec`, `ConversationMessage`, `AgentReport`, `Benchmark`, `PreparedCase`, `BenchmarkResult`, `BenchmarkRun`, `EvaluatorTool`, `Tool`, `index_tools`, `build_base_tool`, `build_base_tools`, `evaluate`, `ModelProvider`, `PolicyGraph`, `create_eval_run_dir`, `save_run_results`, and `save_summary`. Optional interaction exports are `ToolSession`, `ModelConversation`, `ToolCallRecord`, and `TrajectoryMessage`. Benchmark integrations are not imported by this package. Top-level imports do load the AgentFlow executor dependencies; concrete model providers are loaded only when selected.
+[src/evaluator/__init__.py](../../src/evaluator/__init__.py) exports `Evaluator`, `EvaluatorConfig`, `EvaluationGroup`, `Agent`, `AgentFlow`, `BaselineDeepAgent`, `AgentRequest`, `RequestDocumentSpec`, `ConversationMessage`, `AgentReport`, `Benchmark`, `PreparedCase`, `BenchmarkResult`, `BenchmarkRun`, `EvaluatorTool`, `Tool`, `index_tools`, `build_base_tool`, `build_base_tools`, `evaluate`, `ModelProvider`, `PolicyGraph`, `create_eval_run_dir`, `save_run_results`, and `save_summary`. Optional interaction exports are `ToolSession`, `ModelConversation`, `ToolCallRecord`, and `TrajectoryMessage`. Benchmark integrations are not imported by this package. Top-level imports do load the AgentFlow executor dependencies; concrete model providers are loaded only when selected.
+
+## evaluator.py, cli.py, and registry.py
+
+[evaluator.py](../../src/evaluator/evaluator.py) defines `Evaluator(config)`, the Pydantic `EvaluatorConfig`, the native `EvaluationGroup` boundary, and the `BenchmarkFactory` callable type. `validate()` resolves configuration/selections/graphs without clients or writes; `run()` owns the entire batch: artifact initialization, preflight, scheduling, and result collection. Its private `_run_job(position)` worker runs one agent/task job, including fresh retries and model scopes; `publish()` saves atomic progress. Subclasses implement `prepare()` and optionally `preflight()`, and declare `config_type`, `model_roles`, and native progress `metrics`.
+
+[cli.py](../../src/evaluator/cli.py) provides `main(argv=None)`, `run_with_progress(evaluator, *, progress_interval=120)`, `format_progress(progress)`, and `python -m evaluator.cli`. Console output and `--progress-interval SECONDS` belong to this CLI module; it reports atomic progress snapshots while the evaluator runs silently. It reads TOML and `--set KEY=TOML` overrides, loads a registered subclass, and delegates validation/execution. [registry.py](../../src/evaluator/registry.py) defines `BenchmarkRegistration(evaluator="module:Class")` and `load_registry(path=DEFAULT_REGISTRY)`. Reading the registry imports no native code; `load()` imports only the selected class and checks that it inherits `Evaluator`. The default registry is user-owned `benchmark/configs/benchmarks.toml`. See [registered evaluators](instructions.md) for settings, subclass responsibilities, and saved artifacts.
 
 ## providers.py and graph loading
 
@@ -21,7 +27,7 @@ Source: [providers.py](../../src/evaluator/providers.py). This optional service 
 
 The scope owns cleanup: finish agents, simulators, and judges before leaving `open()` and do not independently close its models. Role names carry no benchmark-specific behavior. The service has no task, scoring, scheduling, or persistence logic.
 
-`PolicyGraph` reexports the existing [executor graph class](../../src/executor/graph.py). `PolicyGraph.load(Path(source))` loads and validates the graph package, including any overlay binding. It does not rewrite source files or migrate benchmark archives. The loaded object can be reused by AgentFlow instances with separate execution workspaces.
+`PolicyGraph` reexports the [executor graph class](../../src/executor/graph.py). `PolicyGraph.load(Path(source))` loads and validates the graph package, including any overlay binding, without modifying source files. The loaded object can be reused by AgentFlow instances with separate execution workspaces.
 
 ## contracts.py
 
@@ -118,7 +124,7 @@ Source: [agentflow.py](../../src/evaluator/agentflow.py).
 
 ### AgentFlow constructor
 
-`AgentFlow(policy_graph_package, *, model, model_id=None, hook_model=None, profile_key="aws", tracking=None, workspace_store_root=None, conversation_mode="full")` loads a package path immediately or uses an already-loaded `PolicyGraph`.
+`AgentFlow(policy_graph_package, *, model, model_id=None, hook_model=None, profile_key="aws", tracking=None, workspace_store_root=None, conversation_mode="full", node_recursion_limit=None)` loads a package path immediately or uses an already-loaded `PolicyGraph`.
 
 | Parameter | Meaning |
 | --- | --- |
@@ -130,6 +136,7 @@ Source: [agentflow.py](../../src/evaluator/agentflow.py).
 | `tracking: TrackingSettings \| None` | Executor tracking configuration; omitted value creates default `TrackingSettings`. |
 | `workspace_store_root: str \| Path \| None` | Parent of task directories for all AgentFlow calls; set to the evaluation folder's `cases/` path for co-location. |
 | `conversation_mode: Literal["latest", "full"] = "full"` | Dialogue selected at each node attempt. Full retains all public speech; latest selects the most recent user message. Brief task text is always included. |
+| `node_recursion_limit: int \| None = None` | Optional positive LangGraph step limit passed to NodeExecutor for each node attempt. When None, AgentFlow omits the argument and uses NodeExecutor's default. The effective value appears in report diagnostics. |
 
 An invalid graph raises during construction. Harness keys should match the supplied models; the key does not configure authentication.
 
@@ -173,7 +180,7 @@ The package also exports `create_eval_run_dir` for locating execution artifacts 
 
 ### save_run_results(run, output_dir, provenance)
 
-Accepts a `BenchmarkRun`, `Path`, and JSON-serializable provenance mapping; returns a list of summary dictionaries. It pairs report/result sequences with strict length and execution-ID checks, and creates an exclusive directory for each case. Optional nonnegative numeric indices/trials retain the legacy layout. Without an index, it uses `execution_<escaped execution_id>` and leaves absent index/trial fields null. It writes the merged `result.json`, then the group's `summary.json` through `save_summary`.
+Accepts a `BenchmarkRun`, `Path`, and JSON-serializable provenance mapping; returns a list of summary dictionaries. It pairs report/result sequences with strict length and execution-ID checks, and creates an exclusive directory for each case. Optional nonnegative numeric indices/trials select `task_<index>` and trial directories. Without an index, it uses `execution_<escaped execution_id>` and leaves absent index/trial fields null. It writes the merged `result.json`, then the group's `summary.json` through `save_summary`.
 
 Inline report history takes precedence; otherwise a history artifact is read as JSON. `read_output()` supplies the saved answer. The writer preserves benchmark-specific native identifier names and component scores. It does not generate source indices, copy artifacts, calculate costs, or invent provenance. Existing case directories raise `FileExistsError`; invalid identifiers, unreadable history, non-JSON values, and filesystem errors propagate to the caller. Earlier writes are not rolled back.
 

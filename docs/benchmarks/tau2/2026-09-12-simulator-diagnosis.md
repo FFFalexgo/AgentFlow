@@ -55,7 +55,7 @@ The six recorded domain errors across both domains were ordinary returned tool e
 
 ## Diagnostic reruns
 
-The new `benchmark.experiments` CLI runs one fresh telecom 267 case and retail 39/49/60 with each simulator. Retail keeps the same Luna agent/judge, graphs, reasoning, and 40/80 limits. Retries are disabled. These selected, unseeded diagnostic samples cannot estimate full-split performance or establish a model-level causal effect. Results are kept under `benchmark/results/tau2_diagnosis/cli_20260912/`, separate from both 80-case batches.
+The diagnostic batch includes one fresh telecom 267 case and retail 39/49/60 with each simulator. Retail uses the same Luna agent/judge, graphs, reasoning, and 40/80 limits. Retries are disabled. These selected, unseeded diagnostic samples cannot estimate full-split performance or establish a model-level causal effect. Results are kept under `benchmark/results/tau2_diagnosis/cli_20260912/`, separate from both 80-case batches.
 
 Initial sandbox attempts were stopped after a public OpenRouter connectivity check returned Windows socket permission error 10013. They produced no task scores. Network-enabled retries use separate output directories.
 

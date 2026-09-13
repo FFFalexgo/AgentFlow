@@ -30,7 +30,7 @@ A stateful dataset needs isolated state for each case and attempt. Use its actua
 | `benchmark/dataset/<source>/` | Native data and any deliberately reused source; document how a clean checkout obtains required files |
 | `benchmark/integrations/<name>/__init__.py` | Export the benchmark's public entry point |
 | `benchmark/integrations/<name>/provider.py` | Implement `Benchmark` and `PreparedCase`; initially keep small loading/scoring helpers here |
-| `benchmark/integrations/<name>/experiments.py` | Reusable task selection, benchmark construction functions, baseline policy loading, and necessary preflight checks |
+| `benchmark/integrations/<name>/evaluator.py` | Registered `Evaluator` subclass supplying task selection, fresh benchmark constructors, baseline policy, and necessary preflight checks |
 | `benchmark/integrations/<name>/tests/` | Focused offline tests of this dataset's integration |
 | `benchmark/graph/<name>/<group>/package/` | Validated AgentFlow policy graph package for each policy group |
 | `benchmark/configs/<name>.toml` | Reusable batch settings once the integration is connected to CLI dispatch |
@@ -168,13 +168,11 @@ Define which transcript fields may be saved. Preserve useful call IDs, names, ar
 
 Keep native IDs in `native_ids()`. Keep provenance such as selected split, exact IDs, source version, graph/policy version, limits, and seed support in the per-group metadata passed to the experiment runner. Use null or a stated limitation for unsupported seeds rather than claiming reproducibility the provider cannot supply.
 
-## 6. Connect the shared experiment runner once
+## 6. Register an Evaluator subclass
 
-The reusable batch API is [benchmark.experiments.run](../../benchmark/experiments.py). It accepts named groups of plain construction functions. Each function receives private role models and returns a fresh `Benchmark`. These functions are the existing runner boundary; no new factory class or runner is needed.
+Create `benchmark/integrations/my_benchmark/evaluator.py` with a subclass of the shared [Evaluator](../../src/evaluator/evaluator.py). Its `prepare()` method loads native data and returns `EvaluationGroup` values. The base validates common settings, loads graphs, creates agents/models, schedules workers, retries failures, and saves results. No native module modifies the CLI parser.
 
-Use one selected case per function when retries are enabled. Without retries, a function may return a benchmark containing several serial cases/trials, but parallelism then applies to whole functions, not their internal cases. Every function is called separately for each architecture and attempt. Sharing immutable source records is fine; sharing mutable case state or model conversations is not.
-
-The following continues the exact-text example. Put equivalent selection/construction logic in your integration's `experiments.py` and have CLI dispatch call it. It assumes you have created `tasks.json`, `policy.md`, and a matching graph package at the illustrated paths. These are example paths, not files supplied by this guide:
+The following continues the exact-text example. It assumes `tasks.json`, `policy.md`, and a graph package at `graph_root/default/package`. These are example inputs, not files supplied by this guide:
 
 ```python
 from collections.abc import Mapping
@@ -184,62 +182,61 @@ from pathlib import Path
 from langchain_core.language_models.chat_models import BaseChatModel
 from pydantic import TypeAdapter
 
-from benchmark.experiments import run
+from evaluator import EvaluationGroup, Evaluator, EvaluatorConfig
 from benchmark.integrations.my_benchmark.provider import TaskRecord, TextBenchmark
-from evaluator import ModelProvider, PolicyGraph, create_eval_run_dir
+
+
+class TextEvaluatorConfig(EvaluatorConfig):
+    """Require this dataset's source path and accept shared execution settings."""
+
+    dataset_root: Path
 
 
 def make_benchmark(task: TaskRecord, models: Mapping[str, BaseChatModel]) -> TextBenchmark:
-    """Construct one fresh benchmark; this dataset needs no simulator or judge."""
+    """Construct fresh native state; this benchmark needs no secondary model."""
     return TextBenchmark((task,))
 
 
-def compare() -> None:
-    """Compare the example architectures using the shared batch runner."""
-    data = Path("benchmark/dataset/my_benchmark")
-    tasks = TypeAdapter(list[TaskRecord]).validate_json((data / "tasks.json").read_text(encoding="utf-8"))
-    if not tasks or len({task.id for task in tasks}) != len(tasks):
-        raise ValueError("Select nonempty tasks with unique source IDs.")
-    graph = PolicyGraph.load(Path("benchmark/graph/my_benchmark/default/package"))
-    policy = (data / "policy.md").read_text(encoding="utf-8")
-    provider = ModelProvider(roles=("agent",))
-    output = create_eval_run_dir("my_benchmark")
-    run(
-        {"default": [partial(make_benchmark, task) for task in tasks]},
-        provider,
-        output,
-        graphs={"default": graph},
-        agents=("agentflow", "baseline"),
-        baseline_prompt={"default": policy},
-        workers=5,
-        max_steps=80,
-        max_retries=0,
-        progress_interval=120,
-        metrics=("exact_match",),
-        provenance={"default": {"dataset_path": str(data), "task_ids": [task.id for task in tasks]}},
-    )
+class TextEvaluator(Evaluator):
+    """Prepare native text tasks and inherit shared experiment execution."""
+
+    config_type = TextEvaluatorConfig
+    metrics = ("exact_match",)
+
+    def prepare(self) -> dict[str, EvaluationGroup]:
+        data = self.config.dataset_root
+        tasks = TypeAdapter(list[TaskRecord]).validate_json((data / "tasks.json").read_text(encoding="utf-8"))
+        by_id = {task.id: task for task in tasks}
+        if not tasks or len(by_id) != len(tasks):
+            raise ValueError("Tasks must have unique source IDs.")
+        if self.config.task_indices is not None:
+            tasks = [tasks[index] for index in self.config.task_indices]
+        elif self.config.task_ids is not None:
+            tasks = [by_id[task_id] for task_id in self.config.task_ids]
+        if self.config.num_trials != 1:
+            raise ValueError("This example implements one trial per task.")
+        return {"default": EvaluationGroup(
+            task_ids=tuple(task.id for task in tasks),
+            factories=[partial(make_benchmark, task) for task in tasks],
+            baseline_prompt=(data / "policy.md").read_text(encoding="utf-8"),
+            provenance={"dataset_path": str(data)},
+        )}
 ```
 
-For a real dataset, extend the provenance with its actual source/data/policy revisions and split. Resolve these before the run; do not invent version values. The example's `models` parameter is unused because it needs no secondary model. An interactive benchmark consumes `models["simulator"]`; a model-judged benchmark consumes `models["judge"]`. Request the needed roles through `ModelProvider`. The shared runner supplies `models["agent"]` to the selected agent and closes all clients after the attempt.
+The base `model_roles` defaults to `("agent",)`. Interactive benchmarks declare additional roles on the subclass and consume the supplied models in their constructors. Concrete provider construction and client cleanup stay in the base. Add native config fields/validators or narrow permitted shared values in the config subclass. Source/graph paths, selection fields, workers, and common limits are already defined centrally.
 
-`ModelProvider` reads existing provider/model configuration; integrations should not construct Codex, AWS, or OpenRouter clients. Provider changes need the corresponding model IDs and credentials. An OpenRouter model ID cannot be carried unchanged into AWS simply by switching `provider`.
+`prepare()` must not call models or write artifacts. Override `preflight()` only for an actual native probe, such as Tau2's NL judge check; it runs once after validation and output initialization. Native scoring stays in `PreparedCase.evaluate()`. Each construction function creates fresh state for each architecture/attempt, with one task per function and optional serial trials when retries are disabled.
 
-### Wire configuration and CLI selection
+Add the class to the user-owned registry:
 
-The Python `run()` API works with any implementation of the benchmark contract. A new `benchmark = "my_benchmark"` TOML value works only after CLI dispatch supports that integration. Adding a file under `integrations/` does not register it automatically.
+```toml
+[my_benchmark]
+evaluator = "benchmark.integrations.my_benchmark.evaluator:TextEvaluator"
+```
 
-Use [Tau2's experiments module](../../benchmark/integrations/tau2/experiments.py) as a reference for the current `add_cli_arguments`, `select_cli`, and `prepare` functions. These are CLI wiring conventions, not required `Benchmark` methods. Their concrete configuration types and return values must fit the selected dataset.
+Then create an experiment TOML with `benchmark = "my_benchmark"`, dataset/graph paths, agents, and model IDs in `[models]`. For a real dataset, include actual source/data/policy revisions and split in group provenance. Do not invent version values.
 
-When connecting a new benchmark to `benchmark.experiments.main`:
-
-1. Select the integration from `--benchmark` or TOML before parsing its dataset-specific flags; keep integration imports out of the generic `run()` path.
-2. Resolve native IDs, split, selection order, required roles, graphs, baseline prompts, and provenance without invoking a model. Reject unknown selections explicitly.
-3. Preserve a `--dry-run` path with no clients, model calls, or artifact writes. Run any necessary judge/capability probe separately before scheduling live cases.
-4. Pass construction functions and metadata into the existing `run()` API. Supply that benchmark's metric names for progress.
-5. Remove assumptions at the dispatch boundary that every dataset has Tau2 domains, customer-call limits, environment/action rewards, or three model roles. Keep those choices in the relevant integration.
-6. Add a checked-in TOML example and verify its commands. Subsequent batches change configuration or flags; they do not need another Python script.
-
-This step is local CLI wiring, not a reason to add a plugin framework, another execution loop, or benchmark-specific behavior to the evaluator package.
+See [Tau2Evaluator](../../benchmark/integrations/tau2/evaluator.py), [SOPBenchEvaluator](../../benchmark/integrations/sop_bench/evaluator.py), and the [shared settings and lifecycle](../evaluator/instructions.md). New registrations need no evaluator source edits, parser callbacks, worker pools, or result writers.
 
 ## 7. Run AgentFlow versus baseline
 
@@ -260,25 +257,34 @@ The following is a working CLI pattern using the existing Tau2 configuration. Th
 
 ```powershell
 $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2.toml --agents agentflow baseline --max-retries 0 --dry-run
-.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2.toml --agents agentflow baseline --workers 5 --max-retries 0 --progress-interval 120
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau2.toml --set "agents=['agentflow','baseline']" --set max_retries=0 --dry-run
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau2.toml --set "agents=['agentflow','baseline']" --set workers=5 --set max_retries=0 --progress-interval 120
 ```
 
-After wiring your integration's CLI, use its config path in these commands. Common settings include `benchmark`, `agents`, `provider`, `workers`, `max_retries`, `progress_interval`, `max_steps`, and `conversation_mode`. Task/split selection, graph paths, simulator/judge roles, and native limits come from the integration's supported flags. Use `--help` to verify available options. Config keys use underscores and CLI flags use hyphens; CLI values override TOML.
+Use the registered subclass's config path in these commands. Shared settings and native subclass fields use TOML configuration and the same --set override syntax. The settings model validates supported fields and values.
 
-Start with one development case, one worker, and retries disabled for each architecture. Check actual calls and native scores before selecting the full split. Use a new output directory for each experiment. Enable `--max-retries 2` only when you want up to two extra attempts after execution/scoring failures. A valid completed zero score is not retried automatically.
+The existing [Tau2 configuration](../../benchmark/configs/tau2.toml) selects both retail and telecom test splits. The [SOP-Bench configuration](../../benchmark/configs/sop_bench.toml) selects one development case and requires only an agent model. To select particular Tau2 cases:
+
+```powershell
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau2.toml --set "domains=['telecom']" --set "task_indices=[267]" --set max_retries=0
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau2.toml --set "domains=['retail']" --set "task_ids=['39','49','60']" --set max_retries=0
+```
+
+Tau2 task IDs and source indices require one domain and must belong to the selected split. SOP-Bench IDs and indices identify original CSV rows. Omitted selection means all SOP-Bench rows or all tasks in the selected Tau2 domains/split. Changing the CLI task selector clears the other selector from the config file.
+
+Start with one development case, one worker, and retries disabled for each architecture. Check actual calls and native scores before selecting the full split. Use a new output directory for each experiment. Enable `--set max_retries=2` only when you want up to two extra attempts after execution/scoring failures. A valid completed zero score is not retried automatically.
 
 Monitor another terminal with the actual output path printed by the runner:
 
 ```powershell
-.\.venv\Scripts\python.exe -m benchmark.experiments --status PATH_TO_RUN
+.\.venv\Scripts\python.exe -m evaluator.cli --status PATH_TO_RUN
 ```
 
-See [batch experiments](experiments.md) for detailed flags, provider switching, status, and failure handling.
+See the [evaluator instructions](../evaluator/instructions.md) for detailed flags, provider switching, status, and failure handling.
 
 ## 8. Verify and interpret the saved results
 
-The shared runner writes `summary.json` for terminal outcomes, `first_attempt_summary.json` for original attempts, and `progress.json` for all scheduled jobs and attempts. Each architecture/group has separate `job_N/attempt_N` records. The CLI additionally records resolved `run_settings.json`. Construction failures may have a `failure.json` instead of a normal case record, so inspect progress as well as summary row counts.
+The shared runner writes `summary.json` for terminal outcomes, `first_attempt_summary.json` for original attempts, and `progress.json` for all scheduled jobs and attempts. Each architecture/group has separate `job_N/attempt_N` records. The base class also records resolved `run_settings.json`. Construction failures may have a `failure.json` instead of a normal case record, so inspect progress as well as summary row counts.
 
 Verify the first live runs against these questions:
 

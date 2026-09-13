@@ -18,6 +18,7 @@ from evaluator.contracts import (
     Tool,
 )
 from evaluator.evaluate import evaluate
+from evaluator.evaluator import EvaluationGroup, Evaluator, EvaluatorConfig
 from evaluator.interaction import ModelConversation
 from evaluator.providers import ModelProvider
 from evaluator.results import (
@@ -47,6 +48,9 @@ __all__ = [
     "BaselineDeepAgent",
     "ConversationMessage",
     "EvaluatorTool",
+    "Evaluator",
+    "EvaluatorConfig",
+    "EvaluationGroup",
     "ModelProvider",
     "ModelConversation",
     "PolicyGraph",

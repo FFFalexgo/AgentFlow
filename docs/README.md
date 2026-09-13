@@ -20,7 +20,8 @@ The current `src/evaluator` implementation is documented in the [evaluator docum
 | --- | --- |
 | [Architecture](evaluator/architecture.md) | Benchmark/agent boundaries, execution lifecycle, conversation history, failures, and persistence. |
 | [Data model](evaluator/data-model.md) | Requests, tools, reports, scores, identity, provenance, and saved results. |
-| [Module reference](evaluator/module-reference.md) | Evaluator classes/functions and current tau2 integration APIs. |
+| [Module reference](evaluator/module-reference.md) | Shared evaluator classes, functions, and lifecycle contracts. |
+| [Instructions](evaluator/instructions.md) | Benchmark registration, configuration, execution, and monitoring. |
 
 ## Paper ideas
 

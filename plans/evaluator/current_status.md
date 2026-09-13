@@ -1,107 +1,94 @@
 # Evaluator Current Status
 
-Status: implementation and evidence snapshot updated on 2026-09-12. This document replaces plans 01–03. Both 40-task Tau2 test splits completed live evaluation; seven subsequent diagnostic executions exercised the new batch CLI. Those seven cases validate that command's live path, not another full-split performance estimate.
+Revised 2026-09-13 from current source, existing offline tests, CLI dry runs, and retained local result artifacts. This is a working-tree snapshot, including new files that have not all been staged; it does not certify reproduction from a fresh checkout. It replaces plans 01–03. Current API references are the [case contracts](../../docs/evaluator/data-model.md) and [Evaluator/CLI instructions](../../docs/evaluator/instructions.md).
 
-The shared evaluator and results writer are implemented. Tau2 is the only implemented benchmark integration. SOP-Bench and Smart Dispute source packages and integrations are not present in the inspected workspace.
+The shared evaluator and two native integrations are implemented. Tau2 has complete AgentFlow results and complete baseline coverage after recovery. SOP-Bench referral-abuse v2 has passed one-case AgentFlow acceptance; its newly launched full batch has no verified terminal result. Smart Dispute has no implementation or native source in the inspected integration tree.
 
-## Ownership and package layout
+**Implemented ownership**
 
-| Location | Current responsibility |
+| Component | Current responsibility |
 |---|---|
-| [src/evaluator](../../src/evaluator/) | Shared contracts, serial lifecycle, tools, AgentFlow and baseline agents, model setup, and results persistence |
-| [src/evaluator/tools.py](../../src/evaluator/tools.py) | Tool definitions/conversion and optional case-owned execution/recording |
-| [src/evaluator/interaction.py](../../src/evaluator/interaction.py) | Optional model conversation support |
-| [benchmark/integrations/tau2](../../benchmark/integrations/tau2/) | Native task selection, case state, tool discovery and execution, customer simulation, trajectory, and reward adaptation |
-| [benchmark/dataset/tau2](../../benchmark/dataset/tau2/) | Required native domain source and benchmark data |
-| [benchmark/experiments.py](../../benchmark/experiments.py) | Shared experiment runner and TOML/CLI entry point; owns concurrency, fresh retries, progress, agent selection, and persistence |
-| [benchmark/integrations/tau2/experiments.py](../../benchmark/integrations/tau2/experiments.py) | Tau2 selection flags, native task validation, judge preflight, policy loading, and provenance |
-| [docs/evaluator](../../docs/evaluator/) | Shared package documentation |
-| [docs/benchmarks/tau2](../../docs/benchmarks/tau2/) | Tau2 usage, source adaptations, and recorded acceptance outcomes |
+| [contracts.py](../../src/evaluator/contracts.py), [evaluate.py](../../src/evaluator/evaluate.py) | Typed request/report/result boundaries, source identity, serial prepared-case lifecycle, failure correlation, finalization, and cleanup |
+| [tools.py](../../src/evaluator/tools.py), [interaction.py](../../src/evaluator/interaction.py) | Tool conversion, optional case-owned ToolSession execution/recording, and bounded ModelConversation interaction |
+| [agentflow.py](../../src/evaluator/agentflow.py), [baseline.py](../../src/evaluator/baseline.py) | AgentFlow through public executor APIs and BaselineDeepAgent through the same request/tool contract |
+| [providers.py](../../src/evaluator/providers.py) | Caller-selected Codex, AWS, or OpenRouter models, declared roles, non-secret provenance, and client cleanup |
+| [results.py](../../src/evaluator/results.py) | Explicit result persistence for direct callers; shared case records and summaries used by batch execution |
+| [evaluator.py](../../src/evaluator/evaluator.py) | EvaluatorConfig, EvaluationGroup, validation, graph/model setup, workers, fresh retries, progress snapshots, and attempt persistence |
+| [cli.py](../../src/evaluator/cli.py), [registry.py](../../src/evaluator/registry.py) | TOML plus overrides, selected-class loading, dry runs, saved status, and console reporting |
+| [benchmark registrations](../../benchmark/configs/benchmarks.toml) | User-owned names mapped to importable Evaluator subclasses |
+| [Tau2 integration](../../benchmark/integrations/tau2/) | Native retail/telecom task preparation, tools, customer simulation, state synchronization, and native reward adaptation |
+| [SOP-Bench integration](../../benchmark/integrations/sop_bench/) | Referral-abuse v2 row selection, native tool manager/parser, private labels, decision extraction, and scoring |
 
-The evaluator imports no benchmark integration. AgentFlow uses public executor APIs; benchmark state and private grading inputs remain outside the executor.
+Importing the evaluator does not load native integrations. Registry loading validates class paths; only the selected registration imports benchmark code. The deleted `benchmark/experiments.py` and native parser-hook approach are not extension points.
 
-## Shared contracts and lifecycle
+**Two execution levels**
 
-The public entry point is `await benchmark.evaluate(agent)`. [contracts.py](../../src/evaluator/contracts.py) defines the following boundaries:
+`await benchmark.evaluate(agent)` is the serial case API. The shared loop captures `task_id` and optional `native_ids`, allocates an `execution_id`, prepares and opens the case, invokes the agent, scores an eligible report, finalizes once, and closes once. A report with status `failed` skips native scoring. Ordinary preparation, opening, agent, and scoring failures become correlated records; finalization/cleanup errors remain secondary diagnostics. Cancellation propagates after cleanup. Enumeration and identity failures occur before the case lifecycle. See [contracts and failure behavior](../../docs/evaluator/data-model.md).
 
-| Contract | Implemented behavior |
-|---|---|
-| `AgentRequest` | Attempt `execution_id`, source `task_id`, visible text, optional document bytes, and a callback supplying current public conversation |
-| `AgentReport` | Matching execution ID, agent status, optional output/history, artifact references, and diagnostics |
-| `BenchmarkResult` | Matching execution ID, native identifiers, score, native components, terminal reason, and diagnostics |
-| `BenchmarkRun` | Aligned report and result tuples in case order |
-| `Agent.run(request, tools)` | Async execution against the prepared case's callable tools |
-| `Benchmark.cases/task_id/prepare_case` | Required hooks for native case enumeration, source identity, and case construction |
-| `Benchmark.native_ids(case)` | Optional JSON identifiers captured before preparation and retained on failures; no numeric index or trial required |
-| `PreparedCase` | Owns visible inputs and bound tools; implements scoring, with optional `open` and `close` hooks |
-| `Benchmark.finalize_result` | Optional attachment of benchmark diagnostics before cleanup, including ordinary failure outcomes |
+`Evaluator.validate()` and `Evaluator.run()` are the batch API. A native subclass declares `config_type`, `model_roles`, and optional `metrics`, supplies ordered `EvaluationGroup` values through `prepare()`, and optionally implements `preflight()`. Preparation and validation do not call models or write artifacts. Preflight runs after output initialization. The base loads AgentFlow packages from `graph_root/<group>/package` and gives the baseline its group's public policy prompt.
 
-The [shared loop](../../src/evaluator/evaluate.py) runs cases serially:
+One worker pool covers all architectures and groups. Each scheduled task has fresh attempt-owned models, benchmark state, conversation, and workspace. Trials within a job run serially. Retries require `num_trials=1` and one case per construction function; independent trials require `max_retries=0`. Execution/scoring failures can trigger fresh retries, but valid completed zero rewards cannot. Persistence failures propagate instead of becoming automatic case retries. There is no in-place resume or replay of actual-run state.
 
-1. Read the source identity and optional native identifiers, then allocate a fresh execution ID.
-2. Call `prepare_case`, take ownership of the returned case, and call `open`.
-3. Build the request from the case's visible inputs and invoke the supplied agent with its tools.
-4. Score a valid report unless its status is `failed`; that status produces the shared agent-error result.
-5. Preserve captured identity, call `finalize_result` once, and close the returned case once.
+Direct batch calls are silent. The CLI reads saved progress and prints completed attempts and periodic summaries; `--progress-interval` is a CLI option, not a TOML setting. `--set KEY=TOML` handles common and native settings. See [current instructions](../../docs/evaluator/instructions.md).
 
-Ordinary preparation, opening, agent, and scoring exceptions become correlated failure records. Automatically captured errors contain phase and exception type, without raw exception text. Finalization and cleanup errors are secondary diagnostics and preserve the primary outcome. A finalizer must preserve execution and native identity; it does not retry execution or scoring.
+**Models, agents, and artifacts**
 
-Opening can perform initialization that needs cleanup even if it fails. Resources allocated before `prepare_case` returns remain that method's responsibility. Cancellation and other interruptions propagate after cleanup without returning a partial run. Case enumeration and identity-hook errors propagate before the per-case lifecycle begins.
+Integrations consume caller-supplied models and do not close caller-owned clients. The batch base uses `ModelProvider` to create and close the declared roles per attempt. Tau2 declares agent/simulator/judge; SOP-Bench declares only agent.
 
-These hooks remove the need for integrations to override the evaluation loop, maintain a separate attempt registry, or repair failure identity after a run.
+AgentFlow refreshes public conversation per node attempt using `full` or `latest` selection and returns executor artifact references. BaselineDeepAgent receives the full initial public dialogue and retains later exchanges in its continuous loop. Baseline `max_steps` and AgentFlow `node_recursion_limit` have different meanings; an 80-step per-node budget is not equivalent to an 80-step baseline run.
 
-## Tools, agents, and model setup
+The batch saves `run_settings.json`, `progress.json`, `first_attempt_summary.json`, terminal `summary.json`, and architecture/group/job/attempt records. Construction or preflight failures can have separate failure files without ordinary result records. Summary length alone is insufficient to establish coverage.
 
-[EvaluatorTool](../../src/evaluator/tools.py) carries a name, description, bound callable, and optional Pydantic argument schema. `index_tools` validates types and duplicate names while preserving order and the original bound objects. `PreparedCase` uses it when accepting tools. `build_base_tool(s)` converts those tools to LangChain tools.
+The shared writer preserves native scores, output/history, identifiers, diagnostics, and artifact references. Numeric indices/trials are optional. It does not redact arbitrary native content, calculate benchmark aggregate metrics, copy referenced artifacts into a portable bundle, or make all writes transactional. `AgentReport.read_output()` can fall back to memory, but native scorers must choose evidence explicitly: Tau2 scores delivered communication; SOP-Bench uses explicit output or the final completed node summary, never workspace memory.
 
-The shared tool conversion functions do not discover domain methods or execute calls. Optional `ToolSession` in `evaluator.tools` indexes role-specific tools, validates arguments, serializes execution, and records calls/results for a case. `ModelConversation` in `evaluator.interaction` supplies a bounded model/tool response loop using that session. Benchmarks retain domain discovery, state, synchronization, prompts, terminal rules, and scoring; existing lifecycle contracts are unchanged.
+**Native benchmark boundaries**
 
-[AgentFlow](../../src/evaluator/agentflow.py) accepts either a graph package path or an already-loaded `PolicyGraph`, plus a supplied model. It supplies request text and either full public conversation or the latest user message at each node attempt, runs the existing executor, and returns workspace artifact references. [BaselineDeepAgent](../../src/evaluator/baseline.py) uses the same request/tool boundary with a fresh model conversation and returns visible history and final output. It always receives the full initial public dialogue and retains later messages within its single loop; it has no conversation-selection option.
+| Benchmark | Implemented behavior | Important limit |
+|---|---|---|
+| Tau2 retail/telecom | Reuses required native source/data and tool methods; case-owned ToolSession and ModelConversation; separate agent/customer state; native telecom synchronization; native DB, assertion, action, communication, and NL reward semantics | Native runner, orchestrator, Environment classes, and simulator runtime are not used. Reference databases are private and separate. Unsupported simulator seeds remain null. Other domains and live AWS acceptance are unverified. |
+| SOP-Bench referral-abuse v2 | All 200 source rows, original row IDs, private decision labels, six native tools, native parser/fuzzy comparator, and migrated six-node graph package | Additional SOP datasets are unsupported. Tool accuracy measures successful calls, not policy compliance. AgentFlow's final decision must be in its last completed node summary. |
+| Smart Dispute | Existing contracts provide the intended integration path | Native components, actual APIs, permitted inputs/models, and output storage are still required. |
 
-[ModelProvider](../../src/evaluator/providers.py) is an optional shared convenience for Codex, AWS, and OpenRouter. It reads existing [agent configuration](../../config/agents.toml), supports requested roles and model overrides, and exposes non-secret resolved provenance. Each `open()` scope creates and closes its model clients. Benchmark integrations accept models from callers and do not select providers or close caller-owned clients.
+Source inventory and adaptations belong in the [dataset catalog](../../benchmark/dataset/catalog.md), [Tau2 guide](../../docs/benchmarks/tau2/README.md), and [SOP-Bench guide](../../docs/benchmarks/sop_bench/README.md). SOP-Bench retains native tool bodies/data and decision comparison, adapts parser logging, and restores the source rehabilitation enum `None` after pandas parsing. No second policy implementation is used as its scorer.
 
-There is no requirement that every benchmark use a simulator or judge. Callers request only the roles their benchmark needs.
+**Verification on 2026-09-13**
 
-## Persistence
+The existing evaluator, Tau2, and SOP-Bench offline suites passed: **236 tests in 36.57 seconds**. This supersedes earlier cumulative test-count notes; changing suite composition means those counts are not a quality trend.
 
-[results.py](../../src/evaluator/results.py) provides `create_eval_run_dir`, `save_run_results`, and `save_summary`. Evaluation itself does not write results; the caller explicitly saves the returned run with provenance.
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/evaluator benchmark/integrations/tau2/tests benchmark/integrations/sop_bench/tests -q --show-capture=no
+$env:PYTHONPATH = "src"
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau2.toml --dry-run
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/sop_bench.toml --dry-run
+```
 
-- `create_eval_run_dir` allocates a new run directory with a `cases/` subtree that can also hold AgentFlow workspaces.
-- `save_run_results` validates report/result pairing and writes one `result.json` per case plus a summary list. It preserves native scores rather than recalculating them.
-- Optional nonnegative `index` and `trial` values retain the indexed task/trial layout. Cases without an index use their escaped execution ID for the directory; absent index/trial values remain null in saved records.
-- Output comes from `AgentReport.read_output()`, which can fall back to the memory artifact. History comes from inline history or the referenced history file. Artifact references are retained without copying their files.
-- The writer does not discover provenance, redact arbitrary reports, or aggregate benchmark scores. Writes are incremental; a persistence failure can leave earlier records on disk.
+Both native configuration dry runs passed without model calls. SOP-Bench selected source row 0, one worker, and no retries. Tau2 selected its retail/telecom test configuration. The suites cover lifecycle failures, model ownership, native execution/scoring, tool evidence, selection, persistence, worker limits, fresh retries, and CLI registration. Passing tests did not reproduce or resolve the observed Windows progress-write failure.
 
-Saved output or workspace memory is not automatically a benchmark's customer-facing transcript. Each integration must identify the actual evidence required by its native scorer.
+The SOP-Bench guide also records an earlier offline sweep of six tools across 200 rows: 1,200 serializable calls without errors. That is recorded tool/data compatibility evidence, not agent performance or a sweep rerun for this revision.
 
-## Tau2 implementation
+**Live evidence**
 
-Tau2 currently supports retail and telecom, with native reward as its sole scoring path. [Tau2Config and Tau2Benchmark](../../benchmark/integrations/tau2/provider.py) select tasks, splits, trials, and customer limits and accept caller-supplied simulator and judge models.
+| Evidence | Verified or recorded outcome | Interpretation |
+|---|---|---|
+| [Tau2 AgentFlow full-split verification](../../benchmark/results/tau2_test/eval_20260912_170816_0001/verification.md) | 80 complete terminal evaluations from 81 attempts; retail native reward 27/40 and action reward 22/40; telecom native/action reward 39/40; 1,082 paired native calls | First native scores were retail 27/40 and telecom 38/40. A fresh retry recovered telecom 333. Simulator and limits changed together relative to the prior run. |
+| [Tau2 baseline original verification](../../benchmark/results/tau2/eval_20260913_143457_0001/verification.md) | Interrupted with 76 complete evaluations and four missing outcomes; native reward retail 23/38, telecom 33/38 | These means describe scored cases only. Four stale running entries were missing evaluations, not valid zeros. |
+| [Tau2 baseline recovery](../../benchmark/results/tau2/eval_20260913_143457_0001/recovery.md) and [recovered summary](../../benchmark/results/tau2/eval_20260913_143457_0001/recovered_summary.json) | Two fresh runs filled retail 40/42 and telecom 261/268. Recovered coverage is 80/80; retail native reward 24/40 and action reward 18/40; telecom native/action reward 35/40 | Original summaries and interrupted progress are unchanged. Recovery is a separate aggregation and does not retroactively complete original first-attempt evidence. |
+| [SOP-Bench development acceptance](../../benchmark/results/sop_bench/eval_20260913_012221_0001/summary.json) | Source row 0 completed, native score 1, parsed decision `account closure`, five successful paired native calls, and saved workspace/history | One development case validates the live AgentFlow path. Earlier two failed development launches remain available; this is not a performance estimate. |
+| [SOP-Bench full-batch progress](../../benchmark/results/sop_bench/eval_20260913_171801_0001/progress.json) and [settings](../../benchmark/results/sop_bench/eval_20260913_171801_0001/run_settings.json) | Selected 200 rows, AgentFlow, five workers, one trial, two fresh retries, OpenRouter Luna, and node limit 80. Last inspected saved update: 2026-09-13 17:23:19 UTC, phase `running`, no terminal summary | Launch is established; completion and current process liveness are unverified. Stale progress labels do not establish that jobs are still executing. |
 
-The integration directly imports the required Tau2 source under `benchmark/dataset/tau2/src`; [tools.py](../../benchmark/integrations/tau2/tools.py) resolves that source root and supports `TAU2_SOURCE_ROOT`. Native domain models, business tool implementations, toolkit markers, and required helpers are reused. There is no `_vendor` directory. Tau2's Environment classes, runner, orchestrator, simulator runtime, and voice stack are not used for execution.
+The recovered baseline summary was rechecked for 40 unique tasks per domain, native evaluation completeness, aggregate scores, and existence of its referenced result files. SOP-Bench acceptance was rechecked against its saved record, five unique paired call IDs, and existing workspace/memory/history artifacts. The full historical Tau2 trajectory audits were not rerun for this revision.
 
-Each prepared case loads fresh domain databases and applies private task setup. A domain/role class mapping selects the native tool objects; marked methods are discovered automatically. The agent receives domain tools and `ask_customer`. Telecom device tools belong to the customer simulator.
+Both Tau2 architectures used OpenRouter Luna for agent/judge and Sonnet 5 for the simulator. Baseline used a continuous 200-step limit; AgentFlow used an 80-step per-node limit with internal retries. Baseline recovery used a later CLI and separate run directories. Unseeded conversations, different policy representations/budgets, and recovery prevent attributing the observed score gap to architecture alone. The [seven earlier diagnostic executions](../../docs/benchmarks/tau2/2026-09-12-simulator-diagnosis.md) remain targeted diagnostic evidence, not a new full-split estimate.
 
-`Tau2PreparedCase` owns a shared `ToolSession` for both agent and customer calls. Its native tool wrapper translates business errors and synchronizes state; its availability callback enforces customer stops/limits. Shared code owns argument validation, call IDs, serial execution, and recorded results/errors. [UserSimulator](../../benchmark/integrations/tau2/usersim.py) supplies native prompts, roles, and stop markers to the shared `ModelConversation` loop.
+Local run artifacts are outside version control and these links require retained workspace data. Some benchmark guides still say SOP-Bench live acceptance is pending; the dated saved acceptance record above supersedes that status claim. Updating durable benchmark evidence notes is part of the remaining evidence review.
 
-Telecom synchronization uses the extracted native [sync_telecom](../../benchmark/dataset/tau2/src/tau2/domains/telecom/sync.py) function over agent/customer tool objects. It keeps account and device state consistent after setup and tool calls without constructing a TelecomEnvironment.
+**Remaining work**
 
-For state scoring, the case reads actual final databases directly and privately initializes separate reference databases, then applies reference actions. It does not replay the completed agent run or restore checkpoints. [scoring.py](../../benchmark/integrations/tau2/scoring.py) receives serialized state, assertion outcomes, and trajectory and adapts the native DB, environment-assertion, action, communication, and NL reward rules. Required NL checks use the supplied judge; incomplete evaluation remains distinguishable from a valid zero reward.
+1. Resolve the terminal state and evidence completeness of the launched SOP-Bench batch; audit all planned cases, attempts, native decisions, call/result pairs, and failures before reporting a 200-row score.
+2. Investigate the shared Windows `progress.tmp` replacement failure recorded in the baseline verification. Recovery succeeded without a fix. Keep the proposed repair narrow and preserve explicit failure reporting; see [follow-ups](TAU2_FOLLOW_UPS.md).
+3. Complete SOP-Bench baseline acceptance and a defined comparison protocol before broader comparative claims. Preserve the native fuzzy decision metric and use total successful calls divided by total calls for aggregate tool accuracy.
+4. Resume the diagnosed Tau2 agent, simulator, and reference issues with focused hypotheses and controlled settings.
+5. Implement Smart Dispute only after its native dependencies are known, using both the existing case contract and registered Evaluator subclass.
+6. Include the new integration, configuration, tests, and required native files in the eventual delivered change; a locally available or allowlisted file is not necessarily tracked.
 
-Tau2 uses `native_ids` and `finalize_result` for identity and available diagnostics on success and failure. It inherits the shared evaluation loop. Native task fields, trajectories, component semantics, and reference state remain benchmark-owned.
-
-## Evidence and remaining work
-
-Offline coverage is under [tests/evaluator](../../tests/evaluator/), [Tau2 tests](../../benchmark/integrations/tau2/tests/), and [shared batch tests](../../benchmark/test_experiments.py). It covers native state and scoring, lifecycle failures, model ownership, global worker limits, fresh retries, retained attempts, and CLI selection without model calls. All 220 relevant offline tests passed on 2026-09-12, and the standard 80-task configuration passed CLI dry-run validation.
-
-The [latest full-run verification](../../benchmark/results/tau2_test/eval_20260912_170816_0001/verification.md) records 80 complete terminal evaluations from 81 attempts: telecom reward 39/40 (97.5%), retail reward 27/40 (67.5%), and retail action reward 22/40 (55%). All 1,082 native domain calls have matching results. Agent/judge used OpenRouter Luna, the simulator used Sonnet 5, and customer/node limits were 40/80. Relative to the preceding run, both simulator and limits changed; the result does not isolate either effect. First-attempt and terminal scores remain separate, and retries are not independent trials.
-
-The [diagnosis and seven CLI reruns](../../docs/benchmarks/tau2/2026-09-12-simulator-diagnosis.md) distinguish structured-output failures, inefficient troubleshooting, early escalation, simulator drift, and scenario/reference ambiguity. All seven diagnostic executions completed scoring, with 60 paired domain calls and no node errors. They do not establish that the remaining behavioral issues are fixed.
-
-The shared evaluator loop remains serial. The [batch runner](../../docs/benchmarks/experiments.md) uses one worker pool across groups, with private models, state, conversations, and workspaces per attempt. Failed executions/evaluations can be retried; a complete zero reward is not retried. All attempts, first-attempt summaries, terminal summaries, and progress are saved. Retry-enabled jobs contain one case. No checkpoint/resume or actual-run state replay is added.
-
-The Python `run()` API is benchmark-independent. The CLI currently selects only Tau2 and still reads its domain/task settings and diagnostic metric names; adding SOP-Bench must make those CLI choices integration-specific. Native selection and judge checks stay in the integration. Neither the shared evaluator nor the Python runner imports benchmark implementations.
-
-Use the checked-in [Tau2 batch configuration](../../benchmark/configs/tau2.toml) and shared command for further runs. Six obsolete batch/progress scripts were removed from the two completed test runs and the stopped full-split run. Results, settings, logs, checkpoints, histories, and the offline verification script were retained. Local result artifacts remain outside version control; their linked paths require the retained workspace data.
-
-Plan [04: SOP-Bench](04_SOP_BENCH.md) is the next priority. Its first deliverable is a verified mapping to actual native components, which are absent locally. [Tau2 follow-ups](TAU2_FOLLOW_UPS.md) are tracked separately and do not block that integration. Plan [05: Smart Dispute](05_SMART_DISPUTE.md) remains pending access to its own native components. New integrations should implement only missing benchmark behavior and reuse the existing lifecycle, model setup, tools, batch runner, and persistence.
+The [plan index](README.md) sets the sequence. No further shared framework, per-benchmark scheduling loop, state replay, or new persistence format is required by the current integrations.

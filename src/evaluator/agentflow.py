@@ -43,6 +43,7 @@ class AgentFlow(Agent):
         tracking: TrackingSettings | None = None,
         workspace_store_root: str | Path | None = None,
         conversation_mode: Literal["latest", "full"] = "full",
+        node_recursion_limit: int | None = None,
     ) -> None:
         """Configure reusable graph execution with caller-supplied model clients.
 
@@ -57,10 +58,12 @@ class AgentFlow(Agent):
             tracking: Execution tracking settings; defaults to TrackingSettings().
             workspace_store_root: Parent directory for case and attempt workspaces; defaults to the executor's configured workspace store.
             conversation_mode: Public dialogue supplied at each node attempt: full history or the latest user message. Brief task text is always included; messages produced within the attempt stay in its normal model/tool loop.
+            node_recursion_limit: Optional positive LangGraph step limit per node attempt. None leaves NodeExecutor's default in effect. This is not a total task or tool-call budget.
         """
         if conversation_mode not in {"latest", "full"}:
             raise ValueError("Conversation mode must be latest or full.")
         self.conversation_mode = conversation_mode
+        self._node_recursion_limit = node_recursion_limit
         self._graph = (
             policy_graph_package
             if isinstance(policy_graph_package, PolicyGraph)
@@ -168,6 +171,9 @@ class AgentFlow(Agent):
                 )
 
         with SqliteSaver.from_conn_string(str(workspace.raw_checkpoints_path)) as checkpointer:
+            node_options = {}
+            if self._node_recursion_limit is not None:
+                node_options["recursion_limit"] = self._node_recursion_limit
             executor = CaseNodeExecutor(
                 workspace=workspace,
                 model=self._model,
@@ -175,6 +181,7 @@ class AgentFlow(Agent):
                 model_id=self._model_id,
                 profile_key=self._profile_key,
                 additional_tool_list=build_base_tools(tools),
+                **node_options,
             )
             hook = HookExecutor(
                 workspace=workspace,
@@ -193,7 +200,7 @@ class AgentFlow(Agent):
         return AgentReport(
             execution_id=request.execution_id,
             status=status,
-            diagnostics={"conversation_mode": conversation_mode},
+            diagnostics={"conversation_mode": conversation_mode, "node_recursion_limit": executor.recursion_limit},
             artifacts={
                 "workspace": str(workspace.root),
                 "memory": str(workspace.memory_path),

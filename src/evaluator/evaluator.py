@@ -1,0 +1,265 @@
+"""Configurable experiment lifecycle shared by registered benchmark evaluators."""
+
+import asyncio
+import json
+import os
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path, PureWindowsPath
+from threading import Lock
+from time import perf_counter
+from typing import Annotated, Any, ClassVar, Literal
+
+from langchain_core.language_models.chat_models import BaseChatModel
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from evaluator.agentflow import AgentFlow
+from evaluator.baseline import BaselineDeepAgent
+from evaluator.contracts import Benchmark
+from evaluator.providers import DEFAULT_MODEL_CONFIG, ModelProvider
+from evaluator.results import create_eval_run_dir, save_run_results, save_summary
+from executor.graph import PolicyGraph
+
+BenchmarkFactory = Callable[[Mapping[str, BaseChatModel]], Benchmark]
+
+
+class EvaluatorConfig(BaseModel):
+    """Shared settings; subclasses add native fields or narrow supported values.
+
+    Paths resolve from the working directory. Model IDs are keyed by the subclass's declared roles. max_steps controls the baseline; node_recursion_limit controls LangGraph steps per AgentFlow node attempt, using the executor default when omitted. Task indices refer to source rows, never positions after filtering.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
+
+    benchmark: str = Field(default="evaluation", pattern=r"^[a-z][a-z0-9_]*$")
+    provider: Literal["codex", "aws", "openrouter"] | None = None
+    provider_config: Path = DEFAULT_MODEL_CONFIG
+    models: dict[str, str] = Field(default_factory=dict)
+    reasoning_effort: str | None = None
+    agents: tuple[Literal["agentflow", "baseline"], ...] = ("agentflow",)
+    dataset_root: Path | None = None
+    graph_root: Path | None = None
+    task_ids: tuple[str, ...] | None = None
+    task_indices: tuple[Annotated[int, Field(strict=True, ge=0)], ...] | None = None
+    num_trials: int = Field(default=1, strict=True, gt=0)
+    workers: int = Field(default=5, strict=True, gt=0)
+    max_retries: int = Field(default=0, strict=True, ge=0)
+    max_steps: int = Field(default=200, strict=True, gt=0)
+    node_recursion_limit: int | None = Field(default=None, strict=True, gt=0)
+    conversation_mode: Literal["full", "latest"] = "full"
+    output_dir: Path | None = None
+
+    @model_validator(mode="after")
+    def validate_selection(self) -> "EvaluatorConfig":
+        """Reject conflicting selections and retry/trial semantics before preparation."""
+        if not self.agents or len(set(self.agents)) != len(self.agents):
+            raise ValueError("Select distinct agentflow/baseline architectures.")
+        if self.task_ids is not None and self.task_indices is not None:
+            raise ValueError("Use task_ids or task_indices, not both.")
+        for values in (self.task_ids, self.task_indices):
+            if values is not None and (not values or len(set(values)) != len(values)):
+                raise ValueError("Task selections must be nonempty and distinct.")
+        if self.max_retries and self.num_trials != 1:
+            raise ValueError("Use num_trials=1 with retries, or max_retries=0 for independent trials.")
+        return self
+
+
+@dataclass(frozen=True)
+class EvaluationGroup:
+    """A native selection passed to the shared runner, with one fresh factory per task.
+
+    Factories accept attempt-owned role models and construct independent Benchmarks. A factory may include serial trials when retries are disabled. Baseline instructions and native provenance stay with the selection; graph loading uses the group name under graph_root.
+    """
+
+    task_ids: tuple[str, ...]
+    factories: Sequence[BenchmarkFactory]
+    baseline_prompt: str = "Complete the supplied task using its instructions and tools."
+    provenance: dict[str, Any] = field(default_factory=dict)
+
+
+class Evaluator:
+    """Own validation, model configuration, batch execution, retries, and artifacts.
+
+    Subclasses implement prepare() and optionally preflight(). Declare config_type, model_roles, and progress metrics on the subclass. validate() performs no model calls or writes; run() validates, creates artifacts, runs preflight, then executes jobs with private model scopes. Native scoring stays in each Benchmark.
+    """
+
+    config_type: ClassVar[type[EvaluatorConfig]] = EvaluatorConfig
+    model_roles: ClassVar[tuple[str, ...]] = ("agent",)
+    metrics: ClassVar[tuple[str, ...]] = ()
+
+    def __init__(self, config: EvaluatorConfig | Mapping[str, Any]) -> None:
+        self.config = self.config_type.model_validate(config)
+        self.groups: dict[str, EvaluationGroup] = {}
+        self.graphs: dict[str, PolicyGraph] = {}
+        self.settings: dict[str, Any] = {}
+        self.provider: ModelProvider | None = None
+        self.output_dir: Path | None = None
+        self.progress: dict[str, Any] = {}
+        self._lock = Lock()
+        self._terminal: dict[int, list[dict[str, Any]]] = {}
+        self._first: dict[int, list[dict[str, Any]]] = {}
+        self._exceptions: dict[int, Exception] = {}
+
+    def prepare(self) -> dict[str, EvaluationGroup]:
+        """Load and validate native selections without model calls or artifact writes."""
+        raise NotImplementedError("Implement dataset preparation in the registered Evaluator subclass.")
+
+    def preflight(self) -> None:
+        """Perform any native model probe after validation and artifact initialization."""
+
+    def validate(self) -> dict[str, Any]:
+        """Resolve models, native selections, and graphs once, without creating clients.
+
+        Returns the resolved settings saved by run(). Invalid settings, native data, or graph packages raise before any output directory is created.
+        """
+        if self.settings:
+            return self.settings
+        config = self.config
+        if "agent" not in self.model_roles:
+            raise ValueError("Evaluator model roles must include agent.")
+        self.provider = ModelProvider(config.provider, roles=self.model_roles, model_ids=config.models,
+                                      reasoning_effort=config.reasoning_effort, config_path=config.provider_config)
+        self.groups = self.prepare()
+        if not self.groups:
+            raise ValueError("Supply nonempty evaluation groups.")
+        for name, group in self.groups.items():
+            if not name or name in {".", ".."} or name.endswith((".", " ")) or any(c in '<>:"/\\|?*' or ord(c) < 32 for c in name) or PureWindowsPath(name).is_reserved():
+                raise ValueError("Group names must be plain, portable directory names.")
+            if not group.task_ids or len(group.task_ids) != len(group.factories) or any(not callable(factory) for factory in group.factories):
+                raise ValueError("Each group requires one fresh benchmark factory per selected task.")
+        node_limit = None
+        if "agentflow" in config.agents:
+            from executor.node_executor import NODE_RECURSION_LIMIT
+
+            node_limit = NODE_RECURSION_LIMIT if config.node_recursion_limit is None else config.node_recursion_limit
+            if config.graph_root is None:
+                raise ValueError("Supply graph_root for AgentFlow.")
+            self.graphs = {name: PolicyGraph.load(config.graph_root / name / "package") for name in self.groups}
+        self.settings = {**config.model_dump(mode="json"), **self.provider.provenance,
+                         "registered_benchmark": config.benchmark,
+                         "evaluator": f"{type(self).__module__}:{type(self).__name__}",
+                         "tasks": {name: list(group.task_ids) for name, group in self.groups.items()},
+                         "node_recursion_limit": node_limit}
+        return self.settings
+
+    def publish(self) -> None:
+        """Save an atomic progress snapshot; concurrent callers hold the evaluator lock."""
+        self.progress["updated_at"] = datetime.now(timezone.utc).isoformat()
+        temporary = self.output_dir / "progress.tmp"
+        temporary.write_text(json.dumps(self.progress, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(self.output_dir / "progress.json")
+
+    def run(self) -> list[dict[str, Any]]:
+        """Run the entire configured batch and return ordered results, retaining every attempt.
+
+        Valid zero scores are complete outcomes and are never retried. Execution/scoring failures get at most max_retries fresh attempts. Model construction failures retain failure.json and ultimately raise; persistence failures propagate immediately. Existing run artifacts are never overwritten.
+        """
+        self.validate()
+        if self.output_dir is not None:
+            raise RuntimeError("Create a new Evaluator for another run.")
+        output = self.config.output_dir
+        if output is not None:
+            output = output.resolve()
+            if any((output / name).exists() for name in ("run_settings.json", "summary.json", "progress.json")):
+                raise FileExistsError("The experiment settings, summary, or progress already exists.")
+            output.mkdir(parents=True, exist_ok=True)
+        else:
+            output = create_eval_run_dir(self.config.benchmark)
+        self.output_dir = output
+        (output / "run_settings.json").write_text(json.dumps(self.settings, indent=2), encoding="utf-8")
+        try:
+            self.preflight()
+        except Exception as error:
+            (output / "preflight_failure.json").write_text(json.dumps({"exception_type": type(error).__name__}), encoding="utf-8")
+            raise
+        jobs = [{"agent": agent, "group": name, "job": index, "state": "pending", "attempts": []}
+                for agent in self.config.agents for name, group in self.groups.items() for index in range(len(group.factories))]
+        self.progress = {"phase": "running", "started_at": datetime.now(timezone.utc).isoformat(), "workers": self.config.workers, "jobs": jobs}
+        self.publish()
+        try:
+            with ThreadPoolExecutor(max_workers=self.config.workers) as pool:
+                # Interleave groups while keeping persisted results in selection order.
+                pending = {pool.submit(self._run_job, p) for p in sorted(range(len(jobs)), key=lambda p: jobs[p]["job"])}
+                for future in as_completed(pending):
+                    future.result()
+            self.progress["phase"] = "failed" if self._exceptions else "finished"
+        except BaseException:
+            self.progress["phase"] = "interrupted"
+            raise
+        finally:
+            self.progress["finished_at"] = datetime.now(timezone.utc).isoformat()
+            self.publish()
+        if self._exceptions:
+            raise RuntimeError(f"{len(self._exceptions)} jobs ended with runner errors; inspect progress.json and failure.json.") from next(iter(self._exceptions.values()))
+        return [row for p in sorted(self._terminal) for row in self._terminal[p]]
+
+    def _run_job(self, position: int) -> None:
+        """Run one scheduled agent/task job, saving its attempts and any fresh retries."""
+        job = self.progress["jobs"][position]
+        agent_name, name, index = job["agent"], job["group"], job["job"]
+        prompt = self.groups[name].baseline_prompt if agent_name == "baseline" else None
+        for attempt in range(1, self.config.max_retries + 2):
+            folder = self.output_dir / agent_name / name / f"job_{index}" / f"attempt_{attempt}"
+            store = folder / "workspaces"
+            if os.name == "nt":
+                store = Path("\\\\?\\" + str(store))
+            info = {"attempt": attempt, "state": "running", "started_at": datetime.now(timezone.utc).isoformat()}
+            with self._lock:
+                job.update(state="running")
+                job["attempts"].append(info)
+                self.publish()
+            started = perf_counter()
+            error = None
+            try:
+                with self.provider.open() as models:
+                    benchmark = self.groups[name].factories[index](models)
+                    if self.config.max_retries and len(list(benchmark.cases())) != 1:
+                        raise ValueError("Retries require one case per benchmark factory.")
+                    agent = AgentFlow(
+                        self.graphs[name], model=models["agent"], model_id=self.provider.model_ids["agent"],
+                        profile_key=self.provider.profile_key, workspace_store_root=store,
+                        conversation_mode=self.config.conversation_mode,
+                        node_recursion_limit=self.settings["node_recursion_limit"],
+                    ) if agent_name == "agentflow" else BaselineDeepAgent(
+                        models["agent"], system_prompt=prompt, max_steps=self.config.max_steps,
+                    )
+                    run_result = asyncio.run(benchmark.evaluate(agent))
+                failed = any(report.status != "completed" or result.diagnostics.get("exception_type")
+                             or any(key.endswith("_error") for key in result.diagnostics)
+                             for report, result in zip(run_result.agent_reports, run_result.benchmark_results, strict=True))
+            except Exception as caught:
+                error, failed, run_result = caught, True, None
+            details = {**self.settings, **self.groups[name].provenance, **self.provider.provenance,
+                       "agent": agent_name, "group": name, "workers": self.config.workers,
+                       "attempt": attempt, "max_retries": self.config.max_retries, "duration_seconds": perf_counter() - started,
+                       "max_steps": self.config.max_steps if agent_name == "baseline" else None,
+                       "node_recursion_limit": self.settings["node_recursion_limit"] if agent_name == "agentflow" else None,
+                       "baseline_prompt": prompt if agent_name == "baseline" else None,
+                       "conversation_mode": self.config.conversation_mode if agent_name == "agentflow" else None,
+                       "graph_package": str(self.graphs[name].package_root) if agent_name == "agentflow" else None}
+            # Persistence failures propagate: retrying cannot repair unwritable artifacts.
+            rows = save_run_results(run_result, folder, details) if run_result is not None else []
+            if error:
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "failure.json").write_text(json.dumps({"exception_type": type(error).__name__, **details}), encoding="utf-8")
+            outcomes = [{key: row[key] for key in ("native_ids", "status", "score", "result")} |
+                        {"metrics": {key: row["score_components"].get(key) for key in self.metrics}} for row in rows]
+            retry = failed and attempt <= self.config.max_retries
+            with self._lock:
+                info.update(state="finished", finished_at=datetime.now(timezone.utc).isoformat(), failed=bool(failed), outcomes=outcomes)
+                if error:
+                    info["exception_type"] = type(error).__name__
+                job.update(state="retrying" if retry else "finished", failed=bool(failed))
+                if attempt == 1:
+                    self._first[position] = rows
+                    (self.output_dir / "first_attempt_summary.json").write_text(json.dumps([row for p in sorted(self._first) for row in self._first[p]], indent=2), encoding="utf-8")
+                if not retry:
+                    self._terminal[position] = rows
+                    if error:
+                        self._exceptions[position] = error
+                    save_summary([row for p in sorted(self._terminal) for row in self._terminal[p]], self.output_dir)
+                self.publish()
+            if not retry:
+                return
