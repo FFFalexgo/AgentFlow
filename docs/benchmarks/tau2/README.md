@@ -90,7 +90,7 @@ Upstream defines these rules as the instance method `TelecomEnvironment.sync_too
 
 ## Experiments and tests
 
-For configurable batches, use [the experiment CLI](../experiments.md). The standard command is `.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2_test.toml` after setting `PYTHONPATH=src`. It selects both complete test splits and saves every retry attempt; no per-run Python driver is needed.
+For configurable batches, use [the experiment CLI](../experiments.md). The standard command is `.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2.toml` after setting `PYTHONPATH=src`. It selects both complete test splits and saves every retry attempt; no per-run Python driver is needed.
 
 [benchmark/experiments.py](../../../benchmark/experiments.py) runs any implementation of the shared `Benchmark` contract. Its `run()` accepts named groups of functions that construct fresh benchmarks from worker-owned models, the evaluator's `ModelProvider` service, an output directory, and loaded graphs for AgentFlow. It handles concurrency, agent selection, and persistence without interpreting task data or scores. [tau2/experiments.py](../../../benchmark/integrations/tau2/experiments.py) prepares caller-selected tau2 tasks, judge preflight, and provenance. Model construction, authentication settings, and client cleanup belong to [the evaluator service](../../evaluator/README.md#model-setup-and-graph-loading).
 

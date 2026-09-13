@@ -99,7 +99,7 @@ def test_cli_config_overrides_validate_without_clients_or_writes(monkeypatch, tm
         raise AssertionError("Dry run must not open clients")
 
     monkeypatch.setattr(ModelProvider, "open", forbidden)
-    config = Path("benchmark/configs/tau2_test.toml")
+    config = Path("benchmark/configs/tau2.toml")
     output = tmp_path / "output"
     assert experiments.main(["--config", str(config), "--domains", "retail", "--task-indices", "39", "--workers", "1", "--output-dir", str(output), "--dry-run"]) == 0
     settings = json.loads(capsys.readouterr().out)

@@ -4,8 +4,8 @@ Run from the repository root using the project interpreter. The CLI reads a flat
 
 ```powershell
 $env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2_test.toml --dry-run
-.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2_test.toml
+.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2.toml --dry-run
+.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2.toml
 ```
 
 The checked-in configuration selects all 40 retail and 40 telecom test tasks, five workers total, Luna for agent/judge, Sonnet 5 for simulator, 40 customer calls, and at most two fresh retries after execution or scoring failures. It prints a completion line per attempt and progress every 120 seconds. A new timestamped output directory is allocated automatically. `--output-dir PATH` instead requires a new directory. `--dry-run` validates selection, graphs, and settings without creating clients, writing artifacts, or probing models.
@@ -13,8 +13,8 @@ The checked-in configuration selects all 40 retail and 40 telecom test tasks, fi
 Select cases without writing a script:
 
 ```powershell
-.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2_test.toml --domains telecom --task-indices 267 --max-retries 0
-.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2_test.toml --domains retail --task-ids 39 49 60 --simulator-model openai/gpt-5.6-luna
+.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2.toml --domains telecom --task-indices 267 --max-retries 0
+.\.venv\Scripts\python.exe -m benchmark.experiments --config benchmark/configs/tau2.toml --domains retail --task-ids 39 49 60 --simulator-model openai/gpt-5.6-luna
 ```
 
 Task IDs and source indices require one domain and must belong to the selected split. `--num-trials N --max-retries 0` runs independent trials. Retry-enabled CLI runs require one trial. Fresh retries recreate the case, models, conversation, and workspace; they do not restore state. Completed, fully scored zeros are retained without automatic retry. A diagnostic rerun of a zero starts a separate experiment.
