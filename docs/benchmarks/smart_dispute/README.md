@@ -1,0 +1,64 @@
+**Smart Dispute benchmark**
+
+Smart Dispute runs the 50 CCE0001 V58.0 scenarios with a private customer simulator, 19 deterministic business tools, and operation-based scoring. AgentFlow uses the 75-node policy package; the baseline receives the same policy and business tools. The shared evaluator owns models, workers, trials, retries, and run artifacts.
+
+**Files and source**
+
+| Location | Purpose |
+|---|---|
+| [Dataset](../../../benchmark/dataset/smart-dispute/) | Original 50 scenarios and the overlapping common30 selection manifest |
+| [Policy package](../../../benchmark/graph/smart_dispute/cce0001/package/) | Policy, graph, overlay instructions and schemas, memory template, and post_node hook |
+| [Integration](../../../benchmark/integrations/smart_dispute/) | Typed loading, business tools, customer lifecycle, and scoring |
+| [Configuration](../../../benchmark/configs/smart_dispute.toml) | Models, case selection, concurrency, and limits |
+| [Tests](../../../benchmark/integrations/smart_dispute/tests/) | Business boundaries, reference workflows, privacy, scoring, and agent integration |
+
+Source: [FFFalexgo/AgentFlow, bm/disput](https://github.com/FFFalexgo/AgentFlow/tree/bm/disput), copied on 2026-09-13 from the inspected branch tip dated 2026-09-01, subject "add back result files". Original fixtures/dispute_policy_cases/* and fixtures/dispute_policy_common30.json are preserved under the dataset directory. Original policy/CCE0001.md is retained as CCE0001.md and package/policy.md in the graph group. The executable graph and overlay were migrated to the current executor schema. Source paths inside the JSON remain upstream locators. No license file was present in the inspected source branch.
+
+**Run**
+
+From the repository root:
+
+```powershell
+$env:PYTHONPATH = 'src'
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/smart_dispute.toml --dry-run
+```
+
+Remove --dry-run to execute. The configuration selects all 50 cases with five workers, one trial, two retries for execution or scoring failures, 80 steps per node, and full conversation. Models are OpenRouter openai/gpt-5.6-luna for the agent and anthropic/claude-sonnet-5 for the simulator, with high reasoning effort. Valid completed zero scores are not retried.
+
+Use task_indices for zero-based source positions or task_ids for exact source case IDs; omit both for all cases. For example, --set 'task_indices=[3, 1]' preserves that order. The common30 manifest is an overlapping subset, not a separate test split.
+
+ask_customer(message) delivers a question or explanation and returns the customer's reply. The simulator retains the original LLMCustomerSimulator prompt and bullet-formatted customer facts. Only the opening message and delivered exchanges enter public conversation. max_ask_customer defaults to 40 exchanges after the opening message; the preserved fixture max_turns values do not control execution. Run settings record max_ask_customer, case metadata records customer_turn_limits, and diagnostics record max_customer_turns.
+
+Tau2's max_user_tool_turns instead limits simulator tool-call batches within one reply. Smart Dispute's simulator has no business tools, so it has no corresponding setting.
+
+**Execution and scoring**
+
+load_cases() separates backend records, private simulator facts, and expected criteria. Pass only case.backend to DisputeTools. Runtime transaction, rule, and claim IDs use source indices, while descriptive source case IDs remain private metadata. Each trial starts with fresh backend state. Reference calculations use the fixture's evaluation date.
+
+The [overlay](../../../benchmark/graph/smart_dispute/cce0001/package/overlay.json) defines node guidance, typed domain outputs, and capability limits. The shared post_node hook publishes accepted structured_result values to predefined memory variables. Standard result fields and decision outcomes remain the executor's recording and routing contract.
+
+The business tools operate in memory. Claims are idempotent for the same transaction and dispute type; invalid references and API-order violations raise ToolException. Step 14 populates the opened form's card suffix, claim reference, and selected transaction details; Step 15 requires successful population before email sending. These operations do not edit a real PDF or send real correspondence.
+
+The primary score is 1 only when execution completes, required successful business events satisfy the source dependencies, no forbidden tool is attempted, and backend state reaches the expected outcome. Independent events may reorder. Dependency coverage and unordered coverage/reward are secondary diagnostics. Graph completion alone does not establish success.
+
+ToolSession records successful operations and business errors. The scorer also reads baseline messages or AgentFlow's raw per-node audits for malformed arguments and unavailable tool attempts rejected before the session. Missing required audit data makes evaluation incomplete. Disclosure and memo flags represent predefined operations; the scorer does not assess their wording or customer understanding.
+
+**Verification and retained run**
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest benchmark/integrations/smart_dispute/tests -q --show-capture=no
+```
+
+Offline tests cover private-data separation, input validation, state isolation, write-off boundaries, form prerequisites, dependency scoring, forbidden attempts through both agent implementations, customer limits, and failure retries. All 50 reference business workflows exercise the tools and scorer; they do not measure model performance.
+
+The retained 2026-09-14 full run used the configuration above and finished in 1h 6m 10s, averaging 45.3 cases/hour. It made 45 retry attempts across 29 cases.
+
+| Outcome | First attempt | After failure retries |
+|---|---:|---:|
+| Passed | 19/50 (38%) | 36/50 (72%) |
+| Completed zero score | 2 | 5 |
+| Execution failure | 29 | 9 |
+
+All nine remaining execution failures ended with missing structured_response. Four completed zero scores closed the dispute prematurely; the Netflix case took the fraud route and blocked the card. These issues remain follow-up work. Retries are failure recovery, not independent trials or a Pass3 estimate.
+
+Local artifacts: [run settings](../../../benchmark/results/smart_dispute/full50_openrouter_20260914_003059/run_settings.json), [final outcomes](../../../benchmark/results/smart_dispute/full50_openrouter_20260914_003059/summary.json), and [first attempts](../../../benchmark/results/smart_dispute/full50_openrouter_20260914_003059/first_attempt_summary.json). Results are ignored by Git. Superseded smoke runs and interrupted batches were removed during cleanup; the full run retains all attempts and audit evidence.

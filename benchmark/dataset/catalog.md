@@ -8,6 +8,7 @@ Inventory checked on 2026-09-12 against `git ls-files benchmark/dataset` and the
 |---|---|---|---|
 | [`tau2/`](tau2/) | [Sierra Research tau2-bench](https://github.com/sierra-research/tau2-bench) | [`672227c6b6676edc20d57ea53b7000262aae77b9`](https://github.com/sierra-research/tau2-bench/tree/672227c6b6676edc20d57ea53b7000262aae77b9) | Retail and telecom text tasks with native tools and reward scoring |
 | [`sop-bench/`](sop-bench/) | [Amazon Science SOP-Bench](https://github.com/amazon-science/SOP-Bench) | [`2fdce4c57e6b02b725d5437ec079c142cffd8e07`](https://github.com/amazon-science/SOP-Bench/tree/2fdce4c57e6b02b725d5437ec079c142cffd8e07) | Referral-abuse v2: 200 rows, six native tools, native decision parsing/comparison |
+| [`smart-dispute/`](smart-dispute/) | [FFFalexgo/AgentFlow](https://github.com/FFFalexgo/AgentFlow/tree/bm/disput) | bm/disput snapshot copied 2026-09-13 | 50 CCE0001 V58.0 cases, 19 business tools, customer simulation, and deterministic scoring |
 
 ## Tau2 provenance
 
@@ -111,6 +112,12 @@ Tool bodies and source data are unchanged. The parser uses standard-library logg
 The integration converts pandas' NaN representation of `account_rehabilitation_status="None"` back to the source enum string before returning tool output. Genuine missing violation dates remain JSON null; the CSV is unchanged.
 
 Other downloaded SOP-Bench datasets, runtime modules, tests, examples, documentation, and project configuration remain ignored and are not dependencies of this integration. Support currently covers referral-abuse v2 only. See [the SOP-Bench guide](../../docs/benchmarks/sop_bench/README.md) for loading, tool execution, and scoring behavior.
+
+**Smart Dispute provenance and integration**
+
+The [smart-dispute dataset](smart-dispute/) contains 50 original JSON scenarios in dispute_policy_cases/ and the original dispute_policy_common30.json selection manifest, copied on 2026-09-13 from [FFFalexgo/AgentFlow, bm/disput](https://github.com/FFFalexgo/AgentFlow/tree/bm/disput). The source tip inspected was dated 2026-09-01 with subject "add back result files". Its policy is CCE0001 V58.0. Dataset files are preserved byte-for-byte. The source branch contained no license file.
+
+The unchanged policy and migrated executable package live under [benchmark/graph/smart_dispute/cce0001](../graph/smart_dispute/cce0001/). The [integration](../integrations/smart_dispute/) provides a typed loader, 19 local business tools, the original customer-simulator prompt, and deterministic scoring through the shared evaluator. The additional form-population tool enforces Step 14 before email sending. Runtime identifiers are normalized without editing the source JSON. A full 50-case run is complete; see the [Smart Dispute guide](../../docs/benchmarks/smart_dispute/README.md) for configuration, scoring boundaries, retained results, and known failures.
 
 ## Keeping this catalog current
 
