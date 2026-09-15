@@ -131,6 +131,7 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 |   |-- source-overlay.json                 only when the package has an overlay
 |   |-- source-memory-template.md
 |   |-- hooks/                 audited hook source snapshots when configured
+|   |-- tools/                 audited node tool sources when stored under tools/ in the package
 |   `-- langgraph-checkpoints.sqlite        created when NodeExecutor opens it
 |-- resources/
 |   `-- <copied graph resources>
@@ -163,7 +164,7 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 - Required workspace paths exist.
 - History schema, execution ID, graph ID, graph version, graph hash, attempts, categories, and successful routes remain consistent.
 
-Audit snapshots are retained for inspection but are not compared with the supplied package during load. Hook execution continues to load the audited hook source captured for the workspace.
+Audit snapshots are retained for inspection but are not compared with the supplied package during load. Hook and node-tool execution load the audited source captured for the workspace. Tool snapshots retain package-relative paths and include each referenced source file once.
 
 Loading rebuilds the in-memory skill registry once from the policy package's canonical `skills/` directory.
 
@@ -201,7 +202,7 @@ sequenceDiagram
 
 ### Node preparation
 
-`NodeExecutionSpec` resolves the graph node, graph-level guidance, node-level guidance, merged knowledge references, and merged skill names. Skill availability is checked against the workspace's initialized registry without rescanning the filesystem. An unknown node or unavailable skill becomes `missing_input` without invoking the agent.
+`NodeExecutionSpec` resolves the graph node, graph-level guidance, node-level guidance, merged knowledge references, merged skill names, and node-specific tool references. Skill availability is checked against the workspace's initialized registry without rescanning the filesystem. An unknown node or unavailable skill becomes `missing_input` without invoking the agent. Tool sources are validated when the package loads and copied during workspace initialization; runtime loading requires each referenced symbol to be a `BaseTool` instance.
 
 ### Prompt construction
 
@@ -211,7 +212,7 @@ The system prompt is the stable workspace copy of `guidance/executor.md` followe
 
 `NodeExecutor` reuses the checkpointer, workspace filesystem backend, executor prompt, and cached per-node resource layouts. It creates a fresh Deep Agent object for every attempt. The invocation thread ID is `<execution_id>:<node_id>:<attempt>`.
 
-The harness disables the `execute` tool and general-purpose subagents. No explicit tools or subagents are passed to the agent. The response format is the Pydantic `NodeResult` model.
+The harness disables the `execute` tool and general-purpose subagents. `NodeExecutor` supplies bounded request-document tools, the current node's overlay tools, and caller-supplied tools in that order. Overlay tools load fresh from audited sources for each attempt. The response format is the node's Pydantic result model. The default recursion limit remains `80` and callers can override it through `recursion_limit`.
 
 A hook subclass may run deterministic Python or call its inherited `invoke_agent()` method. The base `Hook` creates its own Deep Agent with `HookResult` as the response format and read-only workspace permissions. Exact graph resources are selected with `resources`; selections are hook-authored and are not deduplicated. `include_request=True` adds bounded request-document tools. Requested skill names are looked up in the initialized workspace registry and mounted under `/skills`; already-created Python tools are passed directly. `HookExecutor` owns lifecycle execution and history; `NodeExecutor` remains limited to graph-node attempts.
 

@@ -229,7 +229,19 @@ def request_document_tools(
     @tool("list_request_documents")
     @_tool_error_boundary
     def list_request_documents_tool() -> str:
-        """List the request documents available to this execution."""
+        """List the request documents available to this execution.
+
+        Call this first to discover valid document names and media types
+        before calling read_request_document.
+
+        Args:
+            none.
+
+        Returns:
+            A JSON string containing a list of objects, one per request
+            document, each with `name`, `media_type`, `size` (bytes), and
+            `path` (the logical path to pass to read_request_document).
+        """
 
         return json.dumps(
             list_request_documents(documents),
@@ -243,7 +255,29 @@ def request_document_tools(
         offset: int = 0,
         limit: int = MAX_TEXT_CHUNK_BYTES,
     ) -> str | list[dict[str, Any]]:
-        """Read bounded text or open one image/document by logical path."""
+        """Read one request document by the path from list_request_documents.
+
+        Text-like documents are read in bounded chunks: call again with the
+        `offset` shown in the trailing marker to continue reading. Images and
+        office/PDF documents are always returned whole as one content block
+        (`offset`/`limit` are ignored for them). Once this node or the run
+        has read a document's full bytes, later reads of the same document
+        return a short redirect instead of the content again.
+
+        Args:
+            relative_path: The document's `path` from list_request_documents,
+                with or without the leading "files/".
+            offset: Byte offset to resume a bounded text read from (ignored
+                for images/documents).
+            limit: Maximum bytes to return for a text read, up to
+                MAX_TEXT_CHUNK_BYTES (ignored for images/documents).
+
+        Returns:
+            Decoded text for text-like documents, followed by a marker
+            showing the byte range read and the offset to continue from; or
+            a list of one image or file content block for images and
+            office/PDF documents.
+        """
 
         if offset < 0 or offset > MAX_DOCUMENT_BYTES:
             raise RecoverableException(

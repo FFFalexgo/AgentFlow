@@ -1,4 +1,4 @@
-# Policy Workflow Graph Overlay Schema v2.2
+# Policy Workflow Graph Overlay Schema v2.4.0
 
 ## Purpose
 
@@ -10,8 +10,9 @@ An overlay may provide:
 - pre-run and post-run lifecycle hooks;
 - node-specific guidance;
 - node-specific pre-node and post-node hooks;
-- additional immutable knowledge references; and
-- additional node-specific skills.
+- additional immutable knowledge references;
+- additional node-specific skills; and
+- additional node-specific Python tools.
 
 An overlay does not replace graph fields or modify routing. Guidance and node additions do not modify memory. A configured hook may request a runtime memory replacement through its validated `HookResult`; it does not alter the source memory template.
 
@@ -140,6 +141,7 @@ An overlay node may contain:
 | `skills` | Additional skills made available to this node |
 | `output_schema` | JSON Schema describing the structured result this node must return |
 | `agent_type` | Which agent runtime executes this node: `no_llm`, `deepagent`, or `reactagent` |
+| `tools` | Additional Python tool references made available to this node's agent |
 
 An individual node overlay may be empty. An empty node entry makes no change to that node.
 
@@ -161,6 +163,24 @@ The closed `hooks` object inside a node overlay permits at most one class refere
 ```
 
 Both fields are optional. Each value uses `<relative-python-path>:<class-name>` and must name a concrete `NodeHook` subclass. `pre_node` runs once before the node's first attempt; `post_node` runs once after the node records a completed attempt and before routing advances. Neither may change routing, attempt counters, or execution status.
+
+## Node tools
+
+`tools` is an optional list of Python tool references made available to a node's agent:
+
+```json
+{
+  "nodes": {
+    "current_gross_pay_check": {
+      "tools": ["tools/paystub_tools.py:sum_line_items"]
+    }
+  }
+}
+```
+
+Each value uses `<relative-python-path>:<tool-name>` and must name a `BaseTool` instance created with LangChain's `@tool` decorator. The executor validates that the path stays inside the policy package, snapshots the source file into the execution workspace audit directory, and loads the tool object at runtime — once per node attempt, alongside that node's other agent tools. A node with no `tools` entry gets no additional tools.
+
+Version `2.4.0` adds optional node tools. Existing overlays without `tools` remain valid. New executions snapshot referenced source files; an existing workspace must already contain the required snapshots before those references can be used on resume. See [authoring node tools](../docs/executor/node-tools.md) for an example and the source-file requirements.
 
 ## Node guidance
 

@@ -15,14 +15,20 @@ from executor.validation import (
     HistoryValidationError,
     ValidationError,
 )
-
-ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
+from tests.executor.runtime_helpers import node as synthetic_node, write_package
 
 
 @pytest.fixture
-def graph() -> PolicyGraph:
-    return PolicyGraph.load(POLICY_PACKAGE)
+def graph(tmp_path: Path) -> PolicyGraph:
+    package = write_package(
+        tmp_path,
+        entries=["process_a"],
+        nodes={
+            "process_a": synthetic_node("process", next_nodes=["process_b"]),
+            "process_b": synthetic_node("process"),
+        },
+    )
+    return PolicyGraph.load(package)
 
 
 @pytest.fixture

@@ -54,19 +54,14 @@ def node(
     return value
 
 
-def create_workspace(
-    tmp_path: Path,
+def graph_document(
     *,
     nodes: dict[str, dict[str, Any]],
     entries: list[str],
-    hook_classes: dict[str, str] | None = None,
-    node_hook_classes: dict[str, dict[str, str]] | None = None,
-    hook_module: str | None = None,
-    skill_names: Sequence[str] = (),
-) -> tuple[ExecutionWorkspace, Path]:
-    package = tmp_path / "package"
-    package.mkdir()
-    graph_document = {
+) -> dict[str, Any]:
+    """Return the synthetic graph document write_package() would write."""
+
+    return {
         "graph_metadata": {
             "graph_id": "runtime_test_graph",
             "graph_version": "1.0.0",
@@ -86,43 +81,77 @@ def create_workspace(
         "entry_nodes": entries,
         "nodes": nodes,
     }
+
+
+def write_package(
+    tmp_path: Path,
+    *,
+    nodes: dict[str, dict[str, Any]],
+    entries: list[str],
+    hook_classes: dict[str, str] | None = None,
+    node_hook_classes: dict[str, dict[str, str]] | None = None,
+    hook_module: str | None = None,
+    node_tools: dict[str, list[str]] | None = None,
+    tools_module: str | None = None,
+    skill_names: Sequence[str] = (),
+    skill_extra_files: dict[str, dict[str, str]] | None = None,
+) -> Path:
+    """Write one synthetic policy package to disk without initializing it.
+
+    Use this instead of create_workspace() when a test needs to add files to
+    the package (e.g. extra skill scripts) before PolicyGraph.load() runs.
+    """
+
+    package = tmp_path / "package"
+    package.mkdir(parents=True)
+    graph_doc = graph_document(nodes=nodes, entries=entries)
     (package / "graph.json").write_text(
-        json.dumps(graph_document, indent=2) + "\n",
+        json.dumps(graph_doc, indent=2) + "\n",
         encoding="utf-8",
     )
     (package / "memory.md").write_text(
-        "# Memory\n\nExecution ID: <execution_id>\n",
+        "# Memory\n\nExecution ID: <execution_id>\n\n## Agent working memory\n",
         encoding="utf-8",
     )
-    if hook_classes is not None or node_hook_classes is not None:
+    if (
+        hook_classes is not None
+        or node_hook_classes is not None
+        or node_tools is not None
+    ):
         hooks_directory = package / "hooks"
         hooks_directory.mkdir()
         (hooks_directory / "runtime_hooks.py").write_text(
             hook_module or "",
             encoding="utf-8",
         )
+        if node_tools is not None:
+            tools_directory = package / "tools"
+            tools_directory.mkdir()
+            (tools_directory / "runtime_tools.py").write_text(
+                tools_module or "",
+                encoding="utf-8",
+            )
         # Convert hook class strings to HookConfig objects.
         hooks_config = {
             phase: {"hook_class": cls_ref, "max_attempts": 3}
             for phase, cls_ref in (hook_classes or {}).items()
         }
-        # Convert node hook class strings to HookConfig objects.
-        nodes_config = {
-            node_id: {
-                "hooks": {
-                    phase: {"hook_class": cls_ref, "max_attempts": 3}
-                    for phase, cls_ref in phases.items()
-                }
+        # Merge node hook and node tool configuration by node ID.
+        nodes_config: dict[str, dict[str, Any]] = {}
+        for node_id, phases in (node_hook_classes or {}).items():
+            nodes_config.setdefault(node_id, {})["hooks"] = {
+                phase: {"hook_class": cls_ref, "max_attempts": 3}
+                for phase, cls_ref in phases.items()
             }
-            for node_id, phases in (node_hook_classes or {}).items()
-        }
+        for node_id, tool_refs in (node_tools or {}).items():
+            nodes_config.setdefault(node_id, {})["tools"] = list(tool_refs)
         overlay = {
             "overlay_metadata": {
                 "overlay_id": "runtime_test_overlay",
                 "version": "1.0.0",
                 "target_graph": {
-                    "graph_id": graph_document["graph_metadata"]["graph_id"],
-                    "graph_hash": canonical_graph_hash(graph_document),
+                    "graph_id": graph_doc["graph_metadata"]["graph_id"],
+                    "graph_hash": canonical_graph_hash(graph_doc),
                 },
             },
             "hooks": hooks_config,
@@ -142,10 +171,46 @@ def create_workspace(
             f"---\nname: {name}\ndescription: {name} test skill.\n---\n",
             encoding="utf-8",
         )
+        for relative_path, content in (skill_extra_files or {}).get(
+            name, {}
+        ).items():
+            extra_path = skill_directory / relative_path
+            extra_path.parent.mkdir(parents=True, exist_ok=True)
+            extra_path.write_text(content, encoding="utf-8")
+    return package
+
+
+def create_workspace(
+    tmp_path: Path,
+    *,
+    nodes: dict[str, dict[str, Any]],
+    entries: list[str],
+    hook_classes: dict[str, str] | None = None,
+    node_hook_classes: dict[str, dict[str, str]] | None = None,
+    hook_module: str | None = None,
+    node_tools: dict[str, list[str]] | None = None,
+    tools_module: str | None = None,
+    skill_names: Sequence[str] = (),
+    skill_extra_files: dict[str, dict[str, str]] | None = None,
+    request: RunRequest | None = None,
+) -> tuple[ExecutionWorkspace, Path]:
+    package = write_package(
+        tmp_path,
+        nodes=nodes,
+        entries=entries,
+        hook_classes=hook_classes,
+        node_hook_classes=node_hook_classes,
+        hook_module=hook_module,
+        node_tools=node_tools,
+        tools_module=tools_module,
+        skill_names=skill_names,
+        skill_extra_files=skill_extra_files,
+    )
     graph = PolicyGraph.load(package)
     workspace = ExecutionWorkspace.initialize(
         graph=graph,
-        request=RunRequest(
+        request=request
+        or RunRequest(
             text="Run the test graph.",
             documents=(),
             retain_documents=False,

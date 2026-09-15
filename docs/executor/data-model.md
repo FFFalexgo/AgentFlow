@@ -7,7 +7,7 @@ The executor uses three versioned JSON documents plus two runtime models:
 | Contract | Version | Defined by | Runtime representation |
 | --- | --- | --- | --- |
 | Policy graph | `2.0.0` | `schema/graph.schema.json` | `PolicyGraph` wrapping a `dict` |
-| Human overlay | `2.1.0` schema ID | `schema/overlay.schema.json` | Optional document inside `PolicyGraph` |
+| Human overlay | `2.4.0` schema ID | `schema/overlay.schema.json` | Optional document inside `PolicyGraph` |
 | Node history | `1.3.0` | `schema/node-history.schema.json` | `HistorySession` wrapping a `dict` |
 | Effective node execution input | Internal Python contract | `NodeExecutionSpec` dataclass | Immutable resolved node data |
 | Semantic node result | Internal Pydantic contract aligned with history schema | `NodeResult` | Validated structured agent response |
@@ -165,6 +165,7 @@ An overlay is optional, human-owned, and additive. It cannot replace graph promp
 | `nodes.<id>.guidance` | string, optional | Added only to that node's instruction when non-blank. |
 | `nodes.<id>.knowledge_refs` | unique array, optional | Appended to graph references, deduplicated by `ref`. |
 | `nodes.<id>.skills` | unique array, optional | Appended to graph skill names without duplicates. |
+| `nodes.<id>.tools` | unique array, optional | Ordered package-relative `<python-path>:<tool-name>` references, loaded from audited source snapshots for each attempt. |
 
 ### Merge order
 
@@ -192,6 +193,7 @@ Graph items appear first. Overlay knowledge references are appended only when th
 | `node_guidance` | Overlay node | string | Prompt assembly. |
 | `knowledge_refs` | Graph plus overlay | tuple of dictionaries | Resolved contract data; not independently mounted or fetched by current `NodeExecutor`. |
 | `skill_names` | Graph plus overlay | tuple of strings | Workspace-registry lookup and `/skills` backend construction. |
+| `tool_references` | Overlay node | tuple of strings | `NodeExecutor` loads these tools from the workspace audit snapshot. |
 
 The constructor accepts an `ExecutionWorkspace` as an `InitVar`; the workspace itself is not retained as a dataclass field.
 

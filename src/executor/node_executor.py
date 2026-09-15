@@ -1,6 +1,8 @@
 """Reusable node-agent runtime shared across executor types."""
 
+import importlib.util
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -22,6 +24,35 @@ MAX_DOCUMENT_READS_PER_SESSION = 10
 
 class AgentConfigurationError(ValueError):
     """Raised when a node executor cannot be configured safely."""
+
+
+def load_node_tools(
+    snapshot_root: Path,
+    references: Sequence[str],
+) -> list[BaseTool]:
+    """Load configured node tool objects from audited overlay source files."""
+
+    tools: list[BaseTool] = []
+    for reference in references:
+        path_text, _, symbol = reference.rpartition(":")
+        path = snapshot_root / Path(*path_text.split("/"))
+        if not path.is_file():
+            raise AgentConfigurationError(
+                f"Tool source does not exist in the audit snapshot: {path_text}"
+            )
+        module_name = f"_executor_tool_{symbol}"
+        spec = importlib.util.spec_from_file_location(module_name, path)
+        if spec is None or spec.loader is None:
+            raise AgentConfigurationError(f"Cannot load tool module: {path}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        candidate = getattr(module, symbol, None)
+        if not isinstance(candidate, BaseTool):
+            raise AgentConfigurationError(
+                f"Tool reference must name a BaseTool instance: {reference}"
+            )
+        tools.append(candidate)
+    return tools
 
 
 class NodeExecutor:
@@ -120,6 +151,9 @@ class NodeExecutor:
             f"{node_instruction.lstrip()}"
         )
         self._usage_callback = UsageCallback()
+        node_tools = load_node_tools(
+            self.workspace.audit_directory, node.tool_references
+        )
         agent = AGENT_BUILDERS[agent_type](
             workspace=self.workspace,
             model=self.model,
@@ -134,6 +168,7 @@ class NodeExecutor:
                     max_per_node=MAX_DOCUMENT_READS_PER_NODE,
                     max_per_session=MAX_DOCUMENT_READS_PER_SESSION,
                 ),
+                *node_tools,
                 *self.additional_tool_list,
             ],
             system_prompt=system_prompt,

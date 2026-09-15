@@ -284,6 +284,11 @@ class ExecutionWorkspace:
                 destination = audit_directory / relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, destination)
+            for source in graph.tool_source_paths():
+                relative = source.relative_to(graph.package_root)
+                destination = audit_directory / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
             shutil.copy2(
                 graph.memory_template_path,
                 audit_directory / "source-memory-template.md",

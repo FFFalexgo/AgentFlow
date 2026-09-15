@@ -1,6 +1,6 @@
 # Executor implementation documentation
 
-This documentation describes the implementation in `src/executor` at repository commit `1716df0482e0474767761fccd9ade04b63ccf886`. The Python source, JSON Schemas, bundled runtime guidance, tests, and example fixtures were treated as the source of truth.
+This documentation describes the implementation in `src/executor`. The Python source, JSON Schemas, bundled runtime guidance, tests, and example fixtures are the source of truth.
 
 ## Documents
 
@@ -10,6 +10,7 @@ This documentation describes the implementation in `src/executor` at repository 
 | [Data model and graph relationships](data-model.md) | Graph, overlay, node result, history, workspace data, validation rules, and relationship diagrams. |
 | [Module and script reference](module-reference.md) | Per-script classes and functions, their responsibilities, inputs, outputs, and where they are used. |
 | [Lifecycle hooks](hooks-design.md) | How to author pre-run and post-run hooks, supported APIs, configuration, execution, history, and trust boundaries. |
+| [Node tools](node-tools.md) | Configure Python tools for individual nodes, validate sources, and load audited snapshots. |
 | [AI providers](../ai-provider/README.md) | How to configure Codex app-server and OpenRouter. |
 
 ## Scope

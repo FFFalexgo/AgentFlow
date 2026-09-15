@@ -144,6 +144,7 @@ class NodeExecutionSpec:
     skill_names: tuple[str, ...] = field(init=False)
     output_schema: dict[str, Any] | None = field(init=False)
     agent_type: str | None = field(init=False)
+    tool_references: tuple[str, ...] = field(init=False)
     result_model: type[NodeResult] = field(init=False)
 
     def __post_init__(
@@ -168,6 +169,9 @@ class NodeExecutionSpec:
         output_schema = workspace.graph.output_schema(self.node_id)
         object.__setattr__(self, "output_schema", output_schema)
         object.__setattr__(self, "agent_type", workspace.graph.agent_type(self.node_id))
+        object.__setattr__(
+            self, "tool_references", tuple(workspace.graph.node_tools(self.node_id))
+        )
 
         base_model = _RESULT_MODEL_BY_CATEGORY[node["category"]]
 

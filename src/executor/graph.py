@@ -14,6 +14,7 @@ from executor.validation import (
     validate_hook_sources,
     validate_overlay,
     validate_resources_directory,
+    validate_tool_sources,
 )
 
 
@@ -82,6 +83,7 @@ class PolicyGraph:
             overlay = load_json_object(overlay_path)
             validate_overlay(overlay, graph, schema_path=overlay_schema_path)
             validate_hook_sources(resolved_package_root, overlay)
+            validate_tool_sources(resolved_package_root, overlay)
         return cls(
             _graph=graph,
             _package_root=resolved_package_root,
@@ -205,6 +207,23 @@ class PolicyGraph:
             self._package_root
             / Path(*reference["hook_class"].rpartition(":")[0].split("/"))
             for reference in references
+        }
+        return tuple(sorted(paths, key=str))
+
+    def node_tools(self, node_id: str) -> tuple[str, ...]:
+        """Return overlay tool function references configured for one node."""
+
+        return tuple(self._overlay_node(node_id).get("tools", []))
+
+    def tool_source_paths(self) -> tuple[Path, ...]:
+        """Return every validated package path referenced by a node tool."""
+
+        if self._overlay is None:
+            return ()
+        paths = {
+            self._package_root / Path(*reference.rpartition(":")[0].split("/"))
+            for overlay_node in self._overlay["nodes"].values()
+            for reference in overlay_node.get("tools", [])
         }
         return tuple(sorted(paths, key=str))
 

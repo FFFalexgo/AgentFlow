@@ -1,16 +1,34 @@
-from pathlib import Path
-
-import pytest
-
-from executor.graph import PolicyGraph
 from executor.prompt import assemble_node_instruction
 
-ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
+OBSERVE_NODE = {
+    "category": "observe",
+    "prompt": (
+        "Inspect the document under review and determine, for each "
+        "expected field, whether it is present and, if so, capture its "
+        "value."
+    ),
+    "result_requirement": (
+        "A summary listing each expected field, whether it was present, "
+        "and the captured value."
+    ),
+}
+
+PROCESS_NODE = {
+    "category": "process",
+    "prompt": (
+        "Recalculate the expected total from the document and compare it "
+        "to the reported total."
+    ),
+    "result_requirement": (
+        "A summary reporting the computed total, the reported total, and "
+        "whether the check is valid or invalid."
+    ),
+    "next": ["next_check"],
+}
 
 
 def instruction(
-    graph: PolicyGraph,
+    node: dict,
     node_id: str,
     *,
     attempt: int = 1,
@@ -20,88 +38,46 @@ def instruction(
     return assemble_node_instruction(
         node_id=node_id,
         attempt=attempt,
-        node=graph.node(node_id),
+        node=node,
         graph_guidance=graph_guidance,
         node_guidance=node_guidance,
     )
 
 
-@pytest.fixture
-def graph() -> PolicyGraph:
-    return PolicyGraph.load(POLICY_PACKAGE)
-
-
-def test_observe_instruction_snapshot(graph: PolicyGraph) -> None:
-    assert instruction(graph, "capture_expected_fields") == (
+def test_observe_instruction_snapshot() -> None:
+    assert instruction(OBSERVE_NODE, "capture_expected_fields") == (
         "# Graph Node Execution\n\n"
         "## Node identity\n\n"
         "Node ID: capture_expected_fields\n"
         "Category: observe\n"
         "Attempt: 1\n\n"
         "## Node instruction\n\n"
-        "Inspect the paystub in the case input directory and determine, for "
-        "each expected field below, whether it is present and, if so, "
-        "capture its content/value. If a field is absent, record an empty "
-        "value. Fields may appear in English or French.\n\n"
-        "Expected fields:\n"
-        "- Employer (Company) Name — often found in the logo.\n"
-        "- Current Regular Pay/Salary Amount — the current amount for "
-        'standard, regular pay or salary; may appear as "Regular Time"; '
-        'this is NOT the "rate" amount.\n'
-        "- YTD Regular Pay/Salary Amount — the YTD amount for standard, "
-        'regular pay or salary; may appear as "Regular Time".\n'
-        '- Payment Date — may appear as "Advice Date".\n'
-        "- YTD CPP/QPP — may appear as Government Pension.\n"
-        "- Current CPP/QPP — may appear as Government Pension.\n"
-        "- YTD EI.\n"
-        "- Current EI.\n\n"
-        "Write the Payment Date to the `payment_date` runtime memory "
-        "variable, keyed by the document identifier, because both "
-        "annual-cap checks consume it. Leave the value blank when the field "
-        "is absent.\n\n"
-        "The finding is Invalid if any expected field required by the "
-        "policy is missing. Cite the evidence (location on the paystub) "
-        "for each captured field.\n\n"
+        "Inspect the document under review and determine, for each "
+        "expected field, whether it is present and, if so, capture its "
+        "value.\n\n"
         "## Result requirement\n\n"
-        "A summary listing each expected field, whether it was present, and "
-        "the captured value (or empty), with at least one evidence "
-        "reference identifying where each captured value was found.\n"
+        "A summary listing each expected field, whether it was present, "
+        "and the captured value.\n"
     )
 
 
-def test_process_instruction_snapshot(graph: PolicyGraph) -> None:
+def test_process_instruction_snapshot() -> None:
     assert instruction(
-        graph,
-        "base_pay_check",
+        PROCESS_NODE,
+        "check_total",
         attempt=2,
     ) == (
         "# Graph Node Execution\n\n"
         "## Node identity\n\n"
-        "Node ID: base_pay_check\n"
+        "Node ID: check_total\n"
         "Category: process\n"
         "Attempt: 2\n\n"
         "## Node instruction\n\n"
-        "Recalculate the current base pay from the paystub in the case "
-        "input directory and compare it to the reported current base "
-        "pay.\n\n"
-        "Steps:\n"
-        "1. Read the current rate and current hours from the paystub.\n"
-        "2. Compute expected base pay as rate × hours.\n"
-        "3. If either hours or rate is missing, empty, non-numerical, or "
-        "zero, leave the computed base pay blank (do not compute).\n"
-        "4. Special case: if the rate value already equals the reported "
-        "current base pay, ignore hours and treat the rate as the base "
-        "pay.\n"
-        "5. Compare the computed base pay to the reported current base "
-        "pay.\n\n"
-        "The check is valid when the computed base pay matches the "
-        "reported current base pay (or when the formula was correctly "
-        "left blank per the rules). If it does not match, the finding is "
-        "Invalid. Do not stop the overall workflow; record the finding and "
-        "continue.\n\n"
+        "Recalculate the expected total from the document and compare it "
+        "to the reported total.\n\n"
         "## Result requirement\n\n"
-        "A summary reporting the computed current base pay, the reported "
-        "current base pay, and whether the check is valid or invalid.\n"
+        "A summary reporting the computed total, the reported total, and "
+        "whether the check is valid or invalid.\n"
     )
 
 
@@ -180,11 +156,9 @@ def test_decide_instruction_snapshot_with_guidance() -> None:
     )
 
 
-def test_instruction_omits_empty_guidance_and_stable_runtime_rules(
-    graph: PolicyGraph,
-) -> None:
+def test_instruction_omits_empty_guidance_and_stable_runtime_rules() -> None:
     assembled = instruction(
-        graph,
+        OBSERVE_NODE,
         "capture_expected_fields",
         graph_guidance="  ",
         node_guidance="",
@@ -242,12 +216,10 @@ def test_available_inputs_section_omitted_when_no_inputs() -> None:
     assert "## Available inputs" not in assembled
 
 
-def test_instruction_preserves_graph_owned_text_and_hides_routes(
-    graph: PolicyGraph,
-) -> None:
-    node = graph.node("ei_annual_limit_check")
+def test_instruction_preserves_graph_owned_text_and_hides_routes() -> None:
+    node = PROCESS_NODE
     assembled = assemble_node_instruction(
-        node_id="ei_annual_limit_check",
+        node_id="check_total",
         attempt=1,
         node=node,
         graph_guidance=None,
@@ -255,4 +227,4 @@ def test_instruction_preserves_graph_owned_text_and_hides_routes(
     )
     assert node["prompt"] in assembled
     assert node["result_requirement"] in assembled
-    assert "cpp_qpp_annual_limit_check" not in assembled
+    assert "next_check" not in assembled

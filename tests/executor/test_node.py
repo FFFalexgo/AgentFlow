@@ -1,19 +1,13 @@
-from pathlib import Path
-
 import pytest
 from pydantic import ValidationError
 
-from executor.graph import PolicyGraph
-from executor.node import DecideResult, NodeResult, ObserveResult, ProcessResult
+from executor.node import (
+    DecideResult,
+    NodeResult,
+    ObserveResult,
+    ProcessResult,
+)
 from executor.validation import NodeResultCategoryError, validate_node_result
-
-ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
-
-
-@pytest.fixture
-def graph() -> PolicyGraph:
-    return PolicyGraph.load(POLICY_PACKAGE)
 
 
 def test_node_result_accepts_bounded_unique_fields() -> None:
@@ -87,10 +81,8 @@ def test_node_result_rejects_duplicate_list_values(field: str) -> None:
         )
 
 
-def test_observe_result_requires_evidence(
-    graph: PolicyGraph,
-) -> None:
-    node = graph.node("capture_expected_fields")
+def test_observe_result_requires_evidence() -> None:
+    node = {"category": "observe"}
     valid = ObserveResult(
         summary="Observed.",
         evidence_refs=["/request/files/case.md"],
@@ -100,10 +92,8 @@ def test_observe_result_requires_evidence(
         validate_node_result(ObserveResult(summary="Observed."), node)
 
 
-def test_process_result_allows_optional_evidence(
-    graph: PolicyGraph,
-) -> None:
-    node = graph.node("base_pay_check")
+def test_process_result_allows_optional_evidence() -> None:
+    node = {"category": "process"}
     valid = ProcessResult(summary="Prepared note.")
     assert validate_node_result(valid, node) is valid
 

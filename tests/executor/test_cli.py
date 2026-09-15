@@ -11,22 +11,26 @@ import executor.cli as cli_module
 from aws.settings import AWSSettings
 from executor.node_executor import NodeExecutor
 from executor.cli import main
-from tests.executor.runtime_helpers import create_workspace, node
-
-ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
+from tests.executor.runtime_helpers import create_workspace, node, write_package
 
 
 def test_validate_command_reports_package_identity(
+    tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    exit_code = main(["validate", str(POLICY_PACKAGE)])
+    package = write_package(
+        tmp_path,
+        entries=["process"],
+        nodes={"process": node("process")},
+        hook_classes={},
+    )
+    exit_code = main(["validate", str(package)])
 
     assert exit_code == 0
     output = json.loads(capsys.readouterr().out)
     assert output["status"] == "valid"
-    assert output["graph_id"] == "dlmlfraud_124_paystub"
-    assert output["policy_id"] == "dlmlfraud_124_paystub"
+    assert output["graph_id"] == "runtime_test_graph"
+    assert output["policy_id"] == "runtime_test_policy"
     assert output["overlay"] is True
 
 
@@ -118,6 +122,11 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
     request_file = tmp_path / "case.md"
     request_file.write_text("Evidence.\n", encoding="utf-8")
     runtime_root = tmp_path / "runtime"
+    package = write_package(
+        tmp_path,
+        entries=["process"],
+        nodes={"process": node("process")},
+    )
     monkeypatch.setattr(
         cli_module,
         "load_bedrock_model_ids",
@@ -150,7 +159,7 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
         [
             "init",
             "--policy-package",
-            str(POLICY_PACKAGE),
+            str(package),
             "--request-text",
             "Review this case.",
             "--request-file",
@@ -189,6 +198,11 @@ def test_init_without_retention_persists_source_paths(
 ) -> None:
     request_file = tmp_path / "case.md"
     request_file.write_text("Evidence.\n", encoding="utf-8")
+    package = write_package(
+        tmp_path,
+        entries=["process"],
+        nodes={"process": node("process")},
+    )
     monkeypatch.setattr(
         cli_module,
         "load_bedrock_model_ids",
@@ -199,7 +213,7 @@ def test_init_without_retention_persists_source_paths(
         [
             "init",
             "--policy-package",
-            str(POLICY_PACKAGE),
+            str(package),
             "--request-text",
             "test",
             "--request-file",

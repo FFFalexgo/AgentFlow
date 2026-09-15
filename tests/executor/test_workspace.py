@@ -1,4 +1,3 @@
-import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -11,10 +10,30 @@ from executor.request import (
     RunRequest,
 )
 from executor.workspace import ExecutionWorkspace, WorkspaceError
+from tests.executor.runtime_helpers import node as synthetic_node, write_package
 
-ROOT = Path(__file__).resolve().parents[2]
-POLICY_PACKAGE = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package"
+NODE_ID = "process_a"
 EXECUTION_ID = "exec_20260809_120000"
+
+HOOK_MODULE = '''
+from executor.hook import GraphHook, HookResult
+
+
+class PreRunHook(GraphHook):
+    def attempt(self):
+        return HookResult(summary="ok")
+'''
+
+TOOLS_MODULE = '''
+from langchain_core.tools import tool
+
+
+@tool("noop")
+def noop() -> str:
+    """Do nothing."""
+
+    return "ok"
+'''
 
 
 @pytest.fixture(autouse=True)
@@ -30,6 +49,25 @@ def fixed_execution_id(monkeypatch: pytest.MonkeyPatch) -> None:
         "datetime",
         FixedDatetime,
     )
+
+
+def default_package(tmp_path: Path, **overrides: object) -> Path:
+    """Write a throwaway package with one node, a hook, and a tool."""
+
+    arguments = {
+        "entries": [NODE_ID],
+        "nodes": {NODE_ID: synthetic_node("process")},
+        "hook_classes": {"pre_run": "hooks/runtime_hooks.py:PreRunHook"},
+        "hook_module": HOOK_MODULE,
+        "node_tools": {NODE_ID: ["tools/runtime_tools.py:noop"]},
+        "tools_module": TOOLS_MODULE,
+        **overrides,
+    }
+    return write_package(tmp_path, **arguments)
+
+
+def default_graph(tmp_path: Path, **overrides: object) -> PolicyGraph:
+    return PolicyGraph.load(default_package(tmp_path, **overrides))
 
 
 def create_inputs(tmp_path: Path, name: str = "source-inputs") -> Path:
@@ -59,7 +97,7 @@ def initialize_workspace(
     graph: PolicyGraph | None = None,
     inputs: Path | None = None,
 ) -> ExecutionWorkspace:
-    resolved_graph = graph or PolicyGraph.load(POLICY_PACKAGE)
+    resolved_graph = graph or default_graph(tmp_path)
     return ExecutionWorkspace.initialize(
         workspace_store_root=tmp_path / "runtime",
         request=create_request(inputs or create_inputs(tmp_path)),
@@ -68,7 +106,7 @@ def initialize_workspace(
 
 
 def test_initialize_returns_complete_execution_aggregate(tmp_path: Path) -> None:
-    graph = PolicyGraph.load(POLICY_PACKAGE)
+    graph = default_graph(tmp_path)
     inputs = create_inputs(tmp_path)
     before = datetime.now(timezone.utc)
     workspace = ExecutionWorkspace.initialize(
@@ -126,6 +164,7 @@ def test_initialize_returns_complete_execution_aggregate(tmp_path: Path) -> None
         "source-memory-template.md",
         "source-overlay.json",
         "hooks",
+        "tools",
     }
 
 
@@ -139,7 +178,7 @@ def test_initialize_defaults_to_project_runtime_store(
         "DEFAULT_WORKSPACE_STORE_ROOT",
         default_store,
     )
-    graph = PolicyGraph.load(POLICY_PACKAGE)
+    graph = default_graph(tmp_path)
     workspace = ExecutionWorkspace.initialize(
         request=create_request(create_inputs(tmp_path)),
         graph=graph,
@@ -153,7 +192,7 @@ def test_initialize_defaults_to_project_runtime_store(
 def test_workspace_preserves_optional_overlay_as_audit_only_source(
     tmp_path: Path,
 ) -> None:
-    graph = PolicyGraph.load(POLICY_PACKAGE)
+    graph = default_graph(tmp_path)
     workspace = initialize_workspace(tmp_path, graph=graph)
 
     audit_overlay_path = workspace.root / "audit" / "source-overlay.json"
@@ -169,7 +208,7 @@ def test_workspace_preserves_optional_overlay_as_audit_only_source(
 
 
 def test_workspace_initialization_does_not_modify_sources(tmp_path: Path) -> None:
-    graph = PolicyGraph.load(POLICY_PACKAGE)
+    graph = default_graph(tmp_path)
     inputs = create_inputs(tmp_path)
     source_before = {
         path: path.read_bytes()
@@ -192,7 +231,7 @@ def test_existing_workspace_is_not_overwritten(
     tmp_path: Path,
     complete: bool,
 ) -> None:
-    graph = PolicyGraph.load(POLICY_PACKAGE)
+    graph = default_graph(tmp_path)
     inputs = create_inputs(tmp_path)
     workspace_root = tmp_path / "runtime" / graph.policy_id / EXECUTION_ID
     if complete:
@@ -220,10 +259,7 @@ def test_existing_workspace_is_not_overwritten(
 def test_failed_initialization_retains_exact_incomplete_workspace(
     tmp_path: Path,
 ) -> None:
-    package_root = shutil.copytree(
-        POLICY_PACKAGE,
-        tmp_path / "policy-package",
-    )
+    package_root = default_package(tmp_path)
     (package_root / "memory.md").write_text(
         "# Runtime Memory\n",
         encoding="utf-8",
@@ -248,7 +284,7 @@ def test_history_failure_leaves_workspace_without_complete_marker(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    graph = PolicyGraph.load(POLICY_PACKAGE)
+    graph = default_graph(tmp_path)
     inputs = create_inputs(tmp_path)
     expected_root = tmp_path / "runtime" / graph.policy_id / EXECUTION_ID
 
@@ -312,11 +348,8 @@ def test_load_rejects_workspace_without_valid_complete_marker(
 def test_load_accepts_semantically_identical_graph_source(
     tmp_path: Path,
 ) -> None:
-    initialized = initialize_workspace(tmp_path)
-    second_package = shutil.copytree(
-        POLICY_PACKAGE,
-        tmp_path / "second-policy-package",
-    )
+    initialized = initialize_workspace(tmp_path / "first")
+    second_package = default_package(tmp_path / "second")
     with (second_package / "graph.json").open("a", encoding="utf-8") as graph_file:
         graph_file.write("\n")
     second_graph = PolicyGraph.load(second_package)
@@ -344,13 +377,8 @@ def test_load_rejects_missing_file_even_with_complete_marker(
 def test_initialize_and_load_cache_policy_package_skills(
     tmp_path: Path,
 ) -> None:
-    package = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    package = default_package(tmp_path, skill_names=["required"])
     skill = package / "skills" / "required"
-    skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text(
-        "---\nname: required\ndescription: Required skill.\n---\n",
-        encoding="utf-8",
-    )
     graph = PolicyGraph.load(package)
     workspace = ExecutionWorkspace.initialize(
         workspace_store_root=tmp_path / "runtime",
@@ -369,7 +397,7 @@ def test_initialize_and_load_cache_policy_package_skills(
 
 
 def test_invalid_skill_fails_before_workspace_creation(tmp_path: Path) -> None:
-    package = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    package = default_package(tmp_path)
     (package / "skills" / "invalid").mkdir(parents=True)
     graph = PolicyGraph.load(package)
     runtime = tmp_path / "runtime"
@@ -387,7 +415,7 @@ def test_invalid_skill_fails_before_workspace_creation(tmp_path: Path) -> None:
 def test_resources_are_copied_once_and_loaded_from_workspace(
     tmp_path: Path,
 ) -> None:
-    package_root = shutil.copytree(POLICY_PACKAGE, tmp_path / "policy-package")
+    package_root = default_package(tmp_path)
     resource = package_root / "resources" / "nested" / "limits.csv"
     resource.parent.mkdir(parents=True)
     resource.write_text("original\n", encoding="utf-8")
@@ -408,7 +436,7 @@ def test_resources_are_copied_once_and_loaded_from_workspace(
 def test_ephemeral_upload_is_not_written_and_must_be_resupplied(
     tmp_path: Path,
 ) -> None:
-    graph = PolicyGraph.load(POLICY_PACKAGE)
+    graph = default_graph(tmp_path)
     request = RunRequest(
         "Review.",
         (

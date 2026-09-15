@@ -80,6 +80,8 @@ This module owns the immutable-style policy package lifecycle.
 | `node(node_id)` | Node ID | Deep copy of node dictionary | Coordinator, node specification, graph-aware history validation. |
 | `knowledge_refs(node_id)` | Node ID | Merged copied list, graph first | `NodeExecutionSpec`. |
 | `skill_names(node_id)` | Node ID | Merged name list, graph first | Workspace-registry lookup and agent resource mounting. |
+| `node_tools(node_id)` | Node ID | Ordered tuple of overlay tool references, empty when omitted | `NodeExecutionSpec`. |
+| `tool_source_paths()` | None | Sorted unique validated source paths | Workspace audit snapshots. |
 
 ### Helper
 
@@ -176,13 +178,21 @@ This module defines the resolved execution input and bounded semantic output for
 
 | Type | Responsibility | Input | Output/state | Why and where needed |
 | --- | --- | --- | --- | --- |
-| `NodeExecutionSpec` | Resolve one graph node plus additive guidance, references, and skill names. | Workspace `InitVar` and node ID | Frozen slotted dataclass with copied node and tuple-backed references and skill names | Clean handoff from deterministic coordinator to agent layer. |
+| `NodeExecutionSpec` | Resolve one graph node plus additive guidance, references, skill names, and node tools. | Workspace `InitVar` and node ID | Frozen slotted dataclass with copied node and tuple-backed references, skill names, and `tool_references` | Clean handoff from deterministic coordinator to agent layer. |
 | `NodeExecutionSpecError` | Report unknown nodes or unavailable selected skills. | Message | `ValueError` subtype | Coordinator maps preparation failure to `missing_input`. |
 | `NodeResult` | Parse and bound the agent's semantic response. | Summary, optional outcome, evidence refs, reason codes | Pydantic model with forbidden extras and unique lists | Deep Agent response format, runtime validation, history result. |
 | `SummaryText` | Annotated string contract | String | Stripped 1–10,000 character value | Bounds result summaries. |
 | `OutcomeText` | Annotated identifier contract | String | Stripped lowercase identifier up to 128 characters | Safe decide outcomes. |
 | `ReferenceText` | Annotated string contract | String | Stripped value up to 2,048 characters | Bounded evidence locators. |
 | `ReasonCodeText` | Annotated identifier contract | String | Stripped lowercase identifier up to 128 characters | Machine-readable result reasons. |
+
+**`src/executor/node_executor.py`**
+
+`NodeExecutor.run_attempt()` loads the current node's audited tools and supplies them between request-document tools and caller-supplied tools. Its existing constructor accepts `recursion_limit`, defaulting to `80`.
+
+| Function | Input | Output or error | Purpose |
+| --- | --- | --- | --- |
+| `load_node_tools(snapshot_root, references)` | Audit directory and ordered validated references | List of `BaseTool` instances; `AgentConfigurationError` for missing files or invalid symbols | Load fresh tool objects for a node attempt. Module import errors propagate. |
 
 `NodeResult.require_unique_lists()` runs after field validation and rejects duplicate evidence references or reason codes.
 
@@ -297,6 +307,7 @@ This module combines JSON Schema validation with domain-aware checks.
 | `validate_resources_directory()` | Optional package-layout path | Resolved directory, `None`, or `ValueError` | Rejects non-directory, symbolic-link, and unsupported graph-resource entries before package loading. |
 | `validate_graph()` | Graph dictionary and optional schema path | `None` or `GraphValidationError` | Enforces structural, reference, routing, segment, reachability, and acyclicity contracts. |
 | `validate_overlay()` | Overlay dictionary, graph dictionary, optional schema path | `None` or `OverlayValidationError` | Binds additive data to exact graph ID/hash and known nodes. |
+| `validate_tool_sources()` | Package root and validated overlay | `None` or `ValueError` | Verify that referenced tool sources are regular package-local files without importing them. |
 | `validate_history()` | History, execution ID, optional graph identity and schema | `None` or `HistoryValidationError` | Enforces document structure and execution/graph identity. |
 | `validate_history_graph()` | History and graph-like object | `None` or `HistoryGraphValidationError` | Enforces known nodes, categories, attempts, outcomes, and successful routes. |
 | `validate_node_result()` | `NodeResult` and node mapping | Same result or `NodeResultCategoryError` | Enforces category-specific semantic result rules. |

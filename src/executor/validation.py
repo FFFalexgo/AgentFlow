@@ -95,35 +95,54 @@ def validate_hook_sources(
 ) -> None:
     for phase, slot in overlay.get("hooks", {}).items():
         hook_id = format_hook_id(phase, None)
-        _validate_hook_source(package_root, hook_id, slot["hook_class"])
+        _validate_source_reference(
+            package_root, f"hook {hook_id!r}", slot["hook_class"]
+        )
     for node_id, overlay_node in overlay.get("nodes", {}).items():
         for phase, slot in overlay_node.get("hooks", {}).items():
             hook_id = format_hook_id(phase, node_id)
-            _validate_hook_source(
+            _validate_source_reference(
                 package_root,
-                hook_id,
+                f"hook {hook_id!r}",
                 slot["hook_class"],
             )
 
 
-def _validate_hook_source(
+def validate_tool_sources(
     package_root: Path,
-    hook_id: str,
+    overlay: dict[str, Any],
+) -> None:
+    """Validate package-local tool source paths without importing their code."""
+
+    for node_id, overlay_node in overlay.get("nodes", {}).items():
+        for reference in overlay_node.get("tools", []):
+            _validate_source_reference(
+                package_root,
+                f"tool for node {node_id!r}",
+                reference,
+            )
+
+
+def _validate_source_reference(
+    package_root: Path,
+    label: str,
     reference: str,
 ) -> None:
+    """Reject unsafe, missing, or symlinked overlay Python source files."""
+
     resolved_root = package_root.resolve()
     path_text = reference.rpartition(":")[0]
     try:
         relative_path = validate_relative_path(path_text)
     except ValueError as error:
         raise ValueError(
-            f"Overlay hook {hook_id!r} has an unsafe source path: {path_text}"
+            f"Overlay {label} has an unsafe source path: {path_text}"
         ) from error
     candidate = package_root / Path(*relative_path.parts)
     resolved = candidate.resolve()
     if not resolved.is_relative_to(resolved_root):
         raise ValueError(
-            f"Overlay hook {hook_id!r} leaves the policy package: {path_text}"
+            f"Overlay {label} leaves the policy package: {path_text}"
         )
     current = package_root
     has_symlink = False
@@ -134,7 +153,7 @@ def _validate_hook_source(
             break
     if has_symlink or not candidate.is_file():
         raise ValueError(
-            f"Overlay hook {hook_id!r} source does not exist as a "
+            f"Overlay {label} source does not exist as a "
             f"regular file: {candidate}"
         )
 
