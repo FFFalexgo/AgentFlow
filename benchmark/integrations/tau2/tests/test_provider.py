@@ -71,21 +71,14 @@ def reference_models(task):
 def test_agentflow_tools_remain_bound_to_the_prepared_case(tmp_path, prepare):
     """Exercise real node dispatch and domain state through the existing bridge."""
     from evaluator import AgentFlow, AgentRequest
+    from tests.evaluator.model_helpers import ScriptedModel as AgentModel
     from tests.executor.runtime_helpers import create_workspace, node
-
-    class NodeModel(ScriptedModel):
-        def _get_ls_params(self, stop=None, **kwargs):
-            return {**super()._get_ls_params(stop=stop, **kwargs), "ls_provider": "aws"}
-
-        def _generate(self, messages, **kwargs):
-            self._seen.append(list(messages))
-            return super()._generate(messages, **kwargs)
 
     _, package = create_workspace(tmp_path, nodes={"exchange": node("process")}, entries=["exchange"])
     task = load_tasks("retail", task_ids=("0",))[0]
     action = next(a for a in task.raw["evaluation_criteria"]["actions"] if a["name"] == "exchange_delivered_order_items")
     arguments = action["arguments"]
-    model = NodeModel(responses=[
+    model = AgentModel(responses=[
         AIMessage(content="", tool_calls=[dict(id="lookup", name="get_order_details", args={"order_id": arguments["order_id"]})]),
         AIMessage(content="", tool_calls=[dict(id="exchange", name=action["name"], args=arguments)]),
         AIMessage(content="", tool_calls=[dict(id="ask", name="ask_customer", args={"message": "Your exchange is arranged."})]),
@@ -110,8 +103,8 @@ def test_agentflow_tools_remain_bound_to_the_prepared_case(tmp_path, prepare):
 
     report = asyncio.run(run())
     assert report.status == "completed"
-    assert any(message.content == "Please help." for message in model._seen[0])
-    assert any(message.content == prepared.text for message in model._seen[0])
+    assert any(message.content == "Please help." for message in model._contexts[0])
+    assert any(message.content == prepared.text for message in model._contexts[0])
     order = prepared._objects["agent"].db.orders[arguments["order_id"]]
     assert order.status == "exchange requested"
     assert order.exchange_items == sorted(arguments["item_ids"])

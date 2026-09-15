@@ -5,6 +5,7 @@ simulators, trajectories, and evaluators stay inside each provider's
 `PreparedCase` and never enter an `AgentRequest` or `AgentReport`.
 """
 
+import json
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
@@ -70,11 +71,7 @@ class AgentRequest(BaseModel):
 class AgentReport(BaseModel):
     """Agent-owned outcome of one prepared case execution.
 
-    A chat baseline returns serialized agent-visible messages in ``history``.
-    The agent records its terminal status and points at the artifacts it already
-    persisted (for AgentFlow: the workspace ``memory`` and ``history`` files)
-    instead of copying their contents. Consumers that need usage, the tool
-    trajectory, or per-node errors read them from the referenced artifacts.
+    A chat baseline returns serialized agent-visible messages in ``history``. AgentFlow records its terminal status and references its existing workspace ``memory`` and ``history`` files. Read scoring inputs through the report's methods; other consumers can read the referenced artifacts for usage and per-node errors.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -85,6 +82,38 @@ class AgentReport(BaseModel):
     history: tuple[dict[str, Any], ...] = ()
     artifacts: Mapping[str, str] = Field(default_factory=dict)
     diagnostics: Mapping[str, Any] = Field(default_factory=dict)
+
+    def read_scoring_response(self) -> str:
+        """Read explicit output or the last completed summary, without a memory fallback."""
+        output = self.output
+        if not output and self.artifacts.get("history"):
+            history = json.loads(Path(self.artifacts["history"]).read_text(encoding="utf-8"))
+            summaries = [entry["result"]["summary"] for entry in history["entries"] if entry["status"] == "completed" and entry.get("result")]
+            output = summaries[-1] if summaries else ""
+        return output
+
+    def read_tool_calls(self) -> list[dict[str, Any]]:
+        """Read attempted calls, including rejected arguments and unavailable tool names.
+
+        Baselines return LangChain messages; AgentFlow persists raw messages per node attempt. Missing audit records fail evaluation rather than silently treating unrecorded attempts as absent. These traces establish attempts only, never successful business operations.
+        """
+        messages = list(self.history)
+        if self.artifacts.get("history"):
+            history_path = Path(self.artifacts["history"])
+            history = json.loads(history_path.read_text(encoding="utf-8"))
+            for entry in history["entries"]:
+                if entry["agent_record"] is not None:
+                    path = history_path.parent / "audit/trajectories" / f"{entry['node_id']}-{entry['attempt']}.json"
+                    messages.extend(json.loads(path.read_text(encoding="utf-8")))
+        if not messages:
+            raise ValueError("Agent call history is required to check forbidden attempts.")
+        calls = []
+        for message in messages:
+            data = message.get("data", message)
+            if data.get("type", message.get("type")) == "ai":
+                for field in ("tool_calls", "invalid_tool_calls"):
+                    calls.extend(data.get(field, []))
+        return calls
 
     def read_output(self) -> str:
         """Return the agent's terminal text.

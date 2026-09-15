@@ -4,26 +4,10 @@ import asyncio
 import base64
 
 import pytest
-from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, ToolMessage
-from pydantic import PrivateAttr
 
 from evaluator import Agent, AgentRequest, BaselineDeepAgent, ConversationMessage, EvaluatorTool, RequestDocumentSpec
-
-
-class ScriptedModel(FakeMessagesListChatModel):
-    _system_prompts: list[str] = PrivateAttr(default_factory=list)
-    _tool_names: set[str] = PrivateAttr(default_factory=set)
-    _inputs: list = PrivateAttr(default_factory=list)
-
-    def bind_tools(self, tools, **kwargs):
-        self._tool_names.update(tool.name for tool in tools)
-        return self
-
-    def _generate(self, messages, **kwargs):
-        self._system_prompts.append(messages[0].text)
-        self._inputs.append(messages[1].content)
-        return super()._generate(messages, **kwargs)
+from tests.evaluator.model_helpers import ScriptedModel
 
 
 def test_baseline_uses_supplied_model_prompt_and_isolated_cases(tmp_path, monkeypatch):
@@ -43,8 +27,8 @@ def test_baseline_uses_supplied_model_prompt_and_isolated_cases(tmp_path, monkey
     reports = asyncio.run(execute())
     assert list(tmp_path.iterdir()) == []
     assert isinstance(baseline, Agent)
-    assert len(baseline.model._system_prompts) == 2
-    assert all("Use the supplied review policy." in prompt for prompt in baseline.model._system_prompts)
+    assert len(baseline.model._contexts) == 2
+    assert all("Use the supplied review policy." in context[0].text for context in baseline.model._contexts)
     assert {"write_todos", "read_file", "write_file"} <= baseline.model._tool_names
     for i, report in enumerate(reports):
         assert report.execution_id == f"case:{i}"
@@ -70,7 +54,7 @@ def test_baseline_enforces_configured_step_budget():
     assert report.output == ""
     assert report.history[0]["data"]["content"] == "Check."
     assert any(message["type"] == "ai" and message["data"]["tool_calls"] for message in report.history)
-    assert len(model._system_prompts) <= 2
+    assert len(model._contexts) <= 2
 
 
 @pytest.mark.parametrize("failure", ["initial_model", "later_model", "tool"])
@@ -152,7 +136,7 @@ def test_one_run_supports_multiple_customer_exchanges_with_history():
     report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="conversation", text="Assist with the request.", conversation=lambda: dialogue), [tool]))
 
     assert calls == questions
-    assert len(model._system_prompts) == 3
+    assert len(model._contexts) == 3
     assert [message["type"] for message in report.history] == ["human", "human", "ai", "human", "ai", "tool", "ai", "tool", "ai"]
     assert report.output == "Cancellation confirmed."
 
@@ -185,7 +169,7 @@ def test_baseline_supplies_documents_with_case_tools_and_isolates_cases(text):
         tool_outputs = [message["data"]["content"] for message in report.history if message["type"] == "tool"]
         assert tool_outputs == ["Eligible"]
         blocks = report.history[0]["data"]["content"]
-        assert blocks in model._inputs
+        assert blocks in [context[1].content for context in model._contexts]
         assert any("policy.txt" in block["text"] for block in blocks)
         assert any(expected == block["text"] for block in blocks)
         assert all(excluded not in block["text"] for block in blocks)
@@ -206,7 +190,7 @@ def test_baseline_preserves_binary_document_content_blocks(name, media_type, blo
         RequestDocumentSpec(name=name, media_type=media_type, content=content),
     )), []))
     blocks = report.history[0]["data"]["content"]
-    assert model._inputs == [blocks]
+    assert [context[1].content for context in model._contexts] == [blocks]
     assert name in blocks[0]["text"]
     assert blocks[1]["type"] == block_type
     assert blocks[1]["mime_type"] == media_type
@@ -220,4 +204,4 @@ def test_baseline_rejects_invalid_utf8_text():
     document = RequestDocumentSpec(name="policy.txt", media_type="text/plain", content=b"\xff")
     with pytest.raises(UnicodeDecodeError):
         asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="invalid", documents=(document,)), []))
-    assert model._system_prompts == []
+    assert model._contexts == []

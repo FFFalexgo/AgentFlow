@@ -64,7 +64,7 @@ Nodes return outputs instead of editing memory themselves. Downstream nodes use 
 
 The source `OutputParser.parse_decision` parses the final text and `compare_decisions` compares it with the private CSV label. This preserves native format fallbacks and fuzzy comparison, including case, underscore/hyphen normalization, and substring matching. It is not a stricter exact-string metric. No second implementation of the policy's enforcement rules is used to grade the agent.
 
-Baseline scoring uses `AgentReport.output`. AgentFlow currently returns workspace artifacts, so the integration reads the last completed node's summary from its history. The supplied graph's terminal node places its final XML in that summary. A custom graph must likewise put its final decision in the last completed summary. Workspace memory is never a scoring fallback.
+Scoring calls `AgentReport.read_scoring_response()`, which prefers nonempty `output` and otherwise reads the last completed node's result summary from declared history. The supplied graph's terminal node places its final XML in that summary. A custom graph must likewise put its final decision in the last completed summary. Workspace memory is never a scoring fallback. Missing or malformed declared history fails scoring; the reader does not populate `report.output` or establish customer delivery.
 
 | Result field | Meaning |
 |---|---|

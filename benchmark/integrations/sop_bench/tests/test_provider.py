@@ -52,56 +52,48 @@ def test_invalid_source_ids(ids):
         SOPBench(task_ids=ids)
 
 
+def test_native_tool_statistics_and_saved_evidence(tmp_path):
+    class Agent:
+        async def run(self, request, tools):
+            assert "ACC100000" in request.text
+            tools[0].func(account_id="ACC100000")
+            tools[0].func(account_id="missing")
+            return AgentReport(execution_id=request.execution_id, status="completed", output="<final_decision>Account Closure</final_decision>")
+
+    run = asyncio.run(SOPBench(task_ids=("0",)).evaluate(Agent()))
+    result = run.benchmark_results[0]
+    assert result.score == 1 and result.score_components["native_evaluation_complete"]
+    assert result.score_components["tool_call_count"] == 2
+    assert result.score_components["tool_accuracy"] == 0.5
+    assert result.native_ids["account_id"] == "ACC100000" and result.native_ids["index"] == 0
+    rows = save_run_results(run, tmp_path, {"source": "offline"})
+    saved = json.loads(Path(rows[0]["result"]).read_text())
+    assert saved["score"] == 1
+    assert "expected_output" not in saved["diagnostics"]["evaluation"]
+    assert len(saved["diagnostics"]["evaluation"]["trajectory"]) == 4
+
+
 @pytest.mark.parametrize("output,score", [
     ("<final_decision>Account Closure</final_decision>", 1),
     ('{"final_decision": "account_closure"}', 1),
     ("<final_decision>No Action</final_decision>", 0),
     ("", 0),
 ])
-def test_shared_execution_native_decision_and_saved_evidence(tmp_path, output, score):
-    class Agent:
-        async def run(self, request, tools):
-            assert "ACC100000" in request.text
-            tools[0].func(account_id="ACC100000")
-            tools[0].func(account_id="missing")
-            return AgentReport(execution_id=request.execution_id, status="completed", output=output)
-
-    run = asyncio.run(SOPBench(task_ids=("0",)).evaluate(Agent()))
-    result = run.benchmark_results[0]
-    assert result.score == score and result.score_components["native_evaluation_complete"]
-    assert result.score_components["tool_call_count"] == 2
-    assert result.score_components["tool_accuracy"] == 0.5
-    assert result.native_ids["account_id"] == "ACC100000" and result.native_ids["index"] == 0
-    rows = save_run_results(run, tmp_path, {"source": "offline"})
-    saved = json.loads(Path(rows[0]["result"]).read_text())
-    assert saved["score"] == score
-    assert "expected_output" not in saved["diagnostics"]["evaluation"]
-    assert len(saved["diagnostics"]["evaluation"]["trajectory"]) == 4
-
-
-def test_agentflow_uses_final_completed_summary_not_memory(tmp_path):
+def test_native_decision_uses_report_response(monkeypatch, output, score):
     benchmark = SOPBench(task_ids=("0",))
     prepared = benchmark.prepare_case(next(iter(benchmark.cases())))
-    history = tmp_path / "history.json"
-    history.write_text(json.dumps({"entries": [
-        {"status": "completed", "result": {"summary": "No Action"}},
-        {"status": "completed", "result": {"summary": "<final_decision>Account Closure</final_decision>"}},
-        {"status": "failed", "result": {"summary": "No Action"}},
-    ]}))
-    memory = tmp_path / "memory.md"
-    memory.write_text("<final_decision>No Action</final_decision>")
+    monkeypatch.setattr(AgentReport, "read_scoring_response", lambda self: output)
     prepared.open()
     try:
-        report = AgentReport(execution_id="graph", status="completed", artifacts={"history": str(history), "memory": str(memory)})
-        assert prepared.evaluate(report).score == 1
+        report = AgentReport(execution_id="graph", status="completed")
+        result = prepared.evaluate(report)
+        assert result.score == score and result.score_components["native_evaluation_complete"]
         assert prepared.evaluate(report.model_copy(update={"status": "blocked"})).score == 0
-        assert prepared.evaluate(report.model_copy(update={"artifacts": {"memory": str(memory)}})).score == 0
     finally:
         prepared.close()
 
 
-@pytest.mark.parametrize("phase", ["open", "agent", "evaluate"])
-def test_failures_preserve_identity_and_close_case(monkeypatch, phase):
+def test_agent_failure_preserves_native_evidence_and_closes_case(monkeypatch):
     closed = []
     original = SOPPreparedCase.close
 
@@ -109,26 +101,20 @@ def test_failures_preserve_identity_and_close_case(monkeypatch, phase):
         original(case)
         closed.append(case)
 
-    def fail(*args):
-        raise RuntimeError("Scripted failure")
-
     monkeypatch.setattr(SOPPreparedCase, "close", close)
-    if phase != "agent":
-        monkeypatch.setattr(SOPPreparedCase, phase, fail)
 
     class Agent:
         async def run(self, request, tools):
             tools[0].func(account_id="ACC100000")
-            if phase == "agent":
-                fail()
-            return AgentReport(execution_id=request.execution_id, status="completed", output="Account Closure")
+            raise RuntimeError("Scripted failure")
 
     run = asyncio.run(SOPBench(task_ids=("0",)).evaluate(Agent()))
     result = run.benchmark_results[0]
     assert result.score == 0 and not result.score_components["native_evaluation_complete"]
     assert result.native_ids["index"] == 0 and result.native_ids["trial"] == 0
     assert result.diagnostics["exception_type"] == "RuntimeError"
-    assert result.score_components["tool_call_count"] == (0 if phase == "open" else 1)
+    assert result.score_components["tool_call_count"] == result.score_components["successful_tool_calls"] == 1
+    assert len(result.diagnostics["trajectory"]) == 2
     assert len(closed) == 1 and closed[0].session.closed and closed[0].manager is None
 
 

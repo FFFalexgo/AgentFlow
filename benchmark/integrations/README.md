@@ -30,7 +30,7 @@ Interactive cases can use shared `ToolSession` and `ModelConversation` helpers f
 ## Offline checks
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/evaluator benchmark/integrations/tau2/tests benchmark/integrations/sop_bench/tests -q --show-capture=no
+.\.venv\Scripts\python.exe -m pytest tests/evaluator benchmark/integrations -q --show-capture=no
 ```
 
-These tests use scripted agents/models and make no network calls. Shared batch tests live under `tests/evaluator/`.
+These tests use scripted agents/models and make no network calls. Shared CLI dry runs, lifecycle checks, report readers, result output, and scripted-model support live under `tests/evaluator/`. Benchmark tests cover native selection, scoring, privacy, state isolation, and cleanup. Add shared CLI cases as parameter rows in `tests/evaluator/test_evaluator.py`; test report parsing in `tests/evaluator/test_results.py`.

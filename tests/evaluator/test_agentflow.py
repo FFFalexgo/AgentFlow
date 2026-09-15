@@ -7,11 +7,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import pytest
-from langchain_core.language_models.fake_chat_models import (
-    FakeMessagesListChatModel,
-)
 from langchain_core.messages import AIMessage
-from pydantic import PrivateAttr
 
 from evaluator import PolicyGraph
 import executor.workspace as workspace_module
@@ -19,30 +15,8 @@ from evaluator.agentflow import AgentFlow
 from evaluator.contracts import AgentRequest, Benchmark, BenchmarkResult, ConversationMessage, PreparedCase, RequestDocumentSpec
 from evaluator.results import create_eval_run_dir, save_run_results
 from evaluator.tools import EvaluatorTool
+from tests.evaluator.model_helpers import ScriptedModel
 from tests.executor.runtime_helpers import control, create_workspace, node
-
-
-class ScriptedChatModel(FakeMessagesListChatModel):
-    provider_name: str = "aws"
-    _closed: int = PrivateAttr(default=0)
-    _tool_names: set[str] = PrivateAttr(default_factory=set)
-    _seen_messages: list = PrivateAttr(default_factory=list)
-    _contexts: list = PrivateAttr(default_factory=list)
-
-    def _get_ls_params(self, stop=None, **kwargs):
-        return {**super()._get_ls_params(stop=stop, **kwargs), "ls_provider": self.provider_name}
-
-    def bind_tools(self, tools, **kwargs):
-        self._tool_names.update(tool.name for tool in tools)
-        return self
-
-    def _generate(self, messages, **kwargs):
-        self._seen_messages.extend(messages)
-        self._contexts.append(list(messages))
-        return super()._generate(messages, **kwargs)
-
-    def close(self):
-        self._closed += 1
 
 
 @pytest.fixture
@@ -55,8 +29,8 @@ def policy_package(tmp_path: Path) -> Path:
     return package
 
 
-def scripted_model() -> ScriptedChatModel:
-    return ScriptedChatModel(responses=[
+def scripted_model() -> ScriptedModel:
+    return ScriptedModel(responses=[
         AIMessage(content="", tool_calls=[{
             "name": "ask_customer", "args": {"message": "What is needed?"},
             "id": "ask", "type": "tool_call",
@@ -159,8 +133,8 @@ def test_run_uses_real_tools_isolated_workspaces_and_artifacts(
         for path in root.rglob("*"):
             if path.is_file():
                 assert secret.encode() not in path.read_bytes()
-    assert secret not in str(model._seen_messages)
-    assert any(message.content == "Contact the customer." for message in model._seen_messages)
+    assert secret not in str(model._contexts)
+    assert any(message.content == "Contact the customer." for context in model._contexts for message in context)
 
 
 @pytest.mark.parametrize("mode", ["full", "latest"])
@@ -212,7 +186,7 @@ def test_live_dialogue_reaches_nodes_and_retries_without_pruning_tool_exchanges(
         def prepare_case(self, source):
             return case
 
-    class RetryingModel(ScriptedChatModel):
+    class RetryingModel(ScriptedModel):
         def _generate(self, messages, **kwargs):
             if len(self._contexts) == 2:
                 self._contexts.append(list(messages))
@@ -326,12 +300,12 @@ def test_real_agentflow_evaluation_persists_in_one_run_directory(policy_package,
     ("model", False), ("model", True), ("setup", False),
 ])
 def test_failures_close_models_after_context(policy_package, tmp_path, failure, separate_hook_model):
-    class FailingModel(ScriptedChatModel):
+    class FailingModel(ScriptedModel):
         def _generate(self, messages, **kwargs):
             raise RuntimeError("scripted model failure")
 
     model = FailingModel(responses=[])
-    hook_model = ScriptedChatModel(responses=[]) if separate_hook_model else model
+    hook_model = ScriptedModel(responses=[]) if separate_hook_model else model
     duplicate = EvaluatorTool(name="duplicate", description="Duplicate", func=lambda: "ok")
     tools = [duplicate, duplicate] if failure == "setup" else []
 

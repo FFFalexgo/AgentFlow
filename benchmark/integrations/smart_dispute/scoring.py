@@ -1,9 +1,6 @@
 """Score observed business operations against private source dependencies."""
 
-import json
 from collections.abc import Sequence
-from pathlib import Path
-from typing import Any
 
 from evaluator import AgentReport, BenchmarkResult
 from evaluator.tools import TrajectoryMessage, validate_trajectory
@@ -13,37 +10,13 @@ from .dataset import Expected
 SCORING_VERSION = "1.0.0"
 
 
-def reported_tool_calls(report: AgentReport) -> list[dict[str, Any]]:
-    """Read attempted calls, including rejected arguments and unavailable tool names.
-
-    Baselines return LangChain messages; AgentFlow persists raw messages per node attempt. Missing audit records fail evaluation rather than silently treating unrecorded attempts as absent. These traces establish attempts only, never successful business operations.
-    """
-    messages = list(report.history)
-    if report.artifacts.get("history"):
-        history_path = Path(report.artifacts["history"])
-        history = json.loads(history_path.read_text(encoding="utf-8"))
-        for entry in history["entries"]:
-            if entry["agent_record"] is not None:
-                path = history_path.parent / "audit/trajectories" / f"{entry['node_id']}-{entry['attempt']}.json"
-                messages.extend(json.loads(path.read_text(encoding="utf-8")))
-    if not messages:
-        raise ValueError("Agent call history is required to check forbidden attempts.")
-    calls = []
-    for message in messages:
-        data = message.get("data", message)
-        if data.get("type", message.get("type")) == "ai":
-            for field in ("tool_calls", "invalid_tool_calls"):
-                calls.extend(data.get(field, []))
-    return calls
-
-
 def score_case(
     report: AgentReport, expected: Expected, trajectory: Sequence[TrajectoryMessage],
     business_outcome: str | None,
 ) -> BenchmarkResult:
     """Apply the source's binary reward, with dependency and unordered diagnostics."""
     validate_trajectory(tuple(trajectory))
-    reported = reported_tool_calls(report)
+    reported = report.read_tool_calls()
     attempts = {call["name"] for call in reported}
     calls = {}
     events = []

@@ -93,7 +93,7 @@ class TextCase(PreparedCase):
 
     def evaluate(self, report: AgentReport) -> BenchmarkResult:
         """Compare the final answer with the dataset's expected text."""
-        answer = report.read_output().strip()
+        answer = report.read_scoring_response().strip()
         score = float(report.status == "completed" and answer == self.task.expected)
         return BenchmarkResult(
             execution_id=report.execution_id,
@@ -125,7 +125,9 @@ class TextBenchmark(Benchmark):
         return TextCase(case)
 ```
 
-`report.read_output()` uses `report.output`, falling back to the memory artifact. Baseline normally supplies output directly; AgentFlow normally supplies artifact paths. This example therefore requires an AgentFlow graph whose final memory contains exactly the answer. For structured outputs, implement explicit native answer extraction and validation. For customer-communication metrics, score the delivered dialogue; internal memory is not evidence that the agent told the customer something.
+`report.read_scoring_response()` uses nonempty `report.output`, otherwise the last completed node's result summary from declared history. This example requires an AgentFlow graph whose final completed summary contains the answer. No declared history or no completed result yields empty text; declared artifact read/parse errors propagate through the scoring failure path. For structured outputs, apply native answer extraction and validation to this response. `read_output()` retains its separate memory fallback. For customer-communication metrics, score delivered dialogue; a scoring summary does not establish that the agent told the customer something.
+
+Use `attempts = report.read_tool_calls()` when native scoring needs recorded tool attempts, including rejected arguments and unavailable tool names. The report owns inline message and AgentFlow audit parsing. It preserves order, repeated calls, and malformed argument text; missing history or declared artifact failures propagate. These records establish attempts only. Use case-owned native trajectories and backend state for successful operations and business outcomes. Both readers leave the report and its persisted representation unchanged.
 
 ## 4. Supply visible inputs and executable tools
 

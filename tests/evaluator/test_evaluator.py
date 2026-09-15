@@ -14,6 +14,28 @@ from evaluator import EvaluationGroup, Evaluator
 from evaluator import AgentReport, Benchmark, BenchmarkResult, PreparedCase
 
 
+@pytest.mark.parametrize("benchmark,overrides,group,expected,roles", [
+    ("sop_bench", ["--set", "task_indices=[3, 1]"], "referral_abuse_detection_v2", ["3", "1"], {"agent"}),
+    ("sop_bench", ["--benchmark=sop_bench", "--set", "task_indices=[3]"], "referral_abuse_detection_v2", ["3"], {"agent"}),
+    ("smart_dispute", ["--set", "task_indices=[3, 1]"], "cce0001", ["3", "1"], {"agent", "simulator"}),
+    ("smart_dispute", ["--set", 'task_ids=["p06_us_authorized_user_end"]'], "cce0001", ["5"], {"agent", "simulator"}),
+])
+def test_dry_run_resolves_tasks_and_roles_without_clients_or_output(monkeypatch, tmp_path, capsys, benchmark, overrides, group, expected, roles):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Dry run must not open model clients.")
+
+    monkeypatch.setattr(runtime.ModelProvider, "open", forbidden)
+    output = tmp_path / "output"
+    assert cli.main([
+        "--config", f"benchmark/configs/{benchmark}.toml", *overrides,
+        "--set", f"output_dir='{output}'", "--dry-run",
+    ]) == 0
+    settings = json.loads(capsys.readouterr().out)
+    assert settings["benchmark"] == benchmark
+    assert settings["tasks"] == {group: expected}
+    assert set(settings["models"]) == roles and not output.exists()
+
+
 @pytest.mark.parametrize("use_cli", [False, True])
 def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatch, tmp_path, capsys, use_cli):
     barrier = Barrier(2, timeout=10)

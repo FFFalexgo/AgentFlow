@@ -2,32 +2,19 @@
 
 import asyncio
 import json
-from contextlib import contextmanager
 
 import pytest
-from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.tools import ToolException
-from pydantic import PrivateAttr
 
 from benchmark.integrations.smart_dispute import load_cases
 from benchmark.integrations.smart_dispute.evaluator import SmartDisputeEvaluator
 from benchmark.integrations.smart_dispute.provider import SmartDisputeBenchmark
-from benchmark.integrations.smart_dispute.scoring import reported_tool_calls, score_case
-from evaluator import AgentFlow, AgentReport, AgentRequest, BaselineDeepAgent, BenchmarkResult, ModelProvider, cli
+from benchmark.integrations.smart_dispute.scoring import score_case
+from evaluator import AgentFlow, AgentReport, AgentRequest, BaselineDeepAgent, BenchmarkResult
 from evaluator.tools import ToolCallRecord, ToolSession, TrajectoryMessage
+from tests.evaluator.model_helpers import ScriptedModel
 from tests.executor.runtime_helpers import create_workspace, node
-
-
-class ScriptedModel(FakeMessagesListChatModel):
-    _contexts: list = PrivateAttr(default_factory=list)
-
-    def bind_tools(self, tools, **kwargs):
-        return self
-
-    def _generate(self, messages, **kwargs):
-        self._contexts.append(list(messages))
-        return super()._generate(messages, **kwargs)
 
 
 @pytest.fixture(scope="module")
@@ -80,12 +67,14 @@ def test_simulator_failure_preserves_delivered_dialogue(cases, monkeypatch, fail
     case = next(iter(benchmark.cases()))
     prepared = benchmark.prepare_case(case)
     prepared.open()
+    report = AgentReport(execution_id="simulator", status="completed", history=({"type": "ai", "content": "Done."},))
+    result = prepared.evaluate(report)
+    assert result.score == 0 and result.score_components["native_evaluation_complete"]
     with pytest.raises(RuntimeError, match="simulator failed"):
         prepared.ask_customer("Please confirm the merchant.")
-    report = AgentReport(execution_id="failed", status="completed")
     with pytest.raises(RuntimeError, match="execution failed"):
         prepared.evaluate(report)
-    result = benchmark.finalize_result(case, prepared, BenchmarkResult(execution_id="failed", score=0, terminal_reason="agent_error"))
+    result = benchmark.finalize_result(case, prepared, BenchmarkResult(execution_id=report.execution_id, score=0, terminal_reason="agent_error"))
     assert not result.score_components["native_evaluation_complete"]
     assert result.diagnostics["simulator_error"] in {"ValueError", "OSError"}
     assert prepared.conversation()[-1].content == "Please confirm the merchant."
@@ -166,54 +155,8 @@ def test_dependency_order_failed_calls_and_outcome_are_independent(cases):
     session.close()
 
 
-def test_missing_audit_is_incomplete_and_invalid_json_calls_are_attempts():
-    with pytest.raises(ValueError, match="history is required"):
-        reported_tool_calls(AgentReport(execution_id="missing", status="completed"))
-    report = AgentReport(execution_id="invalid", status="completed", history=({
-        "type": "ai", "data": {"invalid_tool_calls": [{"name": "send_secure_upload_link", "args": "{"}]},
-    },))
-    assert reported_tool_calls(report)[0]["name"] == "send_secure_upload_link"
-
-
-@pytest.mark.parametrize("selection,expected", [("task_indices=[3, 1]", ["3", "1"]),
-                                               ('task_ids=["p06_us_authorized_user_end"]', ["5"])])
-def test_dry_run_selection_uses_no_clients_or_output(monkeypatch, tmp_path, capsys, selection, expected):
-    def forbidden(*args, **kwargs):
-        raise AssertionError("Dry run must not open model clients.")
-    monkeypatch.setattr(ModelProvider, "open", forbidden)
-    output = tmp_path / "output"
-    assert cli.main(["--config", "benchmark/configs/smart_dispute.toml", "--set", selection,
-                     "--set", f"output_dir='{output}'", "--dry-run"]) == 0
-    settings = json.loads(capsys.readouterr().out)
-    assert settings["tasks"] == {"cce0001": expected}
-    assert set(settings["models"]) == {"agent", "simulator"} and not output.exists()
+def test_default_selection_and_invalid_source_index():
     group = SmartDisputeEvaluator({"benchmark": "smart_dispute"}).prepare()["cce0001"]
     assert len(group.factories) == len(group.task_ids) == 50
     with pytest.raises(ValueError, match="original source"):
         SmartDisputeEvaluator({"task_indices": [50]}).prepare()
-
-
-@pytest.mark.parametrize("simulator_failure", [False, True])
-def test_shared_runner_retries_failures_but_not_valid_zeros(monkeypatch, tmp_path, simulator_failure):
-    opened = []
-
-    @contextmanager
-    def open_models(self):
-        opened.append(True)
-        reply = AIMessage(content="Done.")
-        if simulator_failure:
-            reply = AIMessage(content="", tool_calls=[{
-                "name": "ask_customer", "args": {"message": "Please confirm."}, "id": "ask", "type": "tool_call",
-            }])
-        yield {"agent": ScriptedModel(responses=[reply]), "simulator": ScriptedModel(responses=[AIMessage(content="")])}
-
-    monkeypatch.setattr(ModelProvider, "open", open_models)
-    evaluator = SmartDisputeEvaluator({"benchmark": "smart_dispute", "agents": ["baseline"],
-                                      "task_indices": [0], "workers": 1, "max_retries": 1,
-                                      "output_dir": tmp_path / "results"})
-    rows = evaluator.run()
-    job = evaluator.progress["jobs"][0]
-    assert len(opened) == len(job["attempts"]) == (2 if simulator_failure else 1)
-    assert job["failed"] is simulator_failure
-    assert rows[0]["score"] == 0
-    assert rows[0]["score_components"]["native_evaluation_complete"] is not simulator_failure

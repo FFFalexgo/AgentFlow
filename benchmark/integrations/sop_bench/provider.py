@@ -146,11 +146,7 @@ class SOPPreparedCase(PreparedCase):
         """Use the native parser/comparison; a wrong answer remains a complete zero."""
         if self.session.execution_error:
             raise RuntimeError("Native tool execution failed.")
-        output = report.output
-        if not output and report.artifacts.get("history"):
-            history = json.loads(Path(report.artifacts["history"]).read_text(encoding="utf-8"))
-            summaries = [entry["result"]["summary"] for entry in history["entries"] if entry["status"] == "completed" and entry.get("result")]
-            output = summaries[-1] if summaries else ""
+        output = report.read_scoring_response()
         parsed = self.parser.parse_decision(output, ["final_decision"])
         correct = self.parser.compare_decisions(parsed.get("decision"), self.task.expected_output)
         completed = report.status == "completed"

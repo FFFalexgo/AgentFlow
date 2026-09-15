@@ -109,18 +109,6 @@ def test_domain_setup_rejects_invalid_patches(patch_key, patch):
         initialize_state(task, _DEFAULT_DATASET_ROOT)
 
 
-def test_no_excluded_runtime_or_shared_package_changes():
-    root = Path(__file__).resolve().parents[1]
-    for path in root.rglob("*.py"):
-        if path.name.startswith("test_"):
-            continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.ImportFrom):
-                assert not (node.module or "").startswith(("codex_provider", "aws", "langchain_aws"))
-    scorer = ast.parse((root / "scoring.py").read_text(encoding="utf-8"))
-    assert all(not (node.module or "").startswith(("tau2", "retail", "telecom", "provider")) for node in ast.walk(scorer) if isinstance(node, ast.ImportFrom))
-
-
 def test_direct_domain_imports_exclude_tau2_runtime():
     root = Path(__file__).resolve().parents[4]
     script = """

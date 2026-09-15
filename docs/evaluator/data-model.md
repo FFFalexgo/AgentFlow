@@ -77,6 +77,8 @@ Optional `PreparedCase.conversation()` defaults to an empty sequence. Conversati
 
 `read_output()` returns nonempty `output`; otherwise it reads the UTF-8 file at `artifacts["memory"]`. Missing memory or an `OSError` returns an empty string. This method does not derive a final answer from chat history.
 
+`read_scoring_response()` returns nonempty `output` or the last completed history entry's result summary, with no memory fallback. No declared history or no matching result yields an empty string; declared history read/parse errors propagate. `read_tool_calls()` reads inline messages followed by any declared AgentFlow history/audit files and returns existing valid and invalid call dictionaries in order, including repeats and malformed argument text. A nonempty trace without calls yields `[]`; absent history or unreadable declared records raises. Both methods only read existing data. They do not populate `output`, change serialized fields, establish delivered dialogue, or establish that a tool operation succeeded.
+
 The baseline returns LangChain `messages_to_dict` records: `type="human"` for the initial message, `type="ai"` with `data.tool_calls` for actions, and `type="tool"` with `data.tool_call_id` for results. Tool names, arguments, call IDs, and returned content remain available. Binary attachment blocks can make history large. A failed report can end with an AI tool call that has no result.
 
 AgentFlow normally leaves inline history empty and returns `artifacts` keys `workspace`, `memory`, and `history`. The history path refers to executor node history, whose schema is different from the baseline's chat history. Artifact values are references, not attachment contents or copied files.

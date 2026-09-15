@@ -41,7 +41,7 @@ The business tools operate in memory. Claims are idempotent for the same transac
 
 The primary score is 1 only when execution completes, required successful business events satisfy the source dependencies, no forbidden tool is attempted, and backend state reaches the expected outcome. Independent events may reorder. Dependency coverage and unordered coverage/reward are secondary diagnostics. Graph completion alone does not establish success.
 
-ToolSession records successful operations and business errors. The scorer also reads baseline messages or AgentFlow's raw per-node audits for malformed arguments and unavailable tool attempts rejected before the session. Missing required audit data makes evaluation incomplete. Disclosure and memo flags represent predefined operations; the scorer does not assess their wording or customer understanding.
+ToolSession records successful operations and business errors. The scorer calls `AgentReport.read_tool_calls()` for recorded attempts, including malformed arguments and unavailable tools rejected before the session. The report reads baseline messages and declared AgentFlow raw per-node audits in their existing order, preserving repeats. Missing required audit data makes evaluation incomplete. This reader does not capture additional events or establish successful operations. Disclosure and memo flags represent predefined operations; the scorer does not assess their wording or customer understanding.
 
 **Verification and retained run**
 

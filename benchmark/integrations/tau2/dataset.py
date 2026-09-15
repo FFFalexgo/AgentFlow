@@ -75,14 +75,13 @@ def load_tasks(
     if task_ids is None:
         return tasks
 
-    requested = list(task_ids)
-    if len(requested) != len(set(requested)):
+    if len(task_ids) != len(set(task_ids)):
         raise ValueError("task_ids must be unique.")
     by_id = {task.id: task for task in tasks}
-    missing = [task_id for task_id in requested if task_id not in by_id]
+    missing = [task_id for task_id in task_ids if task_id not in by_id]
     if missing:
         raise ValueError(f"Unknown tau2 task ids: {missing}")
-    return [by_id[task_id] for task_id in requested]
+    return [by_id[task_id] for task_id in task_ids]
 
 
 def _to_task(raw: dict[str, Any], domain: str, index: int) -> Tau2Task:

@@ -41,6 +41,8 @@ Source: [contracts.py](../../src/evaluator/contracts.py).
 | `AgentRequest.messages(mode="full")` | Optional full/latest selection → role/content dictionaries | Read and validate current public dialogue; prepend static text. Latest selects only the most recent user message. |
 | `AgentReport` | Required execution ID/status; optional output/history/artifacts/diagnostics | Agent-owned outcome, independent of benchmark scoring. |
 | `AgentReport.read_output()` | No arguments → `str` | Prefer inline output, otherwise read the memory artifact; return empty on missing reference or an `OSError`. |
+| `AgentReport.read_scoring_response()` | No arguments → `str` | Prefer nonempty output, otherwise the last completed history entry's result summary. No memory fallback; absent history or no matching result yields empty text. Declared artifact failures propagate. |
+| `AgentReport.read_tool_calls()` | No arguments → `list[dict[str, Any]]` | Read inline messages followed by declared AgentFlow per-node audits. Preserve `tool_calls`, `invalid_tool_calls`, argument text, order, and repeats. A nonempty trace without calls yields an empty list; missing history and artifact failures propagate. |
 | `BenchmarkResult` | Required execution ID/score; optional native IDs/components/reason/diagnostics | Benchmark-owned outcome. |
 | `BenchmarkRun` | Report/result tuples → aggregate model | Keeps the two record sequences separate and in caller-provided order. |
 | `Agent` | Abstract base | Contract implemented by both execution architectures. |
