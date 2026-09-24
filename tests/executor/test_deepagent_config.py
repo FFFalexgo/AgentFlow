@@ -12,7 +12,7 @@ from langchain.agents.structured_output import ProviderStrategy
 from langchain_core.language_models.fake_chat_models import (
     FakeMessagesListChatModel,
 )
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import RunnableLambda
 from langchain_core.tools import StructuredTool
 from langgraph.checkpoint.memory import InMemorySaver
@@ -517,6 +517,100 @@ def test_missing_input_does_not_require_mapped_tool_success() -> None:
     NodeExecutor._require_mapped_tool_successes(
         raw,
         [StructuredTool.from_function(required_action)],
+    )
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '{"summary":"Done","evidence_refs":[],"reason_codes":[],"state_updates":{}}',
+        '```json\n{"summary":"Done","evidence_refs":[],"reason_codes":[],"state_updates":{}}\n```',
+        '```json\n{"summary":"Done","evidence_refs":[],"reason_codes":[],"state_updates":{}}\n```\n\nExtra explanation.',
+    ],
+)
+def test_gemma_accepts_final_json_text(content: str) -> None:
+    raw = {
+        "messages": [AIMessage(content=content)],
+        "structured_response": None,
+    }
+
+    accepted = NodeExecutor._accept_gemma_text_json(raw)
+
+    assert accepted["structured_response"] == {
+        "summary": "Done",
+        "evidence_refs": [],
+        "reason_codes": [],
+        "state_updates": {},
+    }
+    assert raw["structured_response"] is None
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '```json\n{"summary":"Done"}\n``` extra text',
+        '{"summary":',
+        '[{"summary":"Done"}]',
+    ],
+)
+def test_gemma_does_not_accept_non_object_or_extra_text(content: str) -> None:
+    raw = {"messages": [AIMessage(content=content)]}
+
+    assert NodeExecutor._accept_gemma_text_json(raw) is raw
+
+
+@pytest.mark.parametrize("model_id", ["google/gemma-4-31b-it", "other/model"])
+def test_only_gemma_31b_uses_text_json_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    model_id: str,
+) -> None:
+    workspace = initialized_workspace(tmp_path)
+    raw = {
+        "messages": [
+            ToolMessage(
+                content="done",
+                name="required_action",
+                tool_call_id="call-1",
+            ),
+            AIMessage(content='```json\n{"summary":"Done","evidence_refs":[],"reason_codes":[],"state_updates":{}}\n```'),
+        ],
+        "structured_response": None,
+    }
+
+    def required_action() -> str:
+        """Perform the required action."""
+
+        return "done"
+
+    monkeypatch.setattr(
+        deepagent_module,
+        "create_deep_agent",
+        lambda **_: RunnableLambda(lambda _: raw),
+    )
+    monkeypatch.setattr(
+        deepagent_module,
+        "register_harness_profile",
+        lambda *_: None,
+    )
+    executor = NodeExecutor(
+        workspace=workspace,
+        model=FakeMessagesListChatModel(responses=[]),
+        model_id=model_id,
+        profile_key="openrouter-haiku",
+        checkpointer=InMemorySaver(),
+        tools=[StructuredTool.from_function(required_action)],
+        tool_names_by_node={NODE_ID: ("required_action",)},
+    )
+
+    result = executor.run_attempt(
+        node=NodeExecutionSpec(workspace=workspace, node_id=NODE_ID),
+        attempt=1,
+        messages=ATTEMPT_MESSAGES,
+    )
+
+    assert (result["structured_response"] is not None) == (
+        model_id == "google/gemma-4-31b-it"
     )
 
 

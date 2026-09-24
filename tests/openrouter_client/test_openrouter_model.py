@@ -1,4 +1,7 @@
+from langchain_core.messages import AIMessage
+
 from openrouter_client import create_openrouter_model
+from openrouter_client.model import _repair_zero_argument_tool_calls
 from pydantic import BaseModel, Field
 
 
@@ -45,3 +48,62 @@ def test_openrouter_agents_use_native_strict_structured_output(
     response_schema = response_format["json_schema"]["schema"]
     assert response_schema["additionalProperties"] is False
     assert "minLength" not in response_schema["properties"]["summary"]
+
+
+def test_repairs_deepseek_zero_argument_tool_call() -> None:
+    message = AIMessage(
+        content="",
+        invalid_tool_calls=[
+            {
+                "name": "get_customer_context",
+                "args": '{}""',
+                "id": "call-1",
+                "error": "invalid JSON",
+                "type": "invalid_tool_call",
+            }
+        ],
+    )
+
+    repaired = _repair_zero_argument_tool_calls(
+        message,
+        {"get_customer_context"},
+    )
+
+    assert repaired.tool_calls == [
+        {
+            "name": "get_customer_context",
+            "args": {},
+            "id": "call-1",
+            "type": "tool_call",
+        }
+    ]
+    assert repaired.invalid_tool_calls == []
+
+
+def test_does_not_repair_other_invalid_tool_calls() -> None:
+    message = AIMessage(
+        content="",
+        invalid_tool_calls=[
+            {
+                "name": "search_transactions",
+                "args": '{}""',
+                "id": "call-1",
+                "error": "invalid JSON",
+                "type": "invalid_tool_call",
+            },
+            {
+                "name": "get_customer_context",
+                "args": "{bad}",
+                "id": "call-2",
+                "error": "invalid JSON",
+                "type": "invalid_tool_call",
+            },
+        ],
+    )
+
+    repaired = _repair_zero_argument_tool_calls(
+        message,
+        {"get_customer_context"},
+    )
+
+    assert repaired is message

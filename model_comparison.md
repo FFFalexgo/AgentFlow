@@ -1,4 +1,4 @@
-# Open-source model comparison: dispute-policy 30+5
+# Model comparison: dispute-policy 30+5
 
 The benchmark contains 35 cases: p01–p30 plus p31, p35, p42, p46, and p47.
 Scores are strict binary rewards for the AgentFlow graph arm. `Completed`
@@ -33,7 +33,11 @@ a standalone measure of model capability. Models were run on different dates
 and, in some cases, with different integration settings; these numbers are
 descriptive benchmark results, not a controlled statistical ranking.
 
-Local result records (not included in this branch):
-`results/openrouter-30plus5-20260910-comparison.md`,
-`results/openrouter-gemma4-31b-textjson-medium-30plus5-w5-20260924/summary.json`,
-and `results/openrouter-gemma4-31b-textjson-v2-p42-rerun-20260924/summary.json`.
+Supporting summaries, each containing per-case scores and tool coverage, are
+included under `results/`.
+See the [earlier model comparison](results/openrouter-30plus5-20260910-comparison.md),
+the [Gemma full-run summary](results/openrouter-gemma4-31b-textjson-medium-30plus5-w5-20260924/summary.json),
+and the [Gemma p42 rerun summary](results/openrouter-gemma4-31b-textjson-v2-p42-rerun-20260924/summary.json).
+Raw per-case reports, model-call logs, checkpoint databases, request copies,
+and temporary test files are excluded because they contain local paths or
+conversation content.

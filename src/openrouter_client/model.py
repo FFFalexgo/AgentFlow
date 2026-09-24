@@ -9,7 +9,7 @@ from typing import Any
 from dotenv import load_dotenv
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessage
-from langchain_core.runnables import Runnable
+from langchain_core.runnables import Runnable, RunnableLambda
 from langchain_core.tools import BaseTool
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_openrouter import ChatOpenRouter
@@ -69,13 +69,22 @@ class _StrictChatOpenRouter(ChatOpenRouter):
         parallel_tool_calls: bool | None = None,
         **kwargs: Any,
     ) -> Runnable[LanguageModelInput, AIMessage]:
+        zero_argument_tools = {
+            tool["function"]["name"]
+            for tool in (convert_to_openai_tool(tool) for tool in tools)
+            if _is_zero_argument_tool(tool)
+        }
         if strict is False or self.force_non_strict:
-            return super().bind_tools(
+            bound = super().bind_tools(
                 tools,
                 tool_choice=tool_choice,
                 strict=False,
                 parallel_tool_calls=parallel_tool_calls,
                 **kwargs,
+            )
+            return self._repair_zero_argument_calls(
+                bound,
+                zero_argument_tools,
             )
 
         formatted_tools = [
@@ -100,12 +109,71 @@ class _StrictChatOpenRouter(ChatOpenRouter):
                     json_schema["schema"]
                 )
                 kwargs["response_format"] = normalized_format
-        return super().bind_tools(
+        bound = super().bind_tools(
             formatted_tools,
             tool_choice=tool_choice,
             parallel_tool_calls=parallel_tool_calls,
             **kwargs,
         )
+        return self._repair_zero_argument_calls(bound, zero_argument_tools)
+
+    def _repair_zero_argument_calls(
+        self,
+        bound: Runnable[LanguageModelInput, AIMessage],
+        zero_argument_tools: set[str],
+    ) -> Runnable[LanguageModelInput, AIMessage]:
+        if (
+            self.model_name != "deepseek/deepseek-v4-flash"
+            or not zero_argument_tools
+        ):
+            return bound
+        return bound | RunnableLambda(
+            lambda message: _repair_zero_argument_tool_calls(
+                message,
+                zero_argument_tools,
+            )
+        )
+
+
+def _is_zero_argument_tool(tool: dict[str, Any]) -> bool:
+    function = tool.get("function", {})
+    parameters = function.get("parameters", {})
+    return (
+        parameters.get("type") == "object"
+        and not parameters.get("properties")
+        and not parameters.get("required")
+    )
+
+
+def _repair_zero_argument_tool_calls(
+    message: AIMessage,
+    zero_argument_tools: set[str],
+) -> AIMessage:
+    repaired = []
+    remaining = []
+    for call in message.invalid_tool_calls:
+        if (
+            call.get("name") in zero_argument_tools
+            and call.get("args") == '{}""'
+        ):
+            repaired.append(
+                {
+                    "name": call["name"],
+                    "args": {},
+                    "id": call.get("id"),
+                    "type": "tool_call",
+                }
+            )
+        else:
+            remaining.append(call)
+    if not repaired:
+        return message
+    return message.model_copy(
+        update={
+            "tool_calls": [*message.tool_calls, *repaired],
+            "invalid_tool_calls": remaining,
+        }
+    )
 
 
 def _anthropic_strict_schema(value: Any) -> Any:

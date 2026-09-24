@@ -1,6 +1,7 @@
 """Reusable Deep Agents runtime for isolated node attempts."""
 
 import json
+import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from copy import deepcopy
 from typing import Any, Literal
@@ -31,7 +32,7 @@ from langchain.agents.structured_output import (
     ToolStrategy,
 )
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -443,6 +444,11 @@ class NodeExecutor:
                     "callbacks": [self._usage_callback],
                 },
             )
+            if (
+                self.provider == "openrouter-haiku"
+                and self.model_id == "google/gemma-4-31b-it"
+            ):
+                raw = self._accept_gemma_text_json(raw)
             self._require_mapped_tool_successes(raw, node_tools)
             return raw
         except ToolCallLimitExceededError as error:
@@ -457,6 +463,40 @@ class NodeExecutor:
                 "Native structured output did not satisfy NodeResult: "
                 f"{detail}"
             ) from error
+
+    @staticmethod
+    def _accept_gemma_text_json(raw: Any) -> Any:
+        """Accept Gemma's final JSON text when it skips the output tool."""
+
+        if (
+            not isinstance(raw, Mapping)
+            or raw.get("structured_response") is not None
+        ):
+            return raw
+        messages = raw.get("messages") or []
+        final = messages[-1] if messages else None
+        if not isinstance(final, AIMessage) or final.tool_calls:
+            return raw
+        content = final.content
+        if not isinstance(content, str) or len(content) > 100_000:
+            return raw
+        content = content.strip()
+        if content.startswith("```"):
+            fence = re.match(
+                r"```(?:json)?[ \t]*\r?\n(.*?)\r?\n```(?=\r?\n|$)",
+                content,
+                flags=re.DOTALL | re.IGNORECASE,
+            )
+            if fence is None:
+                return raw
+            content = fence.group(1)
+        try:
+            parsed = json.loads(content)
+        except json.JSONDecodeError:
+            return raw
+        if not isinstance(parsed, dict):
+            return raw
+        return {**raw, "structured_response": parsed}
 
     @staticmethod
     def _require_mapped_tool_successes(

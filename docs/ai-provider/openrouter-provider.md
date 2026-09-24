@@ -50,6 +50,17 @@ and overlay schema after constrained decoding. New or changed strict schemas
 can have noticeable first-request compilation latency before the provider
 cache is warm.
 
+The `openrouter-haiku` compatibility profile uses a structured-output tool.
+For `google/gemma-4-31b-it` only, the executor also accepts a final JSON
+object returned as plain text or in an initial `json` code fence when the model
+skips that tool. Any prose after the complete code fence is ignored. The usual
+node schema and successful business-tool checks still apply. Other models and
+the native `openrouter` profile are unchanged.
+
+For `deepseek/deepseek-v4-flash`, the OpenRouter client also repairs the
+observed malformed empty arguments on zero-argument tool calls. Other invalid
+tool calls are left unchanged and still fail validation.
+
 The checked-in global provider remains `codex`. Set it to `openrouter` to switch both agents, or use `--provider openrouter` for one `init`, `run`, or `resume` invocation.
 
 ## Data and cost boundary
