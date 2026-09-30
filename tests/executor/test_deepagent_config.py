@@ -60,7 +60,6 @@ def initialized_workspace(
                     value=inputs / "case.md",
                 ),
             ),
-            retain_documents=True,
         ),
     )
 

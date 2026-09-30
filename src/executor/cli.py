@@ -9,12 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from botocore.exceptions import BotoCoreError
-from langchain_aws import ChatBedrockConverse
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from aws import (
+from aws_service import (
     AWSConfigurationError,
+    ModelResolver,
     create_bedrock_client,
+    harness_profile_key,
+    load_agent_models,
     load_aws_settings,
     load_bedrock_model_ids,
 )
@@ -32,8 +34,20 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the executor command-line parser."""
 
     parser = argparse.ArgumentParser(prog="python -m executor")
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers = parser.add_subparsers(
+        dest="command",
+        required=True,
+        title="commands",
+    )
+    _add_validate_parser(subparsers)
+    _add_init_parser(subparsers)
+    _add_direct_run_parser(subparsers)
+    _add_aws_check_parser(subparsers)
+    _add_workspace_action_parsers(subparsers)
+    return parser
 
+
+def _add_validate_parser(subparsers: Any) -> None:
     validate_parser = subparsers.add_parser(
         "validate",
         help="Validate one policy graph package.",
@@ -41,26 +55,26 @@ def build_parser() -> argparse.ArgumentParser:
     validate_parser.add_argument("policy_package", type=Path)
     validate_parser.set_defaults(handler=_validate)
 
+
+def _add_init_parser(subparsers: Any) -> None:
     init_parser = subparsers.add_parser(
         "init",
         help="Initialize one execution workspace.",
     )
-    init_parser.add_argument("--policy-package", required=True, type=Path)
-    init_parser.add_argument("--request-text", default="")
-    init_parser.add_argument(
-        "--request-file",
-        action="append",
-        default=[],
-        type=Path,
-    )
-    init_parser.add_argument(
-        "--retain-documents",
-        action="store_true",
-        help="Copy request files into the execution workspace.",
-    )
-    init_parser.add_argument("--workspace-store-root", type=Path)
+    _add_workspace_initialization_arguments(init_parser)
     init_parser.set_defaults(handler=_init)
 
+
+def _add_direct_run_parser(subparsers: Any) -> None:
+    direct_run_parser = subparsers.add_parser(
+        "direct-run",
+        help="Initialize and run one execution workspace.",
+    )
+    _add_workspace_initialization_arguments(direct_run_parser)
+    direct_run_parser.set_defaults(handler=_direct_run)
+
+
+def _add_aws_check_parser(subparsers: Any) -> None:
     aws_parser = subparsers.add_parser(
         "aws-check",
         help="Construct the Bedrock runtime client without a network claim.",
@@ -72,11 +86,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     aws_parser.set_defaults(handler=_aws_check)
 
-    for command, help_text, handler in (
+
+def _add_workspace_action_parsers(subparsers: Any) -> None:
+    workspace_commands = (
         ("run", "Run one initialized execution workspace.", _run),
         ("resume", "Resume one initialized execution workspace.", _resume),
         ("inspect", "Print validated finalized history.", _inspect),
-    ):
+    )
+    for command, help_text, handler in workspace_commands:
         command_parser = subparsers.add_parser(command, help=help_text)
         command_parser.add_argument("workspace", type=Path)
         command_parser.add_argument(
@@ -86,8 +103,29 @@ def build_parser() -> argparse.ArgumentParser:
             help="Original policy graph package used for the workspace.",
         )
         command_parser.set_defaults(handler=handler)
-    return parser
 
+def _add_workspace_initialization_arguments(
+    command_parser: argparse.ArgumentParser,
+) -> None:
+    command_parser.add_argument("--policy-package", required=True, type=Path)
+    command_parser.add_argument("--request-text", default="")
+    command_parser.add_argument(
+        "--request-file",
+        action="append",
+        default=[],
+        type=Path,
+    )
+    command_parser.add_argument(
+        "--no-copy",
+        dest="enable_copies",
+        action="store_false",
+        default=True,
+        help=(
+            "Reference the policy package and request files at their original "
+            "paths instead of copying them into the workspace."
+        ),
+    )
+    command_parser.add_argument("--workspace-store-root", type=Path)
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Execute one CLI command and return its process exit code."""
@@ -119,10 +157,22 @@ def _validate(arguments: argparse.Namespace) -> None:
 
 def _run(arguments: argparse.Namespace) -> None:
     workspace = _load_workspace(arguments)
+    _run_workspace("run", workspace)
+
+
+def _direct_run(arguments: argparse.Namespace) -> None:
+    workspace = _initialize_workspace(arguments)
+    _run_workspace("direct-run", workspace)
+
+
+def _run_workspace(
+    command: str,
+    workspace: ExecutionWorkspace,
+) -> None:
     conn_string = str(workspace.raw_checkpoints_path)
     with SqliteSaver.from_conn_string(conn_string) as checkpointer:
         status = _coordinator(workspace, checkpointer).run()
-    _print_status("run", workspace, status)
+    _print_status(command, workspace, status)
 
 
 def _resume(arguments: argparse.Namespace) -> None:
@@ -139,7 +189,11 @@ def _inspect(arguments: argparse.Namespace) -> None:
 
 
 def _init(arguments: argparse.Namespace) -> None:
-    _executor_model_id()
+    _initialize_workspace(arguments)
+
+
+def _initialize_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
+    _require_executor_model_configured()
     documents = tuple(
         RequestDocument(
             name=path.name,
@@ -156,9 +210,9 @@ def _init(arguments: argparse.Namespace) -> None:
         request=RunRequest(
             text=arguments.request_text,
             documents=documents,
-            retain_documents=arguments.retain_documents,
         ),
         workspace_store_root=arguments.workspace_store_root,
+        enable_copies=arguments.enable_copies,
     )
     _print_json(
         {
@@ -168,6 +222,7 @@ def _init(arguments: argparse.Namespace) -> None:
             "workspace": str(workspace.root),
         }
     )
+    return workspace
 
 
 def _aws_check(arguments: argparse.Namespace) -> None:
@@ -214,24 +269,10 @@ def _load_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
 def _coordinator(
     workspace: ExecutionWorkspace, checkpointer: SqliteSaver
 ) -> ExecutionCoordinator:
-    model_id = _executor_model_id()
-    hook_model_id = _hook_model_id(model_id)
     tracking = load_tracking_settings()
-    client = create_bedrock_client(load_aws_settings())
-    model = ChatBedrockConverse(
-        model=model_id,
-        client=client,
-        bedrock_client=client,
-    )
-    hook_model = (
-        model
-        if hook_model_id == model_id
-        else ChatBedrockConverse(
-            model=hook_model_id,
-            client=client,
-            bedrock_client=client,
-        )
-    )
+    resolver = ModelResolver(load_agent_models(), load_aws_settings())
+    model, model_id = resolver.resolve("executor")
+    hook_model, hook_model_id = resolver.resolve("hook")
 
     return create_coordinator(
         workspace=workspace,
@@ -240,16 +281,26 @@ def _coordinator(
         model_id=model_id,
         hook_model=hook_model,
         hook_model_id=hook_model_id,
-        profile_key="amazon_bedrock",
+        profile_key=harness_profile_key(model),
+        hook_profile_key=harness_profile_key(hook_model),
+        model_resolver=resolver,
         tracking=tracking,
     )
 
 
-def _executor_model_id() -> str:
-    model_id = _configured_executor_model_id()
-    if model_id is None:
-        raise AWSConfigurationError("Agent 'executor' requires a model_id.")
-    return model_id
+def _require_executor_model_configured() -> None:
+    """Fail fast if the executor agent has no provider/model configured.
+
+    Validates via load_agent_models() so either bedrock (model_id) or
+    sagemaker (endpoint_name) configurations pass.
+    """
+
+    try:
+        load_agent_models()["executor"]
+    except KeyError as error:
+        raise AWSConfigurationError(
+            "Agent model configuration requires [agents.executor]."
+        ) from error
 
 
 def _configured_executor_model_id() -> str | None:
@@ -266,17 +317,6 @@ def _configured_executor_model_id() -> str | None:
             "Agent 'executor' model_id must be a string."
         )
     return model_id.strip() or None
-
-
-def _hook_model_id(executor_model_id: str) -> str:
-    model_id = load_bedrock_model_ids().get("hook")
-    if model_id is None:
-        return executor_model_id
-    if not isinstance(model_id, str):
-        raise AWSConfigurationError(
-            "Agent 'hook' model_id must be a string."
-        )
-    return model_id.strip() or executor_model_id
 
 
 def _sanitized_usage(response: Any) -> dict[str, int]:
@@ -311,4 +351,11 @@ def _print_status(
 
 
 def _print_json(document: Mapping[str, Any]) -> None:
-    print(json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False))
+    print(
+        json.dumps(
+            document,
+            indent=4,
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+    )

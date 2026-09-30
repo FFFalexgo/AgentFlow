@@ -14,15 +14,19 @@ from executor.workspace import ExecutionWorkspace
 
 def control(
     *,
+    broken: str = "fail",
     missing: str = "fail",
     invalid: str = "fail",
     error: str = "fail",
     max_attempts: int = 2,
 ) -> dict[str, Any]:
     return {
-        "on_missing_input": missing,
-        "on_invalid_output": invalid,
-        "on_error": error,
+        "control_action": {
+            "on_broken_workspace": broken,
+            "on_missing_input": missing,
+            "on_invalid_output": invalid,
+            "on_error": error,
+        },
         "max_attempts": max_attempts,
     }
 
@@ -193,6 +197,7 @@ def create_workspace(
     skill_names: Sequence[str] = (),
     skill_extra_files: dict[str, dict[str, str]] | None = None,
     request: RunRequest | None = None,
+    enable_copies: bool = True,
 ) -> tuple[ExecutionWorkspace, Path]:
     package = write_package(
         tmp_path,
@@ -213,9 +218,9 @@ def create_workspace(
         or RunRequest(
             text="Run the test graph.",
             documents=(),
-            retain_documents=False,
         ),
         workspace_store_root=tmp_path / "runtime",
+        enable_copies=enable_copies,
     )
     return workspace, package
 
@@ -253,8 +258,15 @@ class ScriptedNodeExecutor:
     def run_attempt(self, **arguments: Any) -> Any:
         return self.runner.run_attempt(**arguments)
 
+    @property
+    def current_model_id(self) -> str:
+        return self.model_id
+
     def has_attempt_checkpoint(self, *_: Any) -> bool:
         return self.has_checkpoint
+
+    def latest_attempt_messages(self, *_: Any) -> list[Any]:
+        return []
 
 
 def coordinator(

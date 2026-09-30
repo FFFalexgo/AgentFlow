@@ -336,8 +336,62 @@ def test_to_run_request_preserves_visible_inputs(with_document):
     request = AgentRequest(task_id="task", execution_id="r0", text="Review.", documents=documents)
     converted = AgentFlow._to_run_request(request)
     assert converted.text == request.text
-    assert converted.retain_documents is with_document
     assert len(converted.documents) == len(documents)
     for actual, expected in zip(converted.documents, documents):
         assert actual.name == expected.name
         assert actual.media_type == expected.media_type
+
+
+def test_to_run_request_supports_path_valued_documents(tmp_path):
+    source = tmp_path / "page.jpg"
+    source.write_bytes(b"\xff\xd8data")
+    request = AgentRequest(
+        task_id="task", execution_id="r0", text="{}",
+        documents=(RequestDocumentSpec(name="page.jpg", media_type="image/jpeg", source_path=source),),
+    )
+    converted = AgentFlow._to_run_request(request)
+    document = converted.documents[0]
+    assert document.value == source
+    assert document.metadata()["source_path"] == str(source)
+
+
+def test_run_references_path_valued_documents_without_copying(
+    policy_package, tmp_path, monkeypatch,
+):
+    source = tmp_path / "page.tsv"
+    source.write_bytes(b"ocr")
+    monkeypatch.setattr(
+        "evaluator.agentflow.ExecutionCoordinator.run", lambda self: "completed",
+    )
+    agent = AgentFlow(
+        policy_package,
+        model=ScriptedModel(responses=[]),
+        workspace_store_root=tmp_path / "runs",
+    )
+    report = asyncio.run(agent.run(
+        AgentRequest(
+            task_id="task",
+            execution_id="r0",
+            text="{}",
+            documents=(RequestDocumentSpec(
+                name="page.tsv",
+                media_type="text/tab-separated-values",
+                source_path=source,
+            ),),
+        ),
+        [],
+    ))
+
+    root = Path(report.artifacts["workspace"])
+    manifest = json.loads((root / "file-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["enable_copies"] is False
+    assert manifest["request"]["retain_documents"] is False
+    assert manifest["request"]["documents"][0]["source_path"] == str(source)
+    assert not (root / "request").exists()
+
+
+def test_request_document_spec_requires_exactly_one_source(tmp_path):
+    with pytest.raises(ValueError, match="exactly one"):
+        RequestDocumentSpec(name="d", media_type="image/jpeg")
+    with pytest.raises(ValueError, match="exactly one"):
+        RequestDocumentSpec(name="d", media_type="image/jpeg", content=b"x", source_path=tmp_path / "d")

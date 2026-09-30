@@ -8,7 +8,7 @@ from langchain_core.language_models.fake_chat_models import (
 )
 
 import executor.cli as cli_module
-from aws.settings import AWSSettings
+from aws_service.settings import AWSSettings
 from executor.node_executor import NodeExecutor
 from executor.cli import main
 from tests.executor.runtime_helpers import create_workspace, node, write_package
@@ -51,20 +51,20 @@ def test_run_resume_and_inspect_commands_are_deterministic(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    class _FakeResolver:
+        def resolve(self, key: str) -> tuple[Any, str]:
+            return FakeMessagesListChatModel(responses=[]), f"test-{key}"
+
     monkeypatch.setattr(
         cli_module,
-        "create_bedrock_client",
-        lambda _: object(),
+        "load_agent_models",
+        lambda *_, **__: {"executor": object()},
     )
     monkeypatch.setattr(
-        cli_module,
-        "load_bedrock_model_ids",
-        lambda: {"executor": "test-model-id"},
+        cli_module, "load_aws_settings", lambda *_, **__: AWSSettings()
     )
     monkeypatch.setattr(
-        cli_module,
-        "ChatBedrockConverse",
-        lambda **_: FakeMessagesListChatModel(responses=[]),
+        cli_module, "ModelResolver", lambda *_, **__: _FakeResolver()
     )
     workspace, package = create_workspace(
         tmp_path,
@@ -112,6 +112,36 @@ def test_run_resume_and_inspect_commands_are_deterministic(
     assert len(history["entries"]) == 1
     assert history["entries"][0]["node_id"] == "process"
     assert history["entries"][0]["status"] == "completed"
+
+    direct_run_root = tmp_path / "direct-run-workspaces"
+    assert main(
+        [
+            "direct-run",
+            "--policy-package",
+            str(package),
+            "--request-text",
+            "Run this directly.",
+            "--workspace-store-root",
+            str(direct_run_root),
+        ]
+    ) == 0
+    captured = capsys.readouterr()
+    decoder = json.JSONDecoder()
+    direct_run_outputs = []
+    offset = 0
+    while offset < len(captured.out):
+        output, offset = decoder.raw_decode(captured.out, offset)
+        direct_run_outputs.append(output)
+        while offset < len(captured.out) and captured.out[offset].isspace():
+            offset += 1
+
+    assert direct_run_outputs[0]["command"] == "init"
+    assert direct_run_outputs[0]["status"] == "initialized"
+    assert direct_run_outputs[1]["command"] == "direct-run"
+    assert direct_run_outputs[1]["status"] == "completed"
+    assert direct_run_outputs[0]["workspace"] == direct_run_outputs[1]["workspace"]
+    assert captured.err == ""
+    assert Path(direct_run_outputs[0]["workspace"]).is_dir()
 
 
 def test_init_and_aws_check_commands_emit_deterministic_json(
@@ -164,7 +194,6 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
             "Review this case.",
             "--request-file",
             str(request_file),
-            "--retain-documents",
             "--workspace-store-root",
             str(runtime_root),
         ]
@@ -172,7 +201,11 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
     initialized = json.loads(capsys.readouterr().out)
     assert initialized["status"] == "initialized"
     assert initialized["execution_id"].startswith("exec_")
-    assert Path(initialized["workspace"]).is_dir()
+    workspace_root = Path(initialized["workspace"])
+    assert workspace_root.is_dir()
+    assert (workspace_root / "request" / "files" / "case.md").read_text(
+        encoding="utf-8"
+    ) == "Evidence.\n"
 
     assert main(["aws-check"]) == 0
     diagnostic = json.loads(capsys.readouterr().out)
@@ -191,7 +224,7 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
     assert "ResponseMetadata" not in live
 
 
-def test_init_without_retention_persists_source_paths(
+def test_init_with_no_copy_persists_source_paths(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -218,6 +251,7 @@ def test_init_without_retention_persists_source_paths(
             "test",
             "--request-file",
             str(request_file),
+            "--no-copy",
             "--workspace-store-root",
             str(tmp_path / "workspaces"),
         ]
@@ -227,7 +261,7 @@ def test_init_without_retention_persists_source_paths(
     output = json.loads(capsys.readouterr().out)
     workspace_root = Path(output["workspace"])
     request_record = json.loads(
-        (workspace_root / "request" / "request.json").read_text(encoding="utf-8")
-    )
+        (workspace_root / "file-manifest.json").read_text(encoding="utf-8")
+    )["request"]
     assert request_record["retain_documents"] is False
     assert request_record["documents"][0]["source_path"] == str(request_file)

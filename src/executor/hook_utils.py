@@ -1,4 +1,4 @@
-"""Shared hook identity naming, used by both validation and execution."""
+"""Shared hook utils"""
 
 
 def format_hook_id(phase: str, node_id: str | None) -> str:

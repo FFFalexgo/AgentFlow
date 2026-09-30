@@ -1,0 +1,611 @@
+{
+  "overlay_metadata": {
+    "overlay_id": "paystub_standard_overlay",
+    "version": "1.0.0",
+    "target_graph": {
+      "graph_id": "paystub_standard",
+      "graph_hash": "sha256:87c6195039dfeeba7e7f08ee0e85fb46f7e79d9b8e48d8bb7ea686cecf6b3e71"
+    }
+  },
+  "graph_guidance": "Output rules:\n- Return solely the JSON without any additional explanations, comments, preamble, or formatting like backticks.\n- Output valid JSON format with proper double quote syntax, do not use single quotes.\n- Emit exactly the keys defined in the node guidance, using the exact key names and casing; add no extra keys.\n- Replace all spaces in keys with underscores \"_\".\n- Do not include parentheses \"()\" or the content inside them in keys.\n- For keys containing slashes \"/\", only keep the text before the slash.\n- If any check field is not present, set value to \"\". Do not infer or fabricate values.\n- Output date in YYYYMMDD format.\n- \"*sources\" is the LAST key inside \"verification\". It is a dict of all fields used in this verification. Key = field name, Value = the original text as read from the provided data (HTML tables, checkboxes, or image).\n- In \"*sources\", only include fields that contributed to your conclusion. If a field was not present in the document, set its value to \"\". Do not add comments.\n- `html_table` holds HTML-format tables extracted from the paystub image; use it as a reference for the layout and structure of the data, not as the final source of truth. It may contain incorrect or incomplete content and structure, so re-check against the original document image whenever something looks wrong or missing.\n- If the data needed for a calculation is split across multiple tables in `html_table`, merge them first so no items are missed.\n- For scalar fields read from tables (amount/date/code), output the value as the scalar only; avoid compositing header and values.\n- \"\" is a valid extracted value (field not present in source), not a missing input. Do not return reason_codes: [\"missing_input\"] for empty-string values or one or more fields, line items, or totals are empty; use normal validation instead. Reserve reason_codes: [\"missing_input\"] only for when the node cannot be attempted at all, such as the request document itself failing to open or load.\n- `stated`: always the value printed verbatim on the document's own dedicated summary/total line for that field. Never compute, derive, or reconstruct `stated` by summing, combining, or otherwise deriving it from other line items, subtotals, or categories \u2014 read it directly from where it is printed, or apply that check's Skip rule when no such line is printed.",
+  "hooks": {
+    "pre_run": {
+      "hook_class": "hooks/pre_hook.py:PreRunHook",
+      "max_attempts": 3
+    },
+    "post_run": {
+      "hook_class": "hooks/post_hook.py:PostRunHook",
+      "max_attempts": 3
+    }
+  },
+  "nodes": {
+    "expected_fields_check": {
+      "guidance": "`Current_CPP_QPP`/`YTD_CPP_QPP` are the base CPP/QPP row only — exclude a separate CPP2/QPP2 second-contribution row even if present. This node reads `Employer_Name` verbatim from `document_fields`, do not re-derive or second-guess it.\n\nEmit exactly and solely this JSON object, without any additional explanations, comments, preamble, or formatting like backticks (type placeholders <bool>/<str> stand for a real boolean/string value):\n\n{\n  \"verification\": {\n    \"Employer_Name\":      {\"present\": <bool>, \"value\": <str>, \"valid\": <bool>},\n    \"Pay_Date\":           {\"present\": <bool>, \"value\": <str>, \"valid\": <bool>},\n    \"Current_Regular_Pay\":{\"present\": <bool>, \"value\": <str>, \"valid\": <bool>},\n    \"Current_CPP_QPP\":    {\"present\": <bool>, \"value\": <str>, \"valid\": <bool>},\n    \"Current_EI\":         {\"present\": <bool>, \"value\": <str>, \"valid\": <bool>},\n    \"YTD_Regular_Pay\":    {\"present\": <bool>, \"value\": <str>, \"valid\": <bool>},\n    \"YTD_CPP_QPP\":        {\"present\": <bool>, \"value\": <str>, \"valid\": <bool>},\n    \"YTD_EI\":             {\"present\": <bool>, \"value\": <str>, \"valid\": <bool>},\n    \"*sources\": {\"Employer_Name\": <str>, \"Pay_Date\": <str>, \"Current_Regular_Pay\": <str>, \"Current_CPP_QPP\": <str>, \"Current_EI\": <str>, \"YTD_Regular_Pay\": <str>, \"YTD_CPP_QPP\": <str>, \"YTD_EI\": <str>}\n  },\n  \"rule\": \"The expected fields must be present in the document.\"\n}\n\nExample:\n{\n  \"verification\": {\n    \"Employer_Name\": {\"present\": true, \"value\": \"BMO\", \"valid\": true},\n    \"Pay_Date\": {\"present\": true, \"value\": \"20240101\", \"valid\": true},\n    \"Current_Regular_Pay\": {\"present\": false, \"value\": \"\", \"valid\": false},\n    \"Current_CPP_QPP\": {\"present\": true, \"value\": \"100\", \"valid\": true},\n    \"Current_EI\": {\"present\": true, \"value\": \"50\", \"valid\": true},\n    \"YTD_Regular_Pay\": {\"present\": true, \"value\": \"50000\", \"valid\": true},\n    \"YTD_CPP_QPP\": {\"present\": true, \"value\": \"3687.50\", \"valid\": true},\n    \"YTD_EI\": {\"present\": true, \"value\": \"1049.12\", \"valid\": true},\n    \"*sources\": {\"Employer_Name\": \"BMO\", \"Pay_Date\": \"20240101\", \"Current_Regular_Pay\": \"\", \"Current_CPP_QPP\": \"100\", \"Current_EI\": \"50\", \"YTD_Regular_Pay\": \"50000\", \"YTD_CPP_QPP\": \"3687.50\", \"YTD_EI\": \"1049.12\"}\n  },\n  \"rule\": \"The expected fields must be present in the document.\"\n}",
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verification",
+          "rule"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "Employer_Name",
+              "Pay_Date",
+              "Current_Regular_Pay",
+              "Current_CPP_QPP",
+              "Current_EI",
+              "YTD_Regular_Pay",
+              "YTD_CPP_QPP",
+              "YTD_EI",
+              "*sources"
+            ],
+            "properties": {
+              "Employer_Name": {
+                "$ref": "#/$defs/field_entry"
+              },
+              "Pay_Date": {
+                "$ref": "#/$defs/field_entry"
+              },
+              "Current_Regular_Pay": {
+                "$ref": "#/$defs/field_entry"
+              },
+              "Current_CPP_QPP": {
+                "$ref": "#/$defs/field_entry"
+              },
+              "Current_EI": {
+                "$ref": "#/$defs/field_entry"
+              },
+              "YTD_Regular_Pay": {
+                "$ref": "#/$defs/field_entry"
+              },
+              "YTD_CPP_QPP": {
+                "$ref": "#/$defs/field_entry"
+              },
+              "YTD_EI": {
+                "$ref": "#/$defs/field_entry"
+              },
+              "*sources": {
+                "type": "object",
+                "description": "Dict of field names to their original source text values"
+              }
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "$defs": {
+          "field_entry": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "present",
+              "value",
+              "valid"
+            ],
+            "properties": {
+              "present": {
+                "type": "boolean"
+              },
+              "value": {
+                "type": "string"
+              },
+              "valid": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "numerical_fields_check": {
+      "guidance": "Emit exactly and solely this JSON object, without any additional explanations, comments, preamble, or formatting like backticks (type placeholders <str> stand for a real string value):\n\n{\n  \"verification\": {\n    \"<Field_Name>\": <str>,\n    \"*sources\": {\"<Field_Name>\": <str>}\n  },\n  \"rule\": \"All numerical fields have numerical values, not text.\"\n}\n\nInclude only fields that have non-numerical values (text instead of amounts). If all fields are numerical, return an empty verification with only *sources.\n\nExample (fields with issues found):\n{\n  \"verification\": {\n    \"This_Period_Regular\": \"amount\",\n    \"YTD_CPP\": \"value\",\n    \"*sources\": {\"This_Period_Regular\": \"amount\", \"YTD_CPP\": \"value\"}\n  },\n  \"rule\": \"All numerical fields have numerical values, not text.\"\n}\n\nExample (no issues):\n{\n  \"verification\": {\n    \"*sources\": {}\n  },\n  \"rule\": \"All numerical fields have numerical values, not text.\"\n}",
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verification",
+          "rule"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "properties": {
+              "*sources": {
+                "type": "object",
+                "description": "Dict of field names to their original source text values"
+              }
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "current_base_pay_check": {
+      "guidance": "Use `document_fields.Current_Regular_Pay` as the extracted stated value. Use `html_table` to locate its earnings row and read rate and hours according to the node instruction. Determine whether the Rate column is hourly from its values across the earnings table. If the selected row's Rate cell equals its earnings amount while other rows consistently repeat one hourly rate, use that repeated hourly rate; do not borrow a rate when other rows conflict.\n\nFor a non-skipped branch:\n1. Build an arithmetic-only formula with commas removed and no `= result` suffix.\n2. Collect every non-null OCR path from `page_map`. When paths exist, call `check_calculation_presence`. If an operand is absent, re-check the row once; do not invent or derive an operand.\n3. Call `compare_calculation` with formula and stated. Report its result without widening its tolerance.\n4. On mismatch, re-check the same earnings row and retry once. Do not reverse-engineer an operand from the difference.\n\nExamples:\n- Distinct period Rate `2,062.50`, stated `2,062.50`, and no unambiguous hourly rate → formula `2062.50`.\n- Salary Hours `86.67`, selected Rate `4,291.67`, stated `4,291.67`, and other Rate-column rows consistently show hourly Rate `49.517` → formula `49.517 * 86.67`.\n- Blank Rate, Qty `1.00`, stated `4,104.79` → Skip B.\n- Row label `Monthly Regular Rate`, no distinct Rate column → Skip B.\n- Distinct hourly Rate `23.98`, Hours `80.00` → formula `23.98 * 80.00`.",
+      "tools": [
+        "tools/calculation_tools.py:check_calculation_presence",
+        "tools/calculation_tools.py:compare_calculation"
+      ],
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verification",
+          "rule"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "calculation",
+              "stated",
+              "valid",
+              "*sources"
+            ],
+            "properties": {
+              "calculation": {
+                "type": "string"
+              },
+              "stated": {
+                "type": "string"
+              },
+              "valid": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "*sources": {
+                "type": "object",
+                "description": "Dict of field names to their original source text values"
+              }
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "current_gross_pay_check": {
+      "guidance": "Verify arithmetic using the `check_calculation_presence`, `compare_calculation`, and `find_summing_subset` tools instead of doing mental math.\n\nWorkflow:\n1. Extract `formula` (arithmetic only: `+`, `-`, `*`, `/`, parentheses, decimals; no commas, no \"= result\" suffix) and `stated` (the document's printed total) from `html_table` in memory.\n2. Collect `ocr_paths`: the non-null `ocr` value from every page entry in `page_map`. If none are available, skip to step 4.\n3. Call `check_calculation_presence` with `formula` and `ocr_paths`. If `all_present` is false, go to step 5.\n4. Call `compare_calculation` with `formula` and `stated`. If `valid` is true or null (empty formula or a \"ghost zero\" multiplication), use that result. If `valid` is false, go to step 5.\n5. If `valid` is false, do NOT guess formulas one by one. Call `find_summing_subset` ONCE with `stated` and `items`: every candidate earnings row from `html_table` as {\"label\": <row label>, \"value\": <number, commas stripped>}. It deterministically searches which rows sum to `stated`, starting from the full sum and dropping the fewest rows. If it returns `found: true`, build `formula` from its `values` (the matched subset) and set `valid: true`; the returned `subset`/`dropped` tell you which rows were included/excluded. If it returns `found: false`, re-read `html_table` once to correct any mis-read row values or missed rows, then call `find_summing_subset` again (max 2 times total). Never reverse-engineer which item to add or remove from the arithmetic difference between computed and stated values.\n\nEmit exactly and solely this JSON object, without any additional explanations, comments, preamble, or formatting like backticks (type placeholders <str>/<bool> stand for real values):\n\n{\n  \"verification\": {\n    \"calculation\": <str>,\n    \"stated\": <str>,\n    \"valid\": <bool>,\n    \"*sources\": {\"<earnings_item>\": <str>, \"Current_Gross_Pay\": <str>}\n  },\n  \"rule\": \"The current gross pay should equal the sum of all current earnings items.\"\n}\n\nExample:\n{\n  \"verification\": {\n    \"calculation\": \"1560.00 + 468.00 + 0.00 = 2028.00\",\n    \"stated\": \"2028.00\",\n    \"valid\": true,\n    \"*sources\": {\"Regular_Pay\": \"1560.00\", \"Overtime\": \"468.00\", \"Vacation_Pay\": \"0.00\", \"Current_Gross_Pay\": \"2028.00\"}\n  },\n  \"rule\": \"The current gross pay should equal the sum of all current earnings items.\"\n}",
+      "tools": [
+        "tools/calculation_tools.py:check_calculation_presence",
+        "tools/calculation_tools.py:compare_calculation",
+        "tools/calculation_tools.py:find_summing_subset"
+      ],
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verification",
+          "rule"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "calculation",
+              "stated",
+              "valid",
+              "*sources"
+            ],
+            "properties": {
+              "calculation": {
+                "type": "string"
+              },
+              "stated": {
+                "type": "string"
+              },
+              "valid": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "*sources": {
+                "type": "object",
+                "description": "Dict of field names to their original source text values"
+              }
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ytd_gross_pay_check": {
+      "guidance": "Verify arithmetic using the `check_calculation_presence`, `compare_calculation`, and `find_summing_subset` tools instead of doing mental math.\n\nWorkflow:\n1. Extract `formula` (arithmetic only: `+`, `-`, `*`, `/`, parentheses, decimals; no commas, no \"= result\" suffix) and `stated` (the document's printed total) from `html_table` in memory.\n2. Collect `ocr_paths`: the non-null `ocr` value from every page entry in `page_map`. If none are available, skip to step 4.\n3. Call `check_calculation_presence` with `formula` and `ocr_paths`. If `all_present` is false, go to step 5.\n4. Call `compare_calculation` with `formula` and `stated`. If `valid` is true or null (empty formula or a \"ghost zero\" multiplication), use that result. If `valid` is false, go to step 5.\n5. If `valid` is false, do NOT guess formulas one by one. Call `find_summing_subset` with `stated` and `items`: every candidate earnings row from `html_table` as {\"label\": <row label>, \"value\": <number, commas stripped>}. Call it at most 2 times total: if the first call returns `found: false`, you may re-read `html_table` once to correct any mis-read row values or missed rows and call it a second time — never call it a third time.\n   - If a call returns `found: true`, build `formula` from its `values` (the matched subset), set `valid: true`, and emit the result immediately. Do not call `check_calculation_presence`, `compare_calculation`, or re-read any document again to double-check the match.\n   - If both calls return `found: false`, set `valid: false`, set `calculation` to the last attempted formula and its computed sum, and emit the result immediately. Do not call any further tools.\n   Never reverse-engineer which item to add or remove from the arithmetic difference between computed and stated values.\n\nEmit exactly and solely this JSON object, without any additional explanations, comments, preamble, or formatting like backticks (type placeholders <str>/<bool> stand for real values):\n\n{\n  \"verification\": {\n    \"calculation\": <str>,\n    \"stated\": <str>,\n    \"valid\": <bool>,\n    \"*sources\": {\"<ytd_earnings_item>\": <str>, \"YTD_Gross_Pay\": <str>}\n  },\n  \"rule\": \"The YTD gross pay should equal the sum of all YTD earnings items.\"\n}\n\nExample:\n{\n  \"verification\": {\n    \"calculation\": \"73843.75 + 32588.29 + 3311.38 = 109743.42\",\n    \"stated\": \"109743.42\",\n    \"valid\": true,\n    \"*sources\": {\"YTD_Regular_Pay\": \"73843.75\", \"YTD_Overtime\": \"32588.29\", \"YTD_Vacation_Pay\": \"3311.38\", \"YTD_Gross_Pay\": \"109743.42\"}\n  },\n  \"rule\": \"The YTD gross pay should equal the sum of all YTD earnings items.\"\n}",
+      "tools": [
+        "tools/calculation_tools.py:check_calculation_presence",
+        "tools/calculation_tools.py:compare_calculation",
+        "tools/calculation_tools.py:find_summing_subset"
+      ],
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verification",
+          "rule"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "calculation",
+              "stated",
+              "valid",
+              "*sources"
+            ],
+            "properties": {
+              "calculation": {
+                "type": "string"
+              },
+              "stated": {
+                "type": "string"
+              },
+              "valid": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "*sources": {
+                "type": "object",
+                "description": "Dict of field names to their original source text values"
+              }
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "current_total_deductions_check": {
+      "guidance": "Do not use `read_request_document` or `list_request_documents`; all inputs are in memory. Use `document_fields.Current_Total_Deductions` as the extracted stated value when non-empty. Otherwise, locate stated in `html_table` according to the node instruction.\n\nFor a non-skipped branch:\n1. Pass every candidate item from the represented section to `find_summing_subset` with commas removed and signs normalized consistently. Use a found subset only when every dropped candidate is a duplicate subtotal row or not a deduction item.\n2. Build an arithmetic-only formula with no `= result` suffix. Collect every non-null OCR path from `page_map` and call `check_calculation_presence` when paths exist.\n3. Call `compare_calculation` with formula and stated. Report its result without widening its tolerance.\n4. On failure, re-check section boundaries and duplicate subtotal rows, then retry once. Do not reverse-engineer item inclusion from the difference.\n\nExamples:\n- Withholdings items followed by an unlabeled subtotal, with a separate Adjustments to Net Pay section → use the Withholdings subtotal and exclude Adjustments.\n- One `Deduction` item followed by a separate unlabeled row with the same value → accept the unlabeled row as stated.\n- A `Taxes` subtotal, even when it equals all tax items → Skip A.\n- Separate Taxes, Pre-Tax Deductions, and Post-Tax Deductions subtotals with no qualifying total → Skip A.",
+      "tools": [
+        "tools/calculation_tools.py:check_calculation_presence",
+        "tools/calculation_tools.py:compare_calculation",
+        "tools/calculation_tools.py:find_summing_subset"
+      ],
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verification",
+          "rule"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "calculation",
+              "stated",
+              "valid",
+              "*sources"
+            ],
+            "properties": {
+              "calculation": {
+                "type": "string"
+              },
+              "stated": {
+                "type": "string"
+              },
+              "valid": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "*sources": {
+                "type": "object",
+                "description": "Dict of field names to their original source text values"
+              }
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ytd_total_deductions_check": {
+      "guidance": "Do not use `read_request_document` or `list_request_documents`; all inputs are in memory. Use `document_fields.YTD_Total_Deductions` as the extracted stated value when non-empty. Otherwise, locate stated in the YTD column of `html_table` according to the node instruction.\n\nFor a non-skipped branch:\n1. Pass every YTD candidate item from the represented section to `find_summing_subset` with commas removed and signs normalized consistently. Use a found subset only when every dropped candidate is a duplicate subtotal row or not a deduction item.\n2. Build an arithmetic-only formula with no `= result` suffix. Collect every non-null OCR path from `page_map` and call `check_calculation_presence` when paths exist.\n3. Call `compare_calculation` with formula and stated. Report its result without widening its tolerance.\n4. On failure, re-check YTD column alignment, section boundaries, and duplicate subtotal rows, then retry once. Do not reverse-engineer item inclusion from the difference.\n\nExamples:\n- Current and YTD deductions appear side by side → use only YTD values for both items and stated.\n- Withholdings items followed by an unlabeled YTD subtotal, with a separate Adjustments to Net Pay section → use the Withholdings subtotal and exclude Adjustments.\n- One YTD `Deduction` item followed by a separate unlabeled YTD row with the same value → accept the unlabeled row as stated.\n- A YTD `Taxes` subtotal, even when it equals all YTD tax items → Skip A.\n- A current Total Deductions value with no qualifying YTD total → Skip A.",
+      "tools": [
+        "tools/calculation_tools.py:check_calculation_presence",
+        "tools/calculation_tools.py:compare_calculation",
+        "tools/calculation_tools.py:find_summing_subset"
+      ],
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verification",
+          "rule"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "calculation",
+              "stated",
+              "valid",
+              "*sources"
+            ],
+            "properties": {
+              "calculation": {
+                "type": "string"
+              },
+              "stated": {
+                "type": "string"
+              },
+              "valid": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "*sources": {
+                "type": "object",
+                "description": "Dict of field names to their original source text values"
+              }
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "current_net_pay_check": {
+      "guidance": "Verify arithmetic using the `check_calculation_presence` and `compare_calculation` tools instead of doing mental math.\n\nWorkflow:\n1. Extract `formula` (arithmetic only: `+`, `-`, `*`, `/`, parentheses, decimals; no commas, no \"= result\" suffix) and `stated` (the document's printed total) from `html_table` in memory. If Taxes and Total Deductions are printed as separate summary amounts, subtract both; do not assume Total Deductions includes the separately printed Taxes amount.\n2. Collect `ocr_paths`: the non-null `ocr` value from every page entry in `page_map`. If none are available, skip to step 4.\n3. Call `check_calculation_presence` with `formula` and `ocr_paths`. If `all_present` is false, go to step 5.\n4. Call `compare_calculation` with `formula` and `stated`. If `valid` is true or null (empty formula or a \"ghost zero\" multiplication), use that result. If `valid` is false, go to step 5.\n5. Retry (max 2 attempts): re-examine `html_table` to determine which line items belong in the formula (distinguish subtotals from individual items, duplicate rows, and section boundaries), rebuild the formula, and repeat from step 1. Do not reverse-engineer which item to add or remove from the arithmetic difference between the computed and stated values. After 2 retries, use the last result as-is.\n\nEmit exactly and solely this JSON object, without any additional explanations, comments, preamble, or formatting like backticks (type placeholders <str>/<bool> stand for real values):\n\n{\n  \"verification\": {\n    \"calculation\": <str>,\n    \"stated\": <str>,\n    \"valid\": <bool>,\n    \"*sources\": {\"Current_Gross_Pay\": <str>, \"Current_Total_Deductions\": <str>, \"Current_Net_Pay\": <str>}\n  },\n  \"rule\": \"The current net pay should equal current gross pay - all separately printed deduction category totals.\"\n}\n\nExample:\n{\n  \"verification\": {\n    \"calculation\": \"2028.00 - 713.74 = 1314.26\",\n    \"stated\": \"1314.26\",\n    \"valid\": true,\n    \"*sources\": {\"Current_Gross_Pay\": \"2028.00\", \"Current_Total_Deductions\": \"713.74\", \"Current_Net_Pay\": \"1314.26\"}\n  },\n  \"rule\": \"The current net pay should equal current gross pay - all separately printed deduction category totals.\"\n}",
+      "tools": [
+        "tools/calculation_tools.py:check_calculation_presence",
+        "tools/calculation_tools.py:compare_calculation"
+      ],
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verification",
+          "rule"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "calculation",
+              "stated",
+              "valid",
+              "*sources"
+            ],
+            "properties": {
+              "calculation": {
+                "type": "string"
+              },
+              "stated": {
+                "type": "string"
+              },
+              "valid": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "*sources": {
+                "type": "object",
+                "description": "Dict of field names to their original source text values"
+              }
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ytd_net_pay_check": {
+      "guidance": "Use request-document tools only for the image fallback required by the graph instruction, and use `check_calculation_presence` and `compare_calculation` instead of mental arithmetic.\n\nTool workflow:\n1. When the graph requires image fallback, call `list_request_documents`, then call `read_request_document` to inspect the original page image once. Do not use request-document tools otherwise.\n2. For a non-skipped calculation, build `formula` as arithmetic only (`+`, `-`, `*`, `/`, parentheses, decimals), with commas removed and no `= result` suffix.\n3. Collect each non-null `ocr` path from `page_map`. When any are available, call `check_calculation_presence` with `formula` and `ocr_paths`.\n4. Call `compare_calculation` with `formula` and the printed `stated` value.\n5. If presence fails or comparison is false, re-examine `html_table` once for transcription or column-alignment errors, rebuild the same graph-defined formula, and repeat the arithmetic checks once. Do not reverse-engineer an operand from the difference. After the retry, use that result as-is.\n\nExample tool inputs: `formula` = \"109743.42 - 34821.58\", `stated` = 74921.84.",
+      "tools": [
+        "tools/calculation_tools.py:check_calculation_presence",
+        "tools/calculation_tools.py:compare_calculation"
+      ],
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verification",
+          "rule"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "calculation",
+              "stated",
+              "valid",
+              "*sources"
+            ],
+            "properties": {
+              "calculation": {
+                "type": "string"
+              },
+              "stated": {
+                "type": "string"
+              },
+              "valid": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "*sources": {
+                "type": "object",
+                "description": "Dict of field names to their original source text values"
+              }
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ei_check": {
+      "hooks": {
+        "pre_node": {
+          "hook_class": "hooks/cap_hooks.py:LoadEiCap",
+          "max_attempts": 2
+        }
+      },
+      "guidance": "The pre-node hook has already added the payment year's `EI cap reference` to memory; do not use request-document tools to retrieve EI data. Read only the maximum annual employee premium from that note and apply it according to the node instruction. EI cap applicability is not blocked merely because Province is blank: a non-zero Current or YTD EI value establishes that the federal EI regime applies. When Province is blank and both EI values are zero or absent, keep Cap blank because jurisdiction is unresolved.\n\nExamples:\n- Province `QC`, Current `43.92`, YTD `263.06` → Cap `\"\"`, valid true.\n- Province `BC`, Current `67.54`, YTD `202.62`, 2025 reference → Cap `\"1077.48\"`, valid true.\n- Province blank, Current absent, YTD absent → preserve both and Cap as `\"\"`, valid false.\n- Province blank, Current absent, YTD `1049.12`, 2024 reference → Cap `\"1049.12\"`, valid true.\n- Current `0.00`, YTD `1049.12`, Cap `1049.12` → Current `\"0\"`, valid true.",
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verification",
+          "rule"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "Pay_Date",
+              "EI",
+              "*sources"
+            ],
+            "properties": {
+              "Pay_Date": {
+                "type": "string"
+              },
+              "EI": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "Current",
+                  "YTD",
+                  "Cap",
+                  "valid"
+                ],
+                "properties": {
+                  "Current": {
+                    "type": "string"
+                  },
+                  "YTD": {
+                    "type": "string"
+                  },
+                  "Cap": {
+                    "type": "string"
+                  },
+                  "valid": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "*sources": {
+                "type": "object",
+                "description": "Dict of field names to their original source text values"
+              }
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "cpp_check": {
+      "hooks": {
+        "pre_node": {
+          "hook_class": "hooks/cap_hooks.py:LoadCppCap",
+          "max_attempts": 2
+        }
+      },
+      "guidance": "Important constraints:\n- Do NOT use `read_request_document` for this node. All required CPP/CPP2/QPP/QPP2 cap data has already been preloaded into memory under \"Agent working memory > CPP/QPP cap reference\" by a pre_node hook; use that note together with `document_fields` and `html_table` for the paystub's own values.\n- Do NOT use the `compare_calculation` or `check_calculation_presence` tools for this node. Those tools only evaluate arithmetic equality (`a + b = c`) and cannot express a `<=`/`>=` cap comparison — passing an inequality to them silently mangles the formula and always returns `valid: false`, which can trap you in a retry loop. Determine `YTD <= Cap` (or `>`) yourself by direct numeric comparison of the two values, and report the boolean result in the `valid` field.\n- Pension regime: Treat a non-empty `document_fields.Province` as authoritative: `QC` selects QPP/QPP2; every other province selects CPP/CPP2. If Province is blank, inspect only the pension row's printed label in `html_table`. An unambiguous `CPP` or `Canada Pension Plan (CPP)` label selects CPP/CPP2; an unambiguous `QPP` or `Quebec Pension Plan` label selects QPP/QPP2. `CPP/QPP`, `Government Pension`, generic `Pension`, both CPP and QPP labels, or no pension label do not establish a regime. When the regime remains unresolved, set every pension entry's `valid` to false with `Cap: \"\"`, record `Current`/`YTD` verbatim, and report `Province` as \"\". When the printed label establishes the regime but Province remains unknown, keep `Province` as \"\" while applying the selected cap set and branch logic. `Combined_CPP` is used for a single combined line regardless of regime.\n- No pension row: when the document carries no CPP/QPP/CPP2/QPP2/Government Pension deduction row at all, still emit exactly one component under `CPP` with `Current: \"\"`, `YTD: \"\"`, `Cap: \"\"`, and `valid: false`. A Canadian paystub with no pension deduction is a finding, not a skip: never return a `verification` that contains no pension component, and never use `valid: null` for this case.\n\nEmit exactly and solely this JSON object, without any additional explanations, comments, preamble, or formatting like backticks (type placeholders <str>/<bool> stand for real values):\n\n{\n  \"verification\": {\n    \"Province\": <str>,\n    \"Pay_Date\": <str>,\n    \"YTD_Gross_Pay\": <str>,\n    \"<Plan_Name>\": {\"Current\": <str>, \"YTD\": <str>, \"Cap\": <str>, \"valid\": <bool>},\n    \"<Plan_Name2>\": {\"Current\": <str>, \"YTD\": <str>, \"Cap\": <str>, \"valid\": <bool>, \"note\": <str>},\n    \"*sources\": {\"Province\": <str>, \"Pay_Date\": <str>, \"YTD_Gross_Pay\": <str>, ...}\n  },\n  \"rule\": \"YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0.\"\n}\n\nPlan_Name is CPP, QPP, Combined_CPP, CPP2, or QPP2 depending on what appears on the paystub. Include 1 or more plan fields as appropriate. \"note\" is optional, include only when relevant.\n\nExamples:\n\nFor non-paystub document (province unknown):\n{\n  \"verification\": {\n    \"Province\": \"\",\n    \"Pay_Date\": \"20230101\",\n    \"YTD_Gross_Pay\": \"90000\",\n    \"CPP\": {\"Current\": \"\", \"YTD\": \"\", \"Cap\": \"3754.45\", \"valid\": false},\n    \"*sources\": {\"Province\": \"\", \"Pay_Date\": \"20230101\", \"YTD_Gross_Pay\": \"90000\", \"Current_CPP\": \"\", \"YTD_CPP\": \"\"}\n  },\n  \"rule\": \"YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0.\"\n}\n\nFor pay date before 20240101, only output CPP/QPP:\n{\n  \"verification\": {\n    \"Province\": \"ON\",\n    \"Pay_Date\": \"20230101\",\n    \"YTD_Gross_Pay\": \"90000\",\n    \"CPP\": {\"Current\": \"0\", \"YTD\": \"3754.45\", \"Cap\": \"3754.45\", \"valid\": true},\n    \"*sources\": {\"Province\": \"ON\", \"Pay_Date\": \"20230101\", \"YTD_Gross_Pay\": \"90000\", \"Current_CPP\": \"0\", \"YTD_CPP\": \"3754.45\"}\n  },\n  \"rule\": \"YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0.\"\n}\n\nFor pay date on/after 20240101, CPP and CPP2 listed separately:\n{\n  \"verification\": {\n    \"Province\": \"ON\",\n    \"Pay_Date\": \"20241128\",\n    \"YTD_Gross_Pay\": \"90000\",\n    \"CPP\": {\"Current\": \"0\", \"YTD\": \"3867.50\", \"Cap\": \"3867.50\", \"valid\": true},\n    \"CPP2\": {\"Current\": \"0\", \"YTD\": \"10\", \"Cap\": \"100\", \"valid\": false},\n    \"*sources\": {\"Province\": \"ON\", \"Pay_Date\": \"20241128\", \"YTD_Gross_Pay\": \"90000\", \"Current_CPP\": \"0\", \"YTD_CPP\": \"3867.50\", \"Current_CPP2\": \"0\", \"YTD_CPP2\": \"10\"}\n  },\n  \"rule\": \"YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0.\"\n}\n\nWhen YTD Gross Pay <= CPP/QPP pensionable cap, add note to CPP2/QPP2:\n{\n  \"verification\": {\n    \"Province\": \"ON\",\n    \"Pay_Date\": \"20241128\",\n    \"YTD_Gross_Pay\": \"65000\",\n    \"CPP\": {\"Current\": \"0\", \"YTD\": \"3867.50\", \"Cap\": \"3867.50\", \"valid\": true},\n    \"CPP2\": {\"Current\": \"0\", \"YTD\": \"0\", \"Cap\": \"188\", \"valid\": true, \"note\": \"CPP2/QPP2 not required\"},\n    \"*sources\": {\"Province\": \"ON\", \"Pay_Date\": \"20241128\", \"YTD_Gross_Pay\": \"65000\", \"Current_CPP\": \"0\", \"YTD_CPP\": \"3867.50\", \"Current_CPP2\": \"0\", \"YTD_CPP2\": \"0\"}\n  },\n  \"rule\": \"YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0.\"\n}\n\nWhen CPP and CPP2 are combined under one line (CPP or Government Pension), use Combined_CPP:\n{\n  \"verification\": {\n    \"Province\": \"ON\",\n    \"Pay_Date\": \"20241128\",\n    \"YTD_Gross_Pay\": \"90000\",\n    \"Combined_CPP\": {\"Current\": \"0\", \"YTD\": \"4055.50\", \"Cap\": \"4055.50\", \"valid\": true},\n    \"*sources\": {\"Province\": \"ON\", \"Pay_Date\": \"20241128\", \"YTD_Gross_Pay\": \"90000\", \"Current_CPP\": \"0\", \"YTD_CPP\": \"4055.50\"}\n  },\n  \"rule\": \"YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0.\"\n}",
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "verification",
+          "rule"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "required": [
+              "Province",
+              "Pay_Date",
+              "YTD_Gross_Pay",
+              "*sources"
+            ],
+            "properties": {
+              "Province": {
+                "type": "string"
+              },
+              "Pay_Date": {
+                "type": "string"
+              },
+              "YTD_Gross_Pay": {
+                "type": "string"
+              },
+              "*sources": {
+                "type": "object",
+                "description": "Dict of field names to their original source text values"
+              }
+            },
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "Current",
+                "YTD",
+                "Cap",
+                "valid"
+              ],
+              "properties": {
+                "Current": {
+                  "type": "string"
+                },
+                "YTD": {
+                  "type": "string"
+                },
+                "Cap": {
+                  "type": "string"
+                },
+                "valid": {
+                  "type": "boolean"
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

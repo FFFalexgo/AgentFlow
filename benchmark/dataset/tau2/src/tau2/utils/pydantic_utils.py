@@ -1,6 +1,6 @@
-from copy import deepcopy
 from typing import Any, Dict, Optional, TypeVar
 
+from addict import Dict as AddictDict
 from pydantic import BaseModel, ConfigDict
 
 from .utils import get_dict_hash
@@ -27,15 +27,8 @@ def update_pydantic_model_with_dict(
     """
     Return an updated BaseModel instance based on the update_data.
     """
-    # Integration: preserve Addict's recursive mapping merge without its dependency.
-    # Lists/scalars replace; neither the model nor caller-owned patch is mutated.
-    def merge(current: dict, patch: dict) -> None:
-        for key, value in patch.items():
-            if isinstance(current.get(key), dict) and isinstance(value, dict):
-                merge(current[key], value)
-            else:
-                current[key] = value
-
-    raw_data = model_instance.model_dump()
-    merge(raw_data, deepcopy(update_data))
-    return type(model_instance).model_validate(raw_data)
+    raw_data = AddictDict(model_instance.model_dump())
+    raw_data.update(AddictDict(update_data))
+    new_data = raw_data.to_dict()
+    model_class = type(model_instance)
+    return model_class.model_validate(new_data)

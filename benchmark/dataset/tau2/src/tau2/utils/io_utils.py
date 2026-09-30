@@ -1,12 +1,11 @@
 import glob
 import json
 import os
-import tomllib
 from pathlib import Path
 from typing import Any
 
-# Integration: TOML reads use the standard library. Optional YAML/TOML writers
-# are imported only when explicitly requested by an upstream utility caller.
+import toml
+import yaml
 
 
 def load_results_dict(path: str | Path) -> dict[str, Any]:
@@ -118,13 +117,11 @@ def load_file(path: str | Path, **kwargs: Any) -> dict[str, Any]:
         with open(path, "r") as fp:
             data = json.load(fp, **kwargs)
     elif path.suffix == ".yaml" or path.suffix == ".yml":
-        import yaml
-
         with open(path, "r") as fp:
             data = yaml.load(fp, Loader=yaml.SafeLoader, **kwargs)
     elif path.suffix == ".toml":
-        with open(path, "rb") as fp:
-            data = tomllib.load(fp, **kwargs)
+        with open(path, "r") as fp:
+            data = toml.load(fp, **kwargs)
     elif path.suffix == ".txt" or path.suffix == ".md":
         encoding = kwargs.pop("encoding", None)
         if len(kwargs) > 0:
@@ -151,13 +148,9 @@ def dump_file(path: str | Path, data: dict[str, Any], **kwargs: Any) -> None:
         with open(path, "w") as fp:
             json.dump(data, fp, **kwargs)
     elif path.suffix == ".yaml" or path.suffix == ".yml":
-        import yaml
-
         with open(path, "w") as fp:
             yaml.dump(data, fp, **kwargs)
     elif path.suffix == ".toml":
-        import toml
-
         # toml cannot dump the Enum values, so we need to convert them to strings
         data_str = json.dumps(data)
         new_data = json.loads(data_str)

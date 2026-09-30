@@ -49,12 +49,12 @@ class BaselineDeepAgent(Agent):
                 if media_type.startswith("text/") or media_type in {
                     "application/json", "application/xml", "application/yaml",
                 } or media_type.endswith(("+json", "+xml")):
-                    blocks.append({"type": "text", "text": document.content.decode("utf-8")})
+                    blocks.append({"type": "text", "text": document.read_bytes().decode("utf-8")})
                 else:
                     blocks.append({
                         "type": "image" if media_type.startswith("image/") else "file",
                         "mime_type": media_type,
-                        "base64": base64.b64encode(document.content).decode("ascii"),
+                        "base64": base64.b64encode(document.read_bytes()).decode("ascii"),
                         "extras": {"filename": document.name},
                     })
             message = HumanMessage(content_blocks=blocks)

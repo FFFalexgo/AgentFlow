@@ -17,6 +17,52 @@ from executor.utils import atomic_write_text
 from executor.workspace import ExecutionWorkspace
 
 
+def load_hook_class(
+    snapshot_root: Path,
+    class_reference: str,
+    expected_base: type[Hook] = Hook,
+) -> type[Hook]:
+    """Load one concrete hook subclass from an audited source file."""
+
+    path_text, _, symbol = class_reference.rpartition(":")
+    path = snapshot_root / Path(*path_text.split("/"))
+    if not path.is_file():
+        raise HookError(
+            "Hook source does not exist in the audit snapshot: "
+            f"{path_text}"
+        )
+
+    module_name = f"_executor_hook_{symbol}"
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        raise HookError(f"Cannot load hook module: {path}")
+
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    candidate = getattr(module, symbol, None)
+    if (
+        not isinstance(candidate, type)
+        or not issubclass(candidate, expected_base)
+        or inspect.isabstract(candidate)
+    ):
+        raise HookError(
+            f"Hook class reference must name a concrete "
+            f"{expected_base.__name__} subclass: {class_reference}"
+        )
+    return candidate
+
+
+def apply_hook_result(
+    workspace: ExecutionWorkspace,
+    result: HookResult,
+) -> None:
+    """Apply a validated hook-requested memory replacement."""
+
+    if result.memory is None:
+        return
+    atomic_write_text(workspace.memory_path, result.memory)
+
+
 class HookExecutor:
     """Run configured graph-level and node-level hooks for one workspace."""
 
@@ -131,7 +177,7 @@ class HookExecutor:
             entry["usage"] = None
         try:
             hook_class = load_hook_class(
-                self.workspace.audit_directory,
+                self.workspace.source_root,
                 hook_class_reference,
                 expected_base=GraphHook if node_id is None else NodeHook,
             )
@@ -219,53 +265,9 @@ class HookExecutor:
 
     @staticmethod
     def _agent_record(model_id: str) -> dict[str, str]:
+        # TODO: reasoning_effort is hard-coded; unify with the node record by
+        # sourcing a normalized value from ModelResolver / AgentModelConfig.
         return {
             "model": model_id,
             "reasoning_effort": "unspecified",
         }
-
-
-def load_hook_class(
-    snapshot_root: Path,
-    class_reference: str,
-    expected_base: type[Hook] = Hook,
-) -> type[Hook]:
-    """Load one concrete hook subclass from an audited source file."""
-
-    path_text, _, symbol = class_reference.rpartition(":")
-    path = snapshot_root / Path(*path_text.split("/"))
-    if not path.is_file():
-        raise HookError(
-            "Hook source does not exist in the audit snapshot: "
-            f"{path_text}"
-        )
-
-    module_name = f"_executor_hook_{symbol}"
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    if spec is None or spec.loader is None:
-        raise HookError(f"Cannot load hook module: {path}")
-
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    candidate = getattr(module, symbol, None)
-    if (
-        not isinstance(candidate, type)
-        or not issubclass(candidate, expected_base)
-        or inspect.isabstract(candidate)
-    ):
-        raise HookError(
-            f"Hook class reference must name a concrete "
-            f"{expected_base.__name__} subclass: {class_reference}"
-        )
-    return candidate
-
-
-def apply_hook_result(
-    workspace: ExecutionWorkspace,
-    result: HookResult,
-) -> None:
-    """Apply a validated hook-requested memory replacement."""
-
-    if result.memory is None:
-        return
-    atomic_write_text(workspace.memory_path, result.memory)

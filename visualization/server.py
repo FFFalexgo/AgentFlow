@@ -19,7 +19,6 @@ from urllib.parse import unquote, urlsplit
 
 import boto3
 from dotenv import load_dotenv
-from langchain_aws import ChatBedrockConverse
 from langgraph.checkpoint.memory import InMemorySaver
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -27,8 +26,8 @@ SOURCE_ROOT = PROJECT_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from aws.bedrock import create_bedrock_client
-from aws.settings import (
+from aws_service.bedrock import create_bedrock_client, create_bedrock_model
+from aws_service.settings import (
     DEFAULT_ENV_FILE,
     load_aws_settings,
     load_bedrock_model_ids,
@@ -764,11 +763,7 @@ class VisualizationState:
             session=aws_credentials.create_session(),
         )
         return (
-            ChatBedrockConverse(
-                model=model_id,
-                client=client,
-                bedrock_client=client,
-            ),
+            create_bedrock_model(model_id=model_id, client=client),
             "amazon_bedrock",
         )
 

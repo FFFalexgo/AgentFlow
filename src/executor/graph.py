@@ -11,7 +11,8 @@ from executor.validation import (
     canonical_graph_hash,
     load_json_object,
     validate_graph,
-    validate_hook_sources,
+    validate_graph_hook_sources,
+    validate_node_hook_sources,
     validate_overlay,
     validate_resources_directory,
     validate_tool_sources,
@@ -82,7 +83,8 @@ class PolicyGraph:
         if overlay_path is not None:
             overlay = load_json_object(overlay_path)
             validate_overlay(overlay, graph, schema_path=overlay_schema_path)
-            validate_hook_sources(resolved_package_root, overlay)
+            validate_graph_hook_sources(resolved_package_root, overlay)
+            validate_node_hook_sources(resolved_package_root, overlay)
             validate_tool_sources(resolved_package_root, overlay)
         return cls(
             _graph=graph,
@@ -269,6 +271,12 @@ class PolicyGraph:
 
         overlay_node = self._overlay_node(node_id)
         return overlay_node.get("agent_type")
+
+    def node_model_profile(self, node_id: str) -> str | None:
+        """Return the overlay model_profile key for a node, or None."""
+
+        overlay_node = self._overlay_node(node_id)
+        return overlay_node.get("model_profile")
 
     def _overlay_node(self, node_id: str) -> dict[str, Any]:
         if self._overlay is None:

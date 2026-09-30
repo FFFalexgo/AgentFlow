@@ -199,25 +199,37 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
     },
-    "ControlPolicy": {
+    "ControlActions": {
+      "description": "One action per failure kind. Each failure kind allows only the actions that are meaningful for it, because an authoring agent chooses these values.",
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "on_broken_workspace",
         "on_missing_input",
         "on_invalid_output",
-        "on_error",
-        "max_attempts"
+        "on_error"
       ],
       "properties": {
-        "on_missing_input": {
+        "on_broken_workspace": {
+          "description": "No retry: preparation reads only the graph and workspace, so it fails identically on every attempt. No block: a broken package cannot be resolved by waiting.",
           "type": "string",
           "enum": [
-            "block",
             "needs_review",
             "fail"
           ]
         },
+        "on_missing_input": {
+          "description": "May block, because the execution can wait for the missing information.",
+          "type": "string",
+          "enum": [
+            "retry",
+            "needs_review",
+            "block",
+            "fail"
+          ]
+        },
         "on_invalid_output": {
+          "description": "No block: there is nothing external to wait for.",
           "type": "string",
           "enum": [
             "retry",
@@ -226,12 +238,27 @@
           ]
         },
         "on_error": {
+          "description": "No block: there is nothing external to wait for.",
           "type": "string",
           "enum": [
             "retry",
             "needs_review",
             "fail"
           ]
+        }
+      }
+    },
+    "ControlPolicy": {
+      "description": "Per-failure actions live under `control_action`; `max_attempts` bounds every failure kind.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "control_action",
+        "max_attempts"
+      ],
+      "properties": {
+        "control_action": {
+          "$ref": "#/$defs/ControlActions"
         },
         "max_attempts": {
           "type": "integer",

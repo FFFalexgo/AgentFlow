@@ -4,6 +4,12 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+
+pytest.skip(
+    "codex provider extra (openai-codex) is intentionally not installed",
+    allow_module_level=True,
+)
+
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from openai_codex import ImageInput, TextInput
 from pydantic import BaseModel

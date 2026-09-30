@@ -11,20 +11,40 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, model_validator
 
 from evaluator.tools import EvaluatorTool as Tool
 from evaluator.tools import index_tools
 
 
 class RequestDocumentSpec(BaseModel):
-    """One agent-visible document supplied with a request."""
+    """One agent-visible document supplied with a request.
+
+    Provide exactly one source: inline ``content`` bytes, or a ``source_path``
+    the executor reads lazily. A path-valued document is passed to the executor
+    as an ephemeral (non-retained) document whose metadata carries ``source_path``.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     name: str
     media_type: str
-    content: bytes
+    content: bytes | None = None
+    source_path: Path | None = None
+
+    @model_validator(mode="after")
+    def _require_one_source(self) -> "RequestDocumentSpec":
+        """Require exactly one of inline content or a source path."""
+        if (self.content is None) == (self.source_path is None):
+            raise ValueError("Provide exactly one of content or source_path.")
+        return self
+
+    def read_bytes(self) -> bytes:
+        """Return the document bytes from inline content or the source path."""
+        if self.content is not None:
+            return self.content
+        assert self.source_path is not None
+        return self.source_path.read_bytes()
 
 
 class ConversationMessage(BaseModel):

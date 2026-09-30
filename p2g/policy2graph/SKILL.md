@@ -54,11 +54,11 @@ The executor never reads the audit artifacts; keep them outside `package/`.
 - `outcome` is a Decide-only routing selector, not a validity flag; Observe and Process result requirements record findings in the `summary` (optionally `reason_codes`) and must never ask for an `outcome`. The runtime rejects an Observe or Process result that sets one.
 - Every `next` (top-level or per-branch) holds zero or one node id. A terminal path is an empty `next`. Fan-out and distinct-predecessor fan-in are rejected by the runtime.
 - Resolve unsupported fan-out, fan-in, or branch-and-rejoin by absorbing, serializing, or per-branch duplication when policy-faithful; otherwise stop with `needs_review`. Never silently merge into a converging node.
-- Descriptive content that later nodes need goes into `memory.md` as predefined variables, selected by cross-node consumption, not by importance. Discrete case values an observe node captures and at least one different downstream node consumes are promoted to `runtime` variables (blank value, scoped by execution/document/subject); policy-defined constants consumed by two or more nodes become `static` variables. Do not flood `memory.md` with policy prose.
+- Descriptive content that later nodes need goes into `memory.md` as predefined variables, selected by cross-node consumption, not by importance. Discrete case values an observe node captures for two or more later nodes are promoted to `runtime` variables (blank value, scoped by execution/document/subject); policy-defined constants become `static` variables. Do not flood `memory.md` with policy prose.
 - Emit `overlay.json` only as an empty human-owned skeleton; never invent overlay guidance or skill bindings.
 - Set `lifecycle_status` to `generated`; never mark output `reviewed` or `approved`.
 - Leave `knowledge_refs` and `skills` empty unless approved, resolvable references are supplied.
-- Default node control profile: `on_missing_input: needs_review`, `on_invalid_output: retry`, `on_error: needs_review`, `max_attempts: 2`.
+- Default node control profile: `control_action` with `on_broken_workspace: fail`, `on_missing_input: retry`, `on_invalid_output: retry`, `on_error: needs_review`, and `max_attempts: 2` beside it. The prepare context carries this profile in `defaults.control`; `retry` repeats the node while attempts remain and then escalates to `needs_review`.
 - PDDL-based structured-plan validation is out of scope for this version.
 
 ## Stopping conditions

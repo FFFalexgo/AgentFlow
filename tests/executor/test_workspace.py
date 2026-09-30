@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -87,7 +88,6 @@ def create_request(inputs: Path) -> RunRequest:
                 value=inputs / "case.md",
             ),
         ),
-        retain_documents=True,
     )
 
 
@@ -433,7 +433,7 @@ def test_resources_are_copied_once_and_loaded_from_workspace(
     ]
 
 
-def test_ephemeral_upload_is_not_written_and_must_be_resupplied(
+def test_default_workspace_copies_uploads(
     tmp_path: Path,
 ) -> None:
     graph = default_graph(tmp_path)
@@ -446,7 +446,6 @@ def test_ephemeral_upload_is_not_written_and_must_be_resupplied(
                 value=b"unique-secret-bytes",
             ),
         ),
-        False,
     )
     workspace = ExecutionWorkspace.initialize(
         graph=graph,
@@ -454,22 +453,111 @@ def test_ephemeral_upload_is_not_written_and_must_be_resupplied(
         workspace_store_root=tmp_path / "runtime",
     )
 
-    assert not workspace.request_files_directory.exists()
-    assert b"unique-secret-bytes" not in workspace.request_path.read_bytes()
+    assert workspace.request_files_directory.joinpath("secret.txt").read_bytes() == (
+        b"unique-secret-bytes"
+    )
+    assert workspace.request_record["retain_documents"] is True
     loaded = ExecutionWorkspace.load(
         workspace.root,
         graph=graph,
     )
-    with pytest.raises(WorkspaceError, match="supplied again"):
-        loaded.list_request_documents()
-    restored = ExecutionWorkspace.load(
-        workspace.root,
-        graph=graph,
-        request=request,
-    )
-    assert restored.list_request_documents()[0]["path"] == (
+    assert loaded.list_request_documents()[0]["path"] == (
         "files/secret.txt"
     )
-    assert restored.read_request_document("files/secret.txt") == (
+    assert loaded.read_request_document("files/secret.txt") == (
         b"unique-secret-bytes"
     )
+
+
+def test_initialize_without_copies_references_original_sources(
+    tmp_path: Path,
+) -> None:
+    package_root = default_package(tmp_path)
+    resource = package_root / "resources" / "nested" / "limits.csv"
+    resource.parent.mkdir(parents=True)
+    resource.write_text("original\n", encoding="utf-8")
+    graph = PolicyGraph.load(package_root)
+    inputs = create_inputs(tmp_path)
+    workspace = ExecutionWorkspace.initialize(
+        workspace_store_root=tmp_path / "runtime",
+        request=create_request(inputs),
+        graph=graph,
+        enable_copies=False,
+    )
+
+    assert workspace.enable_copies is False
+    assert not workspace.agents_directory.exists()
+    assert not workspace.resources_directory.exists()
+    assert not workspace.request_directory.exists()
+    assert not (workspace.audit_directory / "hooks").exists()
+    assert not (workspace.audit_directory / "tools").exists()
+    assert not (workspace.audit_directory / "source-graph.json").exists()
+
+    # The executor prompt and hook/tool sources resolve from the packaged
+    # locations instead of copies.
+    assert workspace.executor_prompt_path.is_file()
+    assert workspace.source_root == graph.package_root
+
+    assert workspace.list_resources() == [
+        {"path": "case.txt", "size": (package_root / "resources" / "case.txt").stat().st_size},
+        {"path": "nested/limits.csv", "size": resource.stat().st_size},
+    ]
+    assert workspace.read_resource("nested/limits.csv") == b"original\n"
+
+    request_record = json.loads(workspace.manifest_path.read_text(encoding="utf-8"))["request"]
+    assert request_record["retain_documents"] is False
+    assert request_record["documents"][0]["source_path"] == str(
+        inputs / "case.md"
+    )
+
+    # Editing the source after initialization is immediately visible, since
+    # nothing was copied.
+    resource.write_text("changed\n", encoding="utf-8")
+    assert workspace.read_resource("nested/limits.csv") == b"changed\n"
+
+
+def test_initialize_without_copies_rejects_in_memory_documents(
+    tmp_path: Path,
+) -> None:
+    graph = default_graph(tmp_path)
+    request = RunRequest(
+        text="Review.",
+        documents=(
+            RequestDocument(
+                name="secret.txt",
+                media_type="text/plain",
+                value=b"in-memory-bytes",
+            ),
+        ),
+    )
+
+    with pytest.raises(WorkspaceError, match="path-backed"):
+        ExecutionWorkspace.initialize(
+            workspace_store_root=tmp_path / "runtime",
+            request=request,
+            graph=graph,
+            enable_copies=False,
+        )
+
+
+def test_load_without_copies_reconstructs_from_manifest_and_source_paths(
+    tmp_path: Path,
+) -> None:
+    package_root = default_package(tmp_path)
+    resource = package_root / "resources" / "limits.csv"
+    resource.write_text("original\n", encoding="utf-8")
+    graph = PolicyGraph.load(package_root)
+    inputs = create_inputs(tmp_path)
+    workspace = ExecutionWorkspace.initialize(
+        workspace_store_root=tmp_path / "runtime",
+        request=create_request(inputs),
+        graph=graph,
+        enable_copies=False,
+    )
+
+    loaded = ExecutionWorkspace.load(workspace.root, graph=graph)
+
+    assert loaded.enable_copies is False
+    assert loaded.request_documents[0].value == inputs / "case.md"
+    assert loaded.read_resource("limits.csv") == b"original\n"
+    assert loaded.source_root == graph.package_root

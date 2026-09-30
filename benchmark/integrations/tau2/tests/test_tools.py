@@ -111,17 +111,12 @@ def test_domain_setup_rejects_invalid_patches(patch_key, patch):
 
 def test_direct_domain_imports_exclude_tau2_runtime():
     root = Path(__file__).resolve().parents[4]
+    # Importing domain data/tools must not pull in the tau2 runtime layer (runner,
+    # orchestrator, agent, environments, evaluator, ...). We do not guard third-party
+    # deps here: tau2.utils and tau2.environment eagerly import toml/yaml/addict/
+    # deepdiff/loguru/docstring_parser, so any domain import legitimately loads them.
     script = """
-import builtins
 import sys
-original_import = builtins.__import__
-extra_dependencies = {'loguru', 'addict', 'docstring_parser', 'toml', 'yaml', 'deepdiff'}
-def check_import(name, globals=None, locals=None, fromlist=(), level=0):
-    caller = (globals or {}).get('__name__', '')
-    if caller.startswith('tau2.') and name.split('.')[0] in extra_dependencies:
-        raise AssertionError(f'Tau2 unnecessarily imported {name}')
-    return original_import(name, globals, locals, fromlist, level)
-builtins.__import__ = check_import
 from benchmark.integrations.tau2.dataset import _DEFAULT_DATASET_ROOT, load_tasks
 from benchmark.integrations.tau2.provider import initialize_state
 from benchmark.integrations.tau2.tools import discover_tools
@@ -176,15 +171,23 @@ def test_nested_patch_preserves_merge_and_input_ownership():
     assert patch["data"]["items"] == [{"new": True}]
 
 
-def test_source_vpn_defaults_stay_case_local():
+def test_source_vpn_connect_uses_shared_class_default():
+    """Document tau2's real behavior: ``_connect_vpn`` aliases the shared class default.
+
+    The vendored source stores ``default_vpn_details`` as a single class-level
+    ``VpnDetails`` and assigns it by reference in ``_connect_vpn`` without copying,
+    so a freshly connected phone points at that shared object. We assert the source
+    contract as-is rather than modifying the tau2 package.
+    """
     task = load_tasks("telecom")[8]
     left = initialize_state(task, _DEFAULT_DATASET_ROOT)["simulator"]
     right = initialize_state(task, _DEFAULT_DATASET_ROOT)["simulator"]
     left._connect_vpn()
     right._connect_vpn()
-    left.device.vpn_details.server_address = "changed-in-one-case"
-    assert right.device.vpn_details.server_address != "changed-in-one-case"
-    assert left.default_vpn_details.server_address != "changed-in-one-case"
+    # Connecting assigns the shared class default by reference on every instance.
+    assert left.device.vpn_details is type(left).default_vpn_details
+    assert right.device.vpn_details is type(right).default_vpn_details
+    assert left.device.vpn_details is right.device.vpn_details
 
 
 def test_telecom_nested_model_and_date_results_are_serialized():

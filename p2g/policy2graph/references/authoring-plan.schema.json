@@ -224,23 +224,40 @@
         "ref": { "type": "string", "minLength": 1 }
       }
     },
-    "ControlPolicy": {
+    "ControlActions": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["on_missing_input", "on_invalid_output", "on_error", "max_attempts"],
+      "required": ["on_broken_workspace", "on_missing_input", "on_invalid_output", "on_error"],
       "properties": {
-        "on_missing_input": {
+        "on_broken_workspace": {
+          "description": "No retry: preparation reads only the graph and workspace, so it fails identically on every attempt. No block: a broken package cannot be resolved by waiting.",
           "type": "string",
-          "enum": ["block", "needs_review", "fail"]
+          "enum": ["needs_review", "fail"]
+        },
+        "on_missing_input": {
+          "description": "May block, because the execution can wait for the missing information.",
+          "type": "string",
+          "enum": ["retry", "block", "needs_review", "fail"]
         },
         "on_invalid_output": {
+          "description": "No block: there is nothing external to wait for.",
           "type": "string",
           "enum": ["retry", "needs_review", "fail"]
         },
         "on_error": {
+          "description": "No block: there is nothing external to wait for.",
           "type": "string",
           "enum": ["retry", "needs_review", "fail"]
-        },
+        }
+      }
+    },
+    "ControlPolicy": {
+      "description": "Mirrors schema/graph.schema.json: per-failure actions under `control_action`, bounded by `max_attempts`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["control_action", "max_attempts"],
+      "properties": {
+        "control_action": { "$ref": "#/$defs/ControlActions" },
         "max_attempts": { "type": "integer", "minimum": 1 }
       }
     },
@@ -280,7 +297,6 @@
         "value": { "type": "string" },
         "consuming_node_ids": {
           "type": "array",
-          "description": "Every node that consumes the variable. A runtime value requires at least one consumer distinct from its producing node; a policy-defined static value requires at least two consumers.",
           "minItems": 1,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/Identifier" }

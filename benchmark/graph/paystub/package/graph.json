@@ -1,0 +1,318 @@
+{
+  "graph_metadata": {
+    "graph_id": "paystub_standard",
+    "graph_version": "1.0.0",
+    "schema_version": "2.0.0",
+    "policy_id": "paystub_standard",
+    "generated_at": "2026-08-18T20:10:00Z",
+    "lifecycle_status": "generated",
+    "generator": {
+      "model": "Claude Opus 4 (GitHub Copilot)",
+      "reasoning_effort": "high"
+    }
+  },
+  "policy_sources": {
+    "policy": {
+      "title": "Paystub Standard Check",
+      "version": "0.1.0",
+      "uri": "policy.md"
+    }
+  },
+  "segments": [
+    {
+      "segment_id": "segment_1",
+      "title": "Description and Rule Inventory",
+      "node_ids": []
+    },
+    {
+      "segment_id": "segment_2",
+      "title": "Calculation Rules Shared Framework",
+      "node_ids": []
+    },
+    {
+      "segment_id": "segment_3",
+      "title": "Calculation Rules",
+      "node_ids": [
+        "current_base_pay_check",
+        "current_gross_pay_check",
+        "ytd_gross_pay_check",
+        "current_total_deductions_check",
+        "ytd_total_deductions_check",
+        "current_net_pay_check",
+        "ytd_net_pay_check"
+      ]
+    },
+    {
+      "segment_id": "segment_4",
+      "title": "Field and Content Checks",
+      "node_ids": [
+        "expected_fields_check",
+        "numerical_fields_check"
+      ]
+    },
+    {
+      "segment_id": "segment_5",
+      "title": "Government Deduction Cap Checks",
+      "node_ids": [
+        "ei_check",
+        "cpp_check"
+      ]
+    }
+  ],
+  "entry_nodes": [
+    "current_base_pay_check"
+  ],
+  "nodes": {
+    "current_base_pay_check": {
+      "title": "Current base pay check",
+      "category": "process",
+      "prompt": "Read the paystub content from `html_table` in memory.\n\nTask: Verify the Current Base Pay calculation.\nOutput key: `Current_Base_Pay`\nRule: \"The current base pay should equal rate * hours.\"\n\nSteps:\n1. Determine the stated Current Base Pay for the current period from the first matching row in this order: Regular, Regular Pay, Regular Earnings, Regular Time, then another explicitly labeled pay type such as Salary, Hourly Wage, Gross Salary, Commission, Overtime, Shift Premium, Bank Stat, Maternity Top-Up, or Bonus. If no stated value is printed → Skip A.\n2. Read rate and hours from the same earnings row as stated. Distinguish an hourly rate from a salary or pay-frequency amount printed in a `Rate` column. Interpret the Rate column consistently across the earnings table: if the selected row's Rate cell equals its earnings amount while other earnings rows consistently show the same hourly rate in that column, use that consistent hourly rate for the selected row. Do not borrow a rate when the other rows show multiple conflicting rates.\n3. If both a non-zero numeric hours value and an unambiguously hourly rate are printed or established by step 2, always calculate rate × hours and compare it with stated. Match → valid: true. Mismatch → valid: false. Do not replace this calculation with an identity formula merely because another value in the row equals stated.\n4. Otherwise, if the row has a distinct `Rate` column and its rate is numerically exactly equal to stated, use the identity formula `X = X`, where `X` is the printed rate. Do not construct `1 * X = X` or derive any operand from stated. A row or pay-frequency label containing \"Rate\" is not a distinct `Rate` column.\n5. Otherwise, if hours or rate are missing, blank, non-numerical, or zero, or rate is not unambiguously hourly → Skip B.\n\nOutput conventions:\n- `calculation`: \"<formula> = <computed_value>\", or \"\" when skipped.\n- `stated`: the printed value verbatim; never derive it.\n- `valid`: true, false, or null when skipped.\n- `*sources`: the source values used.\n- Skip A: stated \"\", calculation \"\", valid null.\n- Skip B: printed stated value, calculation \"\", valid null.\n- Skips are complete results; leave `reason_codes` empty.",
+      "result_requirement": "Return a JSON object keyed by `Current_Base_Pay` containing `rule` (\"The current base pay should equal rate * hours.\") and `verification` with `calculation`, `stated`, `valid`, and `*sources`. Summarize the rate, hours, formula, stated value, and whether the check passed or was skipped.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_3"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "current_gross_pay_check"
+      ]
+    },
+    "current_gross_pay_check": {
+      "title": "Current gross pay check",
+      "category": "process",
+      "prompt": "Read the paystub content from `html_table` in memory (the paystub image converted to HTML table format).\n\nTask: Verify the Current Gross Pay calculation.\nOutput key: `Current_Gross_Pay`\nRule: \"The current gross pay should equal the sum of all current earnings items.\"\n\nSteps:\n1. From `html_table`, identify all current-period earnings rows.\n2. Include line items that increase pay: Regular Pay, Overtime, Vacation Pay, Bonus, Commission, Shift Premium, etc.\n3. Exclude non-earnings items (see deduction exclusion list below).\n4. Sick/Maladie items are ambiguous — use context to decide whether to include, exclude, or subtract. If truly indeterminate, exclude the row.\n5. Exclude any item with a non-numerical value.\n6. Read the stated Current Gross Pay from the document's own printed summary line in `html_table`. If absent → skip. When both `TOTAL EARNINGS` and `TOTAL GROSS` exist, use `TOTAL GROSS` as stated gross and exclude taxable benefits, including `TXB`.\n7. If the only earnings-related row is a single summary line (e.g. \"Gross\"/\"Taxable Gross\") with no itemized breakdown of individual earnings, treat that row's own Current-column value as the sole earnings item: calculation is \"<value> = <value>\", valid: true. Never reconstruct gross pay from Net Pay and/or Total Deductions — those are not earnings items, even when the arithmetic happens to match.\n8. If no valid earnings items remain (and step 7 does not apply) → skip.\n9. Calculate: sum of all included current earnings items. Compare to stated. Match → valid: true. Mismatch → valid: false. Use only labeled values present in `html_table`; never infer a missing operand from the difference.\n\nDeduction exclusion list (NOT earnings — never include in gross pay): Federal Tax, Provincial Tax, CPP, CPP2, QPP, QPP2, EI, Union Dues, Pension Plan, Group Benefits, Garnishments, Taxable Benefits (TB), Advance Repayments. When a label is ambiguous, ask: does it increase the employee's gross pay? If not, exclude it.\n\nOutput conventions:\n- `verification` must contain exactly: `calculation`, `stated`, `valid`, `_sources`. No other fields (no `formula`, `calculated`, `calculated_value`, `stated_value`, or `computed`).\n- `calculation`: arithmetic expression formatted as \"<formula> = <computed_value>\". Empty string \"\" when skipped.\n- `stated`: value from the document's own printed summary line. Empty string \"\" when absent. Never re-derive from line items.\n- `valid`: true when calculation matches stated; false when mismatched; null when the stated value does not exist or the formula is empty (rule is skipped).\n- Skip: set valid: null, calculation: \"\", stated: \"\" when the stated value is absent from the document, or the formula is empty (required operands missing or non-numerical). This skip is a valid, complete result, not a failure — leave `reason_codes` empty (do not include \"missing_input\") when applying it.\n- Ghost-zero: when all formula operands and the stated value are zero, set valid: null, calculation: \"\".\n- Monetary normalization: strip commas and ensure full decimal for formula values (e.g. \"52000\" becomes \"52000.00\"). Record source values verbatim in `_sources`.\n- Bilingual: paystub may be in English or French. Key equivalents: \"Gains à ce jour\"/\"Gains date\" = YTD Gross Pay (never Net Pay), \"Retenues totales\" = Total Deductions, \"Paie nette\" = Net Pay, \"Rémunération régulière\" = Regular Pay, \"Salaire Brut\" = Gross Salary, \"Régime de retraite\"/\"Rentes\" = Pension Plan (deduction, not earnings), \"Date de paiement\"/\"Date de chèque\" = Pay Date, \"Maladie\" = Sick (ambiguous).",
+      "result_requirement": "Return a JSON object keyed by `Current_Gross_Pay` containing `rule` (\"The current gross pay should equal the sum of all current earnings items.\") and `verification` with `calculation`, `stated`, `valid`, and `_sources`. List the earnings items included and excluded, the computed sum, the stated value, and whether the check passed.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_3"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "ytd_gross_pay_check"
+      ]
+    },
+    "ytd_gross_pay_check": {
+      "title": "YTD gross pay check",
+      "category": "process",
+      "prompt": "Read the paystub content from `html_table` in memory (the paystub image converted to HTML table format).\n\nTask: Verify the YTD Gross Pay calculation.\nOutput key: `YTD_Gross_Pay`\nRule: \"The YTD gross pay should equal the sum of all YTD earnings items.\"\n\nSame logic as Current Gross Pay, applied to the YTD column:\n1. From `html_table`, identify all YTD earnings rows.\n2. Include items that increase pay: Regular Pay, Overtime, Vacation Pay, Bonus, Commission, Shift Premium, etc.\n3. Exclude non-earnings items (see deduction exclusion list below).\n4. Sick/Maladie: use context; if indeterminate, exclude.\n5. Exclude any item with a non-numerical value.\n6. Read the stated YTD Gross Pay from the document's own printed YTD summary line in `html_table`. If absent → skip. When both `TOTAL EARNINGS` and `TOTAL GROSS` exist, use `TOTAL GROSS` as stated gross and exclude taxable benefits, including `TXB`.\n7. If the only earnings-related row is a single summary line (e.g. \"Gross\"/\"Taxable Gross\") with no itemized breakdown of individual earnings, treat that row's own Year-to-Date-column value as the sole earnings item: calculation is \"<value> = <value>\", valid: true. Never reconstruct gross pay from Net Pay and/or Total Deductions — those are not earnings items, even when the arithmetic happens to match.\n8. If no valid earnings items remain (and step 7 does not apply) → skip.\n9. Calculate: sum of YTD earnings. Compare to stated. Match → valid: true. Mismatch → valid: false. Use only labeled values present in `html_table`; never infer a missing operand from the difference.\n\nDeduction exclusion list (NOT earnings — never include in gross pay): Federal Tax, Provincial Tax, CPP, CPP2, QPP, QPP2, EI, Union Dues, Pension Plan, Group Benefits, Garnishments, Taxable Benefits (TB), Advance Repayments. When a label is ambiguous, ask: does it increase the employee's gross pay? If not, exclude it.\n\nOutput conventions:\n- `verification` must contain exactly: `calculation`, `stated`, `valid`, `_sources`. No other fields (no `formula`, `calculated`, `calculated_value`, `stated_value`, or `computed`).\n- `calculation`: arithmetic expression formatted as \"<formula> = <computed_value>\". Empty string \"\" when skipped.\n- `stated`: value from the document's own printed summary line. Empty string \"\" when absent. Never re-derive from line items.\n- `valid`: true when calculation matches stated; false when mismatched; null when the stated value does not exist or the formula is empty (rule is skipped).\n- Skip: set valid: null, calculation: \"\", stated: \"\" when the stated value is absent from the document, or the formula is empty (required operands missing or non-numerical). This skip is a valid, complete result, not a failure — leave `reason_codes` empty (do not include \"missing_input\") when applying it.\n- Ghost-zero: when all formula operands and the stated value are zero, set valid: null, calculation: \"\".\n- Monetary normalization: strip commas and ensure full decimal for formula values (e.g. \"52000\" becomes \"52000.00\"). Record source values verbatim in `_sources`.\n- Bilingual: paystub may be in English or French. Key equivalents: \"Gains à ce jour\"/\"Gains date\" = YTD Gross Pay (never Net Pay), \"Retenues totales\" = Total Deductions, \"Paie nette\" = Net Pay, \"Rémunération régulière\" = Regular Pay, \"Salaire Brut\" = Gross Salary, \"Régime de retraite\"/\"Rentes\" = Pension Plan (deduction, not earnings), \"Date de paiement\"/\"Date de chèque\" = Pay Date, \"Maladie\" = Sick (ambiguous).",
+      "result_requirement": "Return a JSON object keyed by `YTD_Gross_Pay` containing `rule` (\"The YTD gross pay should equal the sum of all YTD earnings items.\") and `verification` with `calculation`, `stated`, `valid`, and `_sources`. List the YTD earnings items included, the computed sum, the stated value, and whether the check passed.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_3"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "current_total_deductions_check"
+      ]
+    },
+    "current_total_deductions_check": {
+      "title": "Current total deductions check",
+      "category": "process",
+      "prompt": "Read the paystub content from `html_table` in memory.\n\nTask: Verify the Current Total Deductions calculation.\nOutput key: `Current_Total_Deductions`\nRule: \"The current total deductions should equal the sum of all current deduction items.\"\n\nSteps:\n1. Determine `stated`, meaning the total printed on the paystub for the current period, from a total labeled Total Deductions, Payroll Deductions, Deductions, or Retenues totales. If none exists, accept a separate unlabeled subtotal row immediately after the final item in a Deductions or Withholdings section, even when its value equals the only item. Never compute `stated`.\n2. Do not use a named category subtotal such as Taxes, Employee Taxes, Pre-Tax Deductions, Post-Tax Deductions, Benefits, or Adjustments to Net Pay. Items under Adjustments to Net Pay are outside this check. If no qualifying `stated` value exists → Skip A.\n3. Collect every numerical current-period deduction item in the same Deductions or Withholdings section represented by `stated`. Exclude duplicate subtotal rows, non-numerical items, and items outside that section. Do not drop a real deduction item to force a match.\n4. If no valid deduction items remain → Skip B.\n5. Sum the included items and compare with `stated`. Match → valid: true. Mismatch → valid: false.\n\nOutput conventions:\n- `calculation`: \"<formula> = <computed_value>\", or \"\" when skipped.\n- `stated`: the printed value verbatim; never derive it.\n- `valid`: true, false, or null when skipped.\n- `*sources`: the source values used.\n- Skip A: `stated` \"\", calculation \"\", valid null.\n- Skip B: printed `stated` value, calculation \"\", valid null.\n- When all included items and `stated` are zero, calculation \"\", valid null.\n- Skips are complete results; leave `reason_codes` empty.",
+      "result_requirement": "Return a JSON object keyed by `Current_Total_Deductions` containing `rule` (\"The current total deductions should equal the sum of all current deduction items.\") and `verification` with `calculation`, `stated`, `valid`, and `*sources`. List the deduction items included, the computed sum, the stated value, and whether the check passed.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_3"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "ytd_total_deductions_check"
+      ]
+    },
+    "ytd_total_deductions_check": {
+      "title": "YTD total deductions check",
+      "category": "process",
+      "prompt": "Read the paystub content from `html_table` in memory.\n\nTask: Verify the YTD Total Deductions calculation.\nOutput key: `YTD_Total_Deductions`\nRule: \"The YTD total deductions should equal the sum of all YTD deduction items.\"\n\nSteps:\n1. Determine `stated`, meaning the year-to-date total printed on the paystub, from the YTD column of a total labeled Total Deductions, Payroll Deductions, Deductions, or Retenues totales. If none exists, accept a separate unlabeled YTD subtotal row immediately after the final item in a Deductions or Withholdings section, even when its value equals the only item. Never compute `stated`, and never use the current-period value.\n2. Do not use a named category subtotal such as Taxes, Employee Taxes, Pre-Tax Deductions, Post-Tax Deductions, Benefits, or Adjustments to Net Pay. Items under Adjustments to Net Pay are outside this check. If no qualifying YTD `stated` value exists → Skip A.\n3. Collect every numerical YTD deduction item in the same Deductions or Withholdings section represented by `stated`. Exclude current-period values, duplicate subtotal rows, non-numerical items, and items outside that section. Do not drop a real deduction item to force a match.\n4. If no valid YTD deduction items remain → Skip B.\n5. Sum the included items and compare with `stated`. Match → valid: true. Mismatch → valid: false.\n\nOutput conventions:\n- `calculation`: \"<formula> = <computed_value>\", or \"\" when skipped.\n- `stated`: the printed YTD value verbatim; never derive it.\n- `valid`: true, false, or null when skipped.\n- `*sources`: the source values used.\n- Skip A: `stated` \"\", calculation \"\", valid null.\n- Skip B: printed `stated` value, calculation \"\", valid null.\n- When all included items and `stated` are zero, calculation \"\", valid null.\n- Skips are complete results; leave `reason_codes` empty.",
+      "result_requirement": "Return a JSON object keyed by `YTD_Total_Deductions` containing `rule` (\"The YTD total deductions should equal the sum of all YTD deduction items.\") and `verification` with `calculation`, `stated`, `valid`, and `*sources`. List the YTD deduction items included, the computed sum, the stated value, and whether the check passed.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_3"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "current_net_pay_check"
+      ]
+    },
+    "current_net_pay_check": {
+      "title": "Current net pay check",
+      "category": "process",
+      "prompt": "Read the paystub content from `html_table` in memory (the paystub image converted to HTML table format).\n\nTask: Verify the Current Net Pay calculation.\nOutput key: `Current_Net_Pay`\nRule: \"The current net pay should equal current gross pay - all separately printed deduction category totals.\"\n\nSteps:\n1. From `html_table`, determine the Current Gross Pay and Current Total Deductions. Use the values from the document's own printed summary lines or independently calculated values. If Taxes and Total Deductions are printed as separate summary amounts, subtract both; do not assume Total Deductions includes the separately printed Taxes amount.\n2. Exclude any operand with a non-numerical value.\n3. Read the stated Current Net Pay from the document's own dedicated printed Net Pay line in `html_table`. If absent → skip.\n4. Calculate: Current Gross Pay − all separately printed deduction category totals. Compare to stated. Match → valid: true. Mismatch → valid: false.\n\nOutput conventions:\n- `verification` must contain exactly: `calculation`, `stated`, `valid`, `_sources`. No other fields (no `formula`, `calculated`, `calculated_value`, `stated_value`, or `computed`).\n- `calculation`: arithmetic expression formatted as \"<formula> = <computed_value>\". Empty string \"\" when skipped.\n- `stated`: value from the document's own printed summary line. Empty string \"\" when absent. Never re-derive from line items.\n- `valid`: true when calculation matches stated; false when mismatched; null when the stated value does not exist or the formula is empty (rule is skipped).\n- Skip: set valid: null, calculation: \"\", stated: \"\" when the stated value is absent from the document, or the formula is empty (required operands missing or non-numerical). This skip is a valid, complete result, not a failure — leave `reason_codes` empty (do not include \"missing_input\") when applying it.\n- Ghost-zero: when all formula operands and the stated value are zero, set valid: null, calculation: \"\".\n- Monetary normalization: strip commas and ensure full decimal for formula values (e.g. \"52000\" becomes \"52000.00\"). Record source values verbatim in `_sources`.\n- Bilingual: paystub may be in English or French. Key equivalents: \"Gains à ce jour\"/\"Gains date\" = YTD Gross Pay (never Net Pay), \"Retenues totales\" = Total Deductions, \"Paie nette\" = Net Pay, \"Rémunération régulière\" = Regular Pay, \"Salaire Brut\" = Gross Salary, \"Régime de retraite\"/\"Rentes\" = Pension Plan (deduction, not earnings), \"Date de paiement\"/\"Date de chèque\" = Pay Date, \"Maladie\" = Sick (ambiguous).",
+      "result_requirement": "Return a JSON object keyed by `Current_Net_Pay` containing `rule` (\"The current net pay should equal current gross pay - current total deductions.\") and `verification` with `calculation`, `stated`, `valid`, and `_sources`. Report the gross pay, deductions, computed net pay, stated value, and whether the check passed.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_3"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "ytd_net_pay_check"
+      ]
+    },
+    "ytd_net_pay_check": {
+      "title": "YTD net pay check",
+      "category": "process",
+      "prompt": "Read the paystub content from `html_table` in memory.\n\nTask: Verify the YTD Net Pay calculation.\nOutput key: `YTD_Net_Pay`\nRule: \"The YTD net pay should equal YTD gross pay - YTD total deductions.\"\n\nSteps:\n1. Determine `stated` from the document's own dedicated printed YTD Net Pay line in `html_table`. A current-period Net Pay value is never YTD Net Pay, and a row labeled YTD does not establish YTD Net Pay unless its Net Pay cell contains a visible value.\n2. If `stated` is not visible in `html_table`, inspect the original page image once. If the YTD Net Pay cell is blank or masked, or no dedicated YTD Net Pay value is visible, apply Skip A without calling arithmetic tools. Never derive `stated` from YTD Gross Pay minus YTD Total Deductions or from another node's result or memory.\n3. Determine YTD Gross Pay from its printed YTD summary. Determine all printed YTD subtotals that directly increase or decrease Net Pay. When the document splits deductions or adjustments affecting Net Pay across multiple sections, include each applicable printed YTD subtotal exactly once. Do not include informational, taxable-benefit-only, employer-paid, or already-included amounts. Do not sum a subtotal's line items again or select or omit values merely to force agreement with `stated`. Never use current-period values.\n4. If either operand is missing, blank, non-numerical, or zero → Skip B.\n5. Calculate YTD Gross Pay adjusted by all applicable YTD Net Pay subtotals and compare with `stated`. Match → valid: true. Mismatch → valid: false.\n\nOutput conventions:\n- `verification` must contain exactly `calculation`, `stated`, `valid`, and `*sources`. No other fields.\n- `calculation`: \"<formula> = <computed_value>\", or \"\" when skipped.\n- `stated`: the printed YTD Net Pay value verbatim; never derive it.\n- `valid`: true, false, or null when skipped.\n- `*sources`: the source values used, recorded verbatim.\n- Skip A: `stated` \"\", calculation \"\", valid null. Mention in the node summary when the original image was checked and the value was blank, masked, or absent.\n- Skip B: printed `stated` value, calculation \"\", valid null.\n- Both skips are complete results; leave `reason_codes` empty and do not report `missing_input`.\n- Ghost-zero: when both operands and `stated` are zero, set valid null and calculation \"\".\n- Monetary normalization: remove commas and use full decimals in the formula (for example, \"52000\" becomes \"52000.00\").\n- Bilingual: `Paie nette` = Net Pay, `Gains à ce jour`/`Gains date` = YTD Gross Pay (never Net Pay), and `Retenues totales` = Total Deductions.",
+      "result_requirement": "Return a JSON object keyed by `YTD_Net_Pay` containing `rule` (\"The YTD net pay should equal YTD gross pay - YTD total deductions.\") and `verification` with `calculation`, `stated`, `valid`, and `_sources`. Report the YTD gross, YTD deductions, computed YTD net, stated value, and whether the check passed.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_3"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "expected_fields_check"
+      ]
+    },
+    "expected_fields_check": {
+      "title": "Expected fields check",
+      "category": "process",
+      "prompt": "Read `document_fields` from memory. This is a JSON object with pre-extracted fields from the paystub.\n\nTask: Verify that all expected fields are present in the document.\nOutput key: `Expected_Fields`\nRule: \"The expected fields must be present in the document.\"\n\nCheck these fields from `document_fields`:\n- `Employer_Name` — the organization name only (not address).\n- `Current_Regular_Pay` — current-period amount for standard regular pay or salary.\n- `YTD_Regular_Pay` — YTD amount for the same label.\n- `Pay_Date` — formatted as YYYYMMDD.\n- `YTD_CPP_QPP` — may appear as Government Pension. Base CPP/QPP only; exclude any separate CPP2/QPP2 second-contribution row.\n- `Current_CPP_QPP` — may appear as Government Pension. Base CPP/QPP only; exclude any separate CPP2/QPP2 second-contribution row.\n- `YTD_EI`\n- `Current_EI`\n\nValidity:\n- A field is present: true when its value in `document_fields` is non-blank; present: false with value: \"\" when blank or absent.\n- A field is valid: true when present and non-blank; valid: false when missing or blank.\n- Overall valid: true only when ALL 8 fields are valid.",
+      "result_requirement": "Return a JSON object keyed by `Expected_Fields` containing `rule` (\"The expected fields must be present in the document.\"), `fields` (object mapping each field name to its value and valid status), and overall `valid`. Summarize which fields were found and which were missing.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_4"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "numerical_fields_check"
+      ]
+    },
+    "numerical_fields_check": {
+      "title": "Numerical fields check",
+      "category": "process",
+      "prompt": "Read the paystub content from `html_table` in memory (the paystub image converted to HTML table format).\n\nTask: Verify that all numerical fields contain numerical values, not text.\nOutput key: `Numerical_Fields`\nRule: \"All numerical fields have numerical values, not text.\"\n\nCheck every cell in `html_table` that is expected to contain a number.\n\nValidity:\n- A cell is valid if it is: empty, or contains only numbers, symbols, or punctuation (e.g. $, comma, period, hyphen).\n- A cell is invalid if it contains text where a number is expected (e.g. \"amount\", \"three hundred\").\n- Consider whether special characters or symbols make sense for financial or business reasons before marking a cell invalid.\n- Overall valid: true if ALL numerical cells are valid; false if ANY cell is invalid.\n- Record each invalid cell when found.",
+      "result_requirement": "Return a JSON object keyed by `Numerical_Fields` containing `rule` (\"All numerical fields have numerical values, not text.\"), `invalid_cells` (array of invalid cells found, each with field name and value), and `valid`. Summarize the check result.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_4"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "ei_check"
+      ]
+    },
+    "ei_check": {
+      "title": "EI annual limit check",
+      "category": "process",
+      "prompt": "Read `document_fields` from memory to obtain `Pay_Date`, `Province`, `Current_EI`, and `YTD_EI`. Use the preloaded `EI cap reference` for the payment year.\n\nTask: Validate the YTD EI deductions against the annual cap.\nOutput key: `EI`\nRule: \"YTD EI deductions should be within the annual limit if current EI deductions are 0.\"\n\nSteps:\n1. Normalize Pay_Date to YYYYMMDD when present; otherwise use \"\". Treat `document_fields.Province` as authoritative and never infer or override it.\n2. Set Current and YTD from `document_fields`. Preserve a non-zero value as provided, normalize a present numerical zero to \"0\", and use \"\" only when absent. Do not substitute zero for an absent value.\n3. Determine Cap independently from validity. If Province is `QC`, Pay_Date has no year, or the preloaded reference has no maximum annual employee premium for that year, set Cap to \"\". If Province is non-blank and not `QC`, set Cap to the referenced maximum. If Province is blank, use the referenced maximum only when Current or YTD is non-zero, because a documented EI deduction establishes that the federal EI regime applies; when both are zero or blank, set Cap to \"\" because the jurisdiction is unresolved. Emit the cap as a plain numeric string without currency symbols or thousands separators.\n4. Determine valid in this order:\n   - Current is non-zero → valid: true.\n   - Current is zero or blank and YTD is zero or blank → valid: false.\n   - Current is zero or blank and YTD is non-zero, but Cap is blank → valid: false.\n   - Otherwise compare numerical YTD with numerical Cap: YTD ≤ Cap → valid: true; YTD > Cap → valid: false.\n\nOutput conventions:\n- Return Pay_Date, EI with Current, YTD, Cap, and valid, plus `*sources` containing the original Pay_Date, Province, Current_EI, and YTD_EI values.\n- Leave `reason_codes` empty.",
+      "result_requirement": "Return a JSON object keyed by `EI` containing `rule` (\"YTD EI deductions should be within the annual limit if current EI deductions are 0.\") and `verification` with `Pay_Date`, `EI` (`Current`, `YTD`, `Cap`, and `valid`), and `*sources`. Summarize the selected validity branch and whether the cap was applicable.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "cpp_check"
+      ]
+    },
+    "cpp_check": {
+      "title": "CPP/QPP annual limit check",
+      "category": "process",
+      "prompt": "Read `document_fields` from memory to obtain `Pay_Date`, `Current_CPP_QPP`, `YTD_CPP_QPP`, and `Employee_Address` (used to determine the employee's province).\nRead `html_table` from memory to identify whether CPP2/QPP2 is listed separately, combined under Government Pension, or absent, and to read YTD_Gross_Pay (needed for CPP2/QPP2 pensionable cap check).\nLook up annual caps from `cpp_data`, `cpp2_data`, `qpp_data`, `qpp2_data` resource files for the pay year derived from `Pay_Date`.\n\nTask: Validate the YTD CPP/CPP2/QPP deductions against the applicable annual caps.\nOutput key: `CPP`\nRule: \"YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0.\"\n\nNormalization:\n- Determine the employee's province as a two-letter code. When the preloaded `CPP/QPP cap reference` note in memory states a province, use it as given; otherwise derive it from `document_fields.Employee_Address` (or `html_table` if the address is blank). If no province can be determined, do not guess or proceed with branch/validity logic below; apply the Province fallback rule in the Human node guidance section instead.\n- Format Pay_Date as YYYYMMDD.\n- If province is QC → use QPP/QPP2 caps. Otherwise → use CPP/CPP2 caps.\n- When a value is present but zero, use \"0\" (not \"0.00\"). When absent, use \"\".\n\nDetermine pension presentation branch (only reached once a province has been determined):\n- Branch A (Pre-2024): Pay_Date < 20240101 → CPP or QPP only.\n- Branch B (Separate post-2024): Pay_Date ≥ 20240101 and CPP/QPP and CPP2/QPP2 are listed as separate rows → check CPP+CPP2 or QPP+QPP2.\n- Branch C (Combined Government Pension): Pay_Date ≥ 20240101 and both combined under \"Government Pension\" → use Combined_CPP key.\n- Branch D (Combined under CPP/QPP, over cap): Pay_Date ≥ 20240101, only CPP/QPP displayed, YTD_Gross_Pay > pensionable cap → use Combined_CPP key.\n- Branch E (CPP only, under cap): Pay_Date ≥ 20240101, only CPP/QPP displayed, YTD_Gross_Pay ≤ pensionable cap → CPP or QPP only, CPP2/QPP2 not yet required.\n\nValidity rules per branch:\n\nBranch A — Pre-2024 (CPP or QPP only):\n- Current non-zero → skip, valid: true.\n- Both current and YTD 0/blank → valid: false.\n- Current 0/blank, YTD not 0/blank → if YTD ≤ cap → valid: true; else valid: false.\n\nBranch B — Separate CPP + CPP2 (or QPP + QPP2), post-2024:\nApply Branch A logic independently to each of CPP/QPP and CPP2/QPP2.\nFor CPP2/QPP2 specifically: when both current and YTD are 0/blank, check YTD_Gross_Pay: if YTD_Gross_Pay ≤ pensionable cap → valid: true with note \"CPP2/QPP2 not required\"; otherwise → valid: false.\n\nBranch C & D — Combined under Combined_CPP:\nCap = CPP/QPP cap + CPP2/QPP2 cap for the pay year.\n- Current non-zero → skip, valid: true.\n- Both current and YTD 0/blank → valid: false.\n- Current 0/blank, YTD not 0/blank → if YTD ≤ combined cap → valid: true; else valid: false.\n\nBranch E — Post-2024, CPP only, under pensionable cap:\nApply Branch A logic to CPP/QPP row only. Do not add CPP2/QPP2 sub-entry.\n\nWhen the document carries no CPP/QPP/CPP2/QPP2/Government Pension deduction row at all, emit exactly one entry under the CPP key with Current, YTD, and Cap all \"\" and valid: false. A paystub with no pension deduction is a finding, not a skip: never return a result with no pension entry, and never use valid: null for this case.\n\nFor Quebec employees, replace CPP/CPP2 keys with QPP/QPP2 throughout. Combined_CPP key name is unchanged regardless of province.",
+      "result_requirement": "Return a JSON object keyed by `CPP` containing `rule` (\"YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0.\"), the Pay_Date, province, determined branch (A-E), the pension entries with their Current/YTD values and applicable caps, and `valid` for each entry. Summarize the check result.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_5"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    }
+  }
+}

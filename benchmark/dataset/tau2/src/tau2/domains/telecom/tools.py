@@ -1,10 +1,11 @@
 """Toolkit for the telecom system."""
 
-import logging
 import uuid
 from collections import defaultdict
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
+
+from loguru import logger
 
 from tau2.domains.telecom.data_model import (
     Bill,
@@ -19,9 +20,6 @@ from tau2.domains.telecom.data_model import (
 )
 from tau2.domains.telecom.utils import get_today
 from tau2.environment.toolkit import ToolKitBase, ToolType, is_tool
-
-# Integration: these calls only need standard-library logging.
-logger = logging.getLogger(__name__)
 
 # TODO: Add an abstract base class for the tools
 

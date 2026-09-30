@@ -91,7 +91,7 @@ class AgentFlow(Agent):
             request: Agent-visible case inputs and execution identity.
 
         Returns:
-            A validated RunRequest with document retention enabled when attachments exist. Case and execution identifiers are used for workspace placement and are not copied into this request.
+            A validated RunRequest preserving inline bytes or source paths. Case and execution identifiers are used for workspace placement and are not copied into this request.
 
         Raises:
             ValueError: Document metadata, size, or request contents fail executor validation.
@@ -101,7 +101,7 @@ class AgentFlow(Agent):
             RequestDocument(
                 name=document.name,
                 media_type=document.media_type,
-                value=document.content,
+                value=document.content if document.content is not None else document.source_path,
             )
             for document in request.documents
         )
@@ -112,7 +112,6 @@ class AgentFlow(Agent):
         return RunRequest(
             text=text,
             documents=documents,
-            retain_documents=bool(documents),
         )
 
     async def run(
@@ -151,10 +150,15 @@ class AgentFlow(Agent):
             raise ValueError("execution_id must be a plain directory name.")
         attempt_root = case_root / request.execution_id
         attempt_root.mkdir(parents=True, exist_ok=False)
+        run_request = self._to_run_request(request)
+        path_backed = bool(run_request.documents) and all(
+            isinstance(document.value, Path) for document in run_request.documents
+        )
         workspace = ExecutionWorkspace.initialize(
             graph=self._graph,
-            request=self._to_run_request(request),
+            request=run_request,
             workspace_store_root=attempt_root,
+            enable_copies=not path_backed,
         )
         conversation_mode = self.conversation_mode
 

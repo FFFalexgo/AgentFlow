@@ -111,7 +111,7 @@ Non-completed entries always include an `errors` array with at least one error r
 
 | Key | Meaning |
 | --- | --- |
-| `code` | Error type: `interrupted`, `missing_input`, `invocation_error`, `invalid_output` |
+| `code` | Error type: `interrupted`, `broken_workspace`, `missing_input`, `invocation_error`, `invalid_output` for graph nodes, or `hook_error` for lifecycle hooks |
 | `message` | Human-readable description of what went wrong |
 | `at` | ISO timestamp of when the error occurred |
 | `retryable` | Whether this error permits a retry attempt |

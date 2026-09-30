@@ -65,7 +65,7 @@ class ModelProvider:
         self.profile_key = "amazon_bedrock" if self.provider == "aws" else self.provider
         self._aws_settings = None
         if self.provider == "aws":
-            from aws import load_aws_settings
+            from aws_service import load_aws_settings
 
             self._aws_settings = load_aws_settings()
 
@@ -108,15 +108,12 @@ class ModelProvider:
                     stack.enter_context(model.client)
                     models[role] = model
             else:
-                from aws import create_bedrock_client
-                from langchain_aws import ChatBedrockConverse
+                from aws_service import create_bedrock_client, create_bedrock_model
 
                 client = create_bedrock_client(self._aws_settings)
                 stack.callback(client.close)
                 models = {
-                    role: ChatBedrockConverse(
-                        model=model_id, client=client, bedrock_client=client,
-                    )
+                    role: create_bedrock_model(model_id=model_id, client=client)
                     for role, model_id in self.model_ids.items()
                 }
             yield models

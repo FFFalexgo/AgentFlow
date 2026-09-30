@@ -1,4 +1,4 @@
-# Policy Workflow Graph Overlay Schema v2.4.0
+# Policy Workflow Graph Overlay Schema v2.5.0
 
 ## Purpose
 
@@ -141,6 +141,7 @@ An overlay node may contain:
 | `skills` | Additional skills made available to this node |
 | `output_schema` | JSON Schema describing the structured result this node must return |
 | `agent_type` | Which agent runtime executes this node: `no_llm`, `deepagent`, or `reactagent` |
+| `model_profile` | Which configured model this node uses: an `[agents.<name>]` key from `config/agents.toml` |
 | `tools` | Additional Python tool references made available to this node's agent |
 
 An individual node overlay may be empty. An empty node entry makes no change to that node.
@@ -179,8 +180,6 @@ Both fields are optional. Each value uses `<relative-python-path>:<class-name>` 
 ```
 
 Each value uses `<relative-python-path>:<tool-name>` and must name a `BaseTool` instance created with LangChain's `@tool` decorator. The executor validates that the path stays inside the policy package, snapshots the source file into the execution workspace audit directory, and loads the tool object at runtime — once per node attempt, alongside that node's other agent tools. A node with no `tools` entry gets no additional tools.
-
-Version `2.4.0` adds optional node tools. Existing overlays without `tools` remain valid. New executions snapshot referenced source files; an existing workspace must already contain the required snapshots before those references can be used on resume. See [authoring node tools](../docs/executor/node-tools.md) for an example and the source-file requirements.
 
 ## Node guidance
 
@@ -238,6 +237,10 @@ An empty or absent `output_schema` leaves the node result unconstrained beyond t
 ## `agent_type`
 
 `agent_type` is an optional switch selecting which agent runtime executes this node: `no_llm` (no LLM invocation), `deepagent` (the Deep Agents runtime), or `reactagent` (a LangChain ReAct agent). An absent `agent_type` uses the executor's default (`deepagent`). It does not change the node's category, prompt, or routing; it only selects which agent implementation runs the node's instructions.
+
+## `model_profile`
+
+`model_profile` is an optional string naming an `[agents.<name>]` entry in `config/agents.toml` (for example `pii`). The executor resolves that entry to a concrete model through `ModelResolver`, so the node runs on the profile's provider (`bedrock` or `sagemaker`), model, and inference parameters. An absent `model_profile` uses the default `executor` profile. The selected model's identifier is recorded per node in `agent_record.model`.
 
 ## Permitted changes
 

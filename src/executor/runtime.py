@@ -8,6 +8,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
+from aws_service import ModelResolver
 from executor.node_executor import NodeExecutor
 from executor.hook_executor import HookExecutor
 from executor.node import (
@@ -27,6 +28,31 @@ ExecutionStatus = Literal[
     "blocked",
     "needs_review",
 ]
+
+ErrorCode = Literal[
+    "broken_workspace",
+    "missing_input",
+    "invalid_output",
+    "invocation_error",
+    "interrupted",
+]
+
+ControlName = Literal[
+    "on_broken_workspace",
+    "on_missing_input",
+    "on_invalid_output",
+    "on_error",
+]
+
+# Every recorded failure code resolves to exactly one node control field.
+# `interrupted` and `invocation_error` deliberately share `on_error`.
+FAILURE_CONTROL_FIELDS: dict[ErrorCode, ControlName] = {
+    "broken_workspace": "on_broken_workspace",
+    "missing_input": "on_missing_input",
+    "invalid_output": "on_invalid_output",
+    "invocation_error": "on_error",
+    "interrupted": "on_error",
+}
 
 BASE_ATTEMPT_INSTRUCTION = (
     "Complete the task described in your instructions, using the files and tools available to you."
@@ -138,17 +164,21 @@ class ExecutionCoordinator:
             return
         self.attempts[node_id] = attempt
         now = datetime.now(timezone.utc)
+
+        error_code: ErrorCode = "interrupted"
+        control_name: ControlName = FAILURE_CONTROL_FIELDS[error_code]
+
         self._record_failure(
             node_id=node_id,
             attempt=attempt,
             started_at=now,
             completed_at=now,
-            error_code="interrupted",
+            error_code=error_code,
             error_message=(
                 "The Deep Agent attempt checkpoint exists without a "
                 "finalized history entry."
             ),
-            control_name="on_error",
+            control_name=control_name,
             agent_invoked=True,
         )
 
@@ -175,14 +205,16 @@ class ExecutionCoordinator:
                 node_id=node_id,
             )
         except NodeExecutionSpecError as error:
+            error_code: ErrorCode = "broken_workspace"
+            control_name: ControlName = FAILURE_CONTROL_FIELDS[error_code]
             self._record_failure(
                 node_id=node_id,
                 attempt=attempt,
                 started_at=started_at,
                 completed_at=datetime.now(timezone.utc),
-                error_code="missing_input",
+                error_code=error_code,
                 error_message=str(error),
-                control_name="on_missing_input",
+                control_name=control_name,
                 agent_invoked=False,
             )
             return
@@ -200,16 +232,31 @@ class ExecutionCoordinator:
                 ),
             )
         except Exception as error:
+            # The exception itself rarely carries message history (e.g.
+            # GraphRecursionError does not), so recover it from the
+            # checkpointer's last persisted state for this attempt.
+            raw_messages = getattr(
+                error, "messages", None
+            ) or self.node_executor.latest_attempt_messages(node_id, attempt)
+            if raw_messages:
+                write_trajectory(
+                    audit_directory=self.workspace.audit_directory,
+                    owner_id=node_id,
+                    attempt=attempt,
+                    messages=raw_messages,
+                )
+            error_code: ErrorCode = "invocation_error"
+            control_name: ControlName = FAILURE_CONTROL_FIELDS[error_code]
             self._record_failure(
                 node_id=node_id,
                 attempt=attempt,
                 started_at=started_at,
                 completed_at=datetime.now(timezone.utc),
-                error_code="invocation_error",
+                error_code=error_code,
                 error_message=str(error),
-                control_name="on_error",
+                control_name=control_name,
                 agent_invoked=True,
-                raw_messages=getattr(error, "messages", []),
+                raw_messages=raw_messages,
             )
             return
         finally:
@@ -238,28 +285,32 @@ class ExecutionCoordinator:
                 raw["structured_response"]
             )
             if "missing_input" in result.reason_codes:
+                error_code: ErrorCode = "missing_input"
+                control_name: ControlName = FAILURE_CONTROL_FIELDS[error_code]
                 self._record_failure(
                     node_id=node_id,
                     attempt=attempt,
                     started_at=started_at,
                     completed_at=datetime.now(timezone.utc),
-                    error_code="missing_input",
+                    error_code=error_code,
                     error_message=result.summary,
-                    control_name="on_missing_input",
+                    control_name=control_name,
                     agent_invoked=True,
                     raw_messages=raw_messages,
                 )
                 return
             validate_node_result(result, node)
         except (KeyError, TypeError, ValueError) as error:
+            error_code: ErrorCode = "invalid_output"
+            control_name: ControlName = FAILURE_CONTROL_FIELDS[error_code]
             self._record_failure(
                 node_id=node_id,
                 attempt=attempt,
                 started_at=started_at,
                 completed_at=datetime.now(timezone.utc),
-                error_code="invalid_output",
+                error_code=error_code,
                 error_message=str(error),
-                control_name="on_invalid_output",
+                control_name=control_name,
                 agent_invoked=True,
                 raw_messages=raw_messages,
             )
@@ -302,18 +353,24 @@ class ExecutionCoordinator:
         attempt: int,
         started_at: datetime,
         completed_at: datetime,
-        error_code: str,
+        error_code: ErrorCode,
         error_message: str,
-        control_name: str,
+        control_name: ControlName,
         agent_invoked: bool,
         raw_messages: list[Any] | None = None,
     ) -> None:
         node = self.workspace.graph.node(node_id)
-        action = node["control"][control_name]
-        attempts_remain = attempt < node["control"]["max_attempts"]
-        retry = action == "retry" and attempts_remain
-        if retry:
-            history_status = "failed"
+        control = node["control"]
+        action = control["control_action"][control_name]
+        attempts_remain = attempt < control["max_attempts"]
+        retryable = action == "retry" and attempts_remain
+        if action == "retry":
+            if attempts_remain:
+                history_status = "failed"
+            # An exhausted retry escalates for review instead of failing.
+            else:
+                history_status = "needs_review"
+                self.status = "needs_review"
         elif action == "block":
             history_status = "blocked"
             self.status = "blocked"
@@ -348,7 +405,7 @@ class ExecutionCoordinator:
                     "code": error_code,
                     "message": error_message or error_code,
                     "at": completed_at.isoformat(),
-                    "retryable": retry,
+                    "retryable": retryable,
                 }
             ],
         }
@@ -445,8 +502,12 @@ class ExecutionCoordinator:
         return self.current_node_id
 
     def _agent_record(self) -> dict[str, str]:
+        # TODO: reasoning_effort is hard-coded. Provider-native reasoning knobs
+        # differ (Bedrock reasoningConfig, SageMaker enable_thinking, Codex
+        # model_reasoning_effort). Surface a normalized value from ModelResolver
+        # / AgentModelConfig instead of this placeholder.
         return {
-            "model": self.node_executor.model_id,
+            "model": self.node_executor.current_model_id,
             "reasoning_effort": "unspecified",
         }
 
@@ -462,6 +523,7 @@ def create_coordinator(
     profile_key: str = "aws",
     hook_profile_key: str | None = None,
     additional_tools: Sequence[BaseTool] = (),
+    model_resolver: ModelResolver | None = None,
     tracking: TrackingSettings | None = None,
 ) -> ExecutionCoordinator:
     """Assemble a coordinator using caller-owned models and checkpointer.
@@ -478,6 +540,7 @@ def create_coordinator(
         profile_key=profile_key,
         checkpointer=checkpointer,
         additional_tool_list=list(additional_tools),
+        model_resolver=model_resolver,
     )
     hook = HookExecutor(
         workspace=workspace,

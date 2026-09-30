@@ -3,7 +3,7 @@
 import base64
 import mimetypes
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +35,7 @@ from executor.workspace import ExecutionWorkspace, SAFE_PATH_SEGMENT
 
 MAX_HOOK_ATTACHMENTS = 10
 MAX_HOOK_ATTACHMENT_BYTES = 20 * 1024 * 1024
-
+EXCLUDED_NODE_TOOLS = frozenset({"execute", "ls", "glob", "grep"})
 
 class HookError(RuntimeError):
     """Raised when a lifecycle hook cannot be loaded or executed safely."""
@@ -123,9 +123,7 @@ class Hook(ABC):
         *,
         resource_paths: Sequence[str] = (),
         include_request: bool = False,
-        tools: Sequence[
-            BaseTool | Callable[..., Any] | dict[str, Any]
-        ] = (),
+        tools: Sequence[BaseTool] = (),
         skills: Sequence[str] = (),
     ) -> HookResult:
         """Invoke one bounded Deep Agent for this hook attempt."""
@@ -142,6 +140,8 @@ class Hook(ABC):
             raise HookError("Hook agent instruction must be non-empty.")
         if isinstance(tools, (str, bytes)):
             raise HookError("tools must be a sequence of tool objects")
+        if any(not isinstance(tool, BaseTool) for tool in tools):
+            raise HookError("Hook tools must be BaseTool instances")
         if isinstance(skills, str):
             raise HookError("skills must be a sequence of skill names")
         if not isinstance(include_request, bool):
@@ -163,7 +163,8 @@ class Hook(ABC):
         register_harness_profile(
             self.profile_key,
             HarnessProfile(
-                excluded_tools=frozenset({"execute"}),
+                excluded_tools=EXCLUDED_NODE_TOOLS
+                | frozenset({"write_file", "edit_file"}),
                 general_purpose_subagent=GeneralPurposeSubagentProfile(
                     enabled=False
                 ),
@@ -229,7 +230,7 @@ class Hook(ABC):
             permissions=filesystem_permissions(
                 self.workspace,
                 skill_names=tuple(selected_skills),
-                allow_memory_write=False,
+                allow_memory_write=True,
             ),
             skills=agent_skills,
             # Force tool-calling structured output; Bedrock's native
@@ -238,25 +239,30 @@ class Hook(ABC):
             checkpointer=self.checkpointer,
         )
         self._agent_invoked = True
-        raw = agent.invoke(
-            {
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": content,
-                    }
-                ]
-            },
-            config={
-                "configurable": {
-                    "thread_id": (
-                        f"{self.workspace.execution_id}:{self.hook_id}:"
-                        f"{self.hook_attempt}"
-                    )
-                },
-                "callbacks": [self._usage_callback],
-            },
+        thread_id = (
+            f"{self.workspace.execution_id}:{self.hook_id}:{self.hook_attempt}"
         )
+        try:
+            raw = agent.invoke(
+                {
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": content,
+                        }
+                    ]
+                },
+                config={
+                    "configurable": {"thread_id": thread_id},
+                    "callbacks": [self._usage_callback],
+                },
+            )
+        except Exception:
+            # The exception itself rarely carries message history (e.g.
+            # GraphRecursionError does not), so recover it from the
+            # checkpointer's last persisted state for this attempt.
+            self._raw_messages = self._checkpointed_messages(thread_id)
+            raise
         if not isinstance(raw, Mapping):
             raise HookError("Hook agent response must be a mapping.")
 
@@ -269,6 +275,21 @@ class Hook(ABC):
             return HookResult.model_validate(raw["structured_response"])
         except (KeyError, TypeError, ValueError) as error:
             raise HookError(f"Invalid hook agent response: {error}") from error
+
+    def _checkpointed_messages(self, thread_id: str) -> list[Any]:
+        """Return the last checkpointed messages for one agent thread."""
+
+        if self.checkpointer is None:
+            return []
+        config = {"configurable": {"thread_id": thread_id}}
+        checkpoint_tuple = next(self.checkpointer.list(config, limit=1), None)
+        if checkpoint_tuple is None:
+            return []
+        return list(
+            checkpoint_tuple.checkpoint.get("channel_values", {}).get(
+                "messages", []
+            )
+        )
 
     def _resource_blocks(
         self,

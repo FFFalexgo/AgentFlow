@@ -1,120 +1,115 @@
-"""Tau2 source package; domain tools can be imported without its runtime."""
+"""
+Tau2: Conversational Agent Benchmark Framework
 
-# Integration: these convenience exports eagerly import runner, Environment,
-# agents, simulators, and optional voice dependencies. Keep them disabled for
-# direct domain-tool imports. The original exports are retained below as comments.
-# """
-# Tau2: Conversational Agent Benchmark Framework
-#
-# Main exports for easy access to key components.
-# """
-#
-# import warnings
-#
-# # Runner package: clean API for simulation execution
-# # - Layer 1: run_simulation (execute pre-built orchestrator)
-# # - Layer 2: build_* functions (construct instances from config/names)
-# # - Layer 3: run_domain, run_tasks, run_single_task (batch execution)
-# import tau2.runner as runner
-# from tau2.agent.base.llm_config import LLMConfigMixin
-# from tau2.agent.base_agent import FullDuplexAgent, HalfDuplexAgent
-# from tau2.agent.llm_agent import LLMAgent, LLMSoloAgent
-# from tau2.data_model.simulation import (
-#     BaseRunConfig,
-#     RunConfig,
-#     SimulationRun,
-#     TextRunConfig,
-#     VoiceRunConfig,
-# )
-# from tau2.data_model.tasks import Task
-# from tau2.environment.environment import Environment
-# from tau2.evaluator.evaluator import EvaluationType, evaluate_simulation
-# from tau2.orchestrator.modes import CommunicationMode
-# from tau2.orchestrator.orchestrator import Orchestrator
-#
-# # FullDuplexOrchestrator is imported lazily to avoid circular imports
-# # Use: from tau2.orchestrator.full_duplex_orchestrator import FullDuplexOrchestrator
-# from tau2.registry import Registry, registry
-# from tau2.run import run_domain
-# from tau2.user.user_simulator import UserSimulator
-# from tau2.user.user_simulator_base import FullDuplexUser, HalfDuplexUser
-# from tau2.utils.display import ConsoleDisplay, MarkdownDisplay
-#
-# # =============================================================================
-# # DEPRECATION ALIASES
-# # =============================================================================
-#
-#
-# def __getattr__(name: str):
-#     """Module-level __getattr__ for deprecation warnings and lazy voice imports."""
-#     deprecated_aliases = {
-#         "BaseAgent": ("HalfDuplexAgent", HalfDuplexAgent),
-#         "LocalAgent": ("HalfDuplexAgent", HalfDuplexAgent),
-#         "BaseStreamingAgent": ("FullDuplexAgent", FullDuplexAgent),
-#         "BaseUser": ("HalfDuplexUser", HalfDuplexUser),
-#         "BaseStreamingUser": ("FullDuplexUser", FullDuplexUser),
-#     }
-#
-#     if name in deprecated_aliases:
-#         new_name, new_class = deprecated_aliases[name]
-#         warnings.warn(
-#             f"{name} is deprecated, use {new_name} instead",
-#             DeprecationWarning,
-#             stacklevel=2,
-#         )
-#         return new_class
-#
-#     if name == "VoiceStreamingUserSimulator":
-#         from tau2.user.user_simulator_streaming import VoiceStreamingUserSimulator
-#
-#         return VoiceStreamingUserSimulator
-#
-#     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-#
-#
-# # Direct aliases for static analysis tools
-# BaseAgent = HalfDuplexAgent
-# LocalAgent = HalfDuplexAgent
-# BaseStreamingAgent = FullDuplexAgent
-# BaseUser = HalfDuplexUser
-# BaseStreamingUser = FullDuplexUser
-#
-#
-# __all__ = [
-#     # Core
-#     "Orchestrator",
-#     # "FullDuplexOrchestrator",  # Import from tau2.orchestrator.full_duplex_orchestrator
-#     "LLMAgent",
-#     "LLMSoloAgent",
-#     "LLMConfigMixin",
-#     "UserSimulator",
-#     "HalfDuplexAgent",
-#     "FullDuplexAgent",
-#     "HalfDuplexUser",
-#     "FullDuplexUser",
-#     "Environment",
-#     "Registry",
-#     "registry",
-#     "SimulationRun",
-#     "Task",
-#     "evaluate_simulation",
-#     "EvaluationType",
-#     "BaseRunConfig",
-#     "TextRunConfig",
-#     "VoiceRunConfig",
-#     "RunConfig",
-#     "run_domain",
-#     "runner",
-#     # Streaming
-#     "CommunicationMode",
-#     "VoiceStreamingUserSimulator",
-#     # Utils
-#     "ConsoleDisplay",
-#     "MarkdownDisplay",
-#     # Deprecated aliases (kept for backward compatibility)
-#     "BaseAgent",
-#     "LocalAgent",
-#     "BaseStreamingAgent",
-#     "BaseUser",
-#     "BaseStreamingUser",
-# ]
+Main exports for easy access to key components.
+"""
+
+import importlib
+import warnings
+
+# Top-level exports are imported lazily so that importing tau2 submodules
+# (e.g. tau2.domains.*) does not eagerly pull in the runner/voice/LLM runtime.
+# Each entry maps an exported name to (module_path, attribute_or_None).
+_LAZY_EXPORTS: dict[str, tuple[str, str | None]] = {
+    "runner": ("tau2.runner", None),
+    "LLMConfigMixin": ("tau2.agent.base.llm_config", "LLMConfigMixin"),
+    "FullDuplexAgent": ("tau2.agent.base_agent", "FullDuplexAgent"),
+    "HalfDuplexAgent": ("tau2.agent.base_agent", "HalfDuplexAgent"),
+    "LLMAgent": ("tau2.agent.llm_agent", "LLMAgent"),
+    "LLMSoloAgent": ("tau2.agent.llm_agent", "LLMSoloAgent"),
+    "BaseRunConfig": ("tau2.data_model.simulation", "BaseRunConfig"),
+    "RunConfig": ("tau2.data_model.simulation", "RunConfig"),
+    "SimulationRun": ("tau2.data_model.simulation", "SimulationRun"),
+    "TextRunConfig": ("tau2.data_model.simulation", "TextRunConfig"),
+    "VoiceRunConfig": ("tau2.data_model.simulation", "VoiceRunConfig"),
+    "Task": ("tau2.data_model.tasks", "Task"),
+    "Environment": ("tau2.environment.environment", "Environment"),
+    "EvaluationType": ("tau2.evaluator.evaluator", "EvaluationType"),
+    "evaluate_simulation": ("tau2.evaluator.evaluator", "evaluate_simulation"),
+    "CommunicationMode": ("tau2.orchestrator.modes", "CommunicationMode"),
+    "Orchestrator": ("tau2.orchestrator.orchestrator", "Orchestrator"),
+    "Registry": ("tau2.registry", "Registry"),
+    "registry": ("tau2.registry", "registry"),
+    "run_domain": ("tau2.run", "run_domain"),
+    "UserSimulator": ("tau2.user.user_simulator", "UserSimulator"),
+    "FullDuplexUser": ("tau2.user.user_simulator_base", "FullDuplexUser"),
+    "HalfDuplexUser": ("tau2.user.user_simulator_base", "HalfDuplexUser"),
+    "ConsoleDisplay": ("tau2.utils.display", "ConsoleDisplay"),
+    "MarkdownDisplay": ("tau2.utils.display", "MarkdownDisplay"),
+    "VoiceStreamingUserSimulator": (
+        "tau2.user.user_simulator_streaming",
+        "VoiceStreamingUserSimulator",
+    ),
+}
+
+# Deprecated aliases map to a canonical lazy export name.
+_DEPRECATED_ALIASES: dict[str, str] = {
+    "BaseAgent": "HalfDuplexAgent",
+    "LocalAgent": "HalfDuplexAgent",
+    "BaseStreamingAgent": "FullDuplexAgent",
+    "BaseUser": "HalfDuplexUser",
+    "BaseStreamingUser": "FullDuplexUser",
+}
+
+# =============================================================================
+# DEPRECATION ALIASES
+# =============================================================================
+
+
+def __getattr__(name: str):
+    """Module-level __getattr__ for lazy exports and deprecation warnings."""
+    if name in _DEPRECATED_ALIASES:
+        target = _DEPRECATED_ALIASES[name]
+        warnings.warn(
+            f"{name} is deprecated, use {target} instead",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        name = target
+
+    if name in _LAZY_EXPORTS:
+        module_path, attr = _LAZY_EXPORTS[name]
+        module = importlib.import_module(module_path)
+        return module if attr is None else getattr(module, attr)
+
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+__all__ = [
+    # Core
+    "Orchestrator",
+    # "FullDuplexOrchestrator",  # Import from tau2.orchestrator.full_duplex_orchestrator
+    "LLMAgent",
+    "LLMSoloAgent",
+    "LLMConfigMixin",
+    "UserSimulator",
+    "HalfDuplexAgent",
+    "FullDuplexAgent",
+    "HalfDuplexUser",
+    "FullDuplexUser",
+    "Environment",
+    "Registry",
+    "registry",
+    "SimulationRun",
+    "Task",
+    "evaluate_simulation",
+    "EvaluationType",
+    "BaseRunConfig",
+    "TextRunConfig",
+    "VoiceRunConfig",
+    "RunConfig",
+    "run_domain",
+    "runner",
+    # Streaming
+    "CommunicationMode",
+    "VoiceStreamingUserSimulator",
+    # Utils
+    "ConsoleDisplay",
+    "MarkdownDisplay",
+    # Deprecated aliases (kept for backward compatibility)
+    "BaseAgent",
+    "LocalAgent",
+    "BaseStreamingAgent",
+    "BaseUser",
+    "BaseStreamingUser",
+]

@@ -1,6 +1,5 @@
 """Reusable node-agent runtime shared across executor types."""
 
-import importlib.util
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -9,17 +8,22 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
+from aws_service import ModelResolver, harness_profile_key
 from executor.agent import AGENT_BUILDERS, DEFAULT_EXECUTOR_TYPE, ExecutorType
 from executor.node import NodeExecutionSpec
 from executor.prompt import assemble_node_instruction
 from executor.request import request_document_tools
+from executor.tool import ToolLoadError, load_tool
 from executor.usage import Usage, UsageCallback
 from executor.workspace import ExecutionWorkspace
 
-NODE_RECURSION_LIMIT = 80
+NODE_RECURSION_LIMIT = 50
 
 MAX_DOCUMENT_READS_PER_NODE = 1
 MAX_DOCUMENT_READS_PER_SESSION = 10
+
+# Model profile key used for nodes that do not set their own model_profile.
+DEFAULT_MODEL_PROFILE = "executor"
 
 
 class AgentConfigurationError(ValueError):
@@ -35,23 +39,11 @@ def load_node_tools(
     tools: list[BaseTool] = []
     for reference in references:
         path_text, _, symbol = reference.rpartition(":")
-        path = snapshot_root / Path(*path_text.split("/"))
-        if not path.is_file():
-            raise AgentConfigurationError(
-                f"Tool source does not exist in the audit snapshot: {path_text}"
-            )
-        module_name = f"_executor_tool_{symbol}"
-        spec = importlib.util.spec_from_file_location(module_name, path)
-        if spec is None or spec.loader is None:
-            raise AgentConfigurationError(f"Cannot load tool module: {path}")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        candidate = getattr(module, symbol, None)
-        if not isinstance(candidate, BaseTool):
-            raise AgentConfigurationError(
-                f"Tool reference must name a BaseTool instance: {reference}"
-            )
-        tools.append(candidate)
+        load_reference = f"{snapshot_root / path_text}:{symbol}"
+        try:
+            tools.append(load_tool(load_reference))
+        except ToolLoadError as error:
+            raise AgentConfigurationError(str(error)) from error
     return tools
 
 
@@ -68,11 +60,9 @@ class NodeExecutor:
         checkpointer: BaseCheckpointSaver[Any],
         additional_tool_list: list[BaseTool] = [],
         default_executor_agent_type: ExecutorType = DEFAULT_EXECUTOR_TYPE,
+        model_resolver: ModelResolver | None = None,
         recursion_limit: int = NODE_RECURSION_LIMIT,
     ) -> None:
-        """Configure a positive LangGraph step limit applied afresh to each node attempt."""
-        if isinstance(recursion_limit, bool) or not isinstance(recursion_limit, int) or recursion_limit < 1:
-            raise AgentConfigurationError("recursion_limit must be a positive integer.")
         if not isinstance(model, BaseChatModel):
             raise AgentConfigurationError(
                 "model must be a BaseChatModel."
@@ -85,6 +75,8 @@ class NodeExecutor:
             raise AgentConfigurationError(
                 f"default_executor_agent_type must be one of {tuple(AGENT_BUILDERS)}."
             )
+        if isinstance(recursion_limit, bool) or not isinstance(recursion_limit, int) or recursion_limit < 1:
+            raise AgentConfigurationError("recursion_limit must be a positive integer.")
 
         self.workspace = workspace
         self.model = model
@@ -93,6 +85,8 @@ class NodeExecutor:
         self.checkpointer = checkpointer
         self.additional_tool_list = additional_tool_list
         self.default_executor_agent_type = default_executor_agent_type
+        self.model_resolver = model_resolver
+        self._current_model_id = self.model_id
         self.recursion_limit = recursion_limit
         self.executor_prompt = workspace.executor_prompt_path.read_text(
             encoding="utf-8"
@@ -114,6 +108,35 @@ class NodeExecutor:
             return None
         return self._usage_callback.snapshot()
 
+    @property
+    def current_model_id(self) -> str:
+        """Return the model identifier used by the current or latest attempt."""
+
+        return self._current_model_id
+
+    def _resolve_model(
+        self, node: NodeExecutionSpec
+    ) -> tuple[BaseChatModel, str, str]:
+        """Select the model and matching harness profile key for one node.
+
+        Using the resolver when configured. The harness profile key is
+        derived from the resolved model's own provider so a node's
+        `HarnessProfile` registration always matches whichever model (Bedrock
+        or SageMaker) actually ran the node.
+        """
+
+        if self.model_resolver is not None:
+            model, model_id = self.model_resolver.resolve(
+                node.model_profile or DEFAULT_MODEL_PROFILE
+            )
+            return model, model_id, harness_profile_key(model)
+        if node.model_profile is not None:
+            raise AgentConfigurationError(
+                f"Node {node.node_id!r} sets model_profile {node.model_profile!r} "
+                "but no model_resolver is configured."
+            )
+        return self.model, self.model_id, self.profile_key
+
     def run_attempt(
         self,
         *,
@@ -131,6 +154,7 @@ class NodeExecutor:
                 f"Node {node.node_id!r} has unsupported agent_type "
                 f"{agent_type!r}; must be one of {tuple(AGENT_BUILDERS)}."
             )
+        model, self._current_model_id, node_profile_key = self._resolve_model(node)
         self.workspace.require_request_documents()
         resource_documents = self.workspace.resource_documents()
         all_documents = (*self.workspace.request_documents, *resource_documents)
@@ -152,12 +176,12 @@ class NodeExecutor:
         )
         self._usage_callback = UsageCallback()
         node_tools = load_node_tools(
-            self.workspace.audit_directory, node.tool_references
+            self.workspace.source_root, node.tool_references
         )
         agent = AGENT_BUILDERS[agent_type](
             workspace=self.workspace,
-            model=self.model,
-            profile_key=self.profile_key,
+            model=model,
+            profile_key=node_profile_key,
             checkpointer=self.checkpointer,
             builder_state=self.builder_state.setdefault(agent_type, {}),
             node=node,
@@ -194,3 +218,27 @@ class NodeExecutor:
             }
         }
         return next(self.checkpointer.list(config, limit=1), None) is not None
+
+    def latest_attempt_messages(self, node_id: str, attempt: int) -> list[Any]:
+        """Return the last checkpointed messages for one node attempt.
+
+        Recovers in-progress message history from the checkpointer (e.g.
+        after a raised exception such as a recursion-limit failure, where
+        the agent invocation never returns its own message history).
+        """
+
+        config = {
+            "configurable": {
+                "thread_id": (
+                    f"{self.workspace.execution_id}:{node_id}:{attempt}"
+                )
+            }
+        }
+        checkpoint_tuple = next(self.checkpointer.list(config, limit=1), None)
+        if checkpoint_tuple is None:
+            return []
+        return list(
+            checkpoint_tuple.checkpoint.get("channel_values", {}).get(
+                "messages", []
+            )
+        )

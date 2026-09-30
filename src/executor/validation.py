@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Iterator, Mapping
 from jsonschema import Draft202012Validator, FormatChecker
 
 from executor.hook_utils import format_hook_id
+from executor.tool import ToolLoadError, load_tool
 
 if TYPE_CHECKING:
     from executor.node import NodeResult
@@ -89,49 +90,87 @@ def validate_resources_directory(candidate: Path) -> Path | None:
     return candidate
 
 
-def validate_hook_sources(
+def validate_graph_hook_sources(
     package_root: Path,
     overlay: dict[str, Any],
 ) -> None:
+    """Validate the source paths and classes of graph-level hooks.
+
+    Checks that each hook's source file exists within the package and
+    that it names a concrete `GraphHook` subclass, against the live
+    package root at load time.
+    """
+
+    from executor.hook import GraphHook, HookError
+    from executor.hook_executor import load_hook_class
+
     for phase, slot in overlay.get("hooks", {}).items():
         hook_id = format_hook_id(phase, None)
-        _validate_source_reference(
-            package_root, f"hook {hook_id!r}", slot["hook_class"]
-        )
+        label = f"hook {hook_id!r}"
+        class_reference = slot["hook_class"]
+        _validate_source_path(package_root, label, class_reference.rpartition(":")[0])
+        try:
+            load_hook_class(package_root, class_reference, expected_base=GraphHook)
+        except HookError as error:
+            raise ValueError(f"Overlay {label} is invalid: {error}") from error
+
+
+def validate_node_hook_sources(
+    package_root: Path,
+    overlay: dict[str, Any],
+) -> None:
+    """Validate the source paths and classes of node-level hooks.
+
+    Checks that each hook's source file exists within the package and
+    that it names a concrete `NodeHook` subclass, against the live
+    package root at load time.
+    """
+
+    from executor.hook import HookError, NodeHook
+    from executor.hook_executor import load_hook_class
+
     for node_id, overlay_node in overlay.get("nodes", {}).items():
         for phase, slot in overlay_node.get("hooks", {}).items():
             hook_id = format_hook_id(phase, node_id)
-            _validate_source_reference(
-                package_root,
-                f"hook {hook_id!r}",
-                slot["hook_class"],
-            )
+            label = f"hook {hook_id!r}"
+            class_reference = slot["hook_class"]
+            _validate_source_path(package_root, label, class_reference.rpartition(":")[0])
+            try:
+                load_hook_class(package_root, class_reference, expected_base=NodeHook)
+            except HookError as error:
+                raise ValueError(f"Overlay {label} is invalid: {error}") from error
 
 
 def validate_tool_sources(
     package_root: Path,
     overlay: dict[str, Any],
 ) -> None:
-    """Validate package-local tool source paths without importing their code."""
+    """Validate tool paths and load each referenced symbol as a BaseTool."""
 
     for node_id, overlay_node in overlay.get("nodes", {}).items():
         for reference in overlay_node.get("tools", []):
-            _validate_source_reference(
-                package_root,
-                f"tool for node {node_id!r}",
-                reference,
+            label = f"tool for node {node_id!r}"
+            path_text, _, symbol = reference.rpartition(":")
+            _validate_source_path(
+                package_root, label, path_text
             )
+            source_path = package_root / Path(
+                *validate_relative_path(path_text).parts
+            )
+            try:
+                load_tool(f"{source_path}:{symbol}")
+            except ToolLoadError as error:
+                raise ValueError(f"Overlay {label} is invalid: {error}") from error
 
 
-def _validate_source_reference(
+def _validate_source_path(
     package_root: Path,
     label: str,
-    reference: str,
+    path_text: str,
 ) -> None:
     """Reject unsafe, missing, or symlinked overlay Python source files."""
 
     resolved_root = package_root.resolve()
-    path_text = reference.rpartition(":")[0]
     try:
         relative_path = validate_relative_path(path_text)
     except ValueError as error:

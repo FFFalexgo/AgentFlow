@@ -4,16 +4,14 @@ and modified to fit the needs of the project.
 """
 
 import inspect
-import logging
 from abc import ABC, abstractmethod
 from inspect import Signature
 from typing import Any, Callable, Dict, List, Optional
 
+from docstring_parser import parse
+from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, create_model, field_serializer
 from typing_extensions import override
-
-# Integration: keep logging local; the caller configures handlers.
-logger = logging.getLogger(__name__)
 
 
 class BaseTool(BaseModel, ABC):
@@ -85,9 +83,6 @@ class Tool(BaseTool):
         cls, sig: Signature, docstring: Optional[str], predefined: Dict[str, Any]
     ) -> Dict[str, Any]:
         """Parse data from the signature and docstring of a function."""
-        # Integration uses LangChain schemas, not this optional upstream wrapper.
-        from docstring_parser import parse
-
         doc = parse(docstring or "")
         data: Dict[str, Any] = {
             "short_desc": doc.short_description or "",

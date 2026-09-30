@@ -762,8 +762,7 @@ class TelecomUserTools(ToolKitBase):
         if self.device.vpn_connected:
             return None
         self.device.vpn_connected = True
-        # Integration: each case owns its VPN state, including mutable defaults.
-        self.device.vpn_details = self.default_vpn_details.model_copy(deep=True)
+        self.device.vpn_details = self.default_vpn_details
         return True
 
     @is_tool(ToolType.WRITE)

@@ -1,22 +1,18 @@
 import hashlib
 import importlib.metadata
 import json
-import logging
 import os
 import subprocess
 from datetime import datetime
 from pathlib import Path
 
-# Integration: dictionary diffs are optional; import DeepDiff only when requested.
-# from deepdiff import DeepDiff
-# Integration: model/provider configuration belongs to the caller.
-# from dotenv import load_dotenv
-# Integration: these calls only need standard-library logging.
-logger = logging.getLogger(__name__)
+from deepdiff import DeepDiff
+from dotenv import load_dotenv
+from loguru import logger
 
-# res = load_dotenv()
-# if not res:
-#     logger.warning("No .env file found")
+res = load_dotenv()
+if not res:
+    logger.warning("No .env file found")
 
 # Try to get data directory from environment variable first
 DATA_DIR_ENV = os.getenv("TAU2_DATA_DIR")
@@ -53,8 +49,6 @@ def show_dict_diff(dict1: dict, dict2: dict) -> str:
     """
     Show the difference between two dictionaries.
     """
-    from deepdiff import DeepDiff
-
     diff = DeepDiff(dict1, dict2)
     return diff
 

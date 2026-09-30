@@ -13,7 +13,7 @@ Each target node in the authoring plan carries authoring fields (`node_id`, `seg
 - `policy_refs` — at least one `{ source_id, segment_id }`, both resolving to declared entries.
 - `knowledge_refs` — empty unless approved, resolvable references are supplied.
 - `skills` — empty unless approved, resolvable bindings are supplied.
-- `control` — the node control object (default `on_missing_input: needs_review`, `on_invalid_output: retry`, `on_error: needs_review`, `max_attempts: 2`).
+- `control` — the node control object: `control_action` holding `on_broken_workspace`, `on_missing_input`, `on_invalid_output`, and `on_error`, plus `max_attempts` beside it. Each key allows only its own actions: `on_broken_workspace` accepts `needs_review` or `fail`; `on_missing_input` accepts `retry`, `block`, `needs_review`, or `fail`; `on_invalid_output` and `on_error` accept `retry`, `needs_review`, or `fail`. Use the profile in the prepare context's `defaults.control` unless the segment justifies otherwise.
 - `next` for Observe/Process, or `branches` for Decide (see `04`).
 
 ## Result requirements by category

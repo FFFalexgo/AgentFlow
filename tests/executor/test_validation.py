@@ -157,27 +157,44 @@ def test_decide_node_rejects_linear_routing(graph: dict) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("field", "value", "code"),
-    [
-        ("on_missing_input", "retry", "schema_enum"),
-        ("on_missing_input", "skip", "schema_enum"),
-        ("on_invalid_output", "skip", "schema_enum"),
-        ("on_error", "block", "schema_enum"),
-        ("max_attempts", 0, "schema_minimum"),
-    ],
-)
-def test_invalid_controls_have_stable_codes_and_paths(
-    graph: dict,
-    field: str,
-    value: object,
-    code: str,
-) -> None:
-    graph["nodes"]["extract_fields"]["control"][field] = value
+def test_invalid_max_attempts_has_a_stable_code_and_path(graph: dict) -> None:
+    graph["nodes"]["extract_fields"]["control"]["max_attempts"] = 0
     with pytest.raises(GraphValidationError) as raised:
         validate_graph(graph)
     assert any(
-        issue.code == code
-        and issue.path == f"$.nodes.extract_fields.control.{field}"
+        issue.code == "schema_minimum"
+        and issue.path == "$.nodes.extract_fields.control.max_attempts"
         for issue in raised.value.issues
     )
+
+
+# Each failure kind allows only the actions that are meaningful for it, because
+# an authoring agent, not a script, chooses these values.
+CONTROL_ACTIONS = {
+    "on_broken_workspace": {"needs_review", "fail"},
+    "on_missing_input": {"retry", "block", "needs_review", "fail"},
+    "on_invalid_output": {"retry", "needs_review", "fail"},
+    "on_error": {"retry", "needs_review", "fail"},
+}
+
+
+@pytest.mark.parametrize("field", sorted(CONTROL_ACTIONS))
+def test_control_action_accepts_exactly_its_declared_actions(
+    graph: dict,
+    field: str,
+) -> None:
+    actions = graph["nodes"]["extract_fields"]["control"]["control_action"]
+    allowed = CONTROL_ACTIONS[field]
+    for value in allowed:
+        actions[field] = value
+        validate_graph(graph)
+    for value in {"retry", "block", "needs_review", "fail"} - allowed:
+        actions[field] = value
+        with pytest.raises(GraphValidationError) as raised:
+            validate_graph(graph)
+        assert any(
+            issue.code == "schema_enum"
+            and issue.path
+            == f"$.nodes.extract_fields.control.control_action.{field}"
+            for issue in raised.value.issues
+        )

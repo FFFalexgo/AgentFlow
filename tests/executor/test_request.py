@@ -135,7 +135,7 @@ def test_reads_are_uncapped_by_default() -> None:
         result = read_document.invoke({"relative_path": "files/paystub.png"})
         assert isinstance(result, list) and result[0]["type"] == "image"
     with pytest.raises(ValueError, match="requires text or documents"):
-        RunRequest(" ", (), False)
+        RunRequest(" ", ())
     document = RequestDocument(
         name="case.txt",
         media_type="text/plain",
@@ -145,7 +145,6 @@ def test_reads_are_uncapped_by_default() -> None:
         RunRequest(
             "Review",
             (document, document),
-            False,
         )
     with pytest.raises(ValueError, match="Unsafe"):
         RequestDocument(
@@ -199,10 +198,9 @@ def test_request_metadata_never_contains_bytes_or_absolute_paths(
                 value=path,
             ),
         ),
-        True,
     )
 
-    metadata = request.metadata()
+    metadata = request.metadata(retained=True)
     assert metadata["text"] == "Review."
     assert metadata["documents"][0]["path"] == "files/private.txt"
     assert str(path.resolve()) not in json.dumps(metadata)

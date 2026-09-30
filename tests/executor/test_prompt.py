@@ -81,6 +81,7 @@ def test_process_instruction_snapshot() -> None:
     )
 
 
+
 def test_decide_instruction_snapshot_with_guidance() -> None:
     # The fixture graph has no decide-category node, so build one directly.
     node = {
@@ -228,3 +229,30 @@ def test_instruction_preserves_graph_owned_text_and_hides_routes() -> None:
     assert node["prompt"] in assembled
     assert node["result_requirement"] in assembled
     assert "next_check" not in assembled
+
+
+def test_prompt_injects_output_schema() -> None:
+    text = assemble_node_instruction(
+        node_id="check_total",
+        attempt=1,
+        node=PROCESS_NODE,
+        graph_guidance="",
+        node_guidance="",
+        output_schema={
+            "type": "object",
+            "properties": {"valid": {"type": "boolean"}},
+        },
+    )
+    assert "## Required output schema" in text
+    assert "structured_result" in text
+
+
+def test_prompt_omits_output_schema_when_absent() -> None:
+    text = assemble_node_instruction(
+        node_id="check_total",
+        attempt=1,
+        node=PROCESS_NODE,
+        graph_guidance="",
+        node_guidance="",
+    )
+    assert "Required output schema" not in text

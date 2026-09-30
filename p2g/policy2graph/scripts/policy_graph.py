@@ -22,9 +22,12 @@ DEFAULT_POLICY_VERSION = "unversioned"
 BUNDLED_POLICY_URI = "policy.md"
 AUTHORING_PLAN_SCHEMA_PATH = Path(__file__).resolve().parents[1] / "references" / "authoring-plan.schema.json"
 DEFAULT_CONTROL = {
-    "on_missing_input": "needs_review",
-    "on_invalid_output": "retry",
-    "on_error": "needs_review",
+    "control_action": {
+        "on_broken_workspace": "fail",
+        "on_missing_input": "retry",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+    },
     "max_attempts": 2,
 }
 

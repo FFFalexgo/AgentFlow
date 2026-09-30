@@ -51,4 +51,4 @@ def load_tracking_settings(
     return TrackingSettings(
         usage=tracking.get("usage", True),
         trajectory=tracking.get("trajectory", True),
-    )
+    )

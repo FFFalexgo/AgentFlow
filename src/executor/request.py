@@ -101,7 +101,6 @@ class RunRequest:
 
     text: str
     documents: tuple[RequestDocument, ...]
-    retain_documents: bool
 
     def __post_init__(self) -> None:
         text = self.text.strip()
@@ -114,14 +113,14 @@ class RunRequest:
         if len(names) != len(set(names)):
             raise NonRecoverableException("Request document names must be unique")
 
-    def metadata(self) -> dict[str, Any]:
+    def metadata(self, *, retained: bool = False) -> dict[str, Any]:
         """Return the sanitized durable request record."""
 
         return {
             "text": self.text,
-            "retain_documents": self.retain_documents,
+            "retain_documents": retained,
             "documents": [
-                document.metadata(retained=self.retain_documents)
+                document.metadata(retained=retained)
                 for document in self.documents
             ],
         }

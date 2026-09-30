@@ -66,7 +66,11 @@ adapted graph node originates. Each segment contains:
 | `title` | Reader-facing segment title |
 | `node_ids` | Nodes assigned to the segment |
 
-Each graph node belongs to the segment containing its source content. A node must not be assigned to a different segment merely because its operation appears related. A node combining content from different source segments requires review instead of choosing a segment silently.
+For an adapted graph, the adapter assigns a target node to the segment
+containing its mapped legacy SOPStruct node. A target node must not be assigned
+to a different segment merely because its operation appears related. If one
+target node maps legacy nodes from different segments, adaptation requires
+review instead of choosing a segment silently.
 
 Segments are source-provenance metadata. They do not create edges,
 dependencies, entry points, or execution order. A segment may have an empty
@@ -203,14 +207,31 @@ If the executor later exposes a read-only history tool, its availability and usa
 
 ## `control`
 
-`control` governs operational execution behavior:
+`control` governs operational execution behavior. It holds exactly two members: `control_action`, which names one action per failure kind, and `max_attempts`:
 
-| Key | Allowed behavior |
-| --- | --- |
-| `on_missing_input` | `block`, `needs_review`, or `fail`; applies when required information cannot be obtained from memory, tools, or a human |
-| `on_invalid_output` | `retry`, `needs_review`, or `fail`; applies when the semantic result or resulting memory is invalid |
-| `on_error` | `retry`, `needs_review`, or `fail` |
-| `max_attempts` | Maximum attempts for the same node activation, including the first attempt |
+```json
+"control": {
+  "control_action": {
+      "on_broken_workspace": "fail",
+      "on_missing_input": "retry",
+      "on_invalid_output": "retry",
+      "on_error": "needs_review"
+  },
+  "max_attempts": 2
+}
+```
+
+Each key allows only the actions that are meaningful for its failure kind:
+
+| Key | Allowed actions | Applies when |
+| --- | --- | --- |
+| `control_action.on_broken_workspace` | `needs_review`, `fail` | The node specification or a selected skill cannot be prepared |
+| `control_action.on_missing_input` | `retry`, `block`, `needs_review`, `fail` | Required information cannot be obtained from memory, tools, or a human |
+| `control_action.on_invalid_output` | `retry`, `needs_review`, `fail` | The semantic result or resulting memory is invalid |
+| `control_action.on_error` | `retry`, `needs_review`, `fail` | The agent invocation failed, or resume found an unfinished checkpoint |
+| `max_attempts` | Integer at least 1 | Maximum attempts for the same node activation, including the first attempt |
+
+`retry` repeats the node while attempts remain and escalates to `needs_review` once they are exhausted. The other actions are terminal on the first failure. `on_broken_workspace` excludes `retry` because preparation reads only the graph and workspace, and excludes `block` because waiting cannot repair a broken package.
 
 Operational failure does not select a business outcome route. A failed Decide attempt has no valid outcome; `control` determines whether the runtime retries, requests review, or fails.
 

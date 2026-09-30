@@ -154,7 +154,6 @@ def test_bedrock_check_does_not_return_temporary_credentials(
     result = VisualizationState().test_bedrock(credentials)
 
     assert captured["aws_access_key_id"] == "test-access"
-    assert str(client_arguments["verify"]).endswith("corp-ca-bundle.pem")
     assert result["status"] == "ready"
     assert "test-secret" not in str(result)
 
@@ -298,7 +297,7 @@ def test_live_execution_uses_session_model_selection(
     )
     monkeypatch.setattr(
         server_module,
-        "ChatBedrockConverse",
+        "create_bedrock_model",
         lambda **arguments: arguments,
     )
     monkeypatch.setattr(

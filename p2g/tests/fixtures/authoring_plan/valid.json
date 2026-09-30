@@ -1,0 +1,90 @@
+{
+  "plan_metadata": {
+    "policy_id": "sample_policy",
+    "graph_id": "sample_policy",
+    "graph_version": "1.0.0",
+    "generated_at": "2026-08-05T00:00:00Z",
+    "model": "test-model",
+    "reasoning_effort": "medium"
+  },
+  "policy_sources": {
+    "policy": { "title": "Sample Policy", "version": "1.0", "uri": "policy.md" }
+  },
+  "segments": [
+    {
+      "segment_id": "segment_1",
+      "title": "Eligibility",
+      "locator": { "start": "## Eligibility", "end": "## End" },
+      "text": "Verify the document is present. The eligibility threshold is 50."
+    }
+  ],
+  "source_items": [
+    { "source_item_id": "item_1", "segment_id": "segment_1", "text": "Verify the document is present.", "disposition": "node" },
+    { "source_item_id": "item_2", "segment_id": "segment_1", "text": "The eligibility threshold is 50.", "disposition": "memory" },
+    { "source_item_id": "item_3", "segment_id": "segment_1", "text": "Applicants meeting the threshold pass; otherwise reject.", "disposition": "node" },
+    { "source_item_id": "item_4", "segment_id": "segment_1", "text": "Background context about eligibility.", "disposition": "descriptive" }
+  ],
+  "target_nodes": [
+    {
+      "node_id": "check_document",
+      "segment_id": "segment_1",
+      "source_item_ids": ["item_1"],
+      "title": "Check document present",
+      "category": "observe",
+      "prompt": "Confirm the case document is present and readable, and record what was observed.",
+      "result_requirement": "A summary of whether the document is present, with at least one evidence reference.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_1" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "needs_review",
+            "on_invalid_output": "retry",
+            "on_error": "needs_review"
+        },
+        "max_attempts": 2
+      },
+      "next": ["decide_eligibility"]
+    },
+    {
+      "node_id": "decide_eligibility",
+      "segment_id": "segment_1",
+      "source_item_ids": ["item_3"],
+      "title": "Decide eligibility",
+      "category": "decide",
+      "prompt": "Apply the eligibility threshold from memory and select the outcome.",
+      "result_requirement": "An outcome with a summary and at least one evidence reference grounding the decision.",
+      "policy_refs": [{ "source_id": "policy", "segment_id": "segment_1" }],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "needs_review",
+            "on_invalid_output": "retry",
+            "on_error": "needs_review"
+        },
+        "max_attempts": 2
+      },
+      "branches": {
+        "pass": { "description": "Meets the eligibility threshold.", "next": [] },
+        "reject": { "description": "Fails the eligibility threshold.", "next": [] }
+      }
+    }
+  ],
+  "entry_nodes": ["check_document"],
+  "memory_variables": [
+    {
+      "name": "eligibility_threshold",
+      "definition": "Minimum score required for eligibility.",
+      "scope": "Execution",
+      "kind": "static",
+      "value": "50",
+      "consuming_node_ids": ["decide_eligibility"]
+    }
+  ],
+  "topology_transformations": [],
+  "warnings": [],
+  "review_status": "generated"
+}
