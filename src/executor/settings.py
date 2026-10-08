@@ -3,9 +3,19 @@
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_AGENT_CONFIG = PROJECT_ROOT / "config" / "agents.toml"
+DEFAULT_WORKSPACE_STORE_ROOT = PROJECT_ROOT / "runtime"
+DEFAULT_SKILLS_PATH = "/skills"
+NODE_RECURSION_LIMIT = 50
+
+# Tools deepagents' harness profile excludes for every node and hook agent.
+EXCLUDED_HARNESS_TOOLS = frozenset({"execute", "ls", "glob", "grep"})
+
+ExecutorType = Literal["no_llm", "deepagent", "reactagent"]
+DEFAULT_EXECUTOR_TYPE: ExecutorType = "deepagent"
 
 
 class ExecutorConfigurationError(ValueError):

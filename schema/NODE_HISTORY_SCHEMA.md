@@ -59,7 +59,7 @@ The graph identity and hash allow every history entry to be checked against the 
 
 ## Lifecycle hook entries
 
-`hook_entries` stores node-like attempts for the four hook phases `pre_run`, `post_run`, `pre_node`, and `post_node`. Each entry records `phase`, `node_id`, `node_attempt`, the configured `hook_class`, attempt number, status, timestamps, a `HookResult` or null, optional agent and usage records, errors, and a `trajectory` containing the full LLM conversation trace.
+`hook_entries` stores node-like attempts for the four hook phases `pre_run`, `post_run`, `pre_node`, and `post_node`. Each entry records `phase`, `node_id`, `node_attempt`, the configured `hook_class`, attempt number, status, timestamps, a `HookResult` or null, optional agent and usage records, errors, and a `trajectory` containing the full LLM conversation trace. A `HookResult` carries the same optional `memory` delta a node result does, so a hook cannot replace the memory document or drop a predefined variable.
 
 `node_id` names the target graph node for `pre_node` and `post_node` entries and is null for graph hooks. `node_attempt` binds a `post_node` entry to the completed node attempt it reviewed and is null for graph hooks and `pre_node` entries.
 
@@ -220,8 +220,11 @@ The common result fields are:
 | `outcome` | Decide-only branch key selected by the agent |
 | `evidence_refs` | Evidence supporting the result |
 | `reason_codes` | Optional normalized explanation codes |
+| `memory` | Optional execution-memory delta the executor applied, or null when memory was left unchanged |
 
 Result fields are bounded as part of the persistence contract: `summary` is at most 10,000 characters, `outcome` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
+
+`memory` carries only the changes this attempt requested, never a copy of the complete memory file. It holds `predefined_values` for existing predefined variables, `working_variables` for new or updated working variables, each with a `definition` of at most 500 characters, an optional `scope` of at most 200 characters, and a `scope_kind` of `Execution`, `Document`, or `Subject`, and `append_notes` for free-form prose that is added to the existing notes rather than replacing them. Variable names use the identifier format `^[a-z][a-z0-9_]*$`. The executor validates and persists the delta against the fixed memory schema, so recording a value costs no additional model call; a rejected delta fails the attempt as `invalid_output`.
 
 Completed category requirements are:
 

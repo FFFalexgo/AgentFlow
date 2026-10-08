@@ -8,8 +8,8 @@ from langchain_core.language_models.fake_chat_models import (
 )
 
 import executor.cli as cli_module
-from aws_service.settings import AWSSettings
-from executor.node_executor import NodeExecutor
+from provider.aws_service.settings import AWSSettings
+from executor.node import NodeExecutor
 from executor.cli import main
 from tests.executor.runtime_helpers import create_workspace, node, write_package
 

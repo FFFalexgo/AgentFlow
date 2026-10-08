@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-from executor.hook import GraphHook, Hook, HookError, HookResult
+from executor.hook.hook import GraphHook, Hook, HookError, HookResult
 
 
 # Full result schema: each rule maps to {"verification": {...}, "rule": str}.

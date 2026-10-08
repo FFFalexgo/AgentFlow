@@ -12,7 +12,9 @@
 
 Definition: Current-period employee EI deduction in CAD.
 
-Scope: Document ID
+Scope: The paystub under review
+
+Scope kind: Document
 
 Values:
 
@@ -20,7 +22,9 @@ Values:
 
 Definition: Year-to-date employee EI deduction in CAD.
 
-Scope: Document ID
+Scope: The paystub under review
+
+Scope kind: Document
 
 Values:
 

@@ -158,22 +158,34 @@ The working-memory section is free-form. Agents may add headings, prose, lists, 
 | --- | --- | --- |
 | Metadata | Executor | Read only |
 | Predefined variable names, definitions, and scopes | Policy-to-graph generator and human reviewer | Read only |
-| Predefined variable values | Node agents | Read and write |
-| Structured variables created in working memory | Node agents | Read and write |
-| Agent working memory | Node agents | Read and write |
+| Predefined variable values | Node and hook agents | Read, and write through the structured result |
+| Structured variables created in working memory | Node and hook agents | Read, and write through the structured result |
+| Free-form working-memory prose | Node and hook agents | Read, and append through the structured result |
 | Node history | Executor, in a separate file | Not written through memory |
 
-These are instruction-level boundaries. Without a Markdown parser, the executor does not mechanically extract values or prove that protected text remained unchanged.
+These are enforced boundaries rather than instruction-level ones. Every write is a validated delta against the fixed variable schema, so an agent cannot add, rename, or remove a predefined variable, and cannot replace or delete the document. Prose is appended rather than replaced, so no writer can discard what another recorded. Prefer a structured variable whenever a later node needs to read the value back; prose is for context that is not a reusable value.
 
-## Direct editing and retries
+## Structured updates and retries
 
-The agent edits `memory.md` directly. There is no separate candidate-value response and no transactional memory commit.
+Neither node nor hook agents edit `memory.md` directly. Each returns the changes
+it wants on the `memory` field of the structured result it already produces, and
+the executor validates them against the fixed variable schema and persists them
+under the file lock. Delivering updates this way keeps a memory change free: a
+dedicated memory tool would cost a full extra model round trip per node.
 
-Changes made before a failed attempt remain in the file. A retry receives the current memory and may correct or extend it. Each attempt is recorded separately in node history.
+Updates are deltas, never replacements. A hook used to return a complete
+replacement document, which silently deleted every predefined variable it did
+not render, leaving later nodes with no slot to write to; a delta cannot express
+that.
+
+A rejected update fails the attempt as `invalid_output` rather than writing a
+partial change. Changes persisted before a failed attempt remain in the file. A
+retry receives the current memory and may correct or extend it. Each attempt is
+recorded separately in node history, including the delta it applied.
 
 ## Deep Agents usage
 
-The executor initializes `runtime/<policy_id>/<execution_id>/memory.md` from the approved generated template and makes the file available through the execution’s Deep Agents memory backend.
+The executor initializes `runtime/<policy_id>/<execution_id>/memory.md` from the approved generated template and injects the current document into each node agent's prompt, read once at the start of that node attempt.
 
 Every node agent receives:
 
@@ -183,7 +195,7 @@ Every node agent receives:
 - selected skills; and
 - authorized tools.
 
-The node agent reads definitions and scopes before assigning values, edits the canonical value area, creates a complete structured variable in working memory only when no existing variable matches, uses free-form working memory only when needed, and returns its semantic result separately for node history.
+The node agent reads definitions and scopes before assigning values, creates a complete structured variable in working memory only when no existing variable matches, uses free-form working memory only when needed, and returns any memory change together with its semantic result.
 
 ## Review rules
 

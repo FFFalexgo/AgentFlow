@@ -7,19 +7,17 @@ loop on "already provided" redirects until it hit the recursion limit.
 
 import csv
 import io
-import json
-import re
 
-from executor.hook import HookResult, NodeHook
-from executor.workspace import ExecutionWorkspace
+from executor.hook.hook import HookResult, NodeHook
+from executor.middleware.memory import MemoryUpdate
+from executor.workspace.workspace import ExecutionWorkspace
 
 
 class LoadEiCap(NodeHook):
     """Put the payment year's CRA EI maximum into memory before ei_check."""
 
     def attempt(self) -> HookResult:
-        memory = self.workspace.memory_path.read_text(encoding="utf-8")
-        document_fields = _memory_json(memory, "document_fields")
+        document_fields = _document_fields(self.workspace)
         year = _payment_year(document_fields)
         if year is None:
             note = "Payment year unavailable; no EI cap was preloaded."
@@ -38,7 +36,7 @@ class LoadEiCap(NodeHook):
                 )
         return HookResult(
             summary=f"Preloaded EI reference data for {self.node_id}.",
-            memory=_append_note(memory, "EI cap reference", note),
+            memory=MemoryUpdate(append_notes=f"### EI cap reference\n\n{note}"),
         )
 
 
@@ -47,8 +45,7 @@ class LoadCppCap(NodeHook):
     before cpp_check."""
 
     def attempt(self) -> HookResult:
-        memory = self.workspace.memory_path.read_text(encoding="utf-8")
-        document_fields = _memory_json(memory, "document_fields")
+        document_fields = _document_fields(self.workspace)
         year = _payment_year(document_fields)
         province = str(document_fields.get("Province", "")).strip()
         if year is None:
@@ -85,25 +82,17 @@ class LoadCppCap(NodeHook):
             note = "\n".join(lines)
         return HookResult(
             summary=f"Preloaded CPP/QPP reference data for {self.node_id}.",
-            memory=_append_note(memory, "CPP/QPP cap reference", note),
+            memory=MemoryUpdate(append_notes=f"### CPP/QPP cap reference\n\n{note}"),
         )
 
 
-def _memory_json(memory: str, variable: str) -> dict:
-    """Return one predefined memory variable's JSON value, or {} when absent."""
+def _document_fields(workspace: ExecutionWorkspace) -> dict:
+    """Return the pre-run hook's document_fields value, or {} when absent."""
 
-    match = re.search(
-        rf"###\s+`{re.escape(variable)}`.*?Value:\s*\n\n(.*?)\n\n#",
-        memory,
-        re.DOTALL,
-    )
-    if not match:
-        return {}
-    try:
-        parsed = json.loads(match.group(1))
-    except json.JSONDecodeError:
-        return {}
-    return parsed if isinstance(parsed, dict) else {}
+    document = workspace.memory_store.read()
+    variable = document.predefined_variables.get("document_fields")
+    value = variable.value if variable else None
+    return value if isinstance(value, dict) else {}
 
 
 def _payment_year(document_fields: dict) -> int | None:
@@ -140,9 +129,3 @@ def _cra_row(
         if row["Year"].strip() == str(year):
             return row
     return None
-
-
-def _append_note(memory: str, heading: str, note: str) -> str:
-    """Return memory with one hook note appended to Agent working memory."""
-
-    return f"{memory.rstrip()}\n\n### {heading}\n\n{note}\n"

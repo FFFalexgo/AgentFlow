@@ -5,6 +5,12 @@ import tempfile
 from pathlib import Path
 
 
+def format_hook_id(phase: str, node_id: str | None) -> str:
+    """Return the execution-unique identity of one hook slot."""
+
+    return phase if node_id is None else f"{phase}.{node_id}"
+
+
 def atomic_write_text(path: Path, content: str) -> None:
     """Atomically replace one file's content with fsynced temp-file swap."""
 

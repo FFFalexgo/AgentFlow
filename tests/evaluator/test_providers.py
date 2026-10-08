@@ -14,10 +14,10 @@ from evaluator import ModelProvider
 @pytest.mark.parametrize("provider", ["codex", "aws", "openrouter"])
 @pytest.mark.parametrize("failure", [None, "construction", "execution"])
 def test_private_model_scopes_and_cleanup(monkeypatch, tmp_path, provider, failure):
-    import aws_service as aws
-    import codex_provider
+    import provider.aws_service as aws
+    import provider.codex_provider as codex_provider
     import langchain_aws
-    import openrouter_provider
+    import provider.openrouter_provider as openrouter_provider
 
     resources, models = [], []
     config = tmp_path / "models.toml"
@@ -118,6 +118,40 @@ def test_openrouter_does_not_inherit_codex_reasoning(tmp_path):
     service = ModelProvider(config_path=config)
     assert service.reasoning_effort is None
     assert service.provenance["reasoning_effort"] is None
+
+
+def test_sagemaker_uses_configured_endpoint_and_shared_client(monkeypatch, tmp_path):
+    import provider.aws_service as aws
+
+    config = tmp_path / "models.toml"
+    config.write_text('[agents.executor]\nprovider = "sagemaker"\nendpoint_name = "configured-endpoint"\n[agents.executor.params]\nmax_tokens = 8192\n')
+    clients = []
+
+    class Client:
+        def __init__(self, settings):
+            self.closed = False
+            clients.append(self)
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(aws, "load_aws_settings", lambda: aws.AWSSettings(sagemaker_runtime_region="us-west-2"))
+    monkeypatch.setattr(aws, "create_sagemaker_client", Client)
+    monkeypatch.setattr(aws, "create_sagemaker_chat_model", lambda *, endpoint_name, client, model_kwargs: (endpoint_name, client, model_kwargs))
+
+    service = ModelProvider("sagemaker", roles=("solver", "critic"), model_ids={"critic": "other-endpoint"}, config_path=config)
+    assert service.model_ids == {"solver": "configured-endpoint", "critic": "other-endpoint"}
+    assert service.model_params == {"max_tokens": 8192}
+    # None lets the agent derive the harness profile key from the resolved model.
+    assert service.profile_key is None
+    assert service.provenance["region"] == "us-west-2"
+    assert service.provenance["model_params"] == {"max_tokens": 8192}
+    with service.open() as models:
+        assert models == {
+            "solver": ("configured-endpoint", clients[0], {"max_tokens": 8192}),
+            "critic": ("other-endpoint", clients[0], {"max_tokens": 8192}),
+        }
+    assert len(clients) == 1 and clients[0].closed
 
 
 @pytest.mark.parametrize("options", [

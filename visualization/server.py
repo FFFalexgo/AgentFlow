@@ -26,15 +26,15 @@ SOURCE_ROOT = PROJECT_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from aws_service.bedrock import create_bedrock_client, create_bedrock_model
-from aws_service.settings import (
+from provider.aws_service.bedrock import create_bedrock_client, create_bedrock_model
+from provider.aws_service.settings import (
     DEFAULT_ENV_FILE,
     load_aws_settings,
     load_bedrock_model_ids,
 )
-from executor.node_executor import NodeExecutor
+from executor.node import NodeExecutor
 from executor.graph import PolicyGraph
-from executor.hook_executor import HookExecutor
+from executor.hook import HookExecutor
 from executor.runtime import ExecutionCoordinator
 from executor.request import RequestDocument, RunRequest
 from executor.workspace import ExecutionWorkspace
@@ -210,7 +210,6 @@ def _decode_run_request(payload: Any) -> RunRequest:
         return RunRequest(
             text=text,
             documents=tuple(documents),
-            retain_documents=retained,
         )
     except ValueError as error:
         raise APIError(str(error), HTTPStatus.BAD_REQUEST) from error
@@ -488,7 +487,7 @@ class VisualizationState:
                 record_model_calls if mode == "live" else False
             ),
             request_documents=list(request.documents),
-            retain_documents=request.retain_documents,
+            retain_documents=False,
             workspace=workspace,
         )
         record.messages.append(

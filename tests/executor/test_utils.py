@@ -1,10 +1,18 @@
-"""Atomic file writes (src/executor/utils.py)."""
+"""Atomic file writes and shared hook identity naming (src/executor/utils.py)."""
 
 from pathlib import Path
 
 import pytest
 
-from executor.utils import atomic_write_text
+from executor.utils import atomic_write_text, format_hook_id
+
+
+def test_format_hook_id_includes_node_id_when_present() -> None:
+    assert format_hook_id("pre_node", "check_a") == "pre_node.check_a"
+
+
+def test_format_hook_id_omits_node_id_for_graph_hooks() -> None:
+    assert format_hook_id("pre_run", None) == "pre_run"
 
 
 def test_atomic_write_text_creates_and_overwrites_file(tmp_path: Path) -> None:

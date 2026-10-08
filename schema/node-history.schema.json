@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:node-history-schema:1.2.0",
+  "$id": "urn:node-history-schema:1.3.0",
   "title": "Policy Workflow Execution History",
   "description": "Unified execution record with inlined trajectory data. A single file captures all agent behavior including per-turn messages, tool calls, and token usage.",
   "type": "object",
@@ -57,7 +57,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "1.2.0"
+          "const": "1.3.0"
         },
         "execution_id": {
           "$ref": "#/$defs/NonEmptyString"
@@ -452,8 +452,9 @@
           "maxLength": 10000
         },
         "memory": {
+          "description": "Execution-memory changes this hook requested, or null when it left memory unchanged. The same delta a node result carries: a hook cannot replace the whole document, so it cannot drop the predefined variables the graph declared.",
           "oneOf": [
-            { "type": "string" },
+            { "$ref": "#/$defs/MemoryUpdate" },
             { "type": "null" }
           ]
         }
@@ -493,6 +494,71 @@
             "$ref": "#/$defs/Identifier",
             "maxLength": 128
           }
+        },
+        "memory": {
+          "description": "Execution-memory changes this attempt requested, or null when it left memory unchanged. A delta only: node entries never copy the complete memory file.",
+          "oneOf": [
+            { "$ref": "#/$defs/MemoryUpdate" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+
+    "MemoryUpdate": {
+      "description": "Validated memory delta carried by one node result. Applied by the executor, so a memory change costs no extra model call.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "predefined_values": {
+          "description": "New values for existing predefined variables, keyed by canonical name.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Identifier",
+            "maxLength": 128
+          }
+        },
+        "working_variables": {
+          "description": "New or updated working-memory variables, keyed by name.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Identifier",
+            "maxLength": 128
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["definition", "scope_kind"],
+            "properties": {
+              "definition": {
+                "$ref": "#/$defs/NonEmptyString",
+                "maxLength": 500
+              },
+              "scope": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/NonEmptyString",
+                    "maxLength": 200
+                  },
+                  { "type": "null" }
+                ]
+              },
+              "scope_kind": {
+                "enum": ["Execution", "Document", "Subject"]
+              },
+              "value": true
+            }
+          }
+        },
+        "append_notes": {
+          "description": "Free-form prose added to working memory, for context that is not a reusable variable. Appended to the existing notes, never replacing them.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/NonEmptyString",
+              "maxLength": 20000
+            },
+            { "type": "null" }
+          ]
         }
       }
     },

@@ -68,13 +68,13 @@ Override `ModelConversation.is_stop(text)` to recognize native stop rules. Stop 
 
 ## Model setup and graph loading
 
-`ModelProvider` handles Codex, AWS, and OpenRouter model setup and client cleanup. Select `"codex"`, `"aws"`, or `"openrouter"`, or omit the argument to use `provider` in `config/agents.toml`. Models default to `agents.executor.models.<provider>`; Codex/OpenRouter reasoning uses `agents.executor.reasoning.<provider>`. AWS connection settings and authentication come from the `aws` package. OpenRouter uses `OPENROUTER_API_KEY` or `OPEN_ROUTER_APIKEY` from the environment or ignored repository `.env` file.
+`ModelProvider` handles Codex, AWS Bedrock, AWS SageMaker, and OpenRouter model setup and client cleanup. Select `"codex"`, `"aws"`, `"sagemaker"`, or `"openrouter"`, or omit the argument to use `provider` in `config/agents.toml`. Models default to `agents.executor.models.<provider>`, and `sagemaker` falls back to `agents.executor.endpoint_name`; Bedrock and SageMaker roles apply `agents.executor.params` as inference settings such as `max_tokens`; Codex/OpenRouter reasoning uses `agents.executor.reasoning.<provider>`. AWS connection settings and authentication come from the `aws` package. OpenRouter uses `OPENROUTER_API_KEY` or `OPEN_ROUTER_APIKEY` from the environment or ignored repository `.env` file.
 
 ```python
 from pathlib import Path
 from evaluator import AgentFlow, ModelProvider, PolicyGraph
 
-provider = ModelProvider("codex")  # Also accepts "aws" or "openrouter".
+provider = ModelProvider("codex")  # Also accepts "aws", "sagemaker", or "openrouter".
 graph = PolicyGraph.load(Path("path/to/policy/package"))
 with provider.open() as models:
     agent = AgentFlow(graph, model=models["agent"], profile_key=provider.profile_key)

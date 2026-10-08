@@ -5,7 +5,7 @@ import re
 
 from jsonschema import Draft202012Validator
 
-from executor.hook import HookError, HookResult, NodeHook
+from executor.hook.hook import HookError, HookResult, NodeHook
 
 
 class PersistDisputeResults(NodeHook):

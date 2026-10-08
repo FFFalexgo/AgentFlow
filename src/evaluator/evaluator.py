@@ -21,6 +21,7 @@ from evaluator.contracts import Benchmark
 from evaluator.providers import DEFAULT_MODEL_CONFIG, ModelProvider
 from evaluator.results import create_eval_run_dir, save_run_results, save_summary
 from executor.graph import PolicyGraph
+from executor.settings import NODE_RECURSION_LIMIT
 
 BenchmarkFactory = Callable[[Mapping[str, BaseChatModel]], Benchmark]
 
@@ -34,7 +35,7 @@ class EvaluatorConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
 
     benchmark: str = Field(default="evaluation", pattern=r"^[a-z][a-z0-9_]*$")
-    provider: Literal["codex", "aws", "openrouter"] | None = None
+    provider: Literal["codex", "aws", "sagemaker", "openrouter"] | None = None
     provider_config: Path = DEFAULT_MODEL_CONFIG
     models: dict[str, str] = Field(default_factory=dict)
     reasoning_effort: str | None = None
@@ -131,8 +132,6 @@ class Evaluator:
                 raise ValueError("Each group requires one fresh benchmark factory per selected task.")
         node_limit = None
         if "agentflow" in config.agents:
-            from executor.node_executor import NODE_RECURSION_LIMIT
-
             node_limit = NODE_RECURSION_LIMIT if config.node_recursion_limit is None else config.node_recursion_limit
             if config.graph_root is None:
                 raise ValueError("Supply graph_root for AgentFlow.")

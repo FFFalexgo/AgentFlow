@@ -15,6 +15,39 @@ from benchmark.integrations.paystub.provider import (
     _values_equal,
 )
 from evaluator import AgentReport
+from executor.tool.tool import load_tool
+
+
+def _load_calculation_tool(name: str):
+    package = Path(__file__).resolve().parents[3] / "graph/paystub/package"
+    return load_tool(str(package / f"tools/calculation_tools.py:{name}"))
+
+
+@pytest.mark.parametrize("tool_name", ["compare_calculation", "find_summing_subset"])
+def test_calculation_tool_tolerance_is_not_model_controlled(tool_name: str) -> None:
+    tool = _load_calculation_tool(tool_name)
+
+    assert "tolerance" not in tool.args_schema.model_json_schema()["properties"]
+
+
+def test_compare_calculation_ignores_unadvertised_tolerance() -> None:
+    tool = _load_calculation_tool("compare_calculation")
+
+    result = json.loads(tool.invoke({"formula": "1 + 1", "stated": 100, "tolerance": 1000}))
+
+    assert result["valid"] is False
+
+
+def test_find_summing_subset_ignores_unadvertised_tolerance() -> None:
+    tool = _load_calculation_tool("find_summing_subset")
+
+    result = json.loads(tool.invoke({
+        "items": [{"label": "item", "value": 1}],
+        "stated": 100,
+        "tolerance": 1000,
+    }))
+
+    assert result["found"] is False
 
 
 def _calc(valid: bool) -> dict:

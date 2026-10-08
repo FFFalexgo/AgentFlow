@@ -11,7 +11,7 @@ from typing import Any
 from botocore.exceptions import BotoCoreError
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from aws_service import (
+from provider.aws_service import (
     AWSConfigurationError,
     ModelResolver,
     create_bedrock_client,

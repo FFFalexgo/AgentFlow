@@ -75,14 +75,22 @@ def test_fan_out_is_rejected(graph: dict) -> None:
     assert "fan_out_unsupported" in issue_codes(raised.value)
 
 
-def test_fan_in_from_distinct_predecessors_is_rejected(graph: dict) -> None:
+def test_fan_in_from_distinct_predecessors_is_valid(graph: dict) -> None:
+    graph["nodes"]["within_cap"] = terminal_observe(graph)
+    graph["nodes"]["within_cap"]["next"] = ["prepare_review_note"]
+    graph["nodes"]["check_ei_cap"]["branches"]["within_cap"]["next"] = ["within_cap"]
+    add_to_first_segment(graph, "within_cap")
+    validate_graph(graph)
+
+
+def test_convergence_across_entry_paths_is_rejected(graph: dict) -> None:
     graph["nodes"]["second_entry"] = terminal_observe(graph)
     graph["nodes"]["second_entry"]["next"] = ["check_ei_cap"]
     graph["entry_nodes"].append("second_entry")
     add_to_first_segment(graph, "second_entry")
     with pytest.raises(GraphValidationError) as raised:
         validate_graph(graph)
-    assert "fan_in_unsupported" in issue_codes(raised.value)
+    assert "cross_entry_convergence_unsupported" in issue_codes(raised.value)
 
 
 def test_same_predecessor_branches_do_not_create_fan_in(graph: dict) -> None:

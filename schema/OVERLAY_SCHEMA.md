@@ -1,4 +1,4 @@
-# Policy Workflow Graph Overlay Schema v2.5.0
+# Policy Workflow Graph Overlay Schema v2.2
 
 ## Purpose
 
@@ -10,9 +10,8 @@ An overlay may provide:
 - pre-run and post-run lifecycle hooks;
 - node-specific guidance;
 - node-specific pre-node and post-node hooks;
-- additional immutable knowledge references;
-- additional node-specific skills; and
-- additional node-specific Python tools.
+- additional immutable knowledge references; and
+- additional node-specific skills.
 
 An overlay does not replace graph fields or modify routing. Guidance and node additions do not modify memory. A configured hook may request a runtime memory replacement through its validated `HookResult`; it does not alter the source memory template.
 

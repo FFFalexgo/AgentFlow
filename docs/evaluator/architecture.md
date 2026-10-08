@@ -25,7 +25,7 @@ flowchart TD
 | User-owned registry | Names of importable Evaluator subclasses | Native benchmark implementation or scheduling |
 | Evaluator base class and command | Shared configuration validation, graph/model setup, registered class loading, worker pool, retries, progress, saved attempts | Native datasets, policy logic, tools, or scoring |
 | Shared evaluation loop | Serial execution order, failure outcomes, prepared-case cleanup, aligned report/result sequences | Benchmark-specific scores, environments, model setup |
-| Optional ModelProvider service | Resolve Codex/AWS/OpenRouter settings, open role models, close scope-owned clients | Benchmark tasks, scoring, graph preparation, scheduling |
+| Optional ModelProvider service | Resolve Codex/Bedrock/SageMaker/OpenRouter settings, open role models, close scope-owned clients | Benchmark tasks, scoring, graph preparation, scheduling |
 | Optional ToolSession, owned by a prepared case | Tool indices, serial execution, call/result identity, frozen transcript, execution errors | Domain state, native synchronization, business-error classification, scoring |
 | Optional ModelConversation | Supplied model context, role mapping, bounded response/tool batches | Tool execution, native prompts/stop rules, client lifetime |
 | AgentFlow | Translation into executor requests, case workspaces, executor/hook construction, artifact references | Benchmark-native answers and scoring |
@@ -72,7 +72,7 @@ The constructor loads and validates a graph package path or accepts an already-l
 
 ## Optional model setup
 
-Callers can select `ModelProvider("codex")`, `ModelProvider("aws")`, or `ModelProvider("openrouter")` and open role models through its context manager. The service reads the existing project configuration, imports concrete providers only when selected, and uses their existing client APIs. Every scope owns private models; AWS shares one client between roles within that scope. OpenRouter uses a separate SDK client and its synchronous context manager for each role. Client cleanup belongs to the scope, including when model construction or execution raises. AgentFlow is used as an ordinary object inside it. The shared loop does not construct or close model clients.
+Callers can select `ModelProvider("codex")`, `ModelProvider("aws")`, `ModelProvider("sagemaker")`, or `ModelProvider("openrouter")` and open role models through its context manager. The service reads the existing project configuration, imports concrete providers only when selected, and uses their existing client APIs. Every scope owns private models; AWS and SageMaker each share one client between roles within that scope. OpenRouter uses a separate SDK client and its synchronous context manager for each role. Client cleanup belongs to the scope, including when model construction or execution raises. AgentFlow is used as an ordinary object inside it. The shared loop does not construct or close model clients.
 
 ## Public conversation input
 

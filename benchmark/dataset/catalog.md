@@ -2,10 +2,6 @@
 
 This directory holds benchmark data and the native source files needed by our integrations. It contains selected, sometimes adapted files from upstream projects. Extra files in a local download may be ignored by Git and will not appear in a fresh checkout of this repository.
 
-**Paper experiment reproducibility note — 20260914**
-
-The [benchmark graphs](../graph/) and [experiment setups](../configs/) associated with this catalog are similar to those used in our paper. We retain them to support reproducibility of the paper's experiments. They preserve the existing exposure of all case-bound benchmark tools to every graph node and have not been further optimized for the new executor structure or its node-level tool capabilities.
-
 Inventory checked on 2026-09-12 against `git ls-files benchmark/dataset` and the dataset rules in [`.gitignore`](../../.gitignore).
 
 | Directory | Public source | Recorded upstream commit | Current integration support |

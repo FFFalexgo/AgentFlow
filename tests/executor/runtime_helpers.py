@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from executor.graph import PolicyGraph
-from executor.hook_executor import HookExecutor
+from executor.hook import HookExecutor
 from executor.request import RunRequest
 from executor.runtime import ExecutionCoordinator
 from executor.validation import canonical_graph_hash
@@ -114,7 +114,13 @@ def write_package(
         encoding="utf-8",
     )
     (package / "memory.md").write_text(
-        "# Memory\n\nExecution ID: <execution_id>\n\n## Agent working memory\n",
+        "# Runtime Memory\n\n"
+        "## Metadata\n\n"
+        "- Memory format: 1.0.0\n"
+        "- Execution ID: <execution_id>\n"
+        "- Graph ID: runtime_test_graph\n\n"
+        "## Predefined variables\n\n"
+        "## Agent working memory\n",
         encoding="utf-8",
     )
     if (

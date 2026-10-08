@@ -1,6 +1,6 @@
 """Deep Agents-backed construction for the "deepagent" executor_type."""
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from deepagents import (
     FilesystemPermission,
@@ -17,15 +17,14 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
-from executor.agent.deepagent.permissions import (
-    DEFAULT_SKILLS_PATH,
-    filesystem_permissions,
-)
+from executor.agent.deepagent.permissions import filesystem_permissions
 from executor.agent.deepagent.skills_index import SkillsIndex
-from executor.node import NodeExecutionSpec
+from executor.middleware.memory import ExecutorMemoryMiddleware
+from executor.settings import DEFAULT_SKILLS_PATH, EXCLUDED_HARNESS_TOOLS
 from executor.workspace import ExecutionWorkspace
 
-EXCLUDED_NODE_TOOLS = frozenset({"execute", "ls", "glob", "grep"})
+if TYPE_CHECKING:
+    from executor.node import NodeExecutionSpec
 
 
 def build_deepagent(
@@ -35,7 +34,7 @@ def build_deepagent(
     profile_key: str,
     checkpointer: BaseCheckpointSaver[Any],
     builder_state: dict[str, Any],
-    node: NodeExecutionSpec,
+    node: "NodeExecutionSpec",
     tools: list[BaseTool],
     system_prompt: str,
 ) -> Any:
@@ -50,7 +49,7 @@ def build_deepagent(
         register_harness_profile(
             profile_key,
             HarnessProfile(
-                excluded_tools=EXCLUDED_NODE_TOOLS,
+                excluded_tools=EXCLUDED_HARNESS_TOOLS,
                 general_purpose_subagent=GeneralPurposeSubagentProfile(
                     enabled=False
                 ),
@@ -60,11 +59,7 @@ def build_deepagent(
             root_dir=workspace.root,
             virtual_mode=True,
         )
-        builder_state["memory_sources"] = [
-            "/" + workspace.memory_path.relative_to(
-                workspace.root
-            ).as_posix()
-        ]
+        builder_state["memory_store"] = workspace.memory_store
         builder_state["node_resources"] = {}
 
     backend, permissions, skills = _resources_for(workspace, node, builder_state)
@@ -73,12 +68,10 @@ def build_deepagent(
         tools=tools,
         subagents=[],
         system_prompt=system_prompt,
-        memory=builder_state["memory_sources"],
+        middleware=[ExecutorMemoryMiddleware(builder_state["memory_store"])],
         backend=backend,
         permissions=permissions,
         skills=skills,
-        # Force tool-calling structured output; Bedrock's native
-        # outputConfig is rejected by some models (e.g. Claude Sonnet).
         response_format=ToolStrategy(node.result_model),
         checkpointer=checkpointer,
     )
@@ -86,7 +79,7 @@ def build_deepagent(
 
 def _resources_for(
     workspace: ExecutionWorkspace,
-    node: NodeExecutionSpec,
+    node: "NodeExecutionSpec",
     builder_state: dict[str, Any],
 ) -> tuple[BackendProtocol, list[FilesystemPermission], list[str] | None]:
     node_resources = builder_state["node_resources"]

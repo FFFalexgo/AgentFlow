@@ -2,23 +2,24 @@
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
+from enum import StrEnum
 from typing import Any, Literal
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
-from aws_service import ModelResolver
-from executor.node_executor import NodeExecutor
-from executor.hook_executor import HookExecutor
+from provider.aws_service import ModelResolver
+from executor.hook import HookExecutor
 from executor.node import (
     DecideResult,
     NodeExecutionSpec,
     NodeExecutionSpecError,
+    NodeExecutor,
     NodeResult,
 )
 from executor.settings import TrackingSettings
-from executor.trajectory import build_trajectory, write_trajectory
+from executor.telemetry.trajectory import build_trajectory, write_trajectory
 from executor.validation import validate_node_result
 from executor.workspace import ExecutionWorkspace
 
@@ -29,13 +30,15 @@ ExecutionStatus = Literal[
     "needs_review",
 ]
 
-ErrorCode = Literal[
-    "broken_workspace",
-    "missing_input",
-    "invalid_output",
-    "invocation_error",
-    "interrupted",
-]
+class ErrorCode(StrEnum):
+    """Machine-readable codes recorded for a failed node attempt."""
+
+    broken_workspace = "broken_workspace"
+    missing_input = "missing_input"
+    invalid_output = "invalid_output"
+    invocation_error = "invocation_error"
+    interrupted = "interrupted"
+
 
 ControlName = Literal[
     "on_broken_workspace",
@@ -47,11 +50,11 @@ ControlName = Literal[
 # Every recorded failure code resolves to exactly one node control field.
 # `interrupted` and `invocation_error` deliberately share `on_error`.
 FAILURE_CONTROL_FIELDS: dict[ErrorCode, ControlName] = {
-    "broken_workspace": "on_broken_workspace",
-    "missing_input": "on_missing_input",
-    "invalid_output": "on_invalid_output",
-    "invocation_error": "on_error",
-    "interrupted": "on_error",
+    ErrorCode.broken_workspace: "on_broken_workspace",
+    ErrorCode.missing_input: "on_missing_input",
+    ErrorCode.invalid_output: "on_invalid_output",
+    ErrorCode.invocation_error: "on_error",
+    ErrorCode.interrupted: "on_error",
 }
 
 BASE_ATTEMPT_INSTRUCTION = (
@@ -165,21 +168,14 @@ class ExecutionCoordinator:
         self.attempts[node_id] = attempt
         now = datetime.now(timezone.utc)
 
-        error_code: ErrorCode = "interrupted"
-        control_name: ControlName = FAILURE_CONTROL_FIELDS[error_code]
-
         self._record_failure(
-            node_id=node_id,
-            attempt=attempt,
             started_at=now,
             completed_at=now,
-            error_code=error_code,
+            error_code=ErrorCode.interrupted,
             error_message=(
                 "The Deep Agent attempt checkpoint exists without a "
                 "finalized history entry."
             ),
-            control_name=control_name,
-            agent_invoked=True,
         )
 
     def _continue_execution(self) -> ExecutionStatus:
@@ -205,16 +201,10 @@ class ExecutionCoordinator:
                 node_id=node_id,
             )
         except NodeExecutionSpecError as error:
-            error_code: ErrorCode = "broken_workspace"
-            control_name: ControlName = FAILURE_CONTROL_FIELDS[error_code]
             self._record_failure(
-                node_id=node_id,
-                attempt=attempt,
                 started_at=started_at,
-                completed_at=datetime.now(timezone.utc),
-                error_code=error_code,
+                error_code=ErrorCode.broken_workspace,
                 error_message=str(error),
-                control_name=control_name,
                 agent_invoked=False,
             )
             return
@@ -245,17 +235,10 @@ class ExecutionCoordinator:
                     attempt=attempt,
                     messages=raw_messages,
                 )
-            error_code: ErrorCode = "invocation_error"
-            control_name: ControlName = FAILURE_CONTROL_FIELDS[error_code]
             self._record_failure(
-                node_id=node_id,
-                attempt=attempt,
                 started_at=started_at,
-                completed_at=datetime.now(timezone.utc),
-                error_code=error_code,
+                error_code=ErrorCode.invocation_error,
                 error_message=str(error),
-                control_name=control_name,
-                agent_invoked=True,
                 raw_messages=raw_messages,
             )
             return
@@ -284,34 +267,26 @@ class ExecutionCoordinator:
             result = spec.result_model.model_validate(
                 raw["structured_response"]
             )
-            if "missing_input" in result.reason_codes:
-                error_code: ErrorCode = "missing_input"
-                control_name: ControlName = FAILURE_CONTROL_FIELDS[error_code]
+            if ErrorCode.missing_input in result.reason_codes:
                 self._record_failure(
-                    node_id=node_id,
-                    attempt=attempt,
                     started_at=started_at,
-                    completed_at=datetime.now(timezone.utc),
-                    error_code=error_code,
+                    error_code=ErrorCode.missing_input,
                     error_message=result.summary,
-                    control_name=control_name,
-                    agent_invoked=True,
                     raw_messages=raw_messages,
                 )
                 return
             validate_node_result(result, node)
+            
+            if result.memory is not None and not result.memory.is_empty():
+                memory_store = self.workspace.memory_store
+                memory_store.update(
+                    result.memory.apply_to
+                )
         except (KeyError, TypeError, ValueError) as error:
-            error_code: ErrorCode = "invalid_output"
-            control_name: ControlName = FAILURE_CONTROL_FIELDS[error_code]
             self._record_failure(
-                node_id=node_id,
-                attempt=attempt,
                 started_at=started_at,
-                completed_at=datetime.now(timezone.utc),
-                error_code=error_code,
+                error_code=ErrorCode.invalid_output,
                 error_message=str(error),
-                control_name=control_name,
-                agent_invoked=True,
                 raw_messages=raw_messages,
             )
             return
@@ -349,18 +324,20 @@ class ExecutionCoordinator:
     def _record_failure(
         self,
         *,
-        node_id: str,
-        attempt: int,
         started_at: datetime,
-        completed_at: datetime,
         error_code: ErrorCode,
         error_message: str,
-        control_name: ControlName,
-        agent_invoked: bool,
+        agent_invoked: bool = True,
         raw_messages: list[Any] | None = None,
+        completed_at: datetime | None = None,
     ) -> None:
+        node_id = self._current_node()
+        attempt = self.attempts[node_id]
+        if completed_at is None:
+            completed_at = datetime.now(timezone.utc)
         node = self.workspace.graph.node(node_id)
         control = node["control"]
+        control_name = FAILURE_CONTROL_FIELDS[error_code]
         action = control["control_action"][control_name]
         attempts_remain = attempt < control["max_attempts"]
         retryable = action == "retry" and attempts_remain

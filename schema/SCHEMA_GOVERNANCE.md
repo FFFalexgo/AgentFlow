@@ -151,7 +151,7 @@ check_ei_cap attempt 2 -> completed -> next_nodes ["prepare_review_note"]
 
 A failed attempt is appended before a retry begins and is never replaced by the later result. Only a completed attempt may contain selected downstream nodes. The executor determines retries from the node control settings, failure type, and current attempt number.
 
-Edits made directly to memory before a failed graph-node attempt remain available to the retry. Graph-node entries do not copy or version the complete memory file. A lifecycle-hook entry retains its validated `HookResult`, including a returned memory replacement when present.
+Edits made directly to memory before a failed graph-node attempt remain available to the retry. Graph-node entries do not copy or version the complete memory file, but a graph-node entry retains the validated memory delta its result requested when present. A lifecycle-hook entry retains its validated `HookResult`, including the same kind of memory delta when present. Neither a node nor a hook may replace the memory document wholesale, so a recorded attempt cannot remove a predefined variable the graph declared.
 
 Agents do not write node history. If an executor agent needs prior attempt information, the runtime may expose a read-only history tool through that executor's shared guidance or configuration.
 

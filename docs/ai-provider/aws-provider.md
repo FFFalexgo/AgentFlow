@@ -70,6 +70,25 @@ The values may be Bedrock foundation-model IDs or inference-profile IDs accepted
 
 Set the global provider to `aws` to use Bedrock for both agents, or pass `--provider aws` to `init`, `run`, or `resume` for one invocation.
 
+## Executor model profiles
+
+The executor CLI reads a per-agent catalog from `config/agents.toml`. Each entry declares a `provider` and its model identity, plus optional inference `params`:
+
+```toml
+[agents.executor]
+provider = "bedrock"
+model_id = "global.anthropic.claude-sonnet-5"
+
+[agents.pii]
+provider = "sagemaker"
+endpoint_name = "qwen-vllm-endpoint-5f71aceb"
+[agents.pii.params]
+temperature = 0.0
+```
+
+`ModelResolver` resolves each entry to a concrete model: `bedrock` builds a `ChatBedrockConverse`, and `sagemaker` builds a `ChatSagemakerOpenAI` on the shared SageMaker Runtime client. A graph node selects a profile with the overlay `model_profile` key (for example `pii`); nodes without it use the `executor` profile, and hooks use the `hook` profile. One graph run can therefore mix Bedrock and SageMaker models across nodes. SageMaker usage metadata is not emitted, so `usage` is null for SageMaker nodes.
+
+
 ## Diagnostics
 
 Construct the Bedrock Runtime client and print sanitized configuration without making a model request:

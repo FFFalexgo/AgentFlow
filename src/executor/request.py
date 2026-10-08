@@ -1,15 +1,19 @@
 """Typed one-time run requests and bounded document access."""
 
 import base64
-import functools
 import json
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from langchain_core.tools import BaseTool, tool
+from executor.tool.tool import (
+    ToolNonRecoverableException,
+    ToolRecoverableException,
+    robust_tool,
+)
+
+from langchain_core.tools import BaseTool
 
 from executor.validation import validate_relative_path
 
@@ -29,11 +33,6 @@ _TEXT_TYPES = {
 }
 _MEDIA_TYPE = re.compile(r"^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$")
 
-class RecoverableException(ValueError):
-    """Indicates a recoverable error during request processing."""
-
-class NonRecoverableException(ValueError):
-    """Indicates a non-recoverable error during request processing."""
 
 @dataclass(frozen=True, slots=True)
 class RequestDocument:
@@ -47,21 +46,21 @@ class RequestDocument:
         validate_relative_path(self.name)
         media_type = self.media_type.strip()
         if len(media_type) > 255 or not _MEDIA_TYPE.fullmatch(media_type):
-            raise NonRecoverableException("media_type must be a valid non-empty media type")
+            raise ToolNonRecoverableException("media_type must be a valid non-empty media type")
         object.__setattr__(self, "media_type", media_type.lower())
         if isinstance(self.value, Path):
             if self.value.is_symlink():
-                raise NonRecoverableException(
+                raise ToolNonRecoverableException(
                     "Request document paths must not be symbolic links"
                 )
             if not self.value.is_file():
-                raise NonRecoverableException(
+                raise ToolNonRecoverableException(
                     f"Request document path is not a file: {self.value}"
                 )
         elif not isinstance(self.value, bytes):
-            raise NonRecoverableException("Request document value must be bytes or a Path")
+            raise ToolNonRecoverableException("Request document value must be bytes or a Path")
         if self.size > MAX_DOCUMENT_BYTES:
-            raise NonRecoverableException("Request document exceeds the supported size")
+            raise ToolNonRecoverableException("Request document exceeds the supported size")
 
     @property
     def reference(self) -> str:
@@ -108,10 +107,10 @@ class RunRequest:
         object.__setattr__(self, "text", text)
         object.__setattr__(self, "documents", documents)
         if not text and not documents:
-            raise NonRecoverableException("A run request requires text or documents")
+            raise ToolNonRecoverableException("A run request requires text or documents")
         names = [document.name.casefold() for document in documents]
         if len(names) != len(set(names)):
-            raise NonRecoverableException("Request document names must be unique")
+            raise ToolNonRecoverableException("Request document names must be unique")
 
     def metadata(self, *, retained: bool = False) -> dict[str, Any]:
         """Return the sanitized durable request record."""
@@ -158,7 +157,7 @@ def _resolve_document(
             document = item
             break
     if document is None:
-        raise RecoverableException(
+        raise ToolRecoverableException(
             f"Unknown request document: {relative_path!r}. "
             "Call list_request_documents to see valid paths."
         )
@@ -181,25 +180,6 @@ def read_request_document(
 
     document = _resolve_document(documents, relative_path)
     return document.read(offset, limit)
-
-
-def _tool_error_boundary(func: Callable[..., Any]) -> Callable[..., Any]:
-    """Let tool logic raise ValueError normally; return it as tool output.
-
-    A tool that raises instead crashes the whole node attempt (the exception
-    propagates out of agent.invoke()); returning the message as a string lets
-    the model see it as a normal tool result and self-correct within the same
-    attempt.
-    """
-
-    @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        try:
-            return func(*args, **kwargs)
-        except RecoverableException as error:
-            return f"ERROR: {error}"
-
-    return wrapper
 
 
 def request_document_tools(
@@ -225,8 +205,7 @@ def request_document_tools(
     node_reads: dict[str, int] = {}
     session_counter = session_reads if session_reads is not None else {}
 
-    @tool("list_request_documents")
-    @_tool_error_boundary
+    @robust_tool("list_request_documents")
     def list_request_documents_tool() -> str:
         """List the request documents available to this execution.
 
@@ -247,8 +226,7 @@ def request_document_tools(
             ensure_ascii=False,
         )
 
-    @tool("read_request_document")
-    @_tool_error_boundary
+    @robust_tool("read_request_document")
     def read_request_document_tool(
         relative_path: str,
         offset: int = 0,
@@ -279,12 +257,12 @@ def request_document_tools(
         """
 
         if offset < 0 or offset > MAX_DOCUMENT_BYTES:
-            raise RecoverableException(
+            raise ToolRecoverableException(
                 "offset is outside the supported range. it must be "
                 "between 0 and MAX_DOCUMENT_BYTES"
             )
         if limit < 1 or limit > MAX_TEXT_CHUNK_BYTES:
-            raise RecoverableException(
+            raise ToolRecoverableException(
                 f"limit must be between 1 and {MAX_TEXT_CHUNK_BYTES} bytes"
             )
         document = _resolve_document(documents, relative_path)
@@ -293,16 +271,17 @@ def request_document_tools(
         is_image = document.media_type.startswith("image/")
         is_document = document.media_type in _DOCUMENT_TYPES
 
-        _document_read_capped(
-            reference,
-            node_reads,
-            session_counter,
-            max_per_node,
-            max_per_session,
-        )
-
         if is_image or is_document:
-            
+            # Whole-file reads: cap by document, so re-sending the full
+            # bytes again is blocked.
+            _document_read_capped(
+                reference,
+                node_reads,
+                session_counter,
+                max_per_node,
+                max_per_session,
+            )
+
             data = read_request_document(documents, reference)
             encoded = base64.b64encode(data).decode("ascii")
 
@@ -327,6 +306,16 @@ def request_document_tools(
                     }
             ]
         else:
+            # Paged text reads: cap by (document, offset) so re-reading an
+            # already-shown chunk is blocked, but paging to a new offset
+            # to continue reading is not.
+            _document_read_capped(
+                f"{reference}@{offset}",
+                node_reads,
+                session_counter,
+                max_per_node,
+                max_per_session,
+            )
 
             data = read_request_document(documents, reference, offset, limit)
 
@@ -339,7 +328,7 @@ def request_document_tools(
                 try:
                     text = data.decode("utf-8")
                 except UnicodeDecodeError as error:
-                    raise NonRecoverableException(
+                    raise ToolNonRecoverableException(
                         f"Unsupported request document type: {document.media_type}"
                     ) from error
             end = offset + len(data)
@@ -371,14 +360,14 @@ def _document_read_capped(
     node_count = node_reads.get(reference, 0)
     session_count = session_reads.get(reference, 0)
     if max_per_node is not None and node_count >= max_per_node:
-        raise RecoverableException(
+        raise ToolRecoverableException(
             f"{reference} was already provided above {node_count} time(s) in "
             "this node; reuse that content instead of re-reading. If the value "
             "you need is still not present in the material already provided, "
             "stop reading and follow the Response rules in your instructions."
         )
     if max_per_session is not None and session_count >= max_per_session:
-        raise RecoverableException(
+        raise ToolRecoverableException(
             f"{reference} was already provided earlier in this run "
             f"{session_count} time(s); reuse that content instead of "
             "re-reading. If the value you need is still not present in the "

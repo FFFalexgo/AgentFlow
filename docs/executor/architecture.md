@@ -62,7 +62,7 @@ flowchart LR
 | Contracts | `NodeExecutionSpec`, `NodeResult`, validation functions | Resolve one node's effective inputs and enforce schema, topology, category, graph identity, and history invariants. | Agent invocation. |
 | Coordination | `ExecutionCoordinator` | Run/resume loop, attempt numbering, error classification, control-policy application, deterministic routing, and terminal status. | Direct file access by the model. |
 | Agent boundary | `NodeExecutor` | Create one fresh Deep Agent for each attempt with structured output, bounded filesystem permissions, skill mounts, and a caller-configured checkpointer. | Retry, routing, finalized history, or checkpoint storage selection. |
-| Hook boundary | `HookExecutor`, `Hook` | Own both lifecycle phases, hook model resources, dynamic loading, hook attempts, result application, and hook history. | Graph-node scheduling or routing. |
+| Hook boundary | `HookExecutor`, `Hook`, `GraphHook`, `NodeHook` | Own all four hook phases, hook model resources, dynamic loading, hook attempts, result application, and hook history. | Graph-node scheduling or routing. |
 
 Checkpoint storage is shared by `NodeExecutor` and `HookExecutor`. The CLI and evaluator both use `executor.runtime.create_coordinator` to assemble these components with a supplied saver. They open SQLite through LangGraph's `SqliteSaver.from_conn_string` context manager, which closes the connection on every context exit, including construction and execution errors. Workspaces, models, and checkpoint lifetime remain caller-owned. Other callers can supply a different saver; the visualization uses an in-memory saver for each execution.
 
@@ -131,7 +131,6 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 |   |-- source-overlay.json                 only when the package has an overlay
 |   |-- source-memory-template.md
 |   |-- hooks/                 audited hook source snapshots when configured
-|   |-- tools/                 audited node tool sources when stored under tools/ in the package
 |   `-- langgraph-checkpoints.sqlite        created when NodeExecutor opens it
 |-- resources/
 |   `-- <copied graph resources>
@@ -139,8 +138,7 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 |   |-- request.json
 |   `-- files/                 workspace retention only
 |-- memory.md
-|-- node-history.json
-`-- model-calls.jsonl          created only when detailed tracing is enabled
+`-- node-history.json
 ```
 
 | Path | Owner | Mutability during execution | Purpose |
@@ -150,11 +148,10 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 | `audit/source-*` | Workspace | Immutable | Byte-for-byte provenance snapshots checked on load. |
 | `audit/langgraph-checkpoints.sqlite` | LangGraph checkpointer | Mutable | Raw per-attempt checkpoint state used to detect interrupted invocations. |
 | `resources/` | Workspace | Read-only to agent | Reusable files copied from the graph package. |
-| `request/request.json` | Workspace | Tool-mediated | Sanitized request text, the required `retain_documents` boolean, and document metadata. |
+| `request/request.json` | Workspace | Tool-mediated | Sanitized request text, the copy decision derived from workspace initialization, and document metadata. |
 | `request/files/` | Workspace | Tool-mediated | Request documents retained only when workspace storage is selected. |
 | `memory.md` | Agent | Read/write | Shared working memory retained across nodes and retries. |
 | `node-history.json` | `HistorySession` | Append-only through atomic replacement | Finalized, validated attempt history and resume source of truth. |
-| `model-calls.jsonl` | Executor diagnostics | Optional append-only file | Minimal per-call token and latency records keyed by `node_id`, `attempt`, and `call_index`. |
 
 ### Loading
 
@@ -164,13 +161,13 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 - Required workspace paths exist.
 - History schema, execution ID, graph ID, graph version, graph hash, attempts, categories, and successful routes remain consistent.
 
-Audit snapshots are retained for inspection but are not compared with the supplied package during load. Hook and node-tool execution load the audited source captured for the workspace. Tool snapshots retain package-relative paths and include each referenced source file once.
+Audit snapshots are retained for inspection but are not compared with the supplied package during load. Hook execution continues to load the audited hook source captured for the workspace.
 
 Loading rebuilds the in-memory skill registry once from the policy package's canonical `skills/` directory.
 
 ## New execution flow
 
-When configured by the overlay, `HookExecutor` completes `pre_run` before the coordinator selects the first graph node and completes `post_run` after the graph reaches any terminal status. A completed hook is skipped on resume. A failed pre-run hook prevents graph execution; a failed post-run hook preserves the graph status while making the command fail.
+When configured by the overlay, `HookExecutor` completes `pre_run` before the coordinator selects the first graph node and completes `post_run` after the graph reaches any terminal status. A node's `pre_node` hook completes before its first attempt, and its `post_node` hook completes after it records a completed attempt and before routing advances. A completed hook is skipped on resume. A failed pre-run hook prevents graph execution; a failed post-run hook preserves the graph status while making the command fail.
 
 ```mermaid
 sequenceDiagram
@@ -202,7 +199,7 @@ sequenceDiagram
 
 ### Node preparation
 
-`NodeExecutionSpec` resolves the graph node, graph-level guidance, node-level guidance, merged knowledge references, merged skill names, and node-specific tool references. Skill availability is checked against the workspace's initialized registry without rescanning the filesystem. An unknown node or unavailable skill becomes `missing_input` without invoking the agent. Tool sources are validated when the package loads and copied during workspace initialization; runtime loading requires each referenced symbol to be a `BaseTool` instance.
+`NodeExecutionSpec` resolves the graph node, graph-level guidance, node-level guidance, merged knowledge references, and merged skill names. Skill availability is checked against the workspace's initialized registry without rescanning the filesystem. An unknown node or unavailable skill becomes `missing_input` without invoking the agent.
 
 ### Prompt construction
 
@@ -212,9 +209,9 @@ The system prompt is the stable workspace copy of `guidance/executor.md` followe
 
 `NodeExecutor` reuses the checkpointer, workspace filesystem backend, executor prompt, and cached per-node resource layouts. It creates a fresh Deep Agent object for every attempt. The invocation thread ID is `<execution_id>:<node_id>:<attempt>`.
 
-The harness disables the `execute` tool and general-purpose subagents. `NodeExecutor` supplies bounded request-document tools, the current node's overlay tools, and caller-supplied tools in that order. Overlay tools load fresh from audited sources for each attempt. The response format is the node's Pydantic result model. The default recursion limit remains `80` and callers can override it through `recursion_limit`.
+The harness disables the `execute` tool and general-purpose subagents. No explicit tools or subagents are passed to the agent. The response format is the Pydantic `NodeResult` model.
 
-A hook subclass may run deterministic Python or call its inherited `invoke_agent()` method. The base `Hook` creates its own Deep Agent with `HookResult` as the response format and read-only workspace permissions. Exact graph resources are selected with `resources`; selections are hook-authored and are not deduplicated. `include_request=True` adds bounded request-document tools. Requested skill names are looked up in the initialized workspace registry and mounted under `/skills`; already-created Python tools are passed directly. `HookExecutor` owns lifecycle execution and history; `NodeExecutor` remains limited to graph-node attempts.
+A hook subclass may run deterministic Python or call its inherited `invoke_agent()` method. The base `Hook` creates its own Deep Agent with `HookResult` as the response format and read-only workspace permissions. Exact graph resources are selected with `resources`; selections are hook-authored and are not deduplicated. `include_request=True` adds bounded request-document tools. Requested skill names are looked up in the initialized workspace registry and mounted under `/skills`; already-created Python tools are passed directly. The invocation thread ID is `<execution_id>:<hook_id>:<attempt>`, where `hook_id` is the phase for graph hooks and `<phase>.<node_id>` for node hooks. `HookExecutor` owns hook execution and history; `NodeExecutor` remains limited to graph-node attempts.
 
 ### Result and routing
 
@@ -232,15 +229,17 @@ For a successful result:
 
 ## Failure and control flow
 
-| Failure source | Error code | Node control field | Agent invoked |
+| Failure source | Error code | Control action field | Agent invoked |
 | --- | --- | --- | --- |
-| Node specification or selected skill cannot be prepared | `missing_input` | `on_missing_input` | No |
+| Node specification or selected skill cannot be prepared | `broken_workspace` | `on_broken_workspace` | No |
 | Agent reports `reason_codes` containing `missing_input` | `missing_input` | `on_missing_input` | Yes |
 | Deep Agent invocation raises an ordinary exception | `invocation_error` | `on_error` | Yes |
 | Structured response is absent, malformed, or invalid for the node category | `invalid_output` | `on_invalid_output` | Yes |
 | Resume finds a raw checkpoint without finalized history | `interrupted` | `on_error` | Yes, in the interrupted attempt |
 
-`retry` is effective only while `attempt < max_attempts`. An exhausted retry becomes terminal `failed`. Other actions produce `blocked`, `needs_review`, or `failed`. Each attempt, including a retryable failure, is finalized in history before the loop proceeds.
+Each call site resolves its control field from the error code through `FAILURE_CONTROL_FIELDS`, so the two values cannot drift apart. Fields live under `control.control_action`, and all four accept the same action set.
+
+`retry` is effective only while `attempt < max_attempts`. An exhausted retry escalates to `needs_review`. Other actions produce `blocked`, `needs_review`, or `failed` on the first failure. Each attempt, including a retryable failure, is finalized in history before the loop proceeds.
 
 Memory changes made by a failed attempt are not rolled back. A subsequent attempt reads the current `memory.md`.
 
@@ -250,7 +249,7 @@ Memory changes made by a failed attempt are not rolled back. A subsequent attemp
 
 Finalized history is replayed from the first declared entry node. The coordinator verifies exact schedule order in addition to the graph-aware validation performed when history is loaded.
 
-Before replay, resume completes a missing configured pre-run hook only when graph node history is still empty. After replay establishes or reaches a terminal graph status, resume completes a missing post-run hook.
+Before replay, resume completes a missing configured pre-run hook only when graph node history is still empty. After rebuilding position, resume replays post-node hooks for every completed node entry so an unfinished one is retried. After replay establishes or reaches a terminal graph status, resume completes a missing post-run hook.
 
 ```mermaid
 flowchart TD
@@ -284,10 +283,14 @@ The agent receives virtual filesystem access through a backend rooted at the wor
 
 | Operation | Allowed | Explicitly denied |
 | --- | --- | --- |
-| Read | `resources`, all descendants, `memory.md`, `node-history.json`, and current-node selected skill paths. Request documents are read through bounded tools. | `.agents`, `.complete`, `request`, and every other path including `audit`. |
+| Read | `resources`, all descendants, `memory.md`, and current-node selected skill paths. Request documents are read through bounded tools. | `.agents`, `.complete`, `request`, `node-history.json`, and every other path including `audit`. |
 | Write | `memory.md` only. | `.agents`, `.complete`, and every other path including resources, request, history, audit, and skills. |
 
 During workspace initialization, every direct child of the policy package's `skills/` directory is validated as a safe skill directory containing a real `SKILL.md` file and saved in `ExecutionWorkspace.skills`. A composite backend mounts only the names selected by the current node beneath `/skills`; other available skills are not listed or routed.
+
+`node-history.json` is the run's audit record, so no agent may read it. State that must travel between nodes goes through `memory.md`, written either by a node or by a post-node hook. This keeps each node's finding independent of how earlier nodes phrased theirs, and keeps a node's cost independent of how late it runs.
+
+Full model trajectories, including tool results such as document contents seen by the agent, are captured in history and audit backups (see [data model](data-model.md#usage-and-trajectory-detail)). This is safe only because inputs reaching the executor are already PII-masked upstream of this boundary; the executor itself introduces no new PII exposure by persisting them. A graph package that ever accepts unmasked documents must revisit this assumption before enabling trajectory tracking for it.
 
 ## Deterministic and model-mediated responsibilities
 
@@ -306,9 +309,8 @@ These points describe present behavior rather than intended future behavior:
 
 - The CLI exposes `validate`, `run`, `resume`, and `inspect`, but not workspace initialization.
 - Effective `knowledge_refs` are resolved into `NodeExecutionSpec`, but `NodeExecutor` does not independently fetch them. Knowledge must be present in copied graph resources or another bound resource.
-- Tool callbacks contribute only per-name counts to `usage.tool_call_counts`; payloads are not retained.
-- Each finalized attempt stores one compact usage aggregate, including model- and tool-call counts. Session usage is derived from finalized entries plus the running attempt, and wall-clock latency is derived from attempt timestamps.
-- Detailed model-call recording is disabled by default. `run` and `resume` accept `--record-model-calls`, which appends minimal successful-call usage records to `model-calls.jsonl`; resume appends only calls made during that invocation.
-- `agent_record` stores the configured provider, model, and reasoning effort independently from detailed tracing.
+- History fields `skill_calls`, `tool_calls`, and `approvals` are part of the schema, but the coordinator currently writes empty lists. It does not extract detailed call records from the Deep Agent response.
+- Each finalized attempt stores one compact usage aggregate. Session usage is derived from finalized entries plus the running attempt, and wall-clock latency is derived from attempt timestamps.
+- `agent_record.reasoning_effort` defaults to `"unspecified"`. Each node resolves a model through `ModelResolver` from its overlay `model_profile` (falling back to the `executor` profile); hook agents use the `[agents.hook]` profile. `agent_record.model` records the resolved model identifier per node.
 - Raw LangGraph checkpoints are audit/interruption state, not the scheduling source of truth. Finalized `node-history.json` controls reconstruction.
 - The graph hash covers `graph.json` only. Audit snapshots preserve the original overlay, memory template, and hook sources for inspection without blocking workspace reload when package files change.

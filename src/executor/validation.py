@@ -9,13 +9,13 @@ from typing import TYPE_CHECKING, Any, Iterator, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker
 
-from executor.hook_utils import format_hook_id
-from executor.tool import ToolLoadError, load_tool
+from executor.settings import PROJECT_ROOT
+from executor.tool.tool import ToolLoadError, load_tool
+from executor.utils import format_hook_id
 
 if TYPE_CHECKING:
     from executor.node import NodeResult
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GRAPH_SCHEMA = PROJECT_ROOT / "schema" / "graph.schema.json"
 DEFAULT_HISTORY_SCHEMA = PROJECT_ROOT / "schema" / "node-history.schema.json"
 DEFAULT_OVERLAY_SCHEMA = PROJECT_ROOT / "schema" / "overlay.schema.json"
@@ -101,8 +101,7 @@ def validate_graph_hook_sources(
     package root at load time.
     """
 
-    from executor.hook import GraphHook, HookError
-    from executor.hook_executor import load_hook_class
+    from executor.hook import GraphHook, HookError, load_hook_class
 
     for phase, slot in overlay.get("hooks", {}).items():
         hook_id = format_hook_id(phase, None)
@@ -126,8 +125,7 @@ def validate_node_hook_sources(
     package root at load time.
     """
 
-    from executor.hook import HookError, NodeHook
-    from executor.hook_executor import load_hook_class
+    from executor.hook import HookError, NodeHook, load_hook_class
 
     for node_id, overlay_node in overlay.get("nodes", {}).items():
         for phase, slot in overlay_node.get("hooks", {}).items():
@@ -168,8 +166,6 @@ def _validate_source_path(
     label: str,
     path_text: str,
 ) -> None:
-    """Reject unsafe, missing, or symlinked overlay Python source files."""
-
     resolved_root = package_root.resolve()
     try:
         relative_path = validate_relative_path(path_text)
@@ -587,13 +583,6 @@ def _route_issues(nodes: dict[str, dict[str, Any]], routes: list[Route]) -> list
     for route in routes:
         if route.target not in nodes:
             issues.append(ValidationIssue(code="route_target_missing", path=route.path, message=f"Route target {route.target!r} does not exist.", invalid_value=route.target))
-    incoming_sources: dict[str, set[str]] = {node_id: set() for node_id in nodes}
-    for route in routes:
-        if route.target in nodes:
-            incoming_sources[route.target].add(route.source)
-    for node_id, sources in incoming_sources.items():
-        if len(sources) > 1:
-            issues.append(ValidationIssue(code="fan_in_unsupported", path=f"$.nodes.{node_id}", message=f"Node {node_id!r} has incoming routes from multiple nodes: {', '.join(sorted(sources))}."))
     return issues
 
 
@@ -648,6 +637,13 @@ def _topology_issues(entries: list[str], nodes: dict[str, dict[str, Any]], route
         ValidationIssue(code="unreachable_node", path=f"$.nodes.{node_id}", message=f"Node {node_id!r} is not reachable from an entry node.")
         for node_id in sorted(set(nodes) - reachable)
     ]
+    entry_sources: dict[str, list[str]] = {node_id: [] for node_id in nodes}
+    for entry in valid_entries:
+        for node_id in _reachable_nodes([entry], adjacency):
+            entry_sources[node_id].append(entry)
+    for node_id, sources in entry_sources.items():
+        if len(sources) > 1:
+            issues.append(ValidationIssue(code="cross_entry_convergence_unsupported", path=f"$.nodes.{node_id}", message=f"Node {node_id!r} is reachable from multiple entry nodes: {', '.join(sorted(sources))}."))
     cycle_nodes = _cycle_nodes(adjacency)
     if cycle_nodes:
         joined = ", ".join(sorted(cycle_nodes))

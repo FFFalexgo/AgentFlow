@@ -1,18 +1,19 @@
 """LangChain agent construction for the "reactagent" executor_type."""
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 
-from executor.node import NodeExecutionSpec
+if TYPE_CHECKING:
+    from executor.node import NodeExecutionSpec
 
 
 def build_reactagent(
     *,
     model: BaseChatModel,
-    node: NodeExecutionSpec,
+    node: "NodeExecutionSpec",
     tools: list[BaseTool],
     system_prompt: str,
     **_: Any,
@@ -28,5 +29,3 @@ def build_reactagent(
         tools=tools,
         prompt=system_prompt,
     )
-
-    return react_agent

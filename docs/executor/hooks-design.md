@@ -1,6 +1,13 @@
 # Lifecycle hooks
 
-Lifecycle hooks are human-authored code that runs immediately before or after a policy graph. They are configured in `overlay.json`, not in the AI-generated `graph.json`.
+Lifecycle hooks are human-authored code that runs at fixed points in an execution. They are configured in `overlay.json`, not in the AI-generated `graph.json`.
+
+There are two hook families, both extending the shared `executor.hook.Hook` base:
+
+| Family | Base class | Phases | Runs |
+| --- | --- | --- | --- |
+| Graph hooks | `GraphHook` | `pre_run`, `post_run` | Once before the first graph node and once after the graph reaches a terminal status. |
+| Node hooks | `NodeHook` | `pre_node`, `post_node` | Around one specific graph node. |
 
 ## Configuration
 
@@ -9,39 +16,52 @@ Lifecycle hooks are human-authored code that runs immediately before or after a 
   "hooks": {
     "pre_run": "hooks/runtime_hooks.py:PreRunHook",
     "post_run": "hooks/runtime_hooks.py:PostRunHook"
+  },
+  "nodes": {
+    "check_ei_cap": {
+      "guidance": "...",
+      "hooks": {
+        "pre_node": "hooks/ei.py:PrepareEiInputs",
+        "post_node": "hooks/ei.py:VerifyEiResult"
+      }
+    }
   }
 }
 ```
 
-The `hooks` object and both fields are optional. No other hook names or properties are allowed. Each value is a hook class reference in `<relative-python-file>:<class-name>` form. There is at most one class per phase.
+Both objects and every field are optional and closed. Each value is a hook class reference in `<relative-python-file>:<class-name>` form. There is at most one class per phase per slot.
 
-The referenced file must be inside the policy package and must not be a symlink. The class must be a concrete subclass of `executor.hooks.Hook`.
+The referenced file must be inside the policy package and must not be a symlink. A class configured under `hooks` must be a concrete `GraphHook` subclass; a class configured under `nodes.<node_id>.hooks` must be a concrete `NodeHook` subclass. A mismatch fails the attempt with `HookError`.
 
 Hook source files are copied into the execution workspace audit snapshot during initialization. Run and resume load the audited copy so later source changes cannot alter an existing execution.
 
 ## Adding a hook
 
 1. Create a Python file inside the policy package, normally under `hooks/`.
-2. Define one concrete `Hook` subclass for each configured lifecycle phase.
+2. Subclass `GraphHook` or `NodeHook` depending on where the hook attaches.
 3. Implement `attempt()` and return `HookResult`.
 4. Reference the class from `overlay.json` using `<relative-python-file>:<class-name>`.
 5. Validate the policy package before running it.
 
-Hook authors do not instantiate `Hook`, `HookExecutor`, or `NodeExecutor`. `HookExecutor` loads the configured class and constructs it when the corresponding lifecycle phase runs.
+Hook authors do not instantiate `Hook`, `HookExecutor`, or `NodeExecutor`. `HookExecutor` loads the configured class and constructs it when the corresponding phase runs.
 
 ## Supported author API
 
 The supported hook-authoring surface is intentionally small:
 
-| API | Purpose |
-| --- | --- |
-| `attempt()` | Required method containing the hook behavior. It must return `HookResult`. |
-| `invoke_agent(instruction, resources=(), include_request=False, tools=(), skills=())` | Optional helper that invokes one bounded Deep Agent and returns `HookResult`. It may be called once per attempt. |
-| `self.workspace` | Live `ExecutionWorkspace` used by hook code. Use `list_resources()` and `read_resource()` for graph resources, or `list_request_documents()` and `read_request_document()` for request documents. |
-| `self.node_id` | Lifecycle node ID: `pre_run` or `post_run`. |
-| `self.attempt_number` | One-based attempt number for the current lifecycle phase. |
-| `HookResult.summary` | Required summary of what the hook did. |
-| `HookResult.memory` | Optional complete replacement for `memory.md`. |
+| API | Available on | Purpose |
+| --- | --- | --- |
+| `attempt()` | both | Required method containing the hook behavior. It must return `HookResult`. |
+| `invoke_agent(instruction, resource_paths=(), include_request=False, tools=(), skills=())` | both | Optional helper that invokes one bounded Deep Agent and returns `HookResult`. It may be called once per attempt. |
+| `self.workspace` | both | Live `ExecutionWorkspace`. Use `list_resources()` and `read_resource()` for graph resources, or `list_request_documents()` and `read_request_document()` for request documents. |
+| `self.phase` | both | `pre_run`, `post_run`, `pre_node`, or `post_node`. |
+| `self.hook_attempt` | both | One-based attempt number for this hook slot. |
+| `self.node_id` | `NodeHook` | The graph node this hook is attached to. |
+| `self.node_attempt` | `NodeHook` | The completed node attempt number for `post_node`; `None` for `pre_node`. |
+| `self.node_result` | `NodeHook` | The recorded node result mapping for `post_node`; `None` for `pre_node`. |
+| `prompt_context()` | both | Overridable list of `(label, value)` facts prefixed to the hook agent's system prompt. |
+| `HookResult.summary` | both | Required summary of what the hook did. |
+| `HookResult.memory` | both | Optional complete replacement for `memory.md`. |
 
 Model objects, model IDs, harness profile keys, checkpointers, usage callbacks, and underscore-prefixed methods are executor-owned implementation details. Hook code must not depend on them.
 
@@ -50,6 +70,7 @@ Model objects, model IDs, harness profile keys, checkpointers, usage callbacks, 
 A hook may:
 
 - Read graph resources and request documents through the supported `self.workspace` methods when deterministic Python needs their content.
+- Read the completed node result through `self.node_result` in a `post_node` hook.
 - Perform deterministic Python work.
 - Call any number of ordinary helper functions defined in the same file or imported from installed packages.
 - Call `invoke_agent()` once with exact graph resources, optional request access, resolved Python tools, and workspace skill names when model work is required.
@@ -60,9 +81,10 @@ A hook may:
 
 Hook authors should not:
 
-- Override `Hook.__init__()`.
+- Override `Hook.__init__()` or `NodeHook.__init__()`.
 - Write `memory.md` or `node-history.json` directly.
 - Change graph routing, attempt counters, or execution status.
+- Mutate `self.node_result`; it is a read-only view of the recorded result.
 - Construct or call `NodeExecutor` or `ExecutionCoordinator`.
 - Call underscore-prefixed `Hook` or `HookExecutor` methods.
 - Access executor-owned model, profile, checkpoint, or usage state.
@@ -74,7 +96,7 @@ These restrictions define the supported contract, not a security boundary. Hook 
 
 ## Hook contract
 
-The executor exposes two author-facing types:
+The executor exposes four author-facing types:
 
 ```python
 from abc import ABC, abstractmethod
@@ -95,48 +117,66 @@ class Hook(ABC):
     @abstractmethod
     def attempt(self) -> HookResult:
         """Execute one hook attempt."""
+
+
+class GraphHook(Hook):
+    """Runs once before or after the graph."""
+
+
+class NodeHook(Hook):
+    """Runs before or after one graph node."""
 ```
 
-`HookExecutor` constructs the hook and provides these attributes:
-
-- `node_id`: `pre_run` or `post_run`, taken from the overlay key.
-- `workspace`: the live `ExecutionWorkspace`.
-- `attempt_number`: the current attempt number for this hook.
+`HookExecutor` constructs the hook and supplies `phase`, `workspace`, and `attempt`, plus `node_id`, `node_attempt`, and `node_result` for node hooks.
 
 The hook returns a summary and may return a complete replacement for `memory.md`. `HookExecutor` validates the result, performs the memory write atomically, and records the result in `node-history.json`.
 
 `memory=None` leaves `memory.md` unchanged. Any string value replaces the entire file; it is not a patch or append operation. To update one section, read the current memory, modify it, and return the complete resulting document. The hook author is responsible for preserving required memory structure and values.
 
-## Deterministic example
+## Deterministic examples
+
+A graph hook:
 
 ```python
-from executor.hooks import Hook, HookResult
+from executor.hook import GraphHook, HookResult
 
 
-class PreRunHook(Hook):
+class PreRunHook(GraphHook):
     def attempt(self) -> HookResult:
         memory = self.workspace.memory_path.read_text(encoding="utf-8")
         return HookResult(
             summary="Prepared execution memory.",
-            memory=prepare_memory(memory),
+            memory=f"{memory.rstrip()}\n\n## Preparation\nReady.\n",
         )
-
-
-def prepare_memory(memory: str) -> str:
-    return f"{memory.rstrip()}\n\n## Preparation\nReady.\n"
 ```
 
-The overlay references `PreRunHook` directly. No separate `pre_run` function or alias is needed.
+A node hook that inspects the result its node just produced:
+
+```python
+from executor.hook import HookResult, NodeHook
+
+
+class VerifyEiResult(NodeHook):
+    def attempt(self) -> HookResult:
+        structured = self.node_result.get("structured_result", {})
+        if structured.get("ytd_ei", 0) > 1077.48:
+            raise ValueError("Reported YTD EI exceeds the statutory maximum.")
+        return HookResult(
+            summary=f"Verified {self.node_id} attempt {self.node_attempt}.",
+        )
+```
+
+The overlay references these classes directly. No separate `pre_run` or `pre_node` function or alias is needed.
 
 ## Optional agent use
 
 A hook may run deterministic Python only or call its provided Deep Agent once:
 
 ```python
-from executor.hooks import Hook, HookResult
+from executor.hook import GraphHook, HookResult
 
 
-class PreRunHook(Hook):
+class PreRunHook(GraphHook):
     def attempt(self) -> HookResult:
         return self.invoke_agent(
             "Extract the paystub values and add them to execution memory.",
@@ -152,21 +192,39 @@ Resource paths are exact paths relative to workspace `resources/`. Each path sho
 
 `tools` contains already-created LangChain tools, callables, or supported tool dictionaries. The hook passes them directly to Deep Agent. Tools are trusted hook code and are not resolved or sandboxed by `ExecutionWorkspace`.
 
-The base `Hook` constructs this agent itself. It uses `HookResult` as the structured response and gives the model read-only access to permitted workspace and selected skill paths. Any memory replacement is returned to `HookExecutor` rather than written by the agent. The top-level provider in `config/agents.toml` selects the provider for both agents, `[agents.hook.models].<provider>` selects the hook model, and `[agents.hook.reasoning].<provider>` selects reasoning when supported. When the hook table is absent, the executor agent settings are reused.
+The base `Hook` constructs this agent itself. It uses `HookResult` as the structured response and gives the model read-only access to permitted workspace and selected skill paths. Its system prompt opens with the labelled facts returned by `prompt_context()`, which `NodeHook` extends with the target node and node attempt. Any memory replacement is returned to `HookExecutor` rather than written by the agent. Its model is selected by `[agents.hook].model_id` in `config/agents.toml`; when that field is absent or blank, it uses the executor model.
+
+Agent-backed node hooks multiply model cost by the number of nodes they attach to. Prefer deterministic Python for node hooks unless semantic interpretation is genuinely required.
 
 ## Dynamic loading and imports
 
 `HookExecutor` uses `importlib.util.spec_from_file_location()` to load the configured file from the audit snapshot. The file can live at any validated path inside the policy package because the loader opens that file directly.
 
-The hook file does not receive an injected `executor` variable. `from executor.hooks import Hook` uses Python's normal import system. The running application has already imported the project package, so `executor.hooks` is available through the process's existing `sys.path` and `sys.modules`. The loader does not modify `sys.path`.
+The hook file does not receive an injected `executor` variable. `from executor.hook import GraphHook` uses Python's normal import system. The running application has already imported the project package, so `executor.hook` is available through the process's existing `sys.path` and `sys.modules`. The loader does not modify `sys.path`.
 
 Hook files are loaded as standalone modules. Keep helper functions in the same file or import installed packages by absolute name. Package-relative imports such as `from .helpers import prepare_memory` are not supported.
 
-## Execution and history
+## Execution order and firing rules
 
-`pre_run` completes before the first graph node. `post_run` runs after the graph reaches any terminal status. A failed pre-run prevents graph execution. A failed post-run preserves the graph status but makes the command report the hook failure. Resume skips a hook that already completed and retries a failed hook with the next attempt number.
+```text
+pre_run
+  pre_node(A) -> node A attempt 1..n -> post_node(A)
+  pre_node(B) -> node B attempt 1..n -> post_node(B)
+post_run
+```
 
-One `HookExecutor` instance owns both phases for a workspace. It contains hook model configuration, dynamic class loading, attempt numbering, invocation, result application, and hook-history persistence. `ExecutionCoordinator` only calls `hook.pre_run()` and `hook.post_run()`.
+- `pre_run` completes before the first graph node. A failed pre-run prevents graph execution.
+- `pre_node` runs once, immediately before a node's **first** attempt. It does not re-run for retries.
+- `post_node` runs once, immediately after a node records a **completed** attempt and before routing advances. It does not run when a node ends failed, blocked, or needs-review.
+- `post_run` runs after the graph reaches any terminal status. A failed post-run preserves the graph status but makes the command report the hook failure.
+
+A failed node hook raises `HookError` out of the run, exactly like a failed graph hook.
+
+Resume skips any hook slot that already completed and retries a failed one with the next attempt number. Because a failed `post_node` hook aborts the run after its node was already recorded, resume replays post-node hooks for every completed node entry before continuing; already-completed slots return immediately.
+
+One `HookExecutor` instance owns all four phases for a workspace. It contains hook model configuration, dynamic class loading, attempt numbering, invocation, result application, and hook-history persistence. `ExecutionCoordinator` only calls `pre_run()`, `pre_node()`, `post_node()`, and `post_run()`.
+
+## History
 
 Each attempted hook produces one finalized history entry. Common identity and start-time fields are established before loading the hook class. A successful attempt applies the optional memory replacement before recording `status="completed"`. A failed attempt records `status="failed"`, a null result, and one retryable `hook_error`, then raises `HookError` to the coordinator. `agent_record` and `usage` remain null when the hook did not invoke its agent.
 
@@ -176,7 +234,9 @@ Hooks are node-like execution records but are not graph nodes. Their attempts ar
 {
   "hook_entries": [
     {
-      "node_id": "pre_run",
+      "phase": "pre_run",
+      "node_id": null,
+      "node_attempt": null,
       "hook_class": "hooks/runtime_hooks.py:PreRunHook",
       "attempt": 1,
       "status": "completed",
@@ -189,15 +249,29 @@ Hooks are node-like execution records but are not graph nodes. Their attempts ar
       "agent_record": null,
       "usage": null,
       "errors": []
+    },
+    {
+      "phase": "post_node",
+      "node_id": "check_ei_cap",
+      "node_attempt": 2,
+      "hook_class": "hooks/ei.py:VerifyEiResult",
+      "attempt": 1,
+      "status": "completed",
+      "started_at": "2026-08-07T14:03:00Z",
+      "completed_at": "2026-08-07T14:03:00Z",
+      "result": { "summary": "Verified check_ei_cap attempt 2." },
+      "agent_record": null,
+      "usage": null,
+      "errors": []
     }
   ],
   "entries": []
 }
 ```
 
-There is no separate `phase` field because `node_id` already identifies the lifecycle position. `hook_class` is the audited class reference used for that attempt. Agent and usage records are null for deterministic hooks.
+`phase` identifies the lifecycle position. `node_id` is the target graph node for node hooks and `null` for graph hooks. `node_attempt` binds a `post_node` entry to the node attempt it reviewed and is `null` for graph hooks and `pre_node` hooks. `hook_class` is the audited class reference used for that attempt. Agent and usage records are null for deterministic hooks.
 
-Agent-backed hooks store provider, model, and reasoning in `agent_record` and successful-call aggregates in `usage`. When detailed model-call recording is enabled for the execution, minimal hook call records are appended to `model-calls.jsonl` using the hook `node_id` and attempt; hook-history entries do not embed `model_calls`.
+A hook slot is identified by `(phase, node_id)`. Attempts within a slot are contiguous from one and stop after the first completed attempt.
 
 ## Trust boundary
 

@@ -7,8 +7,8 @@ The executor uses three versioned JSON documents plus two runtime models:
 | Contract | Version | Defined by | Runtime representation |
 | --- | --- | --- | --- |
 | Policy graph | `2.0.0` | `schema/graph.schema.json` | `PolicyGraph` wrapping a `dict` |
-| Human overlay | `2.4.0` schema ID | `schema/overlay.schema.json` | Optional document inside `PolicyGraph` |
-| Node history | `1.3.0` | `schema/node-history.schema.json` | `HistorySession` wrapping a `dict` |
+| Human overlay | `2.2.0` schema ID | `schema/overlay.schema.json` | Optional document inside `PolicyGraph` |
+| Node history | `1.2.0` | `schema/node-history.schema.json` | `HistorySession` wrapping a `dict` |
 | Effective node execution input | Internal Python contract | `NodeExecutionSpec` dataclass | Immutable resolved node data |
 | Semantic node result | Internal Pydantic contract aligned with history schema | `NodeResult` | Validated structured agent response |
 
@@ -57,7 +57,7 @@ erDiagram
 | `graph_metadata` | object | Yes | Stable graph and policy identity, schema version, lifecycle, generation provenance. |
 | `policy_sources` | map of source ID to object | Yes | At least one named source; source IDs use lowercase identifier syntax. |
 | `segments` | array | No | Optional named grouping of nodes; if present, every node must appear exactly once. |
-| `entry_nodes` | unique array of node IDs | Yes | At least one independent path root, executed in declared order. |
+| `entry_nodes` | unique array of node IDs | Yes | At least one independent path root, executed sequentially in declared order. |
 | `nodes` | map of node ID to `NodeDefinition` | Yes | At least one executable node. |
 
 All schema objects reject additional properties unless explicitly defined.
@@ -114,23 +114,43 @@ The executor treats policy references as provenance. They are not added to the m
 
 ### Control policy
 
-| Field | Allowed schema values | Runtime behavior |
+`control` holds exactly two members: `control_action`, naming one action per failure kind, and `max_attempts`.
+
+```json
+"control": {
+  "control_action": {
+      "on_broken_workspace": "fail",
+      "on_missing_input": "retry",
+      "on_invalid_output": "retry",
+      "on_error": "needs_review"
+  },
+  "max_attempts": 2
+}
+```
+
+Each failure kind allows only the actions that are meaningful for it, because an authoring agent chooses these values rather than a script.
+
+| Field | Allowed actions | Applies to |
 | --- | --- | --- |
-| `on_missing_input` | `block`, `needs_review`, `fail` | Applied to unresolved node/skill inputs or agent-reported `missing_input`. No retry is available in this field. |
-| `on_invalid_output` | `retry`, `needs_review`, `fail` | Applied to missing/malformed structured response or category-invalid result. |
-| `on_error` | `retry`, `needs_review`, `fail` | Applied to invocation errors and interrupted checkpoints. |
-| `max_attempts` | Integer at least 1 | Bounds attempts for a node. An exhausted retry becomes `failed`. |
+| `on_broken_workspace` | `needs_review`, `fail` | The node specification or selected skill cannot be prepared. Retry is excluded because preparation reads only the graph and workspace, so it fails identically every attempt; block is excluded because waiting cannot repair a broken package. |
+| `on_missing_input` | `retry`, `block`, `needs_review`, `fail` | The agent reported `missing_input` in `reason_codes`. Block is available because the execution can wait for the information. |
+| `on_invalid_output` | `retry`, `needs_review`, `fail` | Missing, malformed, or category-invalid structured response. |
+| `on_error` | `retry`, `needs_review`, `fail` | Invocation raised, or resume found an unfinished checkpoint. |
+| `max_attempts` | Integer at least 1 | Bounds attempts for the node, shared by every failure kind. |
+
+`retry` repeats the node while attempts remain, then escalates to `needs_review`. The other actions are terminal on the first failure, producing `blocked`, `needs_review`, and `failed` respectively.
 
 ### Topology rules
 
 ```mermaid
 flowchart LR
-    E1["Entry A"] --> O["Observe"]
+    E["Entry"] --> O["Observe"]
     O --> D{"Decide"}
     D -- outcome_one --> P["Process"]
-    D -- outcome_two --> T1["Path end"]
-    P --> T2["Path end"]
-    E2["Entry B"] --> Q["Independent path"]
+    D -- outcome_two --> Q["Alternate process"]
+    P --> M["Merge"]
+    Q --> M
+    E2["Independent entry"] --> R["Independent path"]
 ```
 
 The runtime graph is more constrained than a general DAG:
@@ -141,11 +161,12 @@ The runtime graph is more constrained than a general DAG:
 - Cycles are rejected.
 - A non-decide node has at most one successor.
 - Each decide branch has at most one successor.
-- Incoming routes from distinct predecessor nodes are rejected.
+- Incoming routes from distinct predecessor nodes are allowed as an OR-merge when all predecessors belong to one entry path; the merge runs when the selected branch reaches it.
 - Multiple branches of the same decide node may target the same successor.
-- Multiple independent entry paths are allowed and are executed sequentially in `entry_nodes` order.
+- Multiple independent entry paths are allowed and execute sequentially in `entry_nodes` order.
+- Entry paths may not converge because the shared downstream nodes would execute once per entry.
 
-This produces a set of deterministic, non-converging paths with branching decisions rather than an arbitrary fan-out/fan-in workflow graph.
+This produces deterministic independent paths with branching decisions and intra-path OR-merges. Fan-out, cross-entry convergence, and parallel execution remain unsupported.
 
 ## Overlay
 
@@ -163,9 +184,9 @@ An overlay is optional, human-owned, and additive. It cannot replace graph promp
 | `hooks` | object, optional | Human-owned `pre_run` and `post_run` hook class references. |
 | `nodes` | node-ID map | Per-node additive content; every named node must exist. |
 | `nodes.<id>.guidance` | string, optional | Added only to that node's instruction when non-blank. |
+| `nodes.<id>.hooks` | object, optional | Human-owned `pre_node` and `post_node` hook class references for that node. |
 | `nodes.<id>.knowledge_refs` | unique array, optional | Appended to graph references, deduplicated by `ref`. |
 | `nodes.<id>.skills` | unique array, optional | Appended to graph skill names without duplicates. |
-| `nodes.<id>.tools` | unique array, optional | Ordered package-relative `<python-path>:<tool-name>` references, loaded from audited source snapshots for each attempt. |
 
 ### Merge order
 
@@ -193,7 +214,7 @@ Graph items appear first. Overlay knowledge references are appended only when th
 | `node_guidance` | Overlay node | string | Prompt assembly. |
 | `knowledge_refs` | Graph plus overlay | tuple of dictionaries | Resolved contract data; not independently mounted or fetched by current `NodeExecutor`. |
 | `skill_names` | Graph plus overlay | tuple of strings | Workspace-registry lookup and `/skills` backend construction. |
-| `tool_references` | Overlay node | tuple of strings | `NodeExecutor` loads these tools from the workspace audit snapshot. |
+| `tool_references` | Overlay node `tools` | tuple of strings | Loaded into `BaseTool` objects by `load_node_tools()` and passed to this node's agent. |
 
 The constructor accepts an `ExecutionWorkspace` as an `InitVar`; the workspace itself is not retained as a dataclass field.
 
@@ -219,14 +240,14 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `history_metadata` | object | Binds the file to one execution and one exact graph. |
-| `hook_entries` | ordered array | Finalized lifecycle-hook attempts; empty when no hook has run. |
+| `hook_entries` | ordered array | Finalized hook attempts for every phase; empty when no hook has run. |
 | `entries` | ordered array | Append-only finalized node attempts. |
 
 ### History metadata
 
 | Field | Constraint | Runtime source |
 | --- | --- | --- |
-| `schema_version` | Current schema constant | Read from `node-history.schema.json` by `HistorySession.initialize()`. |
+| `schema_version` | `1.2.0` for new histories | Constant in `HistorySession.initialize()`. |
 | `execution_id` | Non-empty string | Workspace execution ID. |
 | `graph_id` | Graph identifier | Loaded graph. |
 | `graph_version` | Non-empty string | Loaded graph. |
@@ -244,21 +265,73 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 | `started_at`, `completed_at` | date-time strings | Captured around the attempt; interrupted synthetic entries use the same current timestamp for both. |
 | `result` | `NodeResult` or null | Present for completed attempts; runtime writes null on failures. |
 | `next_nodes` | unique node ID array | Graph-derived on success; empty on non-completed entries. |
-| `agent_record` | object or null | Configured provider, model, and reasoning effort; null if failure occurred before agent invocation. |
-| `usage` | object or null | Model-call count, per-tool call counts, aggregate token counts, and provider-reported model latency. Null when no model usage was returned. |
-| `errors` | array | Empty on success; runtime writes one record for each failed/terminal attempt. |
+| `agent_record` | object or null | Model and reasoning effort; null if failure occurred before agent invocation. |
+| `errors` | array | Only present on non-completed entries; contains one error record describing the failure. Always recorded regardless of tracking settings. |
+| `usage` | object or null | Aggregate input, output, cache-read, and cache-write tokens plus Bedrock model latency for model calls completed during the attempt. Omitted entirely when usage tracking is disabled. |
+| `trajectory` | object or null | Full LLM conversation trace with per-turn messages, tool calls, and token usage. Omitted entirely when trajectory tracking is disabled. |
+
+### Usage and trajectory detail
+
+Both fields can be disabled independently in `config/agents.toml`:
+
+```toml
+[tracking]
+usage = false       # omits "usage" from history entries and execution_graph_summary
+trajectory = false  # omits "trajectory"; the audit/trajectories/ backup is still written
+```
+
+When disabled, the field is omitted entirely rather than set to `null`. `errors` tracking is independent of both settings and always recorded.
+
+Usage is recorded at two granularities that share the same invariant:
+
+| Level | Location | Source |
+| --- | --- | --- |
+| Entry-level aggregate | `entry.usage` | `UsageCallback.snapshot()`, summed across all model calls in the attempt |
+| Per-turn | `entry.trajectory.turns[].usage` | Extracted per call from `AIMessage.usage_metadata` |
+
+For the shared fields (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `model_latency_ms`): `entry.usage.X == sum(turn.usage.X for turn in entry.trajectory.turns)`. `entry.usage.call_latency_ms` has no per-turn counterpart; it is measured externally by the callback handler around each call, not reported in message metadata.
+
+`build_execution_summary()` computes `execution_graph_summary` once at finalize time from all node and hook entries, e.g.:
+
+```json
+{
+  "total_nodes": 5,
+  "total_hooks": 1,
+  "total_turns": 11,
+  "total_tool_invocations": 11,
+  "tools_used": ["HookResult", "NodeResult", "list_request_documents", "read_file", "read_request_document"],
+  "total_usage": {"input_tokens": 82330, "output_tokens": 5036, "cache_read_tokens": 38044, "cache_write_tokens": 44154, "model_latency_ms": 65686, "call_latency_ms": 67930},
+  "total_elapsed_ms": 68175,
+  "nodes_by_status": {"completed": 5, "failed": 0, "blocked": 0, "needs_review": 0}
+}
+```
+
+The `trajectory` field groups an attempt's flat message list into turns:
+
+| Field | Description |
+| --- | --- |
+| `turn_index` | 0-based position within the attempt |
+| `request_message` | Non-AI message that triggered the call |
+| `response_message` | Model's response content (no `tool_calls`) |
+| `tool_invocations` | Tools called and results, paired by `tool_call_id` |
+| `usage` | Per-turn token counts and model latency |
+
+A raw, unstructured copy of the same messages is always written to `audit/trajectories/<node_or_hook_id>-<attempt>.json`, independent of the `tracking.trajectory` setting.
 
 ### Nested audit records
 
-Lifecycle-hook entries reuse node ID, attempt, timing, status, agent, usage, and error concepts. Their `result` is a `HookResult` containing a summary and an optional complete memory replacement. They use `hook_class` for the audited `<path>:<class>` reference and omit graph category and routing fields.
+Lifecycle-hook entries reuse attempt, timing, status, agent, usage, and error concepts. Their `result` is a `HookResult` containing a summary and an optional complete memory replacement. They use `hook_class` for the audited `<path>:<class>` reference and omit graph category and routing fields.
 
-Every hook-history entry contains `node_id`, `hook_class`, `attempt`, `status`, `started_at`, `completed_at`, `result`, `agent_record`, `usage`, and `errors`. Deterministic hooks store null `agent_record` and `usage` values. Agent-backed hooks record identity and aggregate usage. Completed hooks require a result and no errors; failed hooks require a null result and at least one error.
+Every hook-history entry contains `phase`, `node_id`, `node_attempt`, `hook_class`, `attempt`, `status`, `started_at`, `completed_at`, `result`, `agent_record`, `usage`, and `errors`. `phase` is `pre_run`, `post_run`, `pre_node`, or `post_node`. `node_id` names the target graph node for node hooks and is null for graph hooks; `node_attempt` binds a `post_node` entry to the node attempt it reviewed and is null otherwise. Deterministic hooks store null `agent_record` and `usage` values. Agent-backed hooks record the configured hook model and any collected usage. Completed hooks require a result and no errors; failed hooks require a null result and at least one error.
 
 | Record | Required content | Current producer behavior |
 | --- | --- | --- |
-| `AgentRecord` | `provider`, `model`, `reasoning_effort` | Populated from executor configuration whenever an invoked agent attempt is recorded. |
-| `Usage` | Model-call count, per-tool call counts, four token counts, and model latency | Tool names come directly from generic tool-start callbacks; arguments and outputs are not retained. |
+| `AgentRecord` | `model`, `reasoning_effort` | Populated whenever an invoked agent attempt is recorded. |
+| `Usage` | Four token counts and model latency in milliseconds | Aggregated from response metadata across all model calls in one node attempt. Session totals are derived rather than persisted. |
+| `SkillCall` | Skill name, status, timestamps, summary | Defined by schema but not populated by coordinator. |
+| `ToolCall` | Tool, operation, status, timestamps, input/output/error summaries | Defined by schema but not populated by coordinator. |
 | `ErrorRecord` | Identifier code, message, timestamp, retryable flag | One record written for all runtime failure paths. |
+| `ApprovalRecord` | Decision, actor, timestamp, note | Defined by schema but not populated by coordinator. |
 
 ### History consistency layers
 
@@ -282,7 +355,7 @@ flowchart TD
 
 `HistorySession.append()` deep-copies the proposed entry into memory, validates the complete document, writes a temporary JSON file in the history directory, flushes and `fsync`s it, and replaces the destination with `os.replace()`. If validation or writing fails, the in-memory append is rolled back. The caller's entry object is never retained.
 
-Node wall-clock latency remains derivable from `started_at` and `completed_at`. `usage.model_latency_ms` sums provider-reported inference latency where available. Optional `model-calls.jsonl` records the same minimal token categories and latency per successful call without duplicating identity or status fields.
+Node wall-clock latency remains derivable from `started_at` and `completed_at`. `usage.model_latency_ms` records only provider-reported inference latency, while `usage.call_latency_ms` is the client-measured wall-clock duration of each model call (`on_llm_start` to `on_llm_end`), summed across all calls in the attempt. Persisted token categories can be combined with an external rate card during post-processing.
 
 ## Workspace data relationships
 

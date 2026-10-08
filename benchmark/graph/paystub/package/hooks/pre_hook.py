@@ -1,24 +1,27 @@
 """Pre-run hook for paystub_standard: input validation, page map, Textract table extraction, and knowledge extraction."""
 
+import base64
 import io
 import json
 import re
-import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import pandas as pd
+from langchain_core.messages import BaseMessage, HumanMessage
 from PIL import Image
 from textractor import Textractor
 from textractor.data.constants import TextractFeatures
 
-from aws_service.bedrock import create_bedrock_client
-from aws_service.settings import AWSSettings
-from executor.hook import GraphHook, Hook, HookError, HookResult
+from executor.telemetry.usage import UsageCallback
+from provider.aws_service.bedrock import create_bedrock_client
+from provider.aws_service.settings import load_aws_settings
+from executor.hook.hook import GraphHook, Hook, HookError, HookResult
+from executor.middleware.memory import MemoryUpdate
 
-MODEL_ID = "us.anthropic.claude-sonnet-5"
 MAX_EXTRACTION_ATTEMPTS = 3
 MAX_TEXTRACT_WORKERS = 5
+MAX_OUTPUT_TOKENS = 4096
 
 _PROVINCE_CODES = (
     "AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT",
@@ -47,12 +50,12 @@ _PROVINCE_NAMES = {
 }
 _ACCENTS = str.maketrans("ÉÈÊÎÔÛÇÀ", "EEEIOUCA")
 
-EXT_TO_FORMAT = {
-    ".jpg": "jpeg",
-    ".jpeg": "jpeg",
-    ".png": "png",
-    ".gif": "gif",
-    ".webp": "webp",
+EXT_TO_MEDIA_TYPE = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
 }
 
 KNOWLEDGE_EXTRACTOR_INSTRUCTION = """\
@@ -124,12 +127,17 @@ class PreRunHook(GraphHook):
         result_dir = Path(result_dir_str)
         page_map = self._build_page_map(documents)
         html_tables = self._table_to_html(page_map, result_dir)
-        knowledge = self._knowledge_extraction(page_map)
-        memory_text = self._build_memory_text(page_map, html_tables, knowledge)
+        knowledge = self._knowledge_extraction(page_map, html_tables)
 
         return HookResult(
             summary=json.dumps(knowledge, ensure_ascii=False),
-            memory=memory_text,
+            memory=MemoryUpdate(
+                predefined_values={
+                    "page_map": page_map,
+                    "html_table": html_tables,
+                    "document_fields": knowledge,
+                },
+            ),
         )
 
     def _validate_inputs(self) -> tuple[str, list[dict]]:
@@ -270,9 +278,11 @@ class PreRunHook(GraphHook):
                 parts.append(f"#### {key}\n{html}")
         return "\n\n".join(parts)
 
-    def _knowledge_extraction(self, page_map: dict) -> dict:
+    def _knowledge_extraction(self, page_map: dict, html_tables: str) -> dict:
         """Call Bedrock Converse with images + prompt, return parsed JSON dict."""
-        client = create_bedrock_client(AWSSettings())
+        if self.model is None:
+            raise HookError("Hook model is not configured.")
+        client = create_bedrock_client(load_aws_settings())
 
         # Build the prompt with merged OCR results and field instructions
         ocr_by_page = self._build_ocr_by_page(page_map)
@@ -289,49 +299,51 @@ class PreRunHook(GraphHook):
             if not img_ref:
                 continue
             ext = Path(img_ref).suffix.lower()
-            fmt = EXT_TO_FORMAT.get(ext)
-            if not fmt:
+            media_type = EXT_TO_MEDIA_TYPE.get(ext)
+            if not media_type:
                 print(f"[PreRunHook] WARNING: unsupported image format {ext} for {page_key}, skipping")
                 continue
-            image_bytes = Path(img_ref).read_bytes()
+            encoded = base64.b64encode(Path(img_ref).read_bytes()).decode("ascii")
             content_blocks.append({
-                "image": {"format": fmt, "source": {"bytes": image_bytes}}
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": media_type,
+                    "data": encoded,
+                },
             })
 
-        content_blocks.append({"text": prompt})
+        content_blocks.append({"type": "text", "text": prompt})
 
-        messages = [{"role": "user", "content": content_blocks}]
+        messages = [HumanMessage(content=content_blocks)]
 
         # Retry when the model fails to produce valid JSON output
-        tracker = _DirectUsage()
+        usage = UsageCallback()
+        self._expose_usage(usage)
+        # bind() rather than a provider-specific inference config: Bedrock maps it to
+        # inferenceConfig.maxTokens, SageMaker to the payload's max_tokens (default 1024).
+        model = self.model.bind(max_tokens=MAX_OUTPUT_TOKENS)
         last_error: Exception | None = None
         for attempt in range(1, MAX_EXTRACTION_ATTEMPTS + 1):
             try:
-                t0 = time.monotonic()
-                response = client.converse(
-                    modelId=MODEL_ID,
-                    messages=messages,
-                    inferenceConfig={"maxTokens": 4096},
+                response = model.invoke(
+                    messages, config={"callbacks": [usage]}
                 )
-                elapsed_ms = int((time.monotonic() - t0) * 1000)
-                tracker.add(response, elapsed_ms)
-                content = response["output"]["message"]["content"]
-                raw_text = next(
-                    (block["text"] for block in content if "text" in block), None,
-                )
-                if raw_text is None:
-                    raise ValueError(f"No text block in response: {content}")
+                raw_text = _message_text(response)
+                if not raw_text:
+                    raise ValueError(f"No text block in response: {response.content}")
                 knowledge = self._string_to_json(raw_text)
                 if not isinstance(knowledge, dict):
                     raise ValueError("Model response is not a JSON object")
-                knowledge["Province"] = _resolve_province(knowledge, page_map)
-                self._expose_usage(tracker)
+                knowledge["Province"] = _resolve_province(
+                    knowledge, page_map, html_tables,
+                )
+                self._expose_usage(usage)
                 return knowledge
             except Exception as exc:
                 last_error = exc
                 print(f"[PreRunHook] Extraction attempt {attempt} failed: {exc}")
 
-        self._expose_usage(tracker)
         raise HookError(
             f"Knowledge extraction failed after {MAX_EXTRACTION_ATTEMPTS} attempts: {last_error}"
         )
@@ -344,51 +356,10 @@ class PreRunHook(GraphHook):
         json_string = json_string.replace(",\n]", "\n]")
         return json.loads(json_string)
     
-    def _expose_usage(self, tracker: "_DirectUsage") -> None:
+    def _expose_usage(self, usage: UsageCallback) -> None:
         """Set internal state so the executor persists usage to node-history."""
-        self._usage_callback = tracker  # type: ignore[assignment]
+        self._usage_callback = usage
         self._agent_invoked = True
-        self.model_id = MODEL_ID
-
-    # --- Functions to fill pre-defined fields to memory --- #
-    def _build_memory_text(
-        self, page_map: dict, html_tables: str, knowledge: dict,
-    ) -> str:
-        """Fill all predefined variable slots in memory and return the text."""
-        memory_path = self.workspace.memory_path
-        memory_text = memory_path.read_text(encoding="utf-8")
-
-        page_map_json = json.dumps(page_map, indent=2, ensure_ascii=False)
-        knowledge_json = json.dumps(knowledge, indent=2, ensure_ascii=False)
-
-        memory_text = self._fill_variable(memory_text, "page_map", page_map_json)
-        memory_text = self._fill_variable(memory_text, "html_table", html_tables)
-        memory_text = self._fill_variable(memory_text, "document_fields", knowledge_json)
-        
-        return memory_text
-
-    @staticmethod
-    def _fill_variable(memory_text: str, variable_name: str, value: str) -> str:
-        """Fill a predefined variable's Value slot in memory markdown."""
-        marker = f"### `{variable_name}`"
-        idx = memory_text.find(marker)
-        if idx == -1:
-            raise ValueError(f"Variable {variable_name!r} not found in memory template")
-        # Find "Value:\n\n" after the marker
-        value_marker = "Value:\n\n"
-        value_idx = memory_text.find(value_marker, idx)
-        if value_idx == -1:
-            raise ValueError(f"Value slot not found for variable {variable_name!r}")
-        insert_pos = value_idx + len(value_marker)
-        # Find the next section (### or ##) to know where the slot ends
-        next_section = len(memory_text)
-        for prefix in ("### ", "## "):
-            pos = memory_text.find(prefix, insert_pos)
-            if pos != -1 and pos < next_section:
-                next_section = pos
-        # Replace the slot content
-        return memory_text[:insert_pos] + value + "\n\n" + memory_text[next_section:]
-
 
     # --- Functions to build _knowledge_extraction's prompt --- #
     def _format_field_instructions(self, fields: list[dict]) -> str:
@@ -480,7 +451,7 @@ class PreRunHook(GraphHook):
         return merged_data
 
 
-def _resolve_province(knowledge: dict, page_map: dict) -> str:
+def _resolve_province(knowledge: dict, page_map: dict, html_tables: str = "") -> str:
     """Resolve one Canadian province for all downstream paystub checks."""
 
     employee_address = str(knowledge.get("Employee_Address", "")).strip()
@@ -496,6 +467,12 @@ def _resolve_province(knowledge: dict, page_map: dict) -> str:
         return explicit_provinces.pop()
     if explicit_provinces:
         return ""
+
+    html_provinces = _province_names_in(html_tables)
+    if len(html_provinces) == 1:
+        return html_provinces.pop()
+    if html_provinces:
+        return ""
     if employee_address or employee_ocr:
         return ""
 
@@ -503,6 +480,15 @@ def _resolve_province(knowledge: dict, page_map: dict) -> str:
         _tagged_ocr_text(page_map, "COMPANY_ADDRESS")
     )
     return company_provinces.pop() if len(company_provinces) == 1 else ""
+
+
+def _province_names_in(text: str) -> set[str]:
+    normalized = text.upper().translate(_ACCENTS)
+    return {
+        code
+        for name, code in _PROVINCE_NAMES.items()
+        if re.search(rf"\b{re.escape(name)}\b", normalized)
+    }
 
 
 def _province_codes_in(text: str) -> set[str]:
@@ -560,35 +546,14 @@ def _ocr_rows(page_map: dict) -> list[dict[str, str]]:
     return rows
 
 
-class _DirectUsage:
-    """Accumulates Bedrock converse() usage; exposes snapshot() for the executor."""
+def _message_text(message: BaseMessage) -> str:
+    """Join the text of a model reply, whose content may be a string or block list."""
 
-    def __init__(self) -> None:
-        self._input_tokens = 0
-        self._output_tokens = 0
-        self._cache_read_tokens = 0
-        self._cache_write_tokens = 0
-        self._model_latency_ms = 0
-        self._call_latency_ms = 0
-
-    def add(self, response: dict, call_latency_ms: int) -> None:
-        usage = response.get("usage", {})
-        self._input_tokens += usage.get("inputTokens", 0)
-        self._output_tokens += usage.get("outputTokens", 0)
-        self._cache_read_tokens += usage.get("cacheReadInputTokenCount", 0)
-        self._cache_write_tokens += usage.get("cacheWriteInputTokenCount", 0)
-        metrics = response.get("metrics", {})
-        self._model_latency_ms += metrics.get("latencyMs", 0)
-        self._call_latency_ms += call_latency_ms
-
-    def snapshot(self) -> dict[str, int] | None:
-        if self._input_tokens == 0 and self._output_tokens == 0:
-            return None
-        return {
-            "input_tokens": self._input_tokens,
-            "output_tokens": self._output_tokens,
-            "cache_read_tokens": self._cache_read_tokens,
-            "cache_write_tokens": self._cache_write_tokens,
-            "model_latency_ms": self._model_latency_ms,
-            "call_latency_ms": self._call_latency_ms,
-        }
+    content = message.content
+    if isinstance(content, str):
+        return content
+    return "".join(
+        block.get("text", "")
+        for block in content
+        if isinstance(block, dict)
+    )

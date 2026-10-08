@@ -10,7 +10,7 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from evaluator import PolicyGraph
-import executor.workspace as workspace_module
+import executor.workspace.workspace as workspace_module
 from evaluator.agentflow import AgentFlow
 from evaluator.contracts import AgentRequest, Benchmark, BenchmarkResult, ConversationMessage, PreparedCase, RequestDocumentSpec
 from evaluator.results import create_eval_run_dir, save_run_results
@@ -35,17 +35,24 @@ def scripted_model() -> ScriptedModel:
             "name": "ask_customer", "args": {"message": "What is needed?"},
             "id": "ask", "type": "tool_call",
         }]),
+        # Memory changes ride on the structured result rather than a tool call,
+        # so recording a value costs no extra model turn.
         AIMessage(content="", tool_calls=[{
-            "name": "edit_file",
+            "name": "Submit_Result_check",
             "args": {
-                "file_path": "/memory.md",
-                "old_string": "Execution ID:",
-                "new_string": "Customer contacted. Execution ID:",
+                "summary": "Customer contacted.",
+                "memory": {
+                    "working_variables": {
+                        "customer_contact_note": {
+                            "definition": (
+                                "Free-form note recorded during execution."
+                            ),
+                            "scope_kind": "Execution",
+                            "value": "Customer contacted.",
+                        },
+                    },
+                },
             },
-            "id": "memory", "type": "tool_call",
-        }]),
-        AIMessage(content="", tool_calls=[{
-            "name": "ProcessResult", "args": {"summary": "Customer contacted."},
             "id": "result", "type": "tool_call",
         }]),
     ])
@@ -195,8 +202,8 @@ def test_live_dialogue_reaches_nodes_and_retries_without_pruning_tool_exchanges(
 
     model = RetryingModel(responses=[
         AIMessage(content="", tool_calls=[{"name": "ask_customer", "args": {"message": question}, "id": "ask"}]),
-        AIMessage(content="", tool_calls=[{"name": "ProcessResult", "args": {"summary": "Collected."}, "id": "collect"}]),
-        AIMessage(content="", tool_calls=[{"name": "ProcessResult", "args": {"summary": "Finished."}, "id": "finish"}]),
+        AIMessage(content="", tool_calls=[{"name": "Submit_Result_collect", "args": {"summary": "Collected."}, "id": "collect"}]),
+        AIMessage(content="", tool_calls=[{"name": "Submit_Result_finish", "args": {"summary": "Finished."}, "id": "finish"}]),
     ])
     agent = AgentFlow(package, model=model, workspace_store_root=tmp_path / "runs", conversation_mode=mode)
     run = asyncio.run(ConversationBenchmark().evaluate(agent))

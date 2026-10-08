@@ -124,6 +124,37 @@ def test_large_document_reads_are_capped_per_node_and_session() -> None:
     assert "earlier in this run" in exhausted
 
 
+def test_text_document_reads_are_capped_per_offset_not_per_document() -> None:
+    document = RequestDocument(
+        name="page.tsv",
+        media_type="text/tab-separated-values",
+        value=b"0123456789ABCDEFGHIJ",
+    )
+    _, read_document = request_document_tools(
+        (document,),
+        max_per_node=1,
+        max_per_session=3,
+    )
+
+    # Paging to a new offset is not blocked, even though max_per_node is 1.
+    first = read_document.invoke(
+        {"relative_path": "files/page.tsv", "offset": 0, "limit": 10}
+    )
+    assert first.startswith("0123456789")
+    second = read_document.invoke(
+        {"relative_path": "files/page.tsv", "offset": 10, "limit": 10}
+    )
+    assert second.startswith("ABCDEFGHIJ")
+
+    # Re-reading an already-shown offset is still capped.
+    capped = read_document.invoke(
+        {"relative_path": "files/page.tsv", "offset": 0, "limit": 10}
+    )
+    assert isinstance(capped, str)
+    assert "already provided above" in capped
+    assert "Response rules" in capped
+
+
 def test_reads_are_uncapped_by_default() -> None:
     image = RequestDocument(
         name="paystub.png",

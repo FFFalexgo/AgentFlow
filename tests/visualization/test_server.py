@@ -16,7 +16,7 @@ from visualization.server import (
     create_server,
 )
 
-PACKAGE_PATH = "fixtures/partial_paystub_check/package"
+PACKAGE_PATH = "fixtures/dlmlfraud_124_paystub_test/package"
 
 
 @pytest.fixture(autouse=True)
@@ -69,18 +69,27 @@ def test_load_graph_returns_validated_graph_and_overlay_layers() -> None:
     document = state.load_graph(PACKAGE_PATH)
 
     assert document["graph_metadata"]["graph_id"] == (
-        "partial_paystub_check"
+        "dlmlfraud_124_paystub"
     )
     assert document["package"]["path"] == PACKAGE_PATH
     assert document["package"]["has_overlay"] is True
     assert [item["path"] for item in document["package"]["resources"]] == [
-        "EI.csv"
+        "CPP.csv",
+        "CPP2.csv",
+        "EI.csv",
+        "QPP.csv",
+        "QPP2.csv",
+        "minimum_income_threshold.csv",
     ]
     assert document["overlay"]["hooks"] == {
         "pre_run": {
-            "hook_class": "hooks/paystub_ingest.py:PreRunHook",
+            "hook_class": "hooks/paystub_hooks.py:IngestPaystub",
             "max_attempts": 3,
-        }
+        },
+        "post_run": {
+            "hook_class": "hooks/paystub_hooks.py:SummarizeRun",
+            "max_attempts": 3,
+        },
     }
 
 

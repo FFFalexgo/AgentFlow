@@ -83,6 +83,96 @@ def test_coordinator_routes_categories_and_entries_in_declared_order(
     assert not (workspace.root / "checkpoint.json").exists()
 
 
+@pytest.mark.parametrize("outcome", ["left", "right"])
+def test_coordinator_runs_selected_path_through_fan_in(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: str,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["choose"],
+        nodes={
+            "choose": node(
+                "decide",
+                branches={"left": ["left"], "right": ["right"]},
+            ),
+            "left": node("process", next_nodes=["merge"]),
+            "right": node("process", next_nodes=["merge"]),
+            "merge": node("process"),
+        },
+    )
+    runner = ScriptedRunner(
+        {
+            "choose": [
+                {
+                    "summary": f"Selected {outcome}.",
+                    "outcome": outcome,
+                    "evidence_refs": ["input://choice"],
+                }
+            ],
+            outcome: [{"summary": f"Ran {outcome}."}],
+            "merge": [{"summary": "Merged."}],
+        }
+    )
+
+    assert coordinator(workspace, runner, monkeypatch).run() == "completed"
+    assert runner.calls == [("choose", 1), (outcome, 1), ("merge", 1)]
+    assert [entry["node_id"] for entry in workspace.history.entries] == [
+        "choose",
+        outcome,
+        "merge",
+    ]
+
+
+def test_resume_continues_at_fan_in_node(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, package = create_workspace(
+        tmp_path,
+        entries=["choose"],
+        nodes={
+            "choose": node(
+                "decide",
+                branches={"left": ["left"], "right": ["right"]},
+            ),
+            "left": node("process", next_nodes=["merge"]),
+            "right": node("process", next_nodes=["merge"]),
+            "merge": node("process"),
+        },
+    )
+    initial = ScriptedRunner(
+        {
+            "choose": [
+                {
+                    "summary": "Selected left.",
+                    "outcome": "left",
+                    "evidence_refs": ["input://choice"],
+                }
+            ],
+            "left": [{"summary": "Ran left."}],
+        }
+    )
+    execution = coordinator(workspace, initial, monkeypatch)
+    assert execution.step() is None
+    assert execution.step() is None
+
+    reloaded = ExecutionWorkspace.load(
+        workspace.root,
+        graph=PolicyGraph.load(package),
+    )
+    resumed = ScriptedRunner({"merge": [{"summary": "Merged."}]})
+
+    assert coordinator(reloaded, resumed, monkeypatch).resume() == "completed"
+    assert resumed.calls == [("merge", 1)]
+    assert [entry["node_id"] for entry in reloaded.history.entries] == [
+        "choose",
+        "left",
+        "merge",
+    ]
+
+
 def test_coordinator_persists_node_attempt_usage(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -173,6 +263,43 @@ def test_coordinator_writes_trajectory_and_records_its_path(
         )
     )
     assert written == [{"type": "human", "content": "hi"}]
+
+
+def test_node_result_memory_update_is_persisted_without_a_tool_call(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Memory rides on the structured result, costing no extra model turn."""
+
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={"process": node("process")},
+    )
+
+    class _RunnerWritingMemory:
+        def run_attempt(self, *, node: Any, attempt: int, messages: Any) -> Any:
+            return {
+                "structured_response": {
+                    "summary": "Done.",
+                    "memory": {
+                        "working_variables": {
+                            "ytd_ei": {
+                                "definition": "Year-to-date EI deduction.",
+                                "scope_kind": "Document",
+                                "value": {"document_1": 926.05},
+                            }
+                        }
+                    },
+                }
+            }
+
+    execution = coordinator(workspace, _RunnerWritingMemory(), monkeypatch)
+
+    assert execution.run() == "completed"
+    persisted = workspace.memory_path.read_text(encoding="utf-8")
+    assert "ytd_ei" in persisted
+    assert "926.05" in persisted
 
 
 def test_invalid_output_retries_and_preserves_attempt_numbering(
@@ -446,6 +573,45 @@ def test_invocation_error_terminal_controls(
     entry = workspace.history.entries[0]
     assert entry["status"] == expected
     assert entry["errors"][0]["code"] == "invocation_error"
+
+
+def test_invocation_error_persists_recovered_trajectory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["process"],
+        nodes={
+            "process": node(
+                "process",
+                node_control=control(error="needs_review"),
+            )
+        },
+    )
+    execution = coordinator(
+        workspace,
+        ScriptedRunner({"process": [RuntimeError("Agent failed.")]}),
+        monkeypatch,
+    )
+    recovered = [
+        {"type": "human", "content": "Do the work."},
+        {"type": "ai", "content": "Working."},
+    ]
+    monkeypatch.setattr(
+        execution.node_executor,
+        "latest_attempt_messages",
+        lambda *_: recovered,
+    )
+
+    assert execution.run() == "needs_review"
+
+    trajectory_path = workspace.audit_directory / "trajectories/process-1.json"
+    assert json.loads(trajectory_path.read_text(encoding="utf-8")) == recovered
+    turns = workspace.history.entries[0]["trajectory"]["turns"]
+    assert len(turns) == 1
+    assert turns[0]["request_message"]["content"] == "Do the work."
+    assert turns[0]["response_message"]["content"] == "Working."
 
 
 def test_create_coordinator_uses_shared_model_and_checkpointer(tmp_path):

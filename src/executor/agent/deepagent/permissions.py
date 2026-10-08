@@ -4,16 +4,14 @@ from collections.abc import Sequence
 
 from deepagents import FilesystemPermission
 
+from executor.settings import DEFAULT_SKILLS_PATH
 from executor.workspace import ExecutionWorkspace
-
-DEFAULT_SKILLS_PATH = "/skills"
 
 
 def filesystem_permissions(
     workspace: ExecutionWorkspace,
     *,
     skill_names: Sequence[str] = (),
-    allow_memory_write: bool = True,
 ) -> list[FilesystemPermission]:
     """Return fail-closed model-initiated workspace permissions."""
 
@@ -38,7 +36,8 @@ def filesystem_permissions(
     for name in skill_names:
         skill_path = f"{DEFAULT_SKILLS_PATH}/{name}"
         skill_paths.extend([skill_path, f"{skill_path}/**"])
-    readable_paths = [memory_path, *skill_paths]
+    # can ONLY use middle ware to load memory.py
+    readable_paths = list(skill_paths)
     permissions = [
         FilesystemPermission(
             operations=["read"],
@@ -63,14 +62,7 @@ def filesystem_permissions(
             mode="deny",
         ),
     ]
-    if allow_memory_write:
-        permissions.append(
-            FilesystemPermission(
-                operations=["write"],
-                paths=[memory_path],
-                mode="allow",
-            )
-        )
+
     permissions.extend(
         [
             FilesystemPermission(

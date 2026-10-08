@@ -13,8 +13,9 @@ from langchain.agents.structured_output import ToolStrategy
 from langgraph.prebuilt import ToolRuntime
 
 from executor.graph import PolicyGraph
+from executor.middleware.memory import ExecutorMemoryMiddleware
 from executor.node import ProcessResult
-from tests.executor.test_node_executor import (
+from tests.executor.node.test_node_executor import (
     ATTEMPT_MESSAGES,
     NODE_ID,
     capture_attempt,
@@ -55,10 +56,23 @@ def test_agent_construction_uses_native_bounded_configuration(
         "read_request_document",
     ]
     assert captured["subagents"] == []
-    assert captured["memory"] == ["/memory.md"]
+    # The generic `memory=[...]` file mount is superseded by
+    # ExecutorMemoryMiddleware, which injects memory.md instead.
+    assert "memory" not in captured
+    assert len(captured["middleware"]) == 1
+    memory_middleware = captured["middleware"][0]
+    assert isinstance(memory_middleware, ExecutorMemoryMiddleware)
+    assert memory_middleware.store.path == workspace.memory_path
     assert captured["skills"] is None
     assert isinstance(captured["response_format"], ToolStrategy)
-    assert captured["response_format"].schema is ProcessResult
+    result_model = captured["response_format"].schema
+    assert issubclass(result_model, ProcessResult)
+    assert result_model.__name__ == f"Submit_Result_{NODE_ID}"
+    assert result_model.__doc__ == (
+        "Submit the final result for this graph node. Call this tool exactly "
+        "once when the node's work is complete. A successful call terminates "
+        "the node."
+    )
     assert captured["checkpointer"] is runtime_executor.checkpointer
     assert captured["system_prompt"].startswith(
         workspace.executor_prompt_path.read_text(encoding="utf-8").rstrip()
@@ -67,6 +81,7 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert "# Runtime Agent Instructions" in captured["system_prompt"]
     assert "# Graph Node Execution" in captured["system_prompt"]
     assert f"Node ID: {NODE_ID}" in captured["system_prompt"]
+    assert "call the provided `Submit_Result_*` tool exactly once" in captured["system_prompt"]
     assert captured["backend"].cwd == workspace.root.resolve()
     assert captured["backend"].virtual_mode is True
     assert captured["config"]["configurable"] == {
@@ -102,14 +117,8 @@ def test_native_filesystem_permissions_allow_only_declared_access(
     tools = {tool.name: tool for tool in middleware.tools}
     tool_runtime = runtime()
 
-    for path in ["/memory.md"]:
-        message = tools["read_file"].func(
-            file_path=path,
-            runtime=tool_runtime,
-        )
-        assert message.status == "success"
-
     for path in [
+        "/memory.md",
         "/resources/limits.csv",
         "/audit/source-graph.json",
         "/audit/source-memory-template.md",
@@ -126,18 +135,21 @@ def test_native_filesystem_permissions_allow_only_declared_access(
         assert message.status == "error"
         assert "permission denied" in message.content
 
+    # Generic reads/writes of memory.md are closed: ExecutorMemoryMiddleware
+    # injects it into the system prompt once, and NodeResult.memory
+    # (exercised in test_memory.py and test_runtime.py) is the only way to
+    # change it.
     message = tools["edit_file"].func(
         file_path="/memory.md",
         old_string="## Agent working memory",
         new_string="## Agent working memory\n\nUpdated memory.",
         runtime=tool_runtime,
     )
-    assert message.status == "success"
-    assert "Updated memory." in workspace.memory_path.read_text(
-        encoding="utf-8"
-    )
+    assert message.status == "error"
+    assert "permission denied" in message.content
 
     denied_writes = [
+        "/memory.md",
         "/resources/limits.csv",
         "/request/files/case.md",
         "/node-history.json",

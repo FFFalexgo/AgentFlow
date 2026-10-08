@@ -16,11 +16,13 @@ from langgraph.graph import START, StateGraph
 from langgraph.prebuilt import ToolRuntime
 
 import executor.agent.deepagent.builder as deepagent_module
-from executor.node_executor import AgentConfigurationError, NodeExecutor
 from executor.graph import PolicyGraph
+from executor.middleware.memory import ExecutorMemoryMiddleware
 from executor.node import (
+    AgentConfigurationError,
     NodeExecutionSpec,
     NodeExecutionSpecError,
+    NodeExecutor,
     ProcessResult,
 )
 from executor.request import (
@@ -157,10 +159,17 @@ def test_agent_construction_uses_native_bounded_configuration(
         "read_request_document",
     ]
     assert captured["subagents"] == []
-    assert captured["memory"] == ["/memory.md"]
+    # The generic `memory=[...]` file mount is superseded by
+    # ExecutorMemoryMiddleware, which injects memory.md instead.
+    assert "memory" not in captured
+    assert len(captured["middleware"]) == 1
+    memory_middleware = captured["middleware"][0]
+    assert isinstance(memory_middleware, ExecutorMemoryMiddleware)
+    assert memory_middleware.store.path == workspace.memory_path
     assert captured["skills"] is None
     assert isinstance(captured["response_format"], ToolStrategy)
-    assert captured["response_format"].schema is ProcessResult
+    assert issubclass(captured["response_format"].schema, ProcessResult)
+    assert captured["response_format"].schema.__name__ == f"Submit_Result_{NODE_ID}"
     assert captured["checkpointer"] is runtime.checkpointer
     assert captured["system_prompt"].startswith(
         workspace.executor_prompt_path.read_text(encoding="utf-8").rstrip()
@@ -299,14 +308,8 @@ def test_native_filesystem_permissions_allow_only_declared_access(
     tools = {tool.name: tool for tool in middleware.tools}
     tool_runtime = runtime()
 
-    for path in ["/memory.md"]:
-        message = tools["read_file"].func(
-            file_path=path,
-            runtime=tool_runtime,
-        )
-        assert message.status == "success"
-
     for path in [
+        "/memory.md",
         "/resources/limits.csv",
         "/audit/source-graph.json",
         "/audit/source-memory-template.md",
@@ -323,18 +326,21 @@ def test_native_filesystem_permissions_allow_only_declared_access(
         assert message.status == "error"
         assert "permission denied" in message.content
 
+    # Generic reads/writes of memory.md are closed: ExecutorMemoryMiddleware
+    # injects it into the system prompt once, and NodeResult.memory
+    # (exercised in test_memory.py and test_runtime.py) is the only way to
+    # change it.
     message = tools["edit_file"].func(
         file_path="/memory.md",
         old_string="## Agent working memory",
         new_string="## Agent working memory\n\nUpdated memory.",
         runtime=tool_runtime,
     )
-    assert message.status == "success"
-    assert "Updated memory." in workspace.memory_path.read_text(
-        encoding="utf-8"
-    )
+    assert message.status == "error"
+    assert "permission denied" in message.content
 
     denied_writes = [
+        "/memory.md",
         "/resources/limits.csv",
         "/request/files/case.md",
         "/node-history.json",
@@ -537,8 +543,8 @@ def test_retry_builds_fresh_agent_and_reloads_current_memory(
     invocation_configs: list[dict[str, Any]] = []
 
     def factory(**kwargs: Any) -> RunnableLambda:
-        response = kwargs["backend"].download_files(kwargs["memory"])[0]
-        loaded_memory.append(response.content.decode("utf-8"))
+        memory_middleware = kwargs["middleware"][0]
+        loaded_memory.append(memory_middleware.store.read().serialize("md"))
 
         def invoke(value: Any, config: dict[str, Any]) -> Any:
             invocation_configs.append(config)
@@ -571,11 +577,16 @@ def test_retry_builds_fresh_agent_and_reloads_current_memory(
         )
 
     first = invoke_attempt(1)
-    workspace.memory_path.write_text("Current retry memory.\n", encoding="utf-8")
+    # Update memory through the same store the agent will read, mirroring a
+    # memory delta applied for a prior attempt.
+    store = workspace.memory_store
+    store.write(
+        store.read().model_copy(update={"notes": "Current retry memory."})
+    )
     second = invoke_attempt(2)
     assert created_agents[0] is not created_agents[1]
     assert "Current retry memory." not in loaded_memory[0]
-    assert loaded_memory[1].splitlines() == ["Current retry memory."]
+    assert "Current retry memory." in loaded_memory[1]
     assert first == second == {"messages": ATTEMPT_MESSAGES}
     assert invocation_configs[0] != invocation_configs[1]
     assert registered == ["test-provider:test-model"]

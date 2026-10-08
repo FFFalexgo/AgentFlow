@@ -11,7 +11,8 @@ from itertools import combinations
 from pathlib import Path
 
 import pandas as pd
-from langchain_core.tools import tool
+
+from executor.tool.tool import robust_tool
 
 __all__ = ["check_calculation_presence", "compare_calculation", "find_summing_subset"]
 
@@ -217,7 +218,7 @@ def find_matching_subset(
     }
 
 
-@tool("check_calculation_presence", parse_docstring=True)
+@robust_tool("check_calculation_presence", parse_docstring=True)
 def check_calculation_presence(
     formula: str, ocr_paths: list[str], tolerance: int = VARIABLE_PRESENCE_TOLERANCE
 ) -> str:
@@ -252,9 +253,9 @@ def check_calculation_presence(
     )
 
 
-@tool("compare_calculation", parse_docstring=True)
+@robust_tool("compare_calculation", parse_docstring=True)
 def compare_calculation(
-    formula: str, stated: float, tolerance: float = CALCULATION_TOLERANCE
+    formula: str, stated: float
 ) -> str:
     """Deterministically evaluate an arithmetic formula and compare it to a stated total.
 
@@ -277,9 +278,6 @@ def compare_calculation(
             `-`, `*`, `/`, parentheses, decimals, and whitespace.
         stated: The document's printed total to compare the computed
             result against, as a float.
-        tolerance: Maximum allowed absolute difference between the
-            computed value and `stated` for the result to be considered
-            valid. Defaults to 0.01.
 
     Returns:
         JSON string with `calculation` (the cleaned formula plus computed
@@ -288,13 +286,13 @@ def compare_calculation(
     """
 
     return json.dumps(
-        calculate_and_compare(formula, stated, tolerance),
+        calculate_and_compare(formula, stated, CALCULATION_TOLERANCE),
         ensure_ascii=False,
     )
 
 
-@tool("find_summing_subset", parse_docstring=True)
-def find_summing_subset(items: list[dict], stated: float, tolerance: float = CALCULATION_TOLERANCE) -> str:
+@robust_tool("find_summing_subset", parse_docstring=True)
+def find_summing_subset(items: list[dict], stated: float) -> str:
     """Deterministically find which line items sum to a stated total.
 
     Use this instead of guessing which rows to add together by hand. When a
@@ -310,8 +308,6 @@ def find_summing_subset(items: list[dict], stated: float, tolerance: float = CAL
             section; zero-valued rows are handled automatically. Strip
             thousands-separator commas from values.
         stated: The document's printed total to match, as a number.
-        tolerance: Maximum allowed absolute difference between a subset sum and
-            `stated`. Defaults to 0.01.
 
     Returns:
         JSON string. On success: `found` true, `subset` (matching labels),
@@ -321,6 +317,6 @@ def find_summing_subset(items: list[dict], stated: float, tolerance: float = CAL
     """
 
     return json.dumps(
-        find_matching_subset(items, stated, tolerance),
+        find_matching_subset(items, stated, CALCULATION_TOLERANCE),
         ensure_ascii=False,
     )
