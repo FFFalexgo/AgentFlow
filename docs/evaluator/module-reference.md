@@ -42,6 +42,7 @@ Source: [contracts.py](../../src/evaluator/contracts.py).
 | `AgentReport` | Required execution ID/status; optional output/history/artifacts/diagnostics | Agent-owned outcome, independent of benchmark scoring. |
 | `AgentReport.read_output()` | No arguments → `str` | Prefer inline output, otherwise read the memory artifact; return empty on missing reference or an `OSError`. |
 | `AgentReport.read_scoring_response()` | No arguments → `str` | Prefer nonempty output, otherwise the last completed history entry's result summary. No memory fallback; absent history or no matching result yields empty text. Declared artifact failures propagate. |
+| `AgentReport.read_structure_output()` | No arguments → `dict[str, JsonValue]` or `None` | Read the last completed node's `structured_result` object from declared history. Return `None` when absent; never search earlier nodes or fall back to text or memory. Non-object payloads and declared artifact failures propagate. |
 | `AgentReport.read_tool_calls()` | No arguments → `list[dict[str, Any]]` | Read inline messages followed by declared AgentFlow per-node audits. Preserve `tool_calls`, `invalid_tool_calls`, argument text, order, and repeats. A nonempty trace without calls yields an empty list; missing history and artifact failures propagate. |
 | `BenchmarkResult` | Required execution ID/score; optional native IDs/components/reason/diagnostics | Benchmark-owned outcome. |
 | `BenchmarkRun` | Report/result tuples → aggregate model | Keeps the two record sequences separate and in caller-provided order. |
