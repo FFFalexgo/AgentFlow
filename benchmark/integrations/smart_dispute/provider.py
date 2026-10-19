@@ -1,20 +1,24 @@
 """Case-owned dispute tools, customer conversation, and deterministic evaluation."""
 
 from collections.abc import Iterable, Sequence
-from typing import Annotated
+from contextvars import Token
+from typing import Annotated, Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import ToolException
 from pydantic import Field
 
 from evaluator import (
-    AgentReport, Benchmark, BenchmarkResult, ConversationMessage, EvaluatorTool,
+    AgentReport, Benchmark, BenchmarkResult, ConversationMessage,
     ModelConversation, PreparedCase, ToolSession, TrajectoryMessage,
 )
 
 from .dataset import DisputeCase
 from .scoring import score_case
-from .tools import DisputeTools
+from .tool_context import ToolInvoker, bind_case_tools, reset_case_tools
+from .tools import TOOL_NAMES, DisputeTools
+
+PACKAGE_TOOL_NAMES = (*TOOL_NAMES, "ask_customer")
 
 CUSTOMER_PROMPT = """You simulate one bank customer.
 
@@ -98,29 +102,37 @@ class SmartDisputePreparedCase(PreparedCase):
         self.case = case
         self.max_ask_customer = max_ask_customer
         self.backend = DisputeTools(case.backend)
-        definitions = self.backend.tools()
-        self.session = ToolSession({"assistant": definitions})
+        self.session = ToolSession({"assistant": self.backend.tools()})
         self.customer_turns = 0
         self.customer_limit_reached = False
         self.simulator_error: str | None = None
+        self._tool_context_token: Token[ToolInvoker | None] | None = None
         instructions = "\n".join(f"- {fact}" for fact in case.simulation["customer_facts"])
         self.customer = ModelConversation(
             simulator_model, CUSTOMER_PROMPT.format(instructions=instructions),
             process_turn=self.session.process_turn, speaker="user", partner="assistant", max_tool_turns=1,
         )
-        tools = [self.session.wrap_tool("assistant", tool.name) for tool in definitions]
-        tools.append(EvaluatorTool(
-            name="ask_customer",
-            description="Deliver a question or explanation to the customer and receive their reply. Use for all customer communication, including instructions and confirmations.",
-            func=self.ask_customer,
-        ))
-        super().__init__(tools, text=(
+        super().__init__((), text=(
             "Use ask_customer to deliver questions, explanations, instructions, and confirmation requests."
         ))
 
     def open(self) -> None:
         """Publish only the opening message, without invoking the simulator."""
+        if self._tool_context_token is not None:
+            raise RuntimeError("Case tools are already bound.")
+        self._tool_context_token = bind_case_tools(self._invoke_tool)
         self.customer.prefill((TrajectoryMessage(role="user", content=self.case.simulation["initial_message"]),))
+
+    def _invoke_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+        if name == "ask_customer":
+            return self.ask_customer(**arguments)
+        try:
+            tool = self.session.wrap_tool("assistant", name)
+        except KeyError as error:
+            raise RuntimeError(
+                f"Smart Dispute case tool is unavailable: {name}"
+            ) from error
+        return tool.func(**arguments)
 
     def conversation(self) -> tuple[ConversationMessage, ...]:
         """Return delivered public text, excluding private prompts and backend records."""
@@ -165,5 +177,10 @@ class SmartDisputePreparedCase(PreparedCase):
 
     def close(self) -> None:
         """Disable case tools; model cleanup belongs to the shared evaluator."""
-        self.session.close()
-        self.tools = ()
+        try:
+            self.session.close()
+            self.tools = ()
+        finally:
+            if self._tool_context_token is not None:
+                reset_case_tools(self._tool_context_token)
+                self._tool_context_token = None

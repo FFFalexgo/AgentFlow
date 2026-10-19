@@ -4,6 +4,7 @@ Adapted from Sierra Research tau2-bench under the MIT license (see LICENSE).
 """
 
 import json
+import re
 from collections import Counter
 from math import prod
 
@@ -66,6 +67,21 @@ def action_matches(expected: dict, predicted: ToolCallRecord) -> bool:
     }
 
 
+_CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.DOTALL)
+
+
+def _strip_code_fence(text: str) -> str:
+    """Return `text` with one enclosing markdown code fence removed, if present.
+
+    Some judge models wrap their JSON reply in ```json ... ``` despite the
+    prompt asking for a bare JSON object; json.loads rejects the leading
+    backtick outright.
+    """
+
+    match = _CODE_FENCE_RE.match(text.strip())
+    return match[1] if match else text
+
+
 def judge_assertions(
     trajectory: tuple[TrajectoryMessage, ...], assertions: list[str], model: BaseChatModel,
 ) -> list[bool]:
@@ -79,7 +95,9 @@ def judge_assertions(
         {assertions}
         """
     reply = model.invoke([SystemMessage(content=_JUDGE_PROMPT), HumanMessage(content=user_prompt)])
-    parsed = _JUDGE_RESPONSE.validate_python(json.loads(reply.text), strict=True)["results"]
+    parsed = _JUDGE_RESPONSE.validate_python(
+        json.loads(_strip_code_fence(reply.text)), strict=True
+    )["results"]
     if Counter(item["expectedOutcome"] for item in parsed) != Counter(assertions):
         raise ValueError("Judge response does not cover the requested assertions exactly.")
     by_text = {}

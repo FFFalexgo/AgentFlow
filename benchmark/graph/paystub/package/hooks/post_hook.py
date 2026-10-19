@@ -1,10 +1,13 @@
 """Post-run hook for paystub_standard: result assembly, validation, and persistence."""
 
 import json
+import logging
 import re
 from pathlib import Path
 
 from executor.hook.hook import GraphHook, Hook, HookError, HookResult
+
+logger = logging.getLogger(__name__)
 
 
 # Full result schema: each rule maps to {"verification": {...}, "rule": str}.
@@ -77,14 +80,26 @@ NODE_RESULT_KEYS: dict[str, str] = {
     "current_base_pay_check": "Current_Base_Pay",
     "current_gross_pay_check": "Current_Gross_Pay",
     "ytd_gross_pay_check": "YTD_Gross_Pay",
-    "current_total_deductions_check": "Current_Total_Deductions",
-    "ytd_total_deductions_check": "YTD_Total_Deductions",
+    # Only one of these two mutually-exclusive branch nodes runs per execution.
+    "current_total_deductions_calc": "Current_Total_Deductions",
+    "current_total_deductions_skip": "Current_Total_Deductions",
+    # Only one of these two mutually-exclusive branch nodes runs per execution.
+    "ytd_total_deductions_calc": "YTD_Total_Deductions",
+    "ytd_total_deductions_skip": "YTD_Total_Deductions",
     "current_net_pay_check": "Current_Net_Pay",
-    "ytd_net_pay_check": "YTD_Net_Pay",
+    # Only one of these two mutually-exclusive branch nodes runs per execution.
+    "ytd_net_pay_calc": "YTD_Net_Pay",
+    "ytd_net_pay_skip": "YTD_Net_Pay",
     "expected_fields_check": "Expected_Fields",
     "numerical_fields_check": "Numerical_Fields",
-    "ei_check": "EI",
-    "cpp_check": "CPP",
+    # Only one of these three mutually-exclusive EI branch nodes runs per execution.
+    "ei_check_current_nonzero": "EI",
+    "ei_check_current_and_ytd_zero": "EI",
+    "ei_check_current_zero_and_ytd_nonzero": "EI",
+    # Each EI branch has its own cpp_check copy; only one runs per execution.
+    "cpp_check_current_nonzero": "CPP",
+    "cpp_check_current_and_ytd_zero": "CPP",
+    "cpp_check_current_zero_and_ytd_nonzero": "CPP",
 }
 
 
@@ -136,24 +151,45 @@ def _extract_results_from_history(history, graph) -> dict:
     """Assemble rule results from completed node history entries.
 
     Each node's structured_result (guaranteed by output_schema) is used directly.
+    Multiple node_ids may share a result_key when they are mutually-exclusive
+    branch nodes (only one of them completes per execution).
     """
-    result: dict = {}
+    node_ids_by_key: dict[str, list[str]] = {}
     for node_id, result_key in NODE_RESULT_KEYS.items():
-        completed = [
-            e for e in history.entries
-            if e["node_id"] == node_id and e["status"] == "completed"
-        ]
+        node_ids_by_key.setdefault(result_key, []).append(node_id)
+
+    result: dict = {}
+    for result_key, node_ids in node_ids_by_key.items():
+        completed_node_id = None
+        completed = []
+        for node_id in node_ids:
+            completed = [
+                e for e in history.entries
+                if e["node_id"] == node_id and e["status"] == "completed"
+            ]
+            if completed:
+                completed_node_id = node_id
+                break
         if not completed:
-            print(f"[PostRunHook] WARNING: no completed entry for node '{node_id}', skipping '{result_key}'")
+            logger.warning(
+                "No completed entry for any of %s; skipping %s",
+                node_ids,
+                result_key,
+            )
             continue
 
         node_result = completed[-1].get("result", {})
         structured = node_result.get("structured_result")
         if not isinstance(structured, dict):
-            print(f"[PostRunHook] WARNING: no structured_result for node '{node_id}', skipping '{result_key}'")
+            logger.warning(
+                "No structured_result for node %s; skipping %s",
+                completed_node_id,
+                result_key,
+            )
             continue
 
-        _restore_nullable_fields(structured, graph.output_schema(node_id))
+        _restore_nullable_fields(structured, graph.output_schema(completed_node_id))
+        _restore_skip_verdict(structured, graph.output_schema(completed_node_id))
         result[result_key] = _normalize_sources(structured)
     return result
 
@@ -176,6 +212,23 @@ def _restore_nullable_fields(structured: dict, schema: dict | None) -> None:
         prop_type = props.get(name, {}).get("type")
         if isinstance(prop_type, list) and "null" in prop_type:
             verification.setdefault(name, None)
+
+
+def _restore_skip_verdict(structured: dict, schema: dict | None) -> None:
+    """Supply the null verdict for a branch node whose schema omits `valid`.
+
+    A skip branch declares no `valid` field precisely so the agent cannot return a
+    verdict there; reaching the branch is itself the decision. The assembled result
+    still carries the field, as `null`.
+    """
+    if not schema:
+        return
+    verification_schema = schema.get("properties", {}).get("verification")
+    verification = structured.get("verification")
+    if not isinstance(verification_schema, dict) or not isinstance(verification, dict):
+        return
+    if "valid" not in verification_schema.get("properties", {}):
+        verification.setdefault("valid", None)
 
 
 def _normalize_sources(entry: dict) -> dict:

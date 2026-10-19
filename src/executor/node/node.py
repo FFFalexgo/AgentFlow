@@ -1,7 +1,8 @@
 """Node execution contracts and structured semantic results."""
 
+from collections.abc import Sequence
 from dataclasses import InitVar, dataclass, field
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal, Optional
 
 from pydantic import (
     BaseModel,
@@ -12,7 +13,9 @@ from pydantic import (
     model_validator,
 )
 
-from executor.middleware.memory import MemoryUpdate
+from executor.middleware.memory import MemoryDocumentUpdate
+from executor.types import ExecutorType
+from executor.utils import json_schema_to_pydantic_type
 from executor.workspace import ExecutionWorkspace
 
 SummaryText = Annotated[
@@ -20,7 +23,7 @@ SummaryText = Annotated[
     StringConstraints(
         strip_whitespace=True,
         min_length=1,
-        max_length=10_000,
+        max_length=2_500,
     ),
 ]
 OutcomeText = Annotated[
@@ -62,9 +65,10 @@ class NodeResult(BaseModel):
 
     summary: SummaryText = Field(
         description=(
-            "Prose account of what this node found and concluded. "
+            "One to five sentences stating what this node concluded. "
             "Narrative only — do not embed evidence, reason codes, "
-            "or output tags here; use the dedicated fields below."
+            "output tags, step-by-step derivations, or any JSON or XML "
+            "markup here; use the dedicated fields instead."
         )
     )
     evidence_refs: list[ReferenceText] = Field(
@@ -86,7 +90,7 @@ class NodeResult(BaseModel):
             "nothing to signal."
         ),
     )
-    memory: MemoryUpdate | None = Field(
+    memory: Optional[MemoryDocumentUpdate] = Field(
         default=None,
         description=(
             "Execution-memory changes this node wants persisted, or null to "
@@ -110,6 +114,17 @@ class NodeResult(BaseModel):
 class ObserveResult(NodeResult):
     """Result for an observe-category node: records evidence, never routes."""
 
+    evidence_refs: list[ReferenceText] = Field(
+        min_length=1,
+        max_length=50,
+        description=(
+            "Concrete locations backing this result, e.g. a request "
+            "document path, an agent_memory variable name, or a "
+            "/resources file. Cite only what this node itself read. "
+            "An observe result always requires at least one citation."
+        ),
+    )
+
 
 class ProcessResult(NodeResult):
     """Result for a process-category node: computes or checks, never routes."""
@@ -118,7 +133,19 @@ class ProcessResult(NodeResult):
 class DecideResult(NodeResult):
     """Result for a decide-category node: selects the next branch via `outcome`."""
 
-    outcome: OutcomeText | None = Field(
+    evidence_refs: list[ReferenceText] = Field(
+        min_length=1,
+        max_length=50,
+        description=(
+            "Concrete locations backing this result, e.g. a request "
+            "document path, an agent_memory variable name, or a "
+            "/resources file. Cite only what this node itself read. "
+            "A decide outcome always requires at least one citation."
+        ),
+    )
+
+    # outcome field will be overridden into a literal of nodes in the graph at runtime.
+    outcome: OutcomeText = Field(
         default=None,
         description="The exact branch name from this node's allowed outcomes.",
     )
@@ -128,14 +155,6 @@ _RESULT_MODEL_BY_CATEGORY: dict[str, type[NodeResult]] = {
     "observe": ObserveResult,
     "process": ProcessResult,
     "decide": DecideResult,
-}
-
-
-_SCALAR_TYPES: dict[str, type] = {
-    "string": str,
-    "integer": int,
-    "number": float,
-    "boolean": bool,
 }
 
 
@@ -152,7 +171,7 @@ class NodeExecutionSpec:
     knowledge_refs: tuple[dict[str, Any], ...] = field(init=False)
     skill_names: tuple[str, ...] = field(init=False)
     output_schema: dict[str, Any] | None = field(init=False)
-    agent_type: str | None = field(init=False)
+    agent_type: ExecutorType | None = field(init=False)
     model_profile: str | None = field(init=False)
     tool_references: tuple[str, ...] = field(init=False)
     result_model: type[NodeResult] = field(init=False)
@@ -185,10 +204,14 @@ class NodeExecutionSpec:
         )
 
         base_model = _RESULT_MODEL_BY_CATEGORY[node["category"]]
+        outcome_choices = (
+            tuple(node.get("branches", {})) if node["category"] == "decide" else None
+        )
 
         try:
             result_model = build_node_result_model(
-                self.node_id, output_schema, base_model=base_model
+                self.node_id, output_schema, base_model=base_model,
+                outcome_choices=outcome_choices,
             )
         except Exception as error:
             raise NodeExecutionSpecError(
@@ -201,12 +224,17 @@ def build_node_result_model(
     node_id: str,
     output_schema: dict[str, Any] | None = None,
     base_model: type[NodeResult] = NodeResult,
+    outcome_choices: Sequence[str] | None = None,
 ) -> type[NodeResult]:
     """Return a node-specific result model with an optional structured payload.
 
     Inputs: node_id (str), output_schema (JSON Schema object), base_model --
     the category-specific NodeResult subclass to extend (defaults to the
-    bare NodeResult for callers that do not track category).
+    bare NodeResult for callers that do not track category); outcome_choices --
+    for decide-category nodes, the graph's declared branch names. When given,
+    `outcome` is constrained to exactly those values via a `Literal` type, so
+    an undeclared outcome fails structured-output validation instead of
+    reaching `validate_node_result`.
     Output: a uniquely named base_model subclass, requiring a schema-typed
     structured_result when output_schema is provided.
     Example: build_node_result_model("check_ei_annual_limit", {...}) ->
@@ -214,6 +242,17 @@ def build_node_result_model(
     """
 
     model_name = f"Submit_Result_{node_id}"
+    overrides: dict[str, Any] = {}
+    if outcome_choices:
+        overrides["outcome"] = (
+            Literal[tuple(outcome_choices)],
+            Field(
+                description=(
+                    "The exact branch name from this node's allowed outcomes: "
+                    + ", ".join(outcome_choices) + "."
+                )
+            ),
+        )
     if output_schema is None:
         return create_model(
             model_name,
@@ -223,12 +262,14 @@ def build_node_result_model(
                 "exactly once when the node's work is complete. A successful "
                 "call terminates the node."
             ),
+            **overrides,
         )
 
-    structured_type = _python_type_for(
-        output_schema, f"{node_id}_structured", output_schema
+    structured_type = json_schema_to_pydantic_type(
+        output_schema,
+        f"{node_id}_structured",
     )
-    return create_model(
+    model = create_model(
         model_name,
         __base__=base_model,
         __doc__=(
@@ -246,80 +287,7 @@ def build_node_result_model(
                 )
             ),
         ),
+        **overrides,
     )
 
-
-def _resolve_ref(ref: str, root: dict[str, Any]) -> dict[str, Any]:
-    """Resolve one local JSON Schema reference against the root schema."""
-
-    if not ref.startswith("#/"):
-        raise ValueError(f"Unsupported non-local schema reference: {ref}")
-    target: Any = root
-    for token in ref[2:].split("/"):
-        token = token.replace("~1", "/").replace("~0", "~")
-        target = target[token]
-    return target
-
-
-def _python_type_for(schema: Any, name_hint: str, root: dict[str, Any]) -> Any:
-    """Map one JSON Schema fragment to a Python/Pydantic type."""
-
-    if not isinstance(schema, dict):
-        return Any
-    if "$ref" in schema:
-        return _python_type_for(
-            _resolve_ref(schema["$ref"], root), name_hint, root
-        )
-    json_type = schema.get("type")
-    if isinstance(json_type, list):
-        members = [item for item in json_type if item != "null"]
-        resolved: Any = None
-        for member in members:
-            mapped = _python_type_for(
-                {**schema, "type": member}, name_hint, root
-            )
-            resolved = mapped if resolved is None else resolved | mapped
-        if resolved is None:
-            resolved = Any
-        return resolved | None if "null" in json_type else resolved
-    if json_type == "object" or (json_type is None and "properties" in schema):
-        return _object_model(schema, name_hint, root)
-    if json_type == "array":
-        item_type = _python_type_for(
-            schema.get("items", {}), f"{name_hint}_item", root
-        )
-        return list[item_type]
-    if "enum" in schema and json_type in (None, "string"):
-        return str
-    return _SCALAR_TYPES.get(json_type, Any)
-
-
-def _object_model(
-    schema: dict[str, Any], name_hint: str, root: dict[str, Any]
-) -> type[BaseModel]:
-    """Build a Pydantic model for one JSON Schema object fragment.
-
-    Property keys are used directly as field names; overlay schemas must use
-    valid identifier keys. A property `description` is carried into the field
-    so it reaches the structured-output schema and prompt.
-    """
-
-    properties: dict[str, Any] = schema.get("properties", {})
-    required = set(schema.get("required", []))
-    definitions: dict[str, Any] = {}
-    for key, subschema in properties.items():
-        field_type = _python_type_for(subschema, f"{name_hint}_{key}", root)
-        description = (
-            subschema.get("description") if isinstance(subschema, dict) else None
-        )
-        if key in required:
-            definitions[key] = (field_type, Field(description=description))
-        else:
-            definitions[key] = (
-                field_type | None,
-                Field(default=None, description=description),
-            )
-    extra = "forbid" if schema.get("additionalProperties") is False else "allow"
-    return create_model(
-        name_hint, __config__=ConfigDict(extra=extra), **definitions
-    )
+    return model

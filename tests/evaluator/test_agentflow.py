@@ -42,7 +42,7 @@ def scripted_model() -> ScriptedModel:
             "args": {
                 "summary": "Customer contacted.",
                 "memory": {
-                    "working_variables": {
+                    "working_variables_overrides": {
                         "customer_contact_note": {
                             "definition": (
                                 "Free-form note recorded during execution."
@@ -391,8 +391,8 @@ def test_run_references_path_valued_documents_without_copying(
 
     root = Path(report.artifacts["workspace"])
     manifest = json.loads((root / "file-manifest.json").read_text(encoding="utf-8"))
-    assert manifest["enable_copies"] is False
-    assert manifest["request"]["retain_documents"] is False
+    assert manifest["copy_graph_files"] is False
+    assert manifest["request"]["copy_user_docs"] is False
     assert manifest["request"]["documents"][0]["source_path"] == str(source)
     assert not (root / "request").exists()
 

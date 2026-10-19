@@ -16,8 +16,6 @@ Scope: execution
 
 Value:
 
-
-
 ### `phone_number`
 
 Definition: User-provided or verified phone number for the target line when a line action applies.
@@ -26,8 +24,6 @@ Scope: execution
 
 Value:
 
-
-
 ### `requested_service`
 
 Definition: The user's requested telecom service or reported technical symptom.
@@ -35,8 +31,6 @@ Definition: The user's requested telecom service or reported technical symptom.
 Scope: execution
 
 Value:
-
-
 
 ### `max_refuel_gb`
 

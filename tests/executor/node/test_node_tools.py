@@ -11,6 +11,7 @@ from langchain_core.runnables import RunnableLambda
 from langgraph.checkpoint.memory import InMemorySaver
 
 import executor.agent.deepagent.builder as deepagent_module
+from executor.middleware.document import DocumentMiddleware
 from executor.node import AgentConfigurationError, NodeExecutionSpec, NodeExecutor
 from tests.executor.runtime_helpers import create_workspace, node
 
@@ -98,7 +99,10 @@ def test_node_without_configured_tools_gets_none(
     # create_workspace's default resources/case.txt always yields these two
     # built-in request-document tools; a node with no configured tools gets
     # nothing beyond them.
-    assert [tool.name for tool in captured["tools"]] == [
+    assert captured["tools"] == []
+    document_middleware = captured["middleware"][-1]
+    assert isinstance(document_middleware, DocumentMiddleware)
+    assert [tool.name for tool in document_middleware.tools] == [
         "list_request_documents",
         "read_request_document",
     ]

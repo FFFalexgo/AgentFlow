@@ -34,8 +34,8 @@ def test_checked_in_configuration_has_requested_defaults() -> None:
 
 def test_loads_checked_in_bedrock_model_ids() -> None:
     assert load_bedrock_model_ids() == {
-        "executor": "global.anthropic.claude-sonnet-5",
-        "hook": "global.anthropic.claude-sonnet-5",
+        "executor": "global.amazon.nova-2-lite-v1:0",
+        "hook": "global.amazon.nova-2-lite-v1:0",
     }
     assert DEFAULT_AGENT_CONFIG.name == "agents.toml"
 

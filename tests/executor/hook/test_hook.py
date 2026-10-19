@@ -19,7 +19,8 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import START, StateGraph
 
 import executor.hook.hook as hooks_module
-from executor.hook.hook import GraphHook, HookError, HookResult
+from executor.middleware.document import DocumentMiddleware
+from executor.hook import GraphHook, HookError, HookResult
 from executor.request import RequestDocument
 from tests.executor.runtime_helpers import create_workspace, node
 
@@ -252,7 +253,10 @@ def test_hook_adds_request_tools_when_requested(
     ).attempt()
 
     assert result.summary == "Checked."
-    assert [tool.name for tool in captured["tools"]] == [
+    assert captured["tools"] == []
+    document_middleware = captured["middleware"][-1]
+    assert isinstance(document_middleware, DocumentMiddleware)
+    assert [tool.name for tool in document_middleware.tools] == [
         "list_request_documents",
         "read_request_document",
     ]

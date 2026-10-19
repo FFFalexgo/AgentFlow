@@ -12,6 +12,7 @@ from deepagents.middleware.filesystem import FilesystemMiddleware
 from langchain.agents.structured_output import ToolStrategy
 from langgraph.prebuilt import ToolRuntime
 
+from executor.middleware.document import DocumentMiddleware
 from executor.graph import PolicyGraph
 from executor.middleware.memory import ExecutorMemoryMiddleware
 from executor.node import ProcessResult
@@ -47,22 +48,26 @@ def test_agent_construction_uses_native_bounded_configuration(
     )
     profile_key, profile = registered
     assert profile_key == "test-provider:test-model"
+    # write_file/edit_file/read_file are temporarily excluded; we eventually
+    # want to re-enable those native filesystem tools.
     assert profile.excluded_tools == frozenset(
-        {"execute", "ls", "glob", "grep"}
+        {"execute", "ls", "glob", "grep", "write_file", "edit_file", "read_file"}
     )
     assert profile.general_purpose_subagent.enabled is False
-    assert [tool.name for tool in captured["tools"]] == [
+    assert captured["tools"] == []
+    assert captured["subagents"] == []
+    # The generic `memory=[...]` file mount is superseded by
+    # ExecutorMemoryMiddleware, which injects the memory document instead.
+    assert "memory" not in captured
+    assert len(captured["middleware"]) == 2
+    memory_middleware, document_middleware = captured["middleware"]
+    assert isinstance(memory_middleware, ExecutorMemoryMiddleware)
+    assert memory_middleware.store.path == workspace.memory_path
+    assert isinstance(document_middleware, DocumentMiddleware)
+    assert [tool.name for tool in document_middleware.tools] == [
         "list_request_documents",
         "read_request_document",
     ]
-    assert captured["subagents"] == []
-    # The generic `memory=[...]` file mount is superseded by
-    # ExecutorMemoryMiddleware, which injects memory.md instead.
-    assert "memory" not in captured
-    assert len(captured["middleware"]) == 1
-    memory_middleware = captured["middleware"][0]
-    assert isinstance(memory_middleware, ExecutorMemoryMiddleware)
-    assert memory_middleware.store.path == workspace.memory_path
     assert captured["skills"] is None
     assert isinstance(captured["response_format"], ToolStrategy)
     result_model = captured["response_format"].schema
@@ -121,7 +126,7 @@ def test_native_filesystem_permissions_allow_only_declared_access(
         "/memory.md",
         "/resources/limits.csv",
         "/audit/source-graph.json",
-        "/audit/source-memory-template.md",
+        "/audit/source-memory-template.json",
         "/audit/langgraph-checkpoints.sqlite",
         "/.agents/executor.md",
         "/.complete",

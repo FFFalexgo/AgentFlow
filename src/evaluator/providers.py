@@ -15,6 +15,19 @@ from pydantic import JsonValue
 DEFAULT_MODEL_CONFIG = Path(__file__).resolve().parents[2] / "config/agents.toml"
 
 
+def _agent_params(table: Mapping[str, Any], name: str) -> dict[str, Any]:
+    """Return one `[agents.<name>.params]` table, validated as a table.
+
+    May be a flat params table or per-model-family sub-tables; callers resolve
+    the family with `provider.aws_service.select_model_params`.
+    """
+
+    params = table.get("params", {})
+    if not isinstance(params, dict):
+        raise ValueError(f"Configure agents.{name}.params as a table of inference settings.")
+    return dict(params)
+
+
 class ModelProvider:
     """Resolve model settings once and open independent clients for each execution scope.
 
@@ -75,14 +88,19 @@ class ModelProvider:
             self.profile_key = self.provider
         self._aws_settings = None
         self.model_params: dict[str, Any] = {}
+        # None means "no distinct hook config": open() then reuses the agent model for hook.
+        self.hook_model_params: dict[str, Any] | None = None
         if self.provider in {"aws", "sagemaker"}:
-            from provider.aws_service import load_aws_settings
+            from provider.aws_service import load_aws_settings, select_model_params
 
             self._aws_settings = load_aws_settings()
-            params = executor.get("params", {})
-            if not isinstance(params, dict):
-                raise ValueError("Configure agents.executor.params as a table of inference settings.")
-            self.model_params = dict(params)
+            # Hook always reuses the agent's resolved model identity (see open()), so its
+            # params family is selected against that same identity, not agents.hook.model_id.
+            agent_model_id = self.model_ids.get("agent", default_model)
+            self.model_params = select_model_params(_agent_params(executor, "executor"), agent_model_id)
+            hook_params = select_model_params(_agent_params(settings["agents"].get("hook", {}), "hook"), agent_model_id)
+            if hook_params:
+                self.hook_model_params = hook_params
 
     @property
     def provenance(self) -> dict[str, JsonValue]:
@@ -130,26 +148,29 @@ class ModelProvider:
                     model = create_openrouter_model(model_id, self.reasoning_effort)
                     stack.enter_context(model.client)
                     models[role] = model
-            elif self.provider == "sagemaker":
-                from provider.aws_service import create_sagemaker_chat_model, create_sagemaker_client
+            elif self.provider in {"sagemaker", "aws"}:
+                from provider.aws_service import (
+                    create_bedrock_client,
+                    create_bedrock_model,
+                    create_sagemaker_chat_model,
+                    create_sagemaker_client,
+                )
 
-                client = create_sagemaker_client(self._aws_settings)
-                stack.callback(client.close)
-                models = {
-                    role: create_sagemaker_chat_model(
-                        endpoint_name=endpoint_name, client=client, model_kwargs=dict(self.model_params),
+                def build(identity: str, params: dict[str, Any]) -> BaseChatModel:
+                    if self.provider == "sagemaker":
+                        return create_sagemaker_chat_model(
+                            endpoint_name=identity, client=client, model_kwargs=dict(params),
+                        )
+                    return create_bedrock_model(
+                        model_id=identity, client=client, model_kwargs=dict(params),
                     )
-                    for role, endpoint_name in self.model_ids.items()
-                }
-            else:
-                from provider.aws_service import create_bedrock_client, create_bedrock_model
 
-                client = create_bedrock_client(self._aws_settings)
+                client = (
+                    create_sagemaker_client(self._aws_settings) if self.provider == "sagemaker"
+                    else create_bedrock_client(self._aws_settings)
+                )
                 stack.callback(client.close)
-                models = {
-                    role: create_bedrock_model(
-                        model_id=model_id, client=client, model_kwargs=dict(self.model_params),
-                    )
-                    for role, model_id in self.model_ids.items()
-                }
+                models = {role: build(identity, self.model_params) for role, identity in self.model_ids.items()}
+                if self.hook_model_params is not None and "agent" in self.model_ids:
+                    models["hook"] = build(self.model_ids["agent"], self.hook_model_params)
             yield models

@@ -12,7 +12,8 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from executor.hook.hook import GraphHook, Hook, HookError, HookResult, NodeHook
 from executor.telemetry.trajectory import build_trajectory, write_trajectory
-from executor.utils import format_hook_id
+from executor.types import HookPhase
+from executor.utils import format_hook_id, reasoning_effort_label
 from executor.workspace import ExecutionWorkspace
 
 
@@ -100,7 +101,7 @@ class HookExecutor:
 
         self._run("post_node", node_id=node_id)
 
-    def is_pending(self, phase: str, node_id: str | None = None) -> bool:
+    def is_pending(self, phase: HookPhase, node_id: str | None = None) -> bool:
         """Return whether this hook slot is configured and not yet completed."""
 
         if self.workspace.graph.hook_class(phase, node_id) is None:
@@ -113,7 +114,7 @@ class HookExecutor:
 
     def _run(
         self,
-        phase: str,
+        phase: HookPhase,
         *,
         node_id: str | None = None,
     ) -> None:
@@ -213,7 +214,11 @@ class HookExecutor:
         self._record_invocation(entry, hook, hook_id, attempt)
         self.workspace.history.append_hook(entry=entry)
 
-    def _reject_late_pre_hook(self, phase: str, node_id: str | None) -> None:
+    def _reject_late_pre_hook(
+        self,
+        phase: HookPhase,
+        node_id: str | None,
+    ) -> None:
         """Reject a pre hook whose guarded work has already happened."""
 
         if phase == "pre_run" and self.workspace.history.entries:
@@ -240,7 +245,7 @@ class HookExecutor:
 
         if hook is None or not hook.agent_invoked:
             return
-        entry["agent_record"] = self._agent_record(hook.model_id)
+        entry["agent_record"] = self._agent_record(hook.model, hook.model_id)
         if self.track_usage:
             entry["usage"] = hook.current_usage
         raw_messages = hook.raw_messages
@@ -256,10 +261,8 @@ class HookExecutor:
             entry["trajectory"] = build_trajectory(raw_messages)
 
     @staticmethod
-    def _agent_record(model_id: str) -> dict[str, str]:
-        # TODO: reasoning_effort is hard-coded; unify with the node record by
-        # sourcing a normalized value from ModelResolver / AgentModelConfig.
+    def _agent_record(model: BaseChatModel | None, model_id: str) -> dict[str, str]:
         return {
             "model": model_id,
-            "reasoning_effort": "unspecified",
+            "reasoning_effort": reasoning_effort_label(model),
         }

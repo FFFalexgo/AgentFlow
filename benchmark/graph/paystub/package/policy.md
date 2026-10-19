@@ -225,6 +225,8 @@ Check all numerical cells in the document for non-numeric content.
 
 Read Pay_Date, Current_EI, and YTD_EI from the document. Look up the annual EI cap from `ei_data` for the pay year derived from Pay_Date.
 
+Execution is split by value pattern: first classify `Current_EI`/`YTD_EI` into exactly one of three patterns, then apply only that pattern's validity rule. The annual cap is looked up the same way regardless of which pattern applies — it is retained for audit (`EI.Cap`) even when a pattern's validity does not depend on it.
+
 ### Normalization rules
 
 1. Format Pay_Date as YYYYMMDD.
@@ -232,13 +234,13 @@ Read Pay_Date, Current_EI, and YTD_EI from the document. Look up the annual EI c
 3. When a value is present but zero, use `"0"` (not `"0.00"`).
 4. When a value is absent from the document, use `""`.
 
-### Validity rules
+### Value patterns and validity rules
 
-| Condition | Result |
-|-----------|--------|
-| Current EI is non-zero | Skip the check. `valid: true`. |
-| Current EI is 0 or blank **and** YTD EI is also 0 or blank | `valid: false`. |
-| Current EI is 0 or blank **and** YTD EI is not 0 or blank | If `YTD EI ≤ EI cap` → `valid: true`; otherwise → `valid: false`. |
+| Pattern | Condition | Result |
+|-----------|-----------|--------|
+| Current-period deduction present | Current EI is non-zero | `valid: true` (annual cap is not checked). |
+| No EI ever recorded | Current EI is 0 or blank **and** YTD EI is also 0 or blank | `valid: false`. |
+| Year-to-date compared against cap | Current EI is 0 or blank **and** YTD EI is not 0 or blank | If the annual cap cannot be determined → `valid: false`. Otherwise, if `YTD EI ≤ EI cap` → `valid: true`; else → `valid: false`. |
 
 ---
 
@@ -256,13 +258,18 @@ Read CPP/QPP values from the document, determine the employee's province and pay
 
 ### 13.1 Determine pension presentation branch
 
+Whether a separate CPP2/QPP2 row exists (Branch B vs. C/D/E) is determined from the
+pre-extracted `CPP2_QPP2_Label` field (non-blank → a separate row exists somewhere in
+the document, searched across every table/section, not only the one containing the
+base CPP/QPP row), not by re-scanning the document directly.
+
 | Branch | Condition | Output key |
 |--------|-----------|------------|
 | **A** Pre-2024 | `Pay_Date < 20240101` | `CPP` or `QPP` only |
-| **B** Separate post-2024 | `Pay_Date ≥ 20240101` and CPP/QPP and CPP2/QPP2 are listed as **separate rows** | `CPP`+`CPP2` or `QPP`+`QPP2` |
+| **B** Separate post-2024 | `Pay_Date ≥ 20240101` and `CPP2_QPP2_Label` is non-blank | `CPP`+`CPP2` or `QPP`+`QPP2` |
 | **C** Combined Government Pension | `Pay_Date ≥ 20240101` and both are combined under "Government Pension" or similar | `Combined_CPP` |
-| **D** Combined under CPP/QPP (over cap) | `Pay_Date ≥ 20240101` and only CPP/QPP is displayed (no CPP2/QPP2 row) and `YTD_Gross_Pay > pensionable cap` | `Combined_CPP` |
-| **E** CPP only, under pensionable cap | `Pay_Date ≥ 20240101` and only CPP/QPP is displayed (no CPP2/QPP2 row) and `YTD_Gross_Pay ≤ pensionable cap` | `CPP` or `QPP` only — CPP2/QPP2 not yet required |
+| **D** Combined under CPP/QPP (over cap) | `Pay_Date ≥ 20240101` and `CPP2_QPP2_Label` is blank and `YTD_Gross_Pay > pensionable cap` | `Combined_CPP` |
+| **E** CPP only, under pensionable cap | `Pay_Date ≥ 20240101` and `CPP2_QPP2_Label` is blank and `YTD_Gross_Pay ≤ pensionable cap` | `CPP` or `QPP` only — CPP2/QPP2 not yet required |
 
 ### Validity rules
 

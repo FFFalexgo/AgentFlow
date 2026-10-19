@@ -2,13 +2,49 @@
 
 import os
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import ValidationError as JSONSchemaValidationError
+from langchain_core.language_models import BaseChatModel
+from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
+
+from executor.types import HookPhase
+
+_JSON_SCALAR_TYPES: dict[str, type] = {
+    "string": str,
+    "integer": int,
+    "number": float,
+    "boolean": bool,
+}
 
 
-def format_hook_id(phase: str, node_id: str | None) -> str:
+def format_hook_id(phase: HookPhase, node_id: str | None) -> str:
     """Return the execution-unique identity of one hook slot."""
 
     return phase if node_id is None else f"{phase}.{node_id}"
+
+
+def reasoning_effort_label(model: BaseChatModel | None) -> str:
+    """Return the reasoning_effort value actually applied to one model.
+
+    Each provider wrapper exposes it differently: Codex resolves its default
+    lazily into a private attribute, Bedrock keeps it as a regular (or
+    allowed-extra) field, and SageMaker stores it inside model_kwargs.
+    """
+
+    if model is None:
+        return "unspecified"
+    value = getattr(model, "_effective_reasoning_effort", None)
+    if value is None:
+        value = getattr(model, "reasoning_effort", None)
+    if value is None:
+        model_kwargs = getattr(model, "model_kwargs", None)
+        if isinstance(model_kwargs, Mapping):
+            value = model_kwargs.get("reasoning_effort")
+    return value if isinstance(value, str) and value else "unspecified"
 
 
 def atomic_write_text(path: Path, content: str) -> None:
@@ -34,3 +70,149 @@ def atomic_write_text(path: Path, content: str) -> None:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
         raise
+
+
+def json_schema_to_pydantic_type(
+    schema: dict[str, Any],
+    model_name: str,
+) -> Any:
+    """Convert and enforce a JSON Schema as a Pydantic-compatible Python type."""
+
+    Draft202012Validator.check_schema(schema)
+    return _json_schema_to_pydantic_type(
+        schema,
+        model_name,
+        schema,
+        validation_schema=schema,
+    )
+
+
+def _resolve_local_json_schema_reference(
+    reference: str,
+    root: dict[str, Any],
+) -> dict[str, Any]:
+    """Resolve one local JSON Schema reference against the root schema."""
+
+    if not reference.startswith("#/"):
+        raise ValueError(
+            f"Unsupported non-local schema reference: {reference}"
+        )
+    target: Any = root
+    for token in reference[2:].split("/"):
+        token = token.replace("~1", "/").replace("~0", "~")
+        target = target[token]
+    return target
+
+
+def _json_schema_to_pydantic_type(
+    schema: Any,
+    model_name: str,
+    root: dict[str, Any],
+    *,
+    validation_schema: dict[str, Any] | None = None,
+) -> Any:
+    """Map one JSON Schema fragment to a Python/Pydantic type."""
+
+    if not isinstance(schema, dict):
+        return Any
+    if "$ref" in schema:
+        return _json_schema_to_pydantic_type(
+            _resolve_local_json_schema_reference(schema["$ref"], root),
+            model_name,
+            root,
+            validation_schema=validation_schema,
+        )
+    json_type = schema.get("type")
+    if isinstance(json_type, list):
+        members = [item for item in json_type if item != "null"]
+        resolved: Any = None
+        for member in members:
+            mapped = _json_schema_to_pydantic_type(
+                {**schema, "type": member},
+                model_name,
+                root,
+            )
+            resolved = mapped if resolved is None else resolved | mapped
+        if resolved is None:
+            resolved = Any
+        return resolved | None if "null" in json_type else resolved
+    if json_type == "object" or (
+        json_type is None and "properties" in schema
+    ):
+        return _json_schema_object_to_pydantic_model(
+            schema,
+            model_name,
+            root,
+            validation_schema=validation_schema,
+        )
+    if json_type == "array":
+        item_type = _json_schema_to_pydantic_type(
+            schema.get("items", {}),
+            f"{model_name}_item",
+            root,
+        )
+        return list[item_type]
+    if "enum" in schema and json_type in (None, "string"):
+        return str
+    return _JSON_SCALAR_TYPES.get(json_type, Any)
+
+
+def _json_schema_object_to_pydantic_model(
+    schema: dict[str, Any],
+    model_name: str,
+    root: dict[str, Any],
+    *,
+    validation_schema: dict[str, Any] | None = None,
+) -> type[BaseModel]:
+    """Build a Pydantic model for one JSON Schema object fragment."""
+
+    properties: dict[str, Any] = schema.get("properties", {})
+    required = set(schema.get("required", []))
+    definitions: dict[str, Any] = {}
+    for key, subschema in properties.items():
+        field_type = _json_schema_to_pydantic_type(
+            subschema,
+            f"{model_name}_{key}",
+            root,
+        )
+        description = (
+            subschema.get("description")
+            if isinstance(subschema, dict)
+            else None
+        )
+        if key in required:
+            definitions[key] = (field_type, Field(description=description))
+        else:
+            definitions[key] = (
+                field_type | None,
+                Field(default=None, description=description),
+            )
+    extra = "forbid" if schema.get("additionalProperties") is False else "allow"
+    validators = {}
+    if validation_schema is not None:
+        validator = Draft202012Validator(validation_schema)
+
+        @model_validator(mode="before")
+        @classmethod
+        def validate_source_schema(cls, value: Any) -> Any:
+            raw = (
+                value.model_dump(mode="json", exclude_unset=True)
+                if isinstance(value, BaseModel)
+                else value
+            )
+            try:
+                validator.validate(raw)
+            except JSONSchemaValidationError as error:
+                raise ValueError(
+                    f"JSON Schema validation failed at {error.json_path}: "
+                    f"{error.message}"
+                ) from error
+            return value
+
+        validators["validate_source_schema"] = validate_source_schema
+    return create_model(
+        model_name,
+        __config__=ConfigDict(extra=extra),
+        __validators__=validators,
+        **definitions,
+    )

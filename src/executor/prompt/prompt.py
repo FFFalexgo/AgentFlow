@@ -1,4 +1,4 @@
-"""Deterministic current-node instruction assembly."""
+"""Assemble deterministic current-node instructions."""
 
 import json
 from collections.abc import Mapping, Sequence

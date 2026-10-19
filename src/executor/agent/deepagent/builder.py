@@ -1,6 +1,7 @@
 """Deep Agents-backed construction for the "deepagent" executor_type."""
 
 from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
 
 from deepagents import (
     FilesystemPermission,
@@ -12,6 +13,7 @@ from deepagents import (
 from deepagents.backends import CompositeBackend
 from deepagents.backends.filesystem import FilesystemBackend
 from deepagents.backends.protocol import BackendProtocol
+from langchain.agents.middleware.types import AgentMiddleware
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
@@ -37,6 +39,7 @@ def build_deepagent(
     node: "NodeExecutionSpec",
     tools: list[BaseTool],
     system_prompt: str,
+    middleware: Sequence[AgentMiddleware] = (),
 ) -> Any:
     """Construct a Deep Agent for one node attempt.
 
@@ -44,8 +47,10 @@ def build_deepagent(
     `builder_state` on first use, then reuses them (and any per-node skill
     mounts) across attempts.
     """
-
-    if "workspace_backend" not in builder_state:
+    registered_profile_keys = builder_state.setdefault(
+        "registered_profile_keys", set()
+    )
+    if profile_key not in registered_profile_keys:
         register_harness_profile(
             profile_key,
             HarnessProfile(
@@ -55,6 +60,9 @@ def build_deepagent(
                 ),
             ),
         )
+        registered_profile_keys.add(profile_key)
+
+    if "workspace_backend" not in builder_state:
         builder_state["workspace_backend"] = FilesystemBackend(
             root_dir=workspace.root,
             virtual_mode=True,
@@ -68,7 +76,11 @@ def build_deepagent(
         tools=tools,
         subagents=[],
         system_prompt=system_prompt,
-        middleware=[ExecutorMemoryMiddleware(builder_state["memory_store"])],
+        # Use ExecutorMemoryMiddleware rather than `memory = [memory.md]`
+        middleware=[
+            ExecutorMemoryMiddleware(builder_state["memory_store"]),
+            *middleware,
+        ],
         backend=backend,
         permissions=permissions,
         skills=skills,

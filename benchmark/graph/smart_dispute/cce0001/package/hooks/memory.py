@@ -1,50 +1,43 @@
 """Publish Smart Dispute domain outputs into predefined memory variables."""
 
-import json
-import re
-
-from jsonschema import Draft202012Validator
-
 from executor.hook.hook import HookError, HookResult, NodeHook
+from executor.middleware.memory import MemoryDocumentUpdate, MemoryVariableUpdate
 
 
 class PersistDisputeResults(NodeHook):
-    """Validate a completed node's domain output and replace its memory values."""
+    """Publish a completed node's validated domain output to memory."""
 
     def attempt(self) -> HookResult:
-        """Return a memory replacement without changing routing or node history."""
+        """Return typed memory updates without changing routing or node history."""
         if self.phase != "post_node" or self.node_result is None:
             raise HookError("Dispute persistence requires a completed node.")
         schema = self.workspace.graph.output_schema(self.node_id)
         if not schema or not schema.get("properties"):
             raise HookError("Dispute persistence requires a domain output schema.")
-        values = dict(self.node_result["structured_result"])
+        structured_result = self.node_result.get("structured_result")
+        if not isinstance(structured_result, dict):
+            raise HookError("Dispute persistence requires a structured result.")
+        values = dict(structured_result)
         # The executor omits nulls when serializing accepted node results.
         for name in schema.get("required", []):
             if "null" in schema["properties"][name].get("type", []):
                 values.setdefault(name, None)
-        Draft202012Validator(schema).validate(values)
-
-        memory = self.workspace.memory_path.read_text(encoding="utf-8")
-        for name in schema["properties"]:
-            if name not in values:
-                continue
-            pattern = (
-                rf"(^### `{re.escape(name)}`\n\n"
-                r"Definition: [^\n]+\n\nScope: [^\n]+\n\nValue:\n\n)"
-                r".*?(?=\n\n### |\n\n## |\Z)"
+        predefined_variables = self.workspace.memory_store.read().predefined_variables
+        unknown = sorted(set(schema["properties"]) - predefined_variables.keys())
+        if unknown:
+            raise HookError(
+                "Dispute output schema references unknown predefined variables: "
+                + ", ".join(unknown)
             )
-            value = json.dumps(values[name], ensure_ascii=False)
-            memory, count = re.subn(
-                pattern,
-                lambda match: match[1] + value,
-                memory,
-                flags=re.MULTILINE | re.DOTALL,
-            )
-            if count != 1:
-                raise HookError(f"Expected one predefined variable: {name}.")
+        updates = {
+            name: MemoryVariableUpdate(value=values[name])
+            for name in schema["properties"]
+            if name in values
+        }
 
         return HookResult(
             summary=f"Published domain values from {self.node_id}.",
-            memory=memory,
+            memory=MemoryDocumentUpdate(
+                predefined_variable_updates=updates,
+            ),
         )

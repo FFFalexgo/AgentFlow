@@ -283,7 +283,7 @@ def test_node_result_memory_update_is_persisted_without_a_tool_call(
                 "structured_response": {
                     "summary": "Done.",
                     "memory": {
-                        "working_variables": {
+                        "working_variables_overrides": {
                             "ytd_ei": {
                                 "definition": "Year-to-date EI deduction.",
                                 "scope_kind": "Document",

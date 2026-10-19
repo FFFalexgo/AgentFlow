@@ -3,7 +3,8 @@
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+
+from executor.types import ExecutorType, MemoryFormat
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_AGENT_CONFIG = PROJECT_ROOT / "config" / "agents.toml"
@@ -12,10 +13,18 @@ DEFAULT_SKILLS_PATH = "/skills"
 NODE_RECURSION_LIMIT = 50
 
 # Tools deepagents' harness profile excludes for every node and hook agent.
-EXCLUDED_HARNESS_TOOLS = frozenset({"execute", "ls", "glob", "grep"})
+EXCLUDED_HARNESS_TOOLS = frozenset({
+    "execute", 
+    "ls", 
+    "glob", 
+    "grep", 
+    "write_file", 
+    "edit_file", 
+    "read_file",
+})
 
-ExecutorType = Literal["no_llm", "deepagent", "reactagent"]
 DEFAULT_EXECUTOR_TYPE: ExecutorType = "deepagent"
+DEFAULT_MEMORY_FORMAT: MemoryFormat = "json"
 
 
 class ExecutorConfigurationError(ValueError):

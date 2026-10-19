@@ -1,6 +1,9 @@
 """Evaluator retries, worker ownership, persistence, and optional CLI reporting."""
 
 import json
+import logging
+import warnings
+from io import StringIO
 from collections import Counter
 from contextlib import contextmanager
 from threading import Barrier, get_ident
@@ -43,6 +46,10 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
 
     @contextmanager
     def open_models():
+        warnings.warn(
+            "reasoning_effort is not supported for model fixture; ignoring.",
+            UserWarning,
+        )
         model = SimpleNamespace(owner=get_ident())
         opened.append(model)
         try:
@@ -79,6 +86,9 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
 
         async def run(self, request, tools):
             assert self.model.owner == get_ident()
+            assert runtime.current_runtime_event_context().startswith(
+                f"baseline/{request.text}/{request.text} (attempt "
+            )
             if request.text == "retry" and counts["retry"] == 1:
                 raise RuntimeError("Scripted agent failure")
             return AgentReport(execution_id=request.execution_id, status="completed")
@@ -92,13 +102,24 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
         def prepare(self):
             return {name: EvaluationGroup((name,), factories) for name, factories in groups.items()}
 
+        def preflight(self):
+            warnings.warn(
+                "reasoning_effort is not supported for model fixture; ignoring.",
+                UserWarning,
+            )
+
     config = {"output_dir": tmp_path, "agents": ("baseline",), "workers": 2, "max_retries": 2}
     batch = Batch(config)
-    rows = cli.run_with_progress(batch) if use_cli else batch.run()
-    printed = capsys.readouterr().out
+    with pytest.warns(UserWarning, match="reasoning_effort is not supported") as caught:
+        rows = cli.run_with_progress(batch) if use_cli else batch.run()
+    assert len(caught) == 1
+    captured = capsys.readouterr()
+    printed = captured.out
     if use_cli:
-        assert "Batch finished: 2/2 jobs finished" in printed
-        assert printed.count(" scores=") == 4
+        assert "Batch finished: 2/2 tasks finished" in printed
+        assert printed.count(" completed | score=") == 2
+        assert "baseline/retry/retry completed | score=100.00%" in printed
+        assert "baseline/zero/zero completed | score=0.00%" in printed
     else:
         assert printed == ""
     assert [row["score"] for row in rows] == [1, 0]
@@ -113,6 +134,75 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
     assert [len(job["attempts"]) for job in progress["jobs"]] == [3, 1]
     with pytest.raises(FileExistsError):
         Batch(config).run()
+
+
+def test_rich_progress_reports_events_status_and_task_completions(monkeypatch):
+    output = StringIO()
+    console = cli.Console(
+        file=output,
+        force_terminal=True,
+        color_system=None,
+        width=120,
+    )
+    running = {
+        "agent": "agentflow",
+        "group": "paystub",
+        "job": 0,
+        "task_id": "1",
+        "state": "running",
+        "attempts": [{"attempt": 1, "state": "running"}],
+    }
+    finished = {
+        "agent": "agentflow",
+        "group": "paystub",
+        "job": 1,
+        "task_id": "2",
+        "state": "finished",
+        "failed": False,
+        "attempts": [{
+            "attempt": 1,
+            "state": "finished",
+            "outcomes": [{"score": 0.5}],
+        }],
+    }
+    monkeypatch.setattr(cli, "Console", lambda **kwargs: console)
+    display = cli.ProgressDisplay()
+
+    with runtime._runtime_event_context("agentflow/paystub/1", attempt=1):
+        with cli._route_runtime_events(display):
+            warnings.warn("hook recovered", UserWarning)
+            logger = logging.getLogger("test.evaluator.progress")
+            logger.warning("repeated hook warning")
+            logger.warning("repeated hook warning")
+    display.update({"jobs": [running, finished]})
+    running.update(
+        state="finished",
+        failed=False,
+        attempts=[{
+            "attempt": 1,
+            "state": "finished",
+            "outcomes": [{"score": 1.0}],
+        }],
+    )
+    display.update({"jobs": [running, finished]})
+    display.stop()
+
+    rendered = output.getvalue()
+    assert "Evaluator" in rendered
+    assert "1/2" in rendered and "2/2" in rendered
+    assert "Runtime events" in rendered
+    assert "Status:" in rendered
+    assert "WARNING" in rendered
+    assert "[agentflow/paystub/1 (attempt 1)]" in rendered
+    assert "UserWarning" in rendered
+    assert "progress:" in rendered
+    assert "hook recovered" in rendered
+    assert "repeated hook warning" in rendered
+    assert "(x2)" in rendered
+    assert "running=1" in rendered
+    assert "retrying=0" not in rendered
+    assert "score=50.00%" in rendered
+    assert "score=75.00%" in rendered
 
 
 def test_runner_failure_is_saved_and_not_reported_as_success(monkeypatch, tmp_path):

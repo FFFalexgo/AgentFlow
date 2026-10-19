@@ -23,8 +23,8 @@ PACKAGE_PATH = "fixtures/dlmlfraud_124_paystub_test/package"
 def fixture_package_root(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         server_module,
-        "GRAPH_SEARCH_ROOT",
-        server_module.PROJECT_ROOT / "fixtures",
+        "GRAPH_SEARCH_ROOTS",
+        (server_module.PROJECT_ROOT / "fixtures",),
     )
 
 
@@ -34,7 +34,7 @@ def run_request(
 ) -> dict[str, object]:
     return {
         "text": text,
-        "retain_documents": False,
+        "copy_user_docs": False,
         "documents": documents or [],
     }
 
@@ -314,6 +314,14 @@ def test_live_execution_uses_session_model_selection(
         "create_session",
         lambda _: object(),
     )
+    monkeypatch.setattr(
+        server_module,
+        "load_bedrock_model_ids",
+        lambda: {
+            "executor": "configured-executor-model",
+            "hook": "configured-hook-model",
+        },
+    )
     state = VisualizationState(simulation_delay=0)
 
     state.start_execution(
@@ -349,7 +357,7 @@ def test_live_execution_uses_session_model_selection(
     assert coordinator_arguments["workspace"] is configured["workspace"]
     assert isinstance(coordinator_arguments["node_executor"], FakeExecutor)
     assert coordinator_arguments["hook_executor"].model_id == (
-        "global.anthropic.claude-sonnet-5"
+        "configured-hook-model"
     )
     assert state.execution_snapshot()["status"] == "completed"
     assert state.current.request_documents[0].value == b"image-bytes"
@@ -415,7 +423,7 @@ def test_operator_document_is_retained_only_in_session_memory(
         request_path = tmp_path / "request" / "request.json"
         request_record = {
             "text": "Initial user request.",
-            "retain_documents": False,
+            "copy_user_docs": False,
             "documents": [],
         }
         request_documents: tuple[object, ...] = ()
@@ -477,7 +485,7 @@ def test_request_document_rejects_unsafe_filename() -> None:
 def test_visualization_rejects_workspace_document_retention() -> None:
     state = VisualizationState(simulation_delay=0)
     request = run_request("Inspect the document.")
-    request["retain_documents"] = True
+    request["copy_user_docs"] = True
 
     with pytest.raises(APIError, match="ephemeral request documents only"):
         state.start_execution(

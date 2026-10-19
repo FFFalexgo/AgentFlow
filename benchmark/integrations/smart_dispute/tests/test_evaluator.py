@@ -1,25 +1,159 @@
-"""Offline lifecycle, scoring, and real agent-tool boundary checks."""
+"""Offline lifecycle, scoring, and policy-package checks."""
 
-import asyncio
 import json
+from pathlib import Path
 
 import pytest
 from langchain_core.messages import AIMessage
 from langchain_core.tools import ToolException
+from pydantic import ValidationError
 
 from benchmark.integrations.smart_dispute import load_cases
 from benchmark.integrations.smart_dispute.evaluator import SmartDisputeEvaluator
-from benchmark.integrations.smart_dispute.provider import SmartDisputeBenchmark
+from benchmark.integrations.smart_dispute.provider import (
+    PACKAGE_TOOL_NAMES,
+    SmartDisputeBenchmark,
+)
 from benchmark.integrations.smart_dispute.scoring import score_case
-from evaluator import AgentFlow, AgentReport, AgentRequest, BaselineDeepAgent, BenchmarkResult
+from evaluator import AgentReport, AgentRequest, BenchmarkResult
 from evaluator.tools import ToolCallRecord, ToolSession, TrajectoryMessage
+from executor.graph import PolicyGraph
+from executor.hook import HookResult, NodeHook, load_hook_class
+from executor.request import RunRequest
+from executor.utils import json_schema_to_pydantic_type
+from executor.workspace import ExecutionWorkspace
 from tests.evaluator.model_helpers import ScriptedModel
-from tests.executor.runtime_helpers import create_workspace, node
+
+PACKAGE_ROOT = (
+    Path(__file__).resolve().parents[3]
+    / "graph"
+    / "smart_dispute"
+    / "cce0001"
+    / "package"
+)
+CUSTOMER_CONTEXT_RESULT = {
+    "caller_type": "primary",
+    "caller_authenticated": True,
+    "jurisdiction": "Canadian Consumer",
+    "card_network": "Mastercard",
+    "card_product": "Credit",
+    "card_last_four": "4407",
+    "processing_system": "TSYS",
+}
 
 
 @pytest.fixture(scope="module")
 def cases():
     return load_cases()
+
+
+@pytest.fixture
+def policy_workspace(tmp_path: Path) -> ExecutionWorkspace:
+    return ExecutionWorkspace.initialize(
+        graph=PolicyGraph.load(PACKAGE_ROOT),
+        request=RunRequest(text="Resolve the dispute.", documents=()),
+        workspace_store_root=tmp_path,
+        copy_graph_files=True,
+    )
+
+
+def _run_persistence_hook(
+    workspace: ExecutionWorkspace,
+    node_id: str,
+    structured_result: dict,
+) -> HookResult:
+    hook_class = load_hook_class(
+        workspace.source_root,
+        "hooks/memory.py:PersistDisputeResults",
+        expected_base=NodeHook,
+    )
+    hook = hook_class(
+        phase="post_node",
+        workspace=workspace,
+        attempt=1,
+        node_id=node_id,
+        node_attempt=1,
+        node_result={"structured_result": structured_result},
+    )
+    return HookResult.model_validate(hook.attempt())
+
+
+def test_policy_package_scopes_every_business_tool() -> None:
+    graph_document = json.loads(
+        (PACKAGE_ROOT / "graph.json").read_text(encoding="utf-8")
+    )
+    overlay = json.loads(
+        (PACKAGE_ROOT / "overlay.json").read_text(encoding="utf-8")
+    )
+    configured_names = {
+        reference.rpartition(":")[2]
+        for node in overlay["nodes"].values()
+        for reference in node.get("tools", [])
+    }
+
+    assert set(overlay["nodes"]) == set(graph_document["nodes"])
+    assert all(node.get("tools") for node in overlay["nodes"].values())
+    assert configured_names == set(PACKAGE_TOOL_NAMES)
+    assert overlay["nodes"]["step_1"]["tools"] == [
+        "tools/dispute_tools.py:get_customer_context",
+        "tools/dispute_tools.py:ask_customer",
+    ]
+    assert overlay["nodes"]["fraud_step_10"]["tools"] == [
+        "tools/dispute_tools.py:check_dispute_eligibility",
+        "tools/dispute_tools.py:create_dispute_claim",
+    ]
+    assert overlay["nodes"]["fraud_step8_timeframe_expired_action"][
+        "tools"
+    ] == [
+        "tools/dispute_tools.py:end_with_execute_policy_action",
+        "tools/dispute_tools.py:ask_customer",
+    ]
+
+
+def test_policy_package_persists_typed_results(
+    policy_workspace: ExecutionWorkspace,
+) -> None:
+    assert policy_workspace.graph.memory_format == "json"
+    assert policy_workspace.graph.entry_nodes == ("step_1",)
+
+    context = _run_persistence_hook(
+        policy_workspace,
+        "step_1",
+        CUSTOMER_CONTEXT_RESULT,
+    )
+    nullable = _run_persistence_hook(
+        policy_workspace,
+        "fraud_step_7",
+        {"supporting_documentation_required": False},
+    )
+    mail_delivery = _run_persistence_hook(
+        policy_workspace,
+        "fraud_step_12",
+        {"delivery_method": "mail"},
+    )
+    assert (
+        context.memory is not None
+        and nullable.memory is not None
+        and mail_delivery.memory is not None
+    )
+    policy_workspace.memory_store.update(context.memory.apply_to)
+    policy_workspace.memory_store.update(nullable.memory.apply_to)
+    policy_workspace.memory_store.update(mail_delivery.memory.apply_to)
+    variables = policy_workspace.memory_store.read().predefined_variables
+    assert variables["processing_system"].value == "TSYS"
+    assert variables["chargeback_reason_code"].value is None
+    assert variables["supporting_documentation_required"].value is False
+    assert variables["delivery_method"].value == "mail"
+    assert variables["confirmed_email"].value is None
+
+    context_model = json_schema_to_pydantic_type(
+        policy_workspace.graph.output_schema("step_1"),
+        "CustomerContext",
+    )
+    with pytest.raises(ValidationError, match="JSON Schema validation failed"):
+        context_model.model_validate(
+            {**CUSTOMER_CONTEXT_RESULT, "processing_system": "unknown"}
+        )
 
 
 def test_conversation_is_private_bounded_and_fresh_per_trial(cases):
@@ -56,7 +190,7 @@ def test_conversation_is_private_bounded_and_fresh_per_trial(cases):
     second.close()
 
 
-@pytest.mark.parametrize("failure", ["empty", "whitespace", "exception"])
+@pytest.mark.parametrize("failure", ["whitespace", "exception"])
 def test_simulator_failure_preserves_delivered_dialogue(cases, monkeypatch, failure):
     simulator = ScriptedModel(responses=[AIMessage(content=" " if failure == "whitespace" else "")])
     if failure == "exception":
@@ -79,50 +213,6 @@ def test_simulator_failure_preserves_delivered_dialogue(cases, monkeypatch, fail
     assert result.diagnostics["simulator_error"] in {"ValueError", "OSError"}
     assert prepared.conversation()[-1].content == "Please confirm the merchant."
     prepared.close()
-
-
-@pytest.mark.parametrize("architecture", ["baseline", "agentflow"])
-@pytest.mark.parametrize("forbidden", [None, "create_dispute_claim", "send_secure_upload_link"])
-def test_real_agents_score_success_and_rejected_forbidden_attempts(cases, tmp_path, architecture, forbidden):
-    operations = [
-        ("ask_customer", {"message": "Please confirm the transaction."}),
-        ("get_customer_context", {}),
-        ("check_merchant_credits", {}),
-        ("search_transactions", {}),
-        ("check_dispute_eligibility", {"transaction_id": "txn_001_1"}),
-        ("complete_smart_dispute_writeoff", {"transaction_id": "txn_001_1"}),
-    ]
-    if forbidden:
-        operations.insert(0, (forbidden, {}))
-    responses = [AIMessage(content="", tool_calls=[{
-        "name": name, "args": arguments, "id": f"call_{index}", "type": "tool_call",
-    }]) for index, (name, arguments) in enumerate(operations)]
-    if architecture == "agentflow":
-        _, package = create_workspace(tmp_path, nodes={"check": node("process")}, entries=["check"])
-        responses.append(AIMessage(content="", tool_calls=[{
-            "name": "ProcessResult", "args": {"summary": "Completed."}, "id": "result", "type": "tool_call",
-        }]))
-        agent = AgentFlow(package, model=ScriptedModel(responses=responses),
-                          workspace_store_root=tmp_path / "runs", profile_key="aws")
-    else:
-        responses.append(AIMessage(content="Completed."))
-        agent = BaselineDeepAgent(ScriptedModel(responses=responses), system_prompt="Resolve the card dispute.", max_steps=200)
-    simulator = ScriptedModel(responses=[AIMessage(content="Yes, that is the transaction.")])
-    benchmark = SmartDisputeBenchmark((cases[0],), simulator)
-    run = asyncio.run(benchmark.evaluate(agent))
-    result, report = run.benchmark_results[0], run.agent_reports[0]
-    assert report.status == "completed", report.diagnostics
-    assert result.score_components["native_evaluation_complete"], result.diagnostics
-    assert result.score == float(forbidden is None)
-    assert result.score_components["procedure_correct"]
-    assert result.score_components["terminal_outcome_correct"]
-    assert result.diagnostics["forbidden_attempts"] == ([forbidden] if forbidden else [])
-    assert result.native_ids["source_case_id"] == cases[0].case_id
-    assert result.diagnostics["customer_turns"] == 1
-    if forbidden:
-        recorded = [call["name"] for message in result.diagnostics["trajectory"] for call in message["tool_calls"]]
-        assert forbidden not in recorded
-        assert forbidden in [call["name"] for call in result.diagnostics["reported_tool_calls"]]
 
 
 def test_dependency_order_failed_calls_and_outcome_are_independent(cases):

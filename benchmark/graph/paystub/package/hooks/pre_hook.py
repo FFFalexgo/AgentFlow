@@ -3,25 +3,28 @@
 import base64
 import io
 import json
+import logging
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import pandas as pd
-from langchain_core.messages import BaseMessage, HumanMessage
+from langchain_core.messages import HumanMessage
 from PIL import Image
 from textractor import Textractor
 from textractor.data.constants import TextractFeatures
 
-from executor.telemetry.usage import UsageCallback
-from provider.aws_service.bedrock import create_bedrock_client
-from provider.aws_service.settings import load_aws_settings
 from executor.hook.hook import GraphHook, Hook, HookError, HookResult
-from executor.middleware.memory import MemoryUpdate
+from executor.middleware.memory import MemoryDocumentUpdate, MemoryVariableUpdate
+from executor.telemetry.usage import UsageCallback
+
+logger = logging.getLogger(__name__)
 
 MAX_EXTRACTION_ATTEMPTS = 3
 MAX_TEXTRACT_WORKERS = 5
-MAX_OUTPUT_TOKENS = 4096
+# MAX_OUTPUT_TOKENS = 4096
+EXTRACTION_TOOL_NAME = "extract_paystub_fields"
 
 _PROVINCE_CODES = (
     "AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT",
@@ -71,51 +74,81 @@ You are an assistant that verifies documents. Your task is to extract specific f
     Each element in OCR result is an object containing:
     - text: Extracted text
     - box: Bounding box of the text in the relative coordinates [left, top, width, height]
-2. For each of the following fields:
-    - Do not infer any value for empty fields.
+2. Use HTML tables as references for identifying the layout and structure of the data.
+    - HTML tables may contain incorrect or incomplete content and structure. Always use the image as the source of truth.
+    - If the data is split across multiple tables, merge them before calculation to avoid missing items.
+    <html_tables>
+    {html_tables}
+    </html_tables>
+3. For each of the following fields:
     - If it is present, provide the corresponding content or information.
-    - If it is not present, set the value to "".
+    - Do not infer any value for empty fields; if it is not present, set the value to "".
     - For masked/redacted fields (e.g. "***838"), if the full value cannot be determined, set the value to "".
+    - The document may be in French. Recognize abbreviated French headers for the current-period vs. year-to-date columns, e.g. "Montants Cour."/"Mont. Cour." = current period, "Montants Acc."/"Mont. Acc." = year-to-date.
     {field_instructions}
-3. Output as follows:
-    - Only output the fields stated in the instrctions, do not include any other fields stated in example_output.
-    - If any field is not present or empty, set the value to "".
-    - Replace all spaces in keys with underscores "_".
-    - Do not include parentheses"()" or the content inside them in keys.
-    - For keys containing slashes "/", only keep the text before slash.    
-    - Output date in YYYYMMDD format.
+4. Normalize values as follows:
+    - Empty or missing fields: set the value to "". Never use "0" or "0.00" as a placeholder for a field that is actually blank.
+    - If the document itself prints "0", "0.00", or ".00" for a field, report that printed value as-is; do not change a genuinely printed zero to "".
+    - Date fields: output in YYYYMMDD format.
+    - Monetary/numeric fields: output as a plain decimal string with no "$" and no thousands separators (e.g. "$1,234.56" -> "1234.56"). Always positive; ignore any negative sign, minus, or parentheses-as-negative shown in the source.
 </instructions>
- 
-<example_output>
+
+<example_values>
 {{
-    "Tax_Year": "2024",
     "Start_Date": "20240101",
     "Employee_Address": "1234 Main St, Toronto, ON",
+    "Current_Gross_Pay": "1234.56",
+    "Current_EI": ""
 }}
-</example_output>
+</example_values>
 
 <output_format>
-Return solely the JSON object without any additional explanations, comments, preamble, or formatting like backticks.
+Call the `extract_paystub_fields` tool exactly once with the extracted field values.
 </output_format>
 """
 
 PAYSTUB_FIELDS = [
     {"field_name": "Employer_Name", "description": "The employer or company name, exactly as printed on the page (header, footer, fine print near the bottom, or elsewhere) — report it even when it has no corporate suffix (e.g. \"Peak Construction Group\" is a valid, complete value on its own). Only prefer a different name when TWO different names for the same employer both appear on the page and conflict: a shortened/recognizable consumer brand or logo mark (e.g. Walmart, Desjardins) versus a fuller registered legal name printed elsewhere (e.g. \"Wal-Mart Canada Corp\", \"9488-5605 Québec inc.\") — in that case, record the fuller legal name, not the brand. Never leave this blank merely because the printed name lacks a suffix like Inc./Ltd./Corp.; a plain company name is still a valid value. The employer may be a company, government, agency, or other entity; if a formal corporate name cannot be found, use the prominently identified entity when it can reasonably be recognized as the employer."},
     {"field_name": "Employee_Address", "description": "The employee's full address. Also referred to as customer address."},
-    {"field_name": "Current_Regular_Pay", "description": "Current amount for standard, regular pay or salary. Do not use a value from a dedicated Rate or Taux column. A pay-type label containing \"Rate\", such as \"Monthly Regular Rate\", may still identify regular salary; when it does, extract the associated current amount. First look for \"Regular\", \"Regular Pay\", \"Regular Earnings\", or \"Regular Time\", including labels that also contain \"Rate\". If none are found, use the first available alternative pay type: Salary, Hourly Wage, Gross Salary (or French: Salaire Brut), Commission, Overtime, Shift Premium, Bank Stat, Maternity Top-Up, Bonus, or similar pay type labels. Prefer any regular-pay row over Bonus or another fallback pay type. Report the value of the first matching label found."},
-    {"field_name": "YTD_Regular_Pay", "description": "Year-to-date amount for standard, regular pay or salary. Do not use a value from a dedicated Rate or Taux column. A pay-type label containing \"Rate\", such as \"Monthly Regular Rate\", may still identify regular salary; when it does, extract the associated year-to-date amount. First look for \"Regular\", \"Regular Pay\", \"Regular Earnings\", or \"Regular Time\", including labels that also contain \"Rate\". If none are found, use the first available alternative pay type: Salary, Hourly Wage, Gross Salary (or French: Salaire Brut), Commission, Overtime, Shift Premium, Bank Stat, Maternity Top-Up, Bonus, or similar pay type labels. Prefer any regular-pay row over Bonus or another fallback pay type. Report the value of the first matching label found."},
-    {"field_name": "YTD_CPP_QPP", "description": "Year-to-date CPP or QPP deduction. May appear as Government Pension. Report only the base CPP/QPP row. If the document lists a separate CPP2/QPP2 second-contribution row, do not include it or add it to this value."},
-    {"field_name": "Current_CPP_QPP", "description": "Current period CPP or QPP deduction. May appear as Government Pension. Report only the base CPP/QPP row. If the document lists a separate CPP2/QPP2 second-contribution row, do not include it or add it to this value."},
-    {"field_name": "YTD_EI", "description": "Year-to-date EI deduction. RQAP, QPIP, and PPIP are parental-insurance deductions, not EI; never use their values for this field, and continue searching for a separately labeled EI, Employment Insurance, or Assurance-emploi row."},
-    {"field_name": "Current_EI", "description": "Current period EI deduction. RQAP, QPIP, and PPIP are parental-insurance deductions, not EI; never use their values for this field, and continue searching for a separately labeled EI, Employment Insurance, or Assurance-emploi row."},
+    {"field_name": "Current_Regular_Pay", "description": "Current amount for standard, regular pay or salary. Do not use a value from a dedicated Rate or Taux column, and do not use a bare \"GAINS\" summary-table total (French for total earnings, not a specific pay type). A pay-type label containing \"Rate\", such as \"Monthly Regular Rate\", may still identify regular salary; when it does, extract the associated current amount. First look for \"Regular\", \"Regular Pay\", \"Regular Earnings\", \"Regular Time\", or the French \"HRES REGU\" (Heures Régulières), including labels that also contain \"Rate\". If none are found, use the first available alternative pay type: Salary, Hourly Wage, Gross Salary (or French: Salaire Brut), Commission, Overtime, Shift Premium, Bank Stat, Maternity Top-Up, Bonus, or similar pay type labels. Prefer any regular-pay row over Bonus or another fallback pay type. Report the value of the first matching label found."},
+    {"field_name": "YTD_Regular_Pay", "description": "Year-to-date amount for standard, regular pay or salary. Do not use a value from a dedicated Rate or Taux column, and do not use a bare \"GAINS\" summary-table total (French for total earnings, not a specific pay type). A pay-type label containing \"Rate\", such as \"Monthly Regular Rate\", may still identify regular salary; when it does, extract the associated year-to-date amount. First look for \"Regular\", \"Regular Pay\", \"Regular Earnings\", \"Regular Time\", or the French \"HRES REGU\" (Heures Régulières), including labels that also contain \"Rate\". If none are found, use the first available alternative pay type: Salary, Hourly Wage, Gross Salary (or French: Salaire Brut), Commission, Overtime, Shift Premium, Bank Stat, Maternity Top-Up, Bonus, or similar pay type labels. Prefer any regular-pay row over Bonus or another fallback pay type. Report the value of the first matching label found."},
+    {"field_name": "YTD_CPP_QPP", "description": "Year-to-date employee's CPP or QPP deduction. May appear as Government Pension, or in French as R.R.Q. (Régie des rentes du Québec). Report only the base CPP/QPP row. If the document lists a separate CPP2/QPP2 second-contribution row, do not include it or add it to this value. RQAP, QPIP, and PPIP are separate parental-insurance deductions, not CPP/QPP; never use their values for this field."},
+    {"field_name": "Current_CPP_QPP", "description": "Current period employee's CPP or QPP deduction. May appear as Government Pension, or in French as R.R.Q. (Régie des rentes du Québec). Report only the base CPP/QPP row. If the document lists a separate CPP2/QPP2 second-contribution row, do not include it or add it to this value. RQAP, QPIP, and PPIP are separate parental-insurance deductions, not CPP/QPP; never use their values for this field."},
+    {"field_name": "CPP2_QPP2_Label", "description": "The exact label text of a separate CPP2/QPP2 (second/additional CPP or QPP contribution) row, when one is printed anywhere in the document as its own distinct line item, separate from the base CPP/QPP row. Search the ENTIRE document, not just the table/section that contains the base CPP/QPP row — a CPP2/QPP2 row may be printed under a different section heading (e.g. a \"Taxes\" or \"Withholdings\" table instead of \"Deductions\"). Report the label even when that row's Current/YTD amounts are blank or zero. May appear as CPP2, QPP2, \"CPP Second Contrib.\", \"Enhanced CPP\", \"CP2 / QP2\", or similar. A generic pension-plan row without a CPP/QPP keyword (e.g. \"Defined Cont. Pension\", \"Registered Pension Plan\") is NOT this row. RQAP, QPIP, and PPIP are separate parental-insurance deductions, not CPP2/QPP2; never use their values for this field. If no such separate row exists anywhere in the document, set to \"\"."},
+    {"field_name": "Current_CPP2_QPP2", "description": "Current period amount of the row identified in CPP2_QPP2_Label. Set to \"\" when that row's current-period cell is blank, or when CPP2_QPP2_Label is \"\"."},
+    {"field_name": "YTD_CPP2_QPP2", "description": "Year-to-date amount of the row identified in CPP2_QPP2_Label. Set to \"\" when that row's YTD cell is blank, or when CPP2_QPP2_Label is \"\"."},
+    {"field_name": "YTD_EI", "description": "Year-to-date employee's (EE) EI deduction, labeled EI, Employment Insurance, or Assurance-emploi (may be abbreviated ASS-EMPLOI, ASS. EMPLOI, or AE). OCR often misreads \"EI\" as \"El\" — treat it as EI. When the document prints both an employee (EE) amount and a separate employer (ER) amount, use only the EE/employee value; never use the ER/employer value. RQAP, QPIP, and PPIP are separate parental-insurance deductions, not EI; never use their values for this field. Never borrow a value from a different-labeled row (e.g. Federal Tax, CPP/QPP); if no EI row exists, set to \"\"."},
+    {"field_name": "Current_EI", "description": "Current period employee's (EE) EI deduction, labeled EI, Employment Insurance, or Assurance-emploi (may be abbreviated ASS-EMPLOI, ASS. EMPLOI or AE). OCR often misreads \"EI\" as \"El\" — treat it as EI. When the document prints both an employee (EE) amount and a separate employer (ER) amount, use only the EE/employee value; never use the ER/employer value. RQAP, QPIP, and PPIP are separate parental-insurance deductions, not EI; never use their values for this field. Never borrow a value from a different-labeled row (e.g. Federal Tax, CPP/QPP); if no EI row exists, set to \"\"."},
+    {"field_name": "Current_Total_Deductions", "description": "The current-period TOTAL DEDUCTIONS amount exactly as printed on the document's own summary line (e.g. a \"Total Deductions\", \"Payroll Deductions\", or bottom summary row labeled \"TOTAL DEDUCTIONS\"; French \"Retenues totales\"). This is a single printed total covering all deductions, NOT a named category subtotal such as \"Taxes\", \"Pre-Tax Deductions\", \"Post-Tax Deductions\", \"Benefits\", or \"Adjustments to Net Pay\", even when that subtotal equals the sum of statutory deductions (CIT/Federal Tax/CPP/EI). Do not compute the value yourself. If no printed total exists, set to \"\"."},
+    {"field_name": "YTD_Total_Deductions", "description": "The year-to-date TOTAL DEDUCTIONS amount exactly as printed on the document's own YTD summary line (same label and row as Current_Total_Deductions, YTD column). This must be a single printed total covering all deductions, NOT a named category subtotal such as \"Taxes\", \"Pre-Tax Deductions\", \"Post-Tax Deductions\", \"Benefits\", or \"Adjustments to Net Pay\", and NOT a computed value. If no printed YTD total exists, set to \"\"."},
+    {"field_name": "Current_Gross_Pay", "description": "The current-period GROSS PAY amount exactly as printed on the document's own summary line (e.g. a row labeled Gross, Taxable Gross, TOTAL GROSS, or TOTAL EARNINGS; French Salaire Brut). When both TOTAL EARNINGS and TOTAL GROSS are printed, use TOTAL GROSS. Do not compute the value yourself. If no printed total exists, set to \"\"."},
+    {"field_name": "YTD_Gross_Pay", "description": "The year-to-date GROSS PAY amount exactly as printed on the document's own YTD summary line (same label and row as Current_Gross_Pay, YTD column). When both TOTAL EARNINGS and TOTAL GROSS are printed, use TOTAL GROSS. Do not compute the value yourself. If no printed YTD total exists, set to \"\"."},
     {"field_name": "Current_Net_Pay", "description": "Current period net pay, the amount actually paid out. May appear as Net Pay, Net Amount."},
     {"field_name": "YTD_Net_Pay", "description": "Year-to-date net pay, the cumulative amount actually paid out. May appear as YTD Net Pay, YTD Net Amount."},
     {"field_name": "Start_Date", "description": "Start Date of Pay Period."},
     {"field_name": "End_Date", "description": "End Date of Pay Period."},
     {"field_name": "Pay_Date", "description": "Pay date for the pay period. May also appear as: Advice Date, Payment Date, Cheque Date, Deposit Date."},
-    {"field_name": "Current_Total_Deductions", "description": "The current-period TOTAL DEDUCTIONS amount exactly as printed on the document's own summary line (e.g. a \"Total Deductions\", \"Payroll Deductions\", or bottom summary row labeled \"TOTAL DEDUCTIONS\"; French \"Retenues totales\"). This is a single printed total covering all deductions, NOT a named category subtotal such as \"Taxes\", \"Pre-Tax Deductions\", \"Post-Tax Deductions\", \"Benefits\", or \"Adjustments to Net Pay\", even when that subtotal equals the sum of statutory deductions (CIT/Federal Tax/CPP/EI). Do not compute the value yourself. If no printed total exists, set to \"\"."},
-    {"field_name": "YTD_Total_Deductions", "description": "The year-to-date TOTAL DEDUCTIONS amount exactly as printed on the document's own YTD summary line (same label and row as Current_Total_Deductions, YTD column). This must be a single printed total covering all deductions, NOT a named category subtotal such as \"Taxes\", \"Pre-Tax Deductions\", \"Post-Tax Deductions\", \"Benefits\", or \"Adjustments to Net Pay\", and NOT a computed value. If no printed YTD total exists, set to \"\"."},
 ]
+
+# Fields the model must report as a plain non-negative decimal string (see
+# KNOWLEDGE_EXTRACTOR_INSTRUCTION step 4). The model doesn't reliably honor that
+# instruction on its own, so _normalize_monetary_fields enforces it deterministically.
+_MONETARY_FIELD_NAMES = frozenset({
+    "Current_Regular_Pay",
+    "YTD_Regular_Pay",
+    "YTD_CPP_QPP",
+    "Current_CPP_QPP",
+    "Current_CPP2_QPP2",
+    "YTD_CPP2_QPP2",
+    "YTD_EI",
+    "Current_EI",
+    "Current_Total_Deductions",
+    "YTD_Total_Deductions",
+    "Current_Gross_Pay",
+    "YTD_Gross_Pay",
+    "Current_Net_Pay",
+    "YTD_Net_Pay",
+})
 
 
 class PreRunHook(GraphHook):
@@ -131,11 +164,11 @@ class PreRunHook(GraphHook):
 
         return HookResult(
             summary=json.dumps(knowledge, ensure_ascii=False),
-            memory=MemoryUpdate(
-                predefined_values={
-                    "page_map": page_map,
-                    "html_table": html_tables,
-                    "document_fields": knowledge,
+            memory=MemoryDocumentUpdate(
+                predefined_variable_updates={
+                    "page_map": MemoryVariableUpdate(value=page_map),
+                    "html_table": MemoryVariableUpdate(value=html_tables),
+                    "document_fields": MemoryVariableUpdate(value=knowledge),
                 },
             ),
         )
@@ -237,7 +270,7 @@ class PreRunHook(GraphHook):
                 )
                 html = document.tables.to_html() if document.tables else ""
             except Exception as exc:
-                print(f"[PreRunHook] WARNING: Textract failed for {page_key}: {exc}")
+                logger.warning("Textract failed for %s: %s", page_key, exc)
                 html = ""
 
             # Save the HTML to a file in result_dir if available. Don't save when Textract failed.
@@ -279,16 +312,16 @@ class PreRunHook(GraphHook):
         return "\n\n".join(parts)
 
     def _knowledge_extraction(self, page_map: dict, html_tables: str) -> dict:
-        """Call Bedrock Converse with images + prompt, return parsed JSON dict."""
+        """Call the configured hook model with images + prompt, return the extracted field dict."""
         if self.model is None:
             raise HookError("Hook model is not configured.")
-        client = create_bedrock_client(load_aws_settings())
 
-        # Build the prompt with merged OCR results and field instructions
+        # Build the prompt with merged OCR results, HTML tables, and field instructions
         ocr_by_page = self._build_ocr_by_page(page_map)
         field_instructions = self._format_field_instructions(PAYSTUB_FIELDS)
         prompt = KNOWLEDGE_EXTRACTOR_INSTRUCTION.format(
             merged_ocr_result=json.dumps(ocr_by_page, ensure_ascii=False),
+            html_tables=html_tables,
             field_instructions=field_instructions,
         )
 
@@ -301,61 +334,102 @@ class PreRunHook(GraphHook):
             ext = Path(img_ref).suffix.lower()
             media_type = EXT_TO_MEDIA_TYPE.get(ext)
             if not media_type:
-                print(f"[PreRunHook] WARNING: unsupported image format {ext} for {page_key}, skipping")
+                logger.warning(
+                    "Unsupported image format %s for %s; skipping",
+                    ext,
+                    page_key,
+                )
                 continue
             encoded = base64.b64encode(Path(img_ref).read_bytes()).decode("ascii")
             content_blocks.append({
                 "type": "image",
-                "source": {
-                    "type": "base64",
-                    "media_type": media_type,
-                    "data": encoded,
-                },
+                "source": {"type": "base64", "media_type": media_type, "data": encoded},
             })
 
         content_blocks.append({"type": "text", "text": prompt})
 
         messages = [HumanMessage(content=content_blocks)]
 
-        # Retry when the model fails to produce valid JSON output
+        # Force the model to call a tool whose schema requires every field, so bound
+        # tool-choice enforcement — not just prompt compliance — enforces complete output shape.
+        field_names = [field["field_name"] for field in PAYSTUB_FIELDS]
+        tool_spec = {
+            "type": "function",
+            "function": {
+                "name": EXTRACTION_TOOL_NAME,
+                "description": "Record the extracted paystub field values.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {name: {"type": "string"} for name in field_names},
+                    "required": field_names,
+                    "additionalProperties": False,
+                },
+            },
+        }
+        # No max_tokens override here: the configured hook model already carries its
+        # own max_tokens, which must stay above any extended-thinking budget_tokens it
+        # also carries (Bedrock rejects max_tokens <= thinking.budget_tokens).
+        model = self.model.bind_tools([tool_spec], tool_choice=EXTRACTION_TOOL_NAME)
+
+        # Retry when the model fails to call the tool or omits required fields
         usage = UsageCallback()
-        self._expose_usage(usage)
-        # bind() rather than a provider-specific inference config: Bedrock maps it to
-        # inferenceConfig.maxTokens, SageMaker to the payload's max_tokens (default 1024).
-        model = self.model.bind(max_tokens=MAX_OUTPUT_TOKENS)
         last_error: Exception | None = None
         for attempt in range(1, MAX_EXTRACTION_ATTEMPTS + 1):
             try:
-                response = model.invoke(
-                    messages, config={"callbacks": [usage]}
+                logger.info(
+                    "Paystub extraction attempt %d/%d starting",
+                    attempt,
+                    MAX_EXTRACTION_ATTEMPTS,
                 )
-                raw_text = _message_text(response)
-                if not raw_text:
-                    raise ValueError(f"No text block in response: {response.content}")
-                knowledge = self._string_to_json(raw_text)
+                response = model.invoke(messages, config={"callbacks": [usage]})
+                tool_calls = response.tool_calls
+                if not tool_calls:
+                    raise ValueError(f"No tool call in response: content={response.content!r}")
+                knowledge = tool_calls[0]["args"]
                 if not isinstance(knowledge, dict):
-                    raise ValueError("Model response is not a JSON object")
+                    raise ValueError(f"Tool-call arguments are not a JSON object: {knowledge!r}")
+
+                missing = [name for name in field_names if name not in knowledge]
+                if missing and attempt < MAX_EXTRACTION_ATTEMPTS:
+                    raise ValueError(f"Model omitted required fields: {', '.join(missing)}")
+                if missing:
+                    logger.warning(
+                        "Final paystub extraction attempt omitted fields; "
+                        "filling with empty strings: %s",
+                        ", ".join(missing),
+                    )
+                    for name in missing:
+                        knowledge.setdefault(name, "")
+
                 knowledge["Province"] = _resolve_province(
                     knowledge, page_map, html_tables,
                 )
+                knowledge = _normalize_monetary_fields(knowledge)
                 self._expose_usage(usage)
+                logger.info(
+                    "Paystub extraction attempt %d/%d succeeded",
+                    attempt,
+                    MAX_EXTRACTION_ATTEMPTS,
+                )
                 return knowledge
             except Exception as exc:
                 last_error = exc
-                print(f"[PreRunHook] Extraction attempt {attempt} failed: {exc}")
+                logger.info(
+                    "Paystub extraction attempt %d/%d failed: %s",
+                    attempt,
+                    MAX_EXTRACTION_ATTEMPTS,
+                    exc,
+                )
+                if attempt < MAX_EXTRACTION_ATTEMPTS:
+                    delay = 2 ** (attempt - 1)  # 1s, 2s, 4s... backs off instead of hammering retries back-to-back
+                    logger.info("Retrying paystub extraction in %d seconds", delay)
+                    time.sleep(delay)
 
+        self._expose_usage(usage)
         raise HookError(
             f"Knowledge extraction failed after {MAX_EXTRACTION_ATTEMPTS} attempts: {last_error}"
         )
 
-    @staticmethod
-    def _string_to_json(json_string: str) -> dict:
-        json_string = json_string.replace("```json\n", "")
-        json_string = json_string.replace("\n```", "")
-        json_string = json_string.replace(",\n}", "\n}")
-        json_string = json_string.replace(",\n]", "\n]")
-        return json.loads(json_string)
-    
     def _expose_usage(self, usage: UsageCallback) -> None:
         """Set internal state so the executor persists usage to node-history."""
         self._usage_callback = usage
@@ -377,7 +451,7 @@ class PreRunHook(GraphHook):
         for page_key, page in page_map.items():
             ocr_ref = page.get("ocr")
             if not ocr_ref:
-                print(f"[PreRunHook] WARNING: no OCR for {page_key}, skipping")
+                logger.warning("No OCR for %s; skipping", page_key)
                 continue
             data = Path(ocr_ref).read_bytes()
             df = pd.read_csv(io.BytesIO(data), sep="\t")
@@ -449,6 +523,24 @@ class PreRunHook(GraphHook):
             })
 
         return merged_data
+
+
+def _normalize_monetary_fields(knowledge: dict) -> dict:
+    """Return knowledge with any negative sign stripped from monetary fields."""
+
+    for name in _MONETARY_FIELD_NAMES:
+        if name in knowledge:
+            knowledge[name] = _to_positive_decimal(knowledge[name])
+    return knowledge
+
+
+def _to_positive_decimal(value: object) -> str:
+    """Return value as a bare non-negative decimal string ("" stays "")."""
+
+    text = str(value).strip()
+    if not text:
+        return text
+    return text.strip("()").lstrip("-").replace("$", "").replace(",", "").strip()
 
 
 def _resolve_province(knowledge: dict, page_map: dict, html_tables: str = "") -> str:
@@ -544,16 +636,3 @@ def _ocr_rows(page_map: dict) -> list[dict[str, str]]:
                 "tag": str(row.get(tag_column, "")).strip(),
             })
     return rows
-
-
-def _message_text(message: BaseMessage) -> str:
-    """Join the text of a model reply, whose content may be a string or block list."""
-
-    content = message.content
-    if isinstance(content, str):
-        return content
-    return "".join(
-        block.get("text", "")
-        for block in content
-        if isinstance(block, dict)
-    )

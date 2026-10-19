@@ -15,6 +15,7 @@ from provider.aws_service.settings import (
     load_aws_settings,
     load_bedrock_model_ids,
     load_sagemaker_endpoint_names,
+    select_model_params,
 )
 
 __all__ = [
@@ -32,4 +33,5 @@ __all__ = [
     "load_aws_settings",
     "load_bedrock_model_ids",
     "load_sagemaker_endpoint_names",
+    "select_model_params",
 ]
