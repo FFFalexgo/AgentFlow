@@ -159,14 +159,49 @@ def test_compile_supports_process_node(tmp_path: Path) -> None:
     assert graph["nodes"]["prepare_file"]["category"] == "process"
 
 
-def test_compile_rejects_distinct_predecessor_fan_in(tmp_path: Path) -> None:
-    """validate_graph rejects a node reached from two distinct predecessors."""
+def test_compile_supports_distinct_predecessor_fan_in(tmp_path: Path) -> None:
+    """A single-entry graph may converge exclusive paths on an OR-merge."""
 
     plan = _plan()
-    plan["source_items"].append({"source_item_id": "item_second", "segment_id": "segment_1", "text": "Second check.", "disposition": "node"})
-    plan["target_nodes"].append(_extra_node("second_check", "item_second", "observe", ["decide_eligibility"]))
-    plan["entry_nodes"] = ["check_document", "second_check"]
+    plan["source_items"].extend(
+        [
+            {"source_item_id": "item_pass", "segment_id": "segment_1", "text": "Prepare an approval.", "disposition": "node"},
+            {"source_item_id": "item_reject", "segment_id": "segment_1", "text": "Prepare a rejection.", "disposition": "node"},
+            {"source_item_id": "item_finish", "segment_id": "segment_1", "text": "Finalize the decision.", "disposition": "node"},
+        ]
+    )
+    plan["target_nodes"].extend(
+        [
+            _extra_node("prepare_approval", "item_pass", "process", ["finalize"]),
+            _extra_node("prepare_rejection", "item_reject", "process", ["finalize"]),
+            _extra_node("finalize", "item_finish", "process", []),
+        ]
+    )
+    decision = next(node for node in plan["target_nodes"] if node["node_id"] == "decide_eligibility")
+    decision["branches"]["pass"]["next"] = ["prepare_approval"]
+    decision["branches"]["reject"]["next"] = ["prepare_rejection"]
     code, root = _run_compile(tmp_path, plan)
-    assert code == 1
-    assert not (root / "package").exists()
+    assert code == 0
+    loaded = PolicyGraph.load(root / "package")
+    assert loaded.node("prepare_approval")["next"] == ["finalize"]
+    assert loaded.node("prepare_rejection")["next"] == ["finalize"]
+
+
+def test_compile_supports_multiple_independent_entries(tmp_path: Path) -> None:
+    """Independent entry paths compile and retain their declared order."""
+
+    plan = _plan()
+    plan["source_items"].append(
+        {"source_item_id": "item_second", "segment_id": "segment_1", "text": "Perform an independent check.", "disposition": "node"}
+    )
+    plan["target_nodes"].append(
+        _extra_node("second_check", "item_second", "process", [])
+    )
+    plan["entry_nodes"].append("second_check")
+
+    code, root = _run_compile(tmp_path, plan)
+
+    assert code == 0
+    loaded = PolicyGraph.load(root / "package")
+    assert loaded.entry_nodes == ("check_document", "second_check")
 

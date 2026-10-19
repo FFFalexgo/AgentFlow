@@ -40,7 +40,10 @@ from executor.request import RequestDocument, RunRequest
 from executor.workspace import ExecutionWorkspace
 
 STATIC_ROOT = Path(__file__).resolve().parent / "frontend" / "dist"
-GRAPH_SEARCH_ROOT = PROJECT_ROOT / "graph"
+GRAPH_SEARCH_ROOTS: tuple[Path, ...] = (
+    PROJECT_ROOT / "graph",
+    PROJECT_ROOT / "benchmark" / "graph",
+)
 MAX_REQUEST_BYTES = 2_000_000
 MAX_DOCUMENT_REQUEST_BYTES = 18_000_000
 MAX_DOCUMENT_BYTES = 12_000_000
@@ -191,12 +194,12 @@ def _decode_run_request(payload: Any) -> RunRequest:
             HTTPStatus.BAD_REQUEST,
         )
     text = payload.get("text", "")
-    retained = payload.get("retain_documents")
+    retained = payload.get("copy_user_docs")
     if not isinstance(text, str):
         raise APIError("Request text must be a string.", HTTPStatus.BAD_REQUEST)
     if not isinstance(retained, bool):
         raise APIError(
-            "retain_documents must be a boolean.",
+            "copy_user_docs must be a boolean.",
             HTTPStatus.BAD_REQUEST,
         )
     if retained:
@@ -210,6 +213,7 @@ def _decode_run_request(payload: Any) -> RunRequest:
         return RunRequest(
             text=text,
             documents=tuple(documents),
+            copy_user_docs=retained,
         )
     except ValueError as error:
         raise APIError(str(error), HTTPStatus.BAD_REQUEST) from error
@@ -233,7 +237,7 @@ class ExecutionRecord:
     history: list[dict[str, Any]] = field(default_factory=list)
     messages: list[dict[str, Any]] = field(default_factory=list)
     request_documents: list[RequestDocument] = field(default_factory=list)
-    retain_documents: bool = False
+    copy_user_docs: bool = False
     error: str | None = None
     workspace: ExecutionWorkspace | None = None
     coordinator: ExecutionCoordinator | None = None
@@ -278,6 +282,7 @@ def _write_request_record(record: ExecutionRecord) -> None:
     if record.workspace is None:
         return
     document = dict(record.workspace.request_record)
+    document["copy_user_docs"] = record.copy_user_docs
     document["messages"] = [
         {
             "text": message["content"],
@@ -286,7 +291,7 @@ def _write_request_record(record: ExecutionRecord) -> None:
         for message in record.messages
     ]
     document["documents"] = [
-        source.metadata(retained=record.retain_documents)
+        source.metadata(retained=record.copy_user_docs)
         for source in record.request_documents
     ]
     record.workspace.request_record = document
@@ -332,24 +337,29 @@ class VisualizationState:
         """Find valid graph packages below the standard graph root."""
 
         packages: list[dict[str, Any]] = []
-        if not GRAPH_SEARCH_ROOT.is_dir():
-            return packages
-        for graph_path in sorted(GRAPH_SEARCH_ROOT.rglob("graph.json")):
-            package_root = graph_path.parent
-            if not (package_root / "memory.md").is_file():
+        seen: set[Path] = set()
+        for search_root in GRAPH_SEARCH_ROOTS:
+            if not search_root.is_dir():
                 continue
-            try:
-                graph = PolicyGraph.load(package_root)
-            except (OSError, TypeError, ValueError):
-                continue
-            packages.append(
-                {
-                    "path": package_root.relative_to(PROJECT_ROOT).as_posix(),
-                    "graph_id": graph.graph_id,
-                    "policy_id": graph.policy_id,
-                    "version": graph.graph_version,
-                }
-            )
+            for graph_path in sorted(search_root.rglob("graph.json")):
+                package_root = graph_path.parent
+                if package_root in seen:
+                    continue
+                seen.add(package_root)
+                if not (package_root / "memory.md").is_file():
+                    continue
+                try:
+                    graph = PolicyGraph.load(package_root)
+                except (OSError, TypeError, ValueError):
+                    continue
+                packages.append(
+                    {
+                        "path": package_root.relative_to(PROJECT_ROOT).as_posix(),
+                        "graph_id": graph.graph_id,
+                        "policy_id": graph.policy_id,
+                        "version": graph.graph_version,
+                    }
+                )
         return packages
 
     def load_graph(self, package_text: str) -> dict[str, Any]:
@@ -470,6 +480,8 @@ class VisualizationState:
             workspace = ExecutionWorkspace.initialize(
                 graph=graph,
                 request=request,
+                # Browser uploads are in-memory bytes, which only copy_graph_files=True supports.
+                copy_graph_files=True,
             )
         execution_id = (
             workspace.execution_id
@@ -487,7 +499,7 @@ class VisualizationState:
                 record_model_calls if mode == "live" else False
             ),
             request_documents=list(request.documents),
-            retain_documents=False,
+            copy_user_docs=False,
             workspace=workspace,
         )
         record.messages.append(
@@ -592,7 +604,7 @@ class VisualizationState:
                     PROJECT_ROOT
                 ).as_posix(),
                 "request": {
-                    "retain_documents": record.retain_documents,
+                    "copy_user_docs": record.copy_user_docs,
                     "documents": _document_summaries(
                         record.request_documents
                     ),
@@ -770,19 +782,27 @@ class VisualizationState:
         if not isinstance(package_text, str) or not package_text.strip():
             raise APIError("Select a graph package.", HTTPStatus.BAD_REQUEST)
         candidate = (PROJECT_ROOT / package_text).resolve()
-        try:
-            candidate.relative_to(GRAPH_SEARCH_ROOT.resolve())
-        except ValueError as error:
+        if not any(
+            self._is_within(candidate, root) for root in GRAPH_SEARCH_ROOTS
+        ):
             raise APIError(
-                "Graph packages must be inside the graph directory.",
+                "Graph packages must be inside a configured graph directory.",
                 HTTPStatus.BAD_REQUEST,
-            ) from error
+            )
         if not candidate.is_dir():
             raise APIError(
                 "The selected graph package does not exist.",
                 HTTPStatus.NOT_FOUND,
             )
         return candidate
+
+    @staticmethod
+    def _is_within(candidate: Path, root: Path) -> bool:
+        try:
+            candidate.relative_to(root.resolve())
+        except ValueError:
+            return False
+        return True
 
     def _run_live(self, record: ExecutionRecord) -> None:
         coordinator = record.coordinator

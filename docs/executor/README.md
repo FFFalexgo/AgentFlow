@@ -25,10 +25,10 @@ Graph authoring and policy-to-graph translation are outside this package. Worksp
 | CLI | `src/executor/__main__.py`, `src/executor/cli.py` |
 | Graph package | `src/executor/graph.py` |
 | Workspace and persistence | `src/executor/workspace.py`, `src/executor/history.py` |
-| Node contracts and prompt | `src/executor/node.py`, `src/executor/prompt.py` |
+| Node contracts and prompt | `src/executor/node/`, `src/executor/prompt/` |
 | Scheduling | `src/executor/runtime.py` |
 | Shared coordinator assembly | `src/executor/runtime.py` |
 | Agent boundary | `src/executor/node_executor.py` |
 | Validation | `src/executor/validation.py` |
-| Runtime agent instructions | `src/executor/guidance/executor.md` |
+| Runtime agent instructions | `src/executor/prompt/executor.md` |
 | Data contracts | `schema/graph.schema.json`, `schema/overlay.schema.json`, `schema/node-history.schema.json` |

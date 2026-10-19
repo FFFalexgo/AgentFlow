@@ -3,8 +3,8 @@
 ## Metadata
 
 - Memory format: 1.0.0
-- Execution ID: `execution_paystub_20260728_001`
-- Graph ID: `paystub_ei_validation`
+- Execution ID: execution_paystub_20260728_001
+- Graph ID: paystub_ei_validation
 
 ## Predefined variables
 
@@ -19,7 +19,7 @@ Scope kind: Document
 Values:
 
 - `document_17`: 42.15
-- `document_18`: 38.20
+- `document_18`: 38.2
 
 ### `year_to_date_ei`
 
@@ -32,6 +32,6 @@ Scope kind: Document
 Values:
 
 - `document_17`: 1123.45
-- `document_18`: 980.30
+- `document_18`: 980.3
 
 ## Agent working memory

@@ -4,6 +4,8 @@ Use `evaluator.cli` to validate configuration, run registered benchmarks, and in
 
 ## Run a configured benchmark
 
+Install the evaluator CLI's optional Rich dependency with `python -m pip install ".[evaluator]"` or `poetry install -E evaluator`. Core AgentFlow installation does not require Rich.
+
 From the project root, list registrations and validate the existing one-case SOP-Bench configuration:
 
 ```powershell
@@ -18,9 +20,9 @@ $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/sop_bench.toml
 ```
 
-The CLI prints the output directory. Inspect that run from another terminal with `python -m evaluator.cli --status PATH_TO_RUN`. Status reads saved progress without loading a registry, benchmark, or model. See the [benchmark developer guide](../benchmarks/developing.md#7-run-agentflow-versus-baseline) for task-selection examples and architecture comparisons.
+The CLI prints the output directory and uses Rich Live to maintain an in-memory runtime-event panel, one overall evaluator bar, and one aggregate status row. Progress is the number of terminal agent/task jobs divided by all selected jobs; active attempts do not invent percentages from model tokens, graph nodes, or elapsed time. Each panel event uses the same `time severity [agent/group/task (attempt N)] source: message` format; setup events use `[preflight]`. The panel retains the eight most recent distinct warnings for the duration of the run and increments a repeat count when the same warning recurs for the same task and source. Events are not written to a log file. Redirected output prints normal warnings and one completion row per task instead of terminal control sequences. Inspect the run from another terminal with `python -m evaluator.cli --status PATH_TO_RUN`. Status reads saved progress without loading a registry, benchmark, or model. See the [benchmark developer guide](../benchmarks/developing.md#7-run-agentflow-versus-baseline) for task-selection examples and architecture comparisons.
 
-Use `--progress-interval SECONDS` to change the console summary interval from its default of 120 seconds. This option belongs to the CLI and is not an `EvaluatorConfig` field, a run TOML setting, or a `--set` override. It does not change when the evaluator saves progress.
+Use `--progress-interval SECONDS` to change the redirected-output summary interval from its default of 120 seconds. The interactive Rich display refreshes independently. This option belongs to the CLI and is not an `EvaluatorConfig` field, a run TOML setting, or a `--set` override. It does not change when the evaluator saves progress.
 
 ## Configuration files
 
@@ -97,7 +99,7 @@ Use [Tau2Evaluator](../../benchmark/integrations/tau2/evaluator.py) or [SOPBench
 
 `validate()` resolves settings, selections, and graphs once. `run()` is the public entry point for the whole batch: validation, artifact initialization, preflight, scheduling, and result collection. Its private `_run_job(position)` worker runs one selected task for one architecture, including attempts and retries. Benchmark subclasses inherit this execution lifecycle.
 
-Python callers can instantiate a subclass with a settings dictionary and call `validate()` or `run()` directly. These methods emit no console output. `publish()` saves progress snapshots; the CLI reads those snapshots and prints completed attempts and periodic summaries.
+Python callers can instantiate a subclass with a settings dictionary and call `validate()` or `run()` directly. Apart from provider warnings, these methods emit no console output. Identical unsupported-`reasoning_effort` warnings are reported once per run and model instead of once per task-owned model scope. `publish()` saves progress snapshots; the CLI reads those snapshots and renders the overall evaluator bar or redirected completion rows.
 
 ## Outputs and failures
 
@@ -113,4 +115,4 @@ One worker pool covers all architectures and groups. A job is one selected task,
 | `failure.json` inside an attempt | Construction failure type/settings when no evaluator record exists |
 | `preflight_failure.json` | Native preflight failure type |
 
-Without `output_dir`, a new timestamped run directory is created under `benchmark/results/<benchmark>/`. An explicit output directory may exist but must contain no prior run settings, summary, or progress. Existing experiment artifacts are never overwritten. The CLI prints progress at the configured interval and reports newly completed attempts on its next snapshot check, normally within one second. Exit zero includes valid zero rewards; two indicates terminal execution/scoring failures. Construction/persistence failures exit nonzero and preserve earlier artifacts. Native scoring and case cleanup retain the existing `Benchmark`/`PreparedCase` contracts.
+Without `output_dir`, a new timestamped run directory is created under `benchmark/results/<benchmark>/`. An explicit output directory may exist but must contain no prior run settings, summary, or progress. Existing experiment artifacts are never overwritten. In a terminal, the CLI updates the Rich event panel, overall bar, and status row in place; redirected output reports each completed task once and prints summaries at the configured interval. Exit zero includes valid zero rewards; two indicates terminal execution/scoring failures. Construction/persistence failures exit nonzero and preserve earlier artifacts. Native scoring and case cleanup retain the existing `Benchmark`/`PreparedCase` contracts.

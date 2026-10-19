@@ -1,10 +1,32 @@
 """Deterministic comparison tools shared across fixture policy graphs."""
 
-from langchain_core.tools import tool
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from executor.tool.tool import robust_tool
 
 
-@tool("values_match")
-def values_match(computed: float, reported: float, tolerance: float = 1.00) -> bool:
+class ValuesMatchResult(BaseModel):
+    """Outcome of comparing a computed amount to a reported amount."""
+
+    matched: bool = Field(
+        description="True when the two amounts are within `tolerance` of each other."
+    )
+    difference: float = Field(
+        description="Absolute difference between the computed and reported amounts."
+    )
+    tolerance: float = Field(
+        description="Maximum absolute difference the comparison allowed."
+    )
+
+
+@robust_tool("values_match", output_model=ValuesMatchResult, parse_docstring=True)
+def values_match(
+    computed: float,
+    reported: float,
+    tolerance: float = 1.00,
+) -> dict[str, Any]:
     """Compare a computed amount to a reported amount.
 
     Use this to decide whether a computed value matches a reported value,
@@ -19,10 +41,11 @@ def values_match(computed: float, reported: float, tolerance: float = 1.00) -> b
         tolerance: Maximum allowed absolute difference between `computed`
             and `reported` for them to still count as matching. Defaults to
             1.00 (one dollar).
-
-    Returns:
-        True if `computed` and `reported` are within `tolerance` of each
-        other, False otherwise.
     """
 
-    return abs(computed - reported) <= tolerance
+    difference = abs(computed - reported)
+    return ValuesMatchResult(
+        matched=difference <= tolerance,
+        difference=difference,
+        tolerance=tolerance,
+    ).model_dump()

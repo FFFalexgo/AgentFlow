@@ -6,13 +6,13 @@
 
 - Every entry node exists and has no incoming route; every node is reachable from an entry node; no cycles.
 - Every `next` (top-level or per-branch) holds **zero or one** node id. `next` is an array in the schema, but the runtime rejects more than one target (`fan_out_unsupported`). Treat it as 0-or-1.
-- A node may not receive incoming routes from more than one distinct predecessor (`fan_in_unsupported`). Multiple branches of the **same** Decide node may target the same successor.
+- A node may receive incoming routes from multiple predecessors as an OR-merge when those predecessors belong to the same entry path. With no fan-out, only the predecessor on the selected branch executes before the merge. Independent entry paths must not converge.
 - Terminal paths are an empty `next`. A Decide node whose reject outcome simply ends the path uses `"reject": { "next": [] }` — it is itself the terminal node; do not add a bare terminator node. Add a downstream node only when the outcome performs a real final action.
 - Decide nodes expose **at least two** outcome keys with full descriptions, and at least two of those outcomes must route differently — to a different successor or a terminal path. A single-outcome unit, or a multi-outcome check whose outcomes all continue to the same successor, is a Process or Observe node whose result records the finding, not a Decide. The model returns a semantic outcome, never a target node id.
 
-### Fan-out, fan-in, and branch-and-rejoin
+### Fan-out and branch-and-rejoin
 
-When the authored node graph would fan out, fan in, or converge, apply in order: (1) absorb supporting work into one node; (2) serialize when the source permits either order; (3) duplicate a downstream operation per branch when policy-faithful and safe; (4) otherwise stop with `needs_review`. The common case is a Decide that fans into condition-specific paths that rejoin a shared next step — duplicate the shared operation per branch, or stop with `needs_review`; never silently merge into a converging node. Record every serialization, duplication, merge, split, and material route change in `topology_transformations`.
+When the authored node graph would fan out, apply in order: (1) absorb supporting work into one node; (2) serialize when the source permits either order; (3) duplicate a downstream operation per branch when policy-faithful and safe; (4) otherwise stop with `needs_review`. A Decide may route into condition-specific paths that rejoin a shared next step; this convergence is an OR-merge and does not run both paths. Record every serialization, duplication, merge, split, and material route change in `topology_transformations`.
 
 ## Memory ownership
 

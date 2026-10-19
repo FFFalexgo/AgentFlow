@@ -454,7 +454,7 @@
         "memory": {
           "description": "Execution-memory changes this hook requested, or null when it left memory unchanged. The same delta a node result carries: a hook cannot replace the whole document, so it cannot drop the predefined variables the graph declared.",
           "oneOf": [
-            { "$ref": "#/$defs/MemoryUpdate" },
+            { "$ref": "#/$defs/MemoryDocumentUpdate" },
             { "type": "null" }
           ]
         }
@@ -498,28 +498,45 @@
         "memory": {
           "description": "Execution-memory changes this attempt requested, or null when it left memory unchanged. A delta only: node entries never copy the complete memory file.",
           "oneOf": [
-            { "$ref": "#/$defs/MemoryUpdate" },
+            { "$ref": "#/$defs/MemoryDocumentUpdate" },
             { "type": "null" }
           ]
         }
       }
     },
 
-    "MemoryUpdate": {
+    "MemoryDocumentUpdate": {
       "description": "Validated memory delta carried by one node result. Applied by the executor, so a memory change costs no extra model call.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "predefined_values": {
-          "description": "New values for existing predefined variables, keyed by canonical name.",
+        "predefined_variable_updates": {
+          "description": "New values for existing predefined variables, keyed by canonical name. The graph owns their definition and scope, so only value and note change here.",
           "type": "object",
           "propertyNames": {
             "$ref": "#/$defs/Identifier",
             "maxLength": 128
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "value": true,
+              "note": {
+                "description": "Observation about this variable, or null/absent to keep any note already recorded. Context only, never a value a later node reads.",
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/NonEmptyString",
+                    "maxLength": 500
+                  },
+                  { "type": "null" }
+                ]
+              }
+            }
           }
         },
-        "working_variables": {
-          "description": "New or updated working-memory variables, keyed by name.",
+        "working_variables_overrides": {
+          "description": "Working variables to create or replace, keyed by name. Each entry is the whole variable, definition and scope_kind included.",
           "type": "object",
           "propertyNames": {
             "$ref": "#/$defs/Identifier",
@@ -546,7 +563,17 @@
               "scope_kind": {
                 "enum": ["Execution", "Document", "Subject"]
               },
-              "value": true
+              "value": true,
+              "note": {
+                "description": "Observation about this variable, or null/absent to keep any note already recorded. Context only, never a value a later node reads.",
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/NonEmptyString",
+                    "maxLength": 500
+                  },
+                  { "type": "null" }
+                ]
+              }
             }
           }
         },

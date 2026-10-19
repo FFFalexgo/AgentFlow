@@ -2,12 +2,66 @@
 
 [agents.executor]
 provider = "bedrock"
-model_id = "global.anthropic.claude-sonnet-5"
+# model_id = "global.anthropic.claude-sonnet-5"
+# model_id = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+model_id = "global.amazon.nova-2-lite-v1:0"
+
+# Inference params per model family, keyed by a substring of the lowercased
+# model_id, matched the same way as [thinking_config].
+[agents.executor.params."claude-haiku-4-5"]
+reasoning_effort = "high"
+max_tokens = 64000
+
+[agents.executor.params."claude-sonnet-5"]
+reasoning_effort = "high"
+max_tokens = 64000
+
+[agents.executor.params."nova-2-lite"]
+reasoning_effort = "low"
+max_tokens = 64000
+
+[agents.executor.params.default]
+reasoning_effort = "high"
+max_tokens = 64000
 
 [agents.hook]
 provider = "bedrock"
-model_id = "global.anthropic.claude-sonnet-5"
+# model_id = "global.anthropic.claude-sonnet-5"
+# model_id = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+model_id = "global.amazon.nova-2-lite-v1:0"
 
+[agents.hook.params."claude-haiku-4-5"]
+reasoning_effort = "high"
+max_tokens = 64000
+
+[agents.hook.params."claude-sonnet-5"]
+reasoning_effort = "high"
+max_tokens = 64000
+
+[agents.hook.params."nova-2-lite"]
+reasoning_effort = "low"
+max_tokens = 64000
+
+[agents.hook.params.default]
+reasoning_effort = "high"
+max_tokens = 64000
+
+
+# Fallback "thinking" request field used when reasoning_effort is set but
+# langchain_aws has no reasoning profile for the model. Bedrock rejects the
+# wrong shape outright, and it differs by model family, so each key below
+# (other than "default") is matched as a substring of the lowercased
+# model_id. budget_tokens must stay strictly below the configured max_tokens.
+[thinking_config."claude-haiku-4-5"]
+type = "enabled"
+budget_tokens = 8192
+
+[thinking_config."claude-sonnet-5"]
+type = "adaptive"
+
+[thinking_config."nova-2-lite"]
+
+[thinking_config.default]
 
 
 [tracking]

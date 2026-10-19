@@ -14,11 +14,10 @@ only constrains the extra structured payload.
 
 - `build_node_result_model(node_id, output_schema)` — creates a `NodeResult`
   subclass whose `structured_result` field is typed to the schema.
-- `_python_type_for` / `_object_model` / `_resolve_ref` — recursively map JSON
-  Schema fragments (objects, arrays, scalars, enums, `type` unions with `null`,
-  and local `#/` `$ref`s) to Python/Pydantic types. Property `description` is
-  carried into fields; `additionalProperties: false` maps to Pydantic
-  `extra="forbid"`.
+- `json_schema_to_pydantic_type()` — recursively maps JSON Schema fragments
+  (objects, arrays, scalars, enums, `type` unions with `null`, and local `#/`
+  `$ref`s) to Python/Pydantic types. Property `description` is carried into
+  fields; `additionalProperties: false` maps to Pydantic `extra="forbid"`.
 - `NodeExecutionSpec` resolves the overlay schema at build time and stores both
   `output_schema` and the derived `result_model` (falls back to base
   `NodeResult` when absent; raises `NodeExecutionSpecError` on invalid schema).
@@ -33,7 +32,7 @@ only constrains the extra structured payload.
   mapping, spec wiring.
 - [src/executor/graph.py](../../src/executor/graph.py) — `output_schema(node_id)`
   overlay accessor.
-- [src/executor/prompt.py](../../src/executor/prompt.py) — injects the schema
+- [src/executor/prompt/prompt.py](../../src/executor/prompt/prompt.py) — injects the schema
   section into the node instruction.
 - [src/executor/node_executor.py](../../src/executor/node_executor.py) —
   binds `ToolStrategy(node.result_model)` and passes the schema to the prompt.

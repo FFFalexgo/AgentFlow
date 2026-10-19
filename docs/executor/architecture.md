@@ -73,7 +73,7 @@ A policy package is a directory with the following shape:
 ```text
 <policy-package>/
 |-- graph.json                 required
-|-- memory.md                  required
+|-- memory.json                required
 |-- hooks/                     optional human-authored lifecycle code
 |-- overlay.json               optional
 `-- skills/                    optional directory
@@ -137,6 +137,7 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 |-- request/
 |   |-- request.json
 |   `-- files/                 workspace retention only
+|-- memory.json
 |-- memory.md
 `-- node-history.json
 ```
@@ -148,8 +149,9 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 | `audit/source-*` | Workspace | Immutable | Byte-for-byte provenance snapshots checked on load. |
 | `audit/langgraph-checkpoints.sqlite` | LangGraph checkpointer | Mutable | Raw per-attempt checkpoint state used to detect interrupted invocations. |
 | `resources/` | Workspace | Read-only to agent | Reusable files copied from the graph package. |
-| `request/request.json` | Workspace | Tool-mediated | Sanitized request text, the copy decision derived from workspace initialization, and document metadata. |
-| `request/files/` | Workspace | Tool-mediated | Request documents retained only when workspace storage is selected. |
+| `request/request.json` | Workspace | Tool-mediated | Sanitized request text, the `copy_user_docs` flag chosen by the caller, and document metadata. |
+| `request/files/` | Workspace | Tool-mediated | Request documents copied into the workspace only when `copy_user_docs=True`. |
+| `memory.json` | Executor | Agent read-only | Shared working memory retained across nodes and retries. Agents change it only through the `memory` field of their structured result. |
 | `memory.md` | Agent | Read/write | Shared working memory retained across nodes and retries. |
 | `node-history.json` | `HistorySession` | Append-only through atomic replacement | Finalized, validated attempt history and resume source of truth. |
 
@@ -203,7 +205,7 @@ sequenceDiagram
 
 ### Prompt construction
 
-The system prompt is the stable workspace copy of `guidance/executor.md` followed by a deterministic current-node instruction. The variable instruction contains node ID, category, attempt, graph prompt, optional additive guidance, result requirement, and allowed decide outcomes. It deliberately omits next-node IDs.
+The system prompt is the stable workspace copy of `prompt/executor.md` followed by a deterministic current-node instruction. The variable instruction contains node ID, category, attempt, graph prompt, optional additive guidance, result requirement, and allowed decide outcomes. It deliberately omits next-node IDs.
 
 ### Agent isolation
 
@@ -241,7 +243,7 @@ Each call site resolves its control field from the error code through `FAILURE_C
 
 `retry` is effective only while `attempt < max_attempts`. An exhausted retry escalates to `needs_review`. Other actions produce `blocked`, `needs_review`, or `failed` on the first failure. Each attempt, including a retryable failure, is finalized in history before the loop proceeds.
 
-Memory changes made by a failed attempt are not rolled back. A subsequent attempt reads the current `memory.md`.
+Memory changes made by a failed attempt are not rolled back. A subsequent attempt reads the current `memory.json`.
 
 `KeyboardInterrupt` and other `BaseException` subclasses are not converted into an invocation failure by `_run_current_node()`. This allows process interruption to leave raw checkpoints for resume detection.
 
@@ -283,12 +285,12 @@ The agent receives virtual filesystem access through a backend rooted at the wor
 
 | Operation | Allowed | Explicitly denied |
 | --- | --- | --- |
-| Read | `resources`, all descendants, `memory.md`, and current-node selected skill paths. Request documents are read through bounded tools. | `.agents`, `.complete`, `request`, `node-history.json`, and every other path including `audit`. |
-| Write | `memory.md` only. | `.agents`, `.complete`, and every other path including resources, request, history, audit, and skills. |
+| Read | `resources`, all descendants, `memory.json` and its `memory.md` view, and current-node selected skill paths. Request documents are read through bounded tools. | `.agents`, `.complete`, `request`, `node-history.json`, and every other path including `audit`. |
+| Write | Nothing. Memory changes travel on the structured result. | `.agents`, `.complete`, and every other path including resources, request, history, audit, and skills. |
 
 During workspace initialization, every direct child of the policy package's `skills/` directory is validated as a safe skill directory containing a real `SKILL.md` file and saved in `ExecutionWorkspace.skills`. A composite backend mounts only the names selected by the current node beneath `/skills`; other available skills are not listed or routed.
 
-`node-history.json` is the run's audit record, so no agent may read it. State that must travel between nodes goes through `memory.md`, written either by a node or by a post-node hook. This keeps each node's finding independent of how earlier nodes phrased theirs, and keeps a node's cost independent of how late it runs.
+`node-history.json` is the run's audit record, so no agent may read it. State that must travel between nodes goes through `memory.json`, written by the executor from a node's or a post-node hook's structured result. This keeps each node's finding independent of how earlier nodes phrased theirs, and keeps a node's cost independent of how late it runs.
 
 Full model trajectories, including tool results such as document contents seen by the agent, are captured in history and audit backups (see [data model](data-model.md#usage-and-trajectory-detail)). This is safe only because inputs reaching the executor are already PII-masked upstream of this boundary; the executor itself introduces no new PII exposure by persisting them. A graph package that ever accepts unmasked documents must revisit this assumption before enabling trajectory tracking for it.
 
