@@ -131,7 +131,11 @@ class Tau2PreparedCase(PreparedCase):
         self._user.prefill((case.task.raw.get("initial_state") or {}).get("message_history") or [])
         ask_customer = EvaluatorTool(
             name="ask_customer",
-            description="Ask the customer a question and read their reply.",
+            description=(
+                "Send one message to the customer and return their reply. This is the only way "
+                "the customer receives anything: plain text in your response is never delivered. "
+                "Use it for every question, instruction, confirmation request, and status update."
+            ),
             func=self._ask_customer,
         )
         super().__init__(text="", tools=[

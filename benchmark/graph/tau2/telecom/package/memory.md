@@ -12,7 +12,9 @@
 
 Definition: Verified customer ID when a customer lookup applies.
 
-Scope: execution
+Scope: The current telecom support execution
+
+Scope kind: Execution
 
 Value:
 
@@ -22,7 +24,9 @@ Value:
 
 Definition: User-provided or verified phone number for the target line when a line action applies.
 
-Scope: execution
+Scope: The current telecom support execution
+
+Scope kind: Execution
 
 Value:
 
@@ -32,7 +36,9 @@ Value:
 
 Definition: The user's requested telecom service or reported technical symptom.
 
-Scope: execution
+Scope: The current telecom support execution
+
+Scope kind: Execution
 
 Value:
 
@@ -42,7 +48,9 @@ Value:
 
 Definition: Maximum data amount that may be refueled, in GB.
 
-Scope: policy
+Scope: The current telecom support execution
+
+Scope kind: Execution
 
 Value:
 
@@ -52,7 +60,9 @@ Value:
 
 Definition: Exact message sent after transfer_to_human_agents succeeds in a separate turn.
 
-Scope: policy
+Scope: The current telecom support execution
+
+Scope kind: Execution
 
 Value:
 
