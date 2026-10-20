@@ -137,10 +137,12 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
 
 
 def test_rich_progress_reports_events_status_and_task_completions(monkeypatch):
+    monkeypatch.setenv("TERM", "xterm-256color")
     output = StringIO()
     console = cli.Console(
         file=output,
         force_terminal=True,
+        force_interactive=True,
         color_system=None,
         width=120,
     )

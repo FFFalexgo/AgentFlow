@@ -159,9 +159,8 @@ def test_initialize_returns_complete_execution_aggregate(tmp_path: Path) -> None
     assert (audit_directory / "source-memory-template.json").read_bytes() == (
         template
     )
-    assert workspace.memory_path.read_bytes() == template.replace(
-        b"<execution_id>",
-        EXECUTION_ID.encode(),
+    assert json.loads(workspace.memory_path.read_bytes()) == json.loads(
+        template.replace(b"<execution_id>", EXECUTION_ID.encode())
     )
     assert {path.name for path in audit_directory.iterdir()} == {
         "source-graph.json",
@@ -548,7 +547,7 @@ def test_copy_user_docs_without_copy_graph_files_still_creates_request_files(
     assert loaded.copy_graph_files is False
     document = loaded.request_documents[0]
     assert document.reference == "files/case.md"
-    assert document.read(0, document.size) == b"# Case\n"
+    assert document.read(0, document.size) == (inputs / "case.md").read_bytes()
 
 
 def test_copy_user_docs_without_copy_graph_files_accepts_in_memory_documents(
@@ -612,7 +611,7 @@ def test_initialize_without_copies_references_original_sources(
         {"path": "case.txt", "size": (package_root / "resources" / "case.txt").stat().st_size},
         {"path": "nested/limits.csv", "size": resource.stat().st_size},
     ]
-    assert workspace.read_resource("nested/limits.csv") == b"original\n"
+    assert workspace.read_resource("nested/limits.csv") == resource.read_bytes()
 
     request_record = json.loads(workspace.manifest_path.read_text(encoding="utf-8"))["request"]
     assert request_record["copy_user_docs"] is False
@@ -623,7 +622,7 @@ def test_initialize_without_copies_references_original_sources(
     # Editing the source after initialization is immediately visible, since
     # nothing was copied.
     resource.write_text("changed\n", encoding="utf-8")
-    assert workspace.read_resource("nested/limits.csv") == b"changed\n"
+    assert workspace.read_resource("nested/limits.csv") == resource.read_bytes()
 
 
 def test_initialize_without_copies_rejects_in_memory_documents(
@@ -669,5 +668,5 @@ def test_load_without_copies_reconstructs_from_manifest_and_source_paths(
 
     assert loaded.copy_graph_files is False
     assert loaded.request_documents[0].value == inputs / "case.md"
-    assert loaded.read_resource("limits.csv") == b"original\n"
+    assert loaded.read_resource("limits.csv") == resource.read_bytes()
     assert loaded.source_root == graph.package_root

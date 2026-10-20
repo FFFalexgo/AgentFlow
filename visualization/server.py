@@ -385,7 +385,10 @@ class VisualizationState:
                     "size": path.stat().st_size,
                 }
                 for path in (
-                    sorted(graph.resources_directory.rglob("*"))
+                    sorted(
+                        graph.resources_directory.rglob("*"),
+                        key=lambda path: path.as_posix(),
+                    )
                     if graph.resources_directory is not None
                     else []
                 )

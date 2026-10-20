@@ -247,8 +247,13 @@ def test_case_directory_is_reversible_and_repeated_runs_are_isolated(policy_pack
     asyncio.run(execute())
 
 
-def test_real_agentflow_evaluation_persists_in_one_run_directory(policy_package, tmp_path):
-    output = create_eval_run_dir("policy", results_root=tmp_path, eval_run_id="fixed")
+def test_real_agentflow_evaluation_persists_in_one_run_directory(
+    policy_package, tmp_path_factory
+):
+    # Leave room for SQLite's journal paths on Windows.
+    output = create_eval_run_dir(
+        "policy", results_root=tmp_path_factory.mktemp("eval"), eval_run_id="fixed"
+    )
 
     class Case(PreparedCase):
         def __init__(self, index):

@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from pydantic_core import to_jsonable_python
+
 TRAJECTORY_DIRECTORY_NAME = "trajectories"
 
 
@@ -27,10 +29,8 @@ def serialize_messages(messages: list[Any]) -> list[dict[str, Any]]:
     serialized = []
     for message in messages:
         if hasattr(message, "model_dump"):
-            # "json" mode so provider-native bytes blocks (e.g. an OpenAI
-            # reasoning message's redacted_content on Bedrock) come out
-            # base64-encoded instead of raw bytes, which json.dumps rejects.
-            value = message.model_dump(mode="json")
+            # Preserve opaque bytes until _json_safe can Base64-encode them.
+            value = message.model_dump(mode="python")
         elif hasattr(message, "dict"):
             value = message.dict()
         elif isinstance(message, dict):
@@ -40,7 +40,7 @@ def serialize_messages(messages: list[Any]) -> list[dict[str, Any]]:
                 "type": getattr(message, "type", type(message).__name__),
                 "content": getattr(message, "content", str(message)),
             }
-        serialized.append(_json_safe(value))
+        serialized.append(to_jsonable_python(_json_safe(value)))
     return serialized
 
 
