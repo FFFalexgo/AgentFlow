@@ -37,7 +37,7 @@ def test_policy_graph_retains_source_path(tmp_path: Path) -> None:
     graph = PolicyGraph.load(package_root)
     assert graph.package_root == package_root.resolve()
     assert graph.graph_path == package_root.resolve() / "graph.json"
-    assert graph.memory_template_path == package_root.resolve() / "memory.md"
+    assert graph.memory_template_path == package_root.resolve() / "memory.json"
     assert graph.skills_directory == package_root.resolve() / "skills"
     assert graph.overlay_path == package_root.resolve() / "overlay.json"
 
@@ -70,7 +70,7 @@ def test_policy_graph_rejects_non_object_graph(tmp_path: Path) -> None:
     assert raised.value.issues[0].code == "schema_type"
 
 
-@pytest.mark.parametrize("missing_name", ["graph.json", "memory.md"])
+@pytest.mark.parametrize("missing_name", ["graph.json", "memory.json"])
 def test_policy_graph_requires_named_package_files(
     tmp_path: Path,
     missing_name: str,

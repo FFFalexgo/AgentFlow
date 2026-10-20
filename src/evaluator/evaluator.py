@@ -3,8 +3,11 @@
 import asyncio
 import json
 import os
-from collections.abc import Callable, Mapping, Sequence
+import warnings
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
@@ -21,9 +24,70 @@ from evaluator.contracts import Benchmark
 from evaluator.providers import DEFAULT_MODEL_CONFIG, ModelProvider
 from evaluator.results import create_eval_run_dir, save_run_results, save_summary
 from executor.graph import PolicyGraph
-from executor.settings import NODE_RECURSION_LIMIT
+from executor.settings import DEFAULT_MEMORY_FORMAT, NODE_RECURSION_LIMIT
+from executor.types import MemoryFormat
 
 BenchmarkFactory = Callable[[Mapping[str, BaseChatModel]], Benchmark]
+
+_RUNTIME_EVENT_CONTEXT: ContextVar[str] = ContextVar(
+    "evaluator_runtime_event_context",
+    default="evaluator",
+)
+
+
+def current_runtime_event_context() -> str:
+    """Return the evaluator task or phase emitting a runtime event."""
+
+    return _RUNTIME_EVENT_CONTEXT.get()
+
+
+@contextmanager
+def _runtime_event_context(task: str, attempt: int | None = None) -> Iterator[None]:
+    """Associate warnings and logs with the current evaluator work item."""
+
+    label = f"{task} (attempt {attempt})" if attempt is not None else task
+    token = _RUNTIME_EVENT_CONTEXT.set(label)
+    try:
+        yield
+    finally:
+        _RUNTIME_EVENT_CONTEXT.reset(token)
+
+
+@contextmanager
+def _deduplicate_run_warnings() -> Iterator[None]:
+    """Display each warning category/message pair at most once during a run."""
+
+    seen: set[tuple[type[Warning], str]] = set()
+    lock = Lock()
+    original_showwarning = warnings.showwarning
+
+    def showwarning(
+        message,
+        category,
+        filename,
+        lineno,
+        file=None,
+        line=None,
+    ):
+        key = (category, str(message))
+        with lock:
+            if key in seen:
+                return
+            seen.add(key)
+        original_showwarning(
+            message,
+            category,
+            filename,
+            lineno,
+            file=file,
+            line=line,
+        )
+
+    warnings.showwarning = showwarning
+    try:
+        yield
+    finally:
+        warnings.showwarning = original_showwarning
 
 
 class EvaluatorConfig(BaseModel):
@@ -50,6 +114,7 @@ class EvaluatorConfig(BaseModel):
     max_steps: int = Field(default=200, strict=True, gt=0)
     node_recursion_limit: int | None = Field(default=None, strict=True, gt=0)
     conversation_mode: Literal["full", "latest"] = "full"
+    memory_format: MemoryFormat = DEFAULT_MEMORY_FORMAT
     output_dir: Path | None = None
 
     @model_validator(mode="after")
@@ -168,31 +233,34 @@ class Evaluator:
             output = create_eval_run_dir(self.config.benchmark)
         self.output_dir = output
         (output / "run_settings.json").write_text(json.dumps(self.settings, indent=2), encoding="utf-8")
-        try:
-            self.preflight()
-        except Exception as error:
-            (output / "preflight_failure.json").write_text(json.dumps({"exception_type": type(error).__name__}), encoding="utf-8")
-            raise
-        jobs = [{"agent": agent, "group": name, "job": index, "state": "pending", "attempts": []}
-                for agent in self.config.agents for name, group in self.groups.items() for index in range(len(group.factories))]
-        self.progress = {"phase": "running", "started_at": datetime.now(timezone.utc).isoformat(), "workers": self.config.workers, "jobs": jobs}
-        self.publish()
-        try:
-            with ThreadPoolExecutor(max_workers=self.config.workers) as pool:
-                # Interleave groups while keeping persisted results in selection order.
-                pending = {pool.submit(self._run_job, p) for p in sorted(range(len(jobs)), key=lambda p: jobs[p]["job"])}
-                for future in as_completed(pending):
-                    future.result()
-            self.progress["phase"] = "failed" if self._exceptions else "finished"
-        except BaseException:
-            self.progress["phase"] = "interrupted"
-            raise
-        finally:
-            self.progress["finished_at"] = datetime.now(timezone.utc).isoformat()
+        with _deduplicate_run_warnings():
+            try:
+                with _runtime_event_context("preflight"):
+                    self.preflight()
+            except Exception as error:
+                (output / "preflight_failure.json").write_text(json.dumps({"exception_type": type(error).__name__}), encoding="utf-8")
+                raise
+            jobs = [{"agent": agent, "group": name, "job": index, "task_id": group.task_ids[index],
+                     "state": "pending", "attempts": []}
+                    for agent in self.config.agents for name, group in self.groups.items() for index in range(len(group.factories))]
+            self.progress = {"phase": "running", "started_at": datetime.now(timezone.utc).isoformat(), "workers": self.config.workers, "jobs": jobs}
             self.publish()
-        if self._exceptions:
-            raise RuntimeError(f"{len(self._exceptions)} jobs ended with runner errors; inspect progress.json and failure.json.") from next(iter(self._exceptions.values()))
-        return [row for p in sorted(self._terminal) for row in self._terminal[p]]
+            try:
+                with ThreadPoolExecutor(max_workers=self.config.workers) as pool:
+                    # Interleave groups while keeping persisted results in selection order.
+                    pending = {pool.submit(self._run_job, p) for p in sorted(range(len(jobs)), key=lambda p: jobs[p]["job"])}
+                    for future in as_completed(pending):
+                        future.result()
+                self.progress["phase"] = "failed" if self._exceptions else "finished"
+            except BaseException:
+                self.progress["phase"] = "interrupted"
+                raise
+            finally:
+                self.progress["finished_at"] = datetime.now(timezone.utc).isoformat()
+                self.publish()
+            if self._exceptions:
+                raise RuntimeError(f"{len(self._exceptions)} jobs ended with runner errors; inspect progress.json and failure.json.") from next(iter(self._exceptions.values()))
+            return [row for p in sorted(self._terminal) for row in self._terminal[p]]
 
     def _run_job(self, position: int) -> None:
         """Run one scheduled agent/task job, saving its attempts and any fresh retries."""
@@ -211,25 +279,29 @@ class Evaluator:
                 self.publish()
             started = perf_counter()
             error = None
-            try:
-                with self.provider.open() as models:
-                    benchmark = self.groups[name].factories[index](models)
-                    if self.config.max_retries and len(list(benchmark.cases())) != 1:
-                        raise ValueError("Retries require one case per benchmark factory.")
-                    agent = AgentFlow(
-                        self.graphs[name], model=models["agent"], model_id=self.provider.model_ids["agent"],
-                        profile_key=self.provider.profile_key, workspace_store_root=store,
-                        conversation_mode=self.config.conversation_mode,
-                        node_recursion_limit=self.settings["node_recursion_limit"],
-                    ) if agent_name == "agentflow" else BaselineDeepAgent(
-                        models["agent"], system_prompt=prompt, max_steps=self.config.max_steps,
-                    )
-                    run_result = asyncio.run(benchmark.evaluate(agent))
-                failed = any(report.status != "completed" or result.diagnostics.get("exception_type")
-                             or any(key.endswith("_error") for key in result.diagnostics)
-                             for report, result in zip(run_result.agent_reports, run_result.benchmark_results, strict=True))
-            except Exception as caught:
-                error, failed, run_result = caught, True, None
+            task = f"{agent_name}/{name}/{job.get('task_id', index)}"
+            with _runtime_event_context(task, attempt):
+                try:
+                    with self.provider.open() as models:
+                        benchmark = self.groups[name].factories[index](models)
+                        if self.config.max_retries and len(list(benchmark.cases())) != 1:
+                            raise ValueError("Retries require one case per benchmark factory.")
+                        agent = AgentFlow(
+                            self.graphs[name], model=models["agent"], model_id=self.provider.model_ids["agent"],
+                            hook_model=models.get("hook"),
+                            profile_key=self.provider.profile_key, workspace_store_root=store,
+                            conversation_mode=self.config.conversation_mode,
+                            node_recursion_limit=self.settings["node_recursion_limit"],
+                            memory_format=self.config.memory_format,
+                        ) if agent_name == "agentflow" else BaselineDeepAgent(
+                            models["agent"], system_prompt=prompt, max_steps=self.config.max_steps,
+                        )
+                        run_result = asyncio.run(benchmark.evaluate(agent))
+                    failed = any(report.status != "completed" or result.diagnostics.get("exception_type")
+                                 or any(key.endswith("_error") for key in result.diagnostics)
+                                 for report, result in zip(run_result.agent_reports, run_result.benchmark_results, strict=True))
+                except Exception as caught:
+                    error, failed, run_result = caught, True, None
             details = {**self.settings, **self.groups[name].provenance, **self.provider.provenance,
                        "agent": agent_name, "group": name, "workers": self.config.workers,
                        "attempt": attempt, "max_retries": self.config.max_retries, "duration_seconds": perf_counter() - started,

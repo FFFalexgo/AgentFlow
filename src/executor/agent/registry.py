@@ -6,7 +6,7 @@ from typing import Any
 from executor.agent.deepagent import build_deepagent
 from executor.agent.no_llm import build_no_llm
 from executor.agent.reactagent import build_reactagent
-from executor.settings import ExecutorType
+from executor.types import ExecutorType
 
 AgentBuilder = Callable[..., Any]
 

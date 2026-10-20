@@ -61,7 +61,7 @@ The supported hook-authoring surface is intentionally small:
 | `self.node_result` | `NodeHook` | The recorded node result mapping for `post_node`; `None` for `pre_node`. |
 | `prompt_context()` | both | Overridable list of `(label, value)` facts prefixed to the hook agent's system prompt. |
 | `HookResult.summary` | both | Required summary of what the hook did. |
-| `HookResult.memory` | both | Optional complete replacement for `memory.md`. |
+| `HookResult.memory` | both | Optional validated memory delta, the same shape a node result carries. |
 
 Model objects, model IDs, harness profile keys, checkpointers, usage callbacks, and underscore-prefixed methods are executor-owned implementation details. Hook code must not depend on them.
 
@@ -82,7 +82,7 @@ A hook may:
 Hook authors should not:
 
 - Override `Hook.__init__()` or `NodeHook.__init__()`.
-- Write `memory.md` or `node-history.json` directly.
+- Write memory or `node-history.json` directly.
 - Change graph routing, attempt counters, or execution status.
 - Mutate `self.node_result`; it is a read-only view of the recorded result.
 - Construct or call `NodeExecutor` or `ExecutionCoordinator`.
@@ -129,9 +129,9 @@ class NodeHook(Hook):
 
 `HookExecutor` constructs the hook and supplies `phase`, `workspace`, and `attempt`, plus `node_id`, `node_attempt`, and `node_result` for node hooks.
 
-The hook returns a summary and may return a complete replacement for `memory.md`. `HookExecutor` validates the result, performs the memory write atomically, and records the result in `node-history.json`.
+The hook returns a summary and may return a memory delta. `HookExecutor` validates the result, applies the delta atomically, and records the result in `node-history.json`.
 
-`memory=None` leaves `memory.md` unchanged. Any string value replaces the entire file; it is not a patch or append operation. To update one section, read the current memory, modify it, and return the complete resulting document. The hook author is responsible for preserving required memory structure and values.
+`memory=None` leaves memory unchanged. A delta sets predefined values, adds or updates working variables, and appends prose; it cannot replace the document, rename or remove a predefined variable, or discard prose another writer recorded. A full replacement used to be accepted and silently deleted every variable it did not render.
 
 ## Deterministic examples
 

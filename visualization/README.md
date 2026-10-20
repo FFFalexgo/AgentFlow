@@ -45,7 +45,7 @@ npm run build
 - A live mode that instantiates `PolicyGraph`, `ExecutionWorkspace`, and `ExecutionCoordinator` directly.
 - Provider checks and model discovery for Bedrock, the authenticated OpenRouter catalog, and the local Codex app-server catalog. Model-specific reasoning choices are shown when the provider reports them.
 - Session-only provider, agent-role model, reasoning, and credential settings used by preview and live runs.
-- Request text, `retain_documents: false`, and sanitized document metadata written to `request/request.json`.
+- Request text, `copy_user_docs: false`, and sanitized document metadata written to `request/request.json`.
 
 ## Live execution
 
@@ -53,7 +53,7 @@ Live execution uses the provider and agent models selected in the current browse
 
 `Record detailed model calls` is disabled by default. When selected for a live run, the server validates the boolean option and passes it to both node and hook executors. `node-history.json` remains the authoritative result, identity, status, and aggregate-usage record. `model-calls.jsonl` is optional diagnostics containing only per-call token and latency breakdowns.
 
-Every execution receives an explicit `RunRequest`. The visualization sends request text, documents, and `retain_documents: false`; browser uploads remain in the active Python process and are not written to the runtime workspace or checkpoint database. `request/request.json` stores only request text, the retention flag, sanitized document metadata, and message associations.
+Every execution receives an explicit `RunRequest`. The visualization sends request text, documents, and `copy_user_docs: false`; browser uploads remain in the active Python process and are not written to the runtime workspace or checkpoint database. `request/request.json` stores only request text, the retention flag, sanitized document metadata, and message associations.
 
 Graph resources are separate developer-maintained package files. The interface shows their relative names and count as read-only graph context, while agents consult their copied workspace snapshot only when a node needs them. Request documents remain discoverable through `list_request_documents` and readable through `read_request_document`.
 

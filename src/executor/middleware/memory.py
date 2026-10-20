@@ -1,12 +1,12 @@
 """Structured, locked, format-agnostic execution memory (schema/MEMORY.md).
 
-This replaces the previous convention of letting an agent free-edit
-`memory.md` through Deep Agents' generic file mount: values are read and
-written through a fixed Pydantic schema (`MemoryDocument`), persisted through
-`MemoryStore` under a per-file lock. Agents receive memory as an injected
+`MemoryStore` persists one document as either JSON or Markdown under a
+per-file lock, both read back by `MemoryDocument.parse`; a workspace picks the
+format once (default JSON) and an optional second file renders the other
+format beside it for human review only. Agents receive memory as an injected
 prompt block (`ExecutorMemoryMiddleware`) and request changes through the
-memory field of the structured result they already return (`MemoryUpdate`),
-which costs no extra model round trip.
+memory field of the structured result they already return
+(`MemoryDocumentUpdate`), which costs no extra model round trip.
 """
 
 import json
@@ -14,17 +14,16 @@ import re
 import threading
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Optional
 
 from langchain.agents.middleware.types import AgentMiddleware, ModelRequest, ModelResponse
 from langchain_core.messages import SystemMessage
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from executor.utils import atomic_write_text
 from executor.tool.tool import ToolRecoverableException
-
-
-MemoryFormat = Literal["json", "md"]
+from executor.settings import DEFAULT_MEMORY_FORMAT
+from executor.types import MemoryFormat
+from executor.utils import atomic_write_text
 
 
 # Bounds total variable count so working memory cannot grow unbounded.
@@ -41,6 +40,9 @@ DefinitionText = Annotated[
 ScopeText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
 ]
+VariableNoteText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+]
 
 ScopeKind = Literal["Execution", "Document", "Subject"]
 
@@ -48,7 +50,7 @@ NotesText = Annotated[str, StringConstraints(max_length=20_000)]
 
 
 class MemoryFormatError(ValueError):
-    """Raised when an unsupported memory serialization format is requested."""
+    """Raised for a memory format that cannot be rendered or read back."""
 
 
 class MemoryError(ToolRecoverableException):
@@ -63,12 +65,18 @@ class MemoryError(ToolRecoverableException):
 class MemoryVariable(BaseModel):
     """One named value with a fixed meaning and indexing scope."""
 
-    model_config = ConfigDict(extra="forbid")
+    # `revalidate_instances` matters here: the document mutators build a new
+    # variable with `model_copy`, which does not validate, and hand the instance
+    # to `MemoryDocument._replace`. Pydantic accepts an already-constructed
+    # model unchecked by default, which let an over-long note or definition
+    # through. Revalidating makes `_replace` the real validation gate it claims
+    # to be, for every current and future mutator.
+    model_config = ConfigDict(extra="forbid", revalidate_instances="always")
 
     definition: DefinitionText = Field(
         description="Meaning and unit of this variable. Fixed at creation."
     )
-    scope: ScopeText | None = Field(
+    scope: Optional[ScopeText] = Field(
         default=None,
         description=(
             "Document or subject this value is keyed by, e.g. 'paystub.pdf'. "
@@ -86,6 +94,16 @@ class MemoryVariable(BaseModel):
         description=(
             "Current value: a scalar if scope_kind is 'Execution', else an "
             "object keyed by identifier."
+        ),
+    )
+    note: Optional[VariableNoteText] = Field(
+        default=None,
+        description=(
+            "Optional observation about this variable recorded during "
+            "execution, such as how the source document labelled the value or "
+            "why it is absent. Unlike `definition`, which the graph fixes at "
+            "creation, this may be replaced as work proceeds. Context only: "
+            "never put a value another node has to read here."
         ),
     )
 
@@ -169,8 +187,16 @@ class MemoryDocument(BaseModel):
         scope: str | None = None,
         scope_kind: ScopeKind,
         value: Any,
+        note: str | None = None,
     ) -> "MemoryDocument":
-        """Return a copy with one working variable created or updated by value."""
+        """Return a copy with one working variable created or overridden.
+
+        A working variable belongs to the agents, not the graph, so restating
+        it with a different definition or scope overrides it rather than
+        failing: rejecting the drift discarded the whole node result that
+        carried it. Keeps an existing note when `note` is None, so overriding
+        a value does not silently drop the observation recorded with it.
+        """
 
         if name in self.predefined_variables:
             raise MemoryError(
@@ -178,21 +204,37 @@ class MemoryDocument(BaseModel):
                 "with set_predefined_value instead."
             )
         existing = self.working_variables.get(name)
-        if existing is not None and (
-            existing.definition != definition
-            or existing.scope != scope
-            or existing.scope_kind != scope_kind
-        ):
-            raise MemoryError(
-                f"Working memory variable {name!r} already exists with a "
-                "different definition or scope; reuse its existing "
-                "definition and scope, or choose a different name."
-            )
         updated = dict(self.working_variables)
         updated[name] = MemoryVariable(
-            definition=definition, scope=scope, scope_kind=scope_kind, value=value
+            definition=definition,
+            scope=scope,
+            scope_kind=scope_kind,
+            value=value,
+            note=note if note is not None else (existing.note if existing else None),
         )
         return self._replace(working_variables=updated)
+
+    def set_variable_note(self, name: str, note: str | None) -> "MemoryDocument":
+        """Return a copy with one variable's note replaced, or cleared by None.
+
+        Works for predefined and working variables alike: a note is an
+        execution-time observation, so unlike a definition it is not owned by
+        the graph. Replaces rather than appends, matching how a value is set;
+        run-level prose that must accumulate belongs in `append_notes`.
+        """
+
+        if name in self.predefined_variables:
+            updated = dict(self.predefined_variables)
+            updated[name] = updated[name].model_copy(update={"note": note})
+            return self._replace(predefined_variables=updated)
+        if name in self.working_variables:
+            updated = dict(self.working_variables)
+            updated[name] = updated[name].model_copy(update={"note": note})
+            return self._replace(working_variables=updated)
+        raise MemoryError(
+            f"Unknown memory variable: {name!r}. Create the working variable "
+            "before annotating it."
+        )
 
     def append_notes(self, text: str) -> "MemoryDocument":
         """Return a copy with `text` added to the free-form notes.
@@ -222,7 +264,7 @@ class MemoryDocument(BaseModel):
         raise MemoryFormatError(f"Unsupported memory format: {format!r}")
 
     def to_json(self) -> str:
-        """Return the canonical JSON representation."""
+        """Return the canonical JSON representation, the stored source of truth."""
 
         return self.model_dump_json(indent=2) + "\n"
 
@@ -244,8 +286,6 @@ class MemoryDocument(BaseModel):
             for name, variable in self.predefined_variables.items()
         )
         parts.append("## Agent working memory")
-        # Notes come before structured blocks so the last block's body can
-        # always be bounded by the next header or the end of the document.
         if self.notes.strip():
             parts.append(self.notes.strip())
         parts.extend(
@@ -318,28 +358,6 @@ class MemoryDocument(BaseModel):
         )
 
 
-_VARIABLE_BLOCK_RE = re.compile(
-    r"### `(?P<name>[a-z][a-z0-9_]*)`\n\n"
-    r"Definition: (?P<definition>[^\n]+)\n\n"
-    r"(?:Scope: (?P<scope>[^\n]+)\n\n)?"
-    r"(?:Scope kind: (?P<scope_kind>[^\n]+)\n\n)?"
-    r"(?P<label>Value|Values):"
-    # The body must not start at the next variable header. Without this
-    # guard an empty `Value:` cannot end here, because the terminating
-    # lookahead needs "\n\n#" while the position sits on "###", so the body
-    # grew instead and swallowed the following variable whole -- silently
-    # dropping every empty-valued variable after the first on a
-    # serialize/parse round trip.
-    r"(?:\n\n(?!### `)(?P<body>.*?))?"
-    # Trailing newlines must be allowed before the end of the document: the
-    # last block is rendered as "Value:\n", so a bare \Z could not match an
-    # empty final value and the block was dropped entirely.
-    r"(?=\n\n#|\n*\Z)",
-    re.DOTALL,
-)
-_VALUES_BULLET_RE = re.compile(r"^- `([^`]+)`:\s*(.*)$", re.MULTILINE)
-
-
 def _render_scalar(value: Any) -> str:
     if value is None:
         return ""
@@ -356,8 +374,9 @@ def _render_variable_block(name: str, variable: MemoryVariable) -> str:
     header = f"### `{name}`\n\nDefinition: {variable.definition}"
     if variable.scope is not None:
         header += f"\n\nScope: {variable.scope}"
-    if variable.scope_kind is not None:
-        header += f"\n\nScope kind: {variable.scope_kind}"
+    header += f"\n\nScope kind: {variable.scope_kind}"
+    if variable.note is not None:
+        header += f"\n\nNote: {variable.note}"
     if isinstance(variable.value, dict):
         label = "Values"
         rendered = "\n".join(
@@ -370,6 +389,29 @@ def _render_variable_block(name: str, variable: MemoryVariable) -> str:
     if rendered:
         return f"{header}\n\n{label}:\n\n{rendered}"
     return f"{header}\n\n{label}:"
+
+
+_VARIABLE_BLOCK_RE = re.compile(
+    r"### `(?P<name>[a-z][a-z0-9_]*)`\n\n"
+    r"Definition: (?P<definition>[^\n]+)\n\n"
+    r"(?:Scope: (?P<scope>[^\n]+)\n\n)?"
+    r"Scope kind: (?P<scope_kind>[^\n]+)\n\n"
+    r"(?:Note: (?P<note>[^\n]+)\n\n)?"
+    r"(?P<label>Value|Values):"
+    # The body must not start at the next variable header. Without this
+    # guard an empty `Value:` cannot end here, because the terminating
+    # lookahead needs "\n\n#" while the position sits on "###", so the body
+    # grew instead and swallowed the following variable whole -- silently
+    # dropping every empty-valued variable after the first on a
+    # serialize/parse round trip.
+    r"(?:\n\n(?!### `)(?P<body>.*?))?"
+    # Trailing newlines must be allowed before the end of the document: the
+    # last block is rendered as "Value:\n", so a bare \Z could not match an
+    # empty final value and the block was dropped entirely.
+    r"(?=\n\n#|\n*\Z)",
+    re.DOTALL,
+)
+_VALUES_BULLET_RE = re.compile(r"^- `([^`]+)`:[ \t]*(.*)$", re.MULTILINE)
 
 
 def _parse_scalar(text: str) -> Any:
@@ -402,12 +444,13 @@ def _variable_from_match(match: re.Match[str]) -> MemoryVariable:
     else:
         value = _parse_scalar(body) if body else None
     scope = match["scope"]
-    scope_kind = match["scope_kind"]
+    note = match["note"]
     return MemoryVariable(
         definition=match["definition"].strip(),
         scope=scope.strip() if scope else None,
-        scope_kind=scope_kind.strip() if scope_kind else None,
+        scope_kind=match["scope_kind"].strip(),
         value=value,
+        note=note.strip() if note else None,
     )
 
 
@@ -437,7 +480,7 @@ def _parse_working_section(text: str) -> tuple[dict[str, MemoryVariable], str]:
     return variables, notes
 
 
-# -- Locked, format-agnostic file access -------------------------------------
+# -- Locked file access -------------------------------------------------------
 
 _registry_lock = threading.Lock()
 _path_locks: dict[str, threading.RLock] = {}
@@ -460,33 +503,49 @@ def _lock_for(path: Path) -> threading.RLock:
 
 
 class MemoryStore:
-    """Locked, format-agnostic read/update/write access to one memory file."""
+    """Locked, format-agnostic persistence for one memory file, with a view.
 
-    def __init__(self, path: Path, *, format: MemoryFormat = "json") -> None:
+    `path` holds the source of truth in `format` (default "json"). When
+    `view_path` is given, every write also re-renders the whole document as
+    Markdown beside it, for human review only, regardless of `format`; the
+    view is never read back. The two files are not swapped atomically
+    together, so a crash between them can leave the view one write behind;
+    treat it as a rendering, never as data.
+    """
+
+    def __init__(
+        self,
+        path: Path,
+        *,
+        format: MemoryFormat = DEFAULT_MEMORY_FORMAT,
+        view_path: Path | None = None,
+    ) -> None:
         if format not in ("json", "md"):
             raise MemoryFormatError(f"Unsupported memory format: {format!r}")
         self.path = path
         self.format = format
+        self.view_path = view_path
         self._lock = _lock_for(path)
 
     def initialize(self, document: MemoryDocument) -> None:
         """Create or replace the memory file from a starting document."""
 
         with self._lock:
-            atomic_write_text(self.path, document.serialize(self.format))
+            self._persist(document)
 
     def read(self) -> MemoryDocument:
         """Return the current memory document."""
 
         with self._lock:
-            text = self.path.read_text(encoding="utf-8")
-            return MemoryDocument.parse(text, self.format)
+            return MemoryDocument.parse(
+                self.path.read_text(encoding="utf-8"), self.format
+            )
 
     def write(self, document: MemoryDocument) -> None:
         """Replace the memory file with a complete document."""
 
         with self._lock:
-            atomic_write_text(self.path, document.serialize(self.format))
+            self._persist(document)
 
     def update(
         self, mutate: Callable[[MemoryDocument], "MemoryDocument"]
@@ -500,33 +559,67 @@ class MemoryStore:
             self.write(updated)
             return updated
 
+    def _persist(self, document: MemoryDocument) -> None:
+        """Write the authoritative file, then re-render the optional view."""
+
+        atomic_write_text(self.path, document.serialize(self.format))
+        if self.view_path is not None:
+            atomic_write_text(self.view_path, document.to_markdown())
+
 
 # -- Agent-facing tools -------------------------------------------------------
 
+class MemoryVariableUpdate(BaseModel):
+    """A new value for a variable whose definition and scope are already fixed."""
 
-class MemoryUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", revalidate_instances="always")
+
+    value: Any = Field(
+        default=None,
+        description=(
+            "Current value: a scalar if the variable's scope_kind is "
+            "'Execution', else an object keyed by identifier."
+        ),
+    )
+    note: Optional[VariableNoteText] = Field(
+        default=None,
+        description=(
+            "Optional observation about this variable, such as how the source "
+            "document labelled the value or why it is absent. Replaces any "
+            "note already on the variable. Context only: a value a later node "
+            "has to read belongs in `value`."
+        ),
+    )
+
+
+class MemoryDocumentUpdate(BaseModel):
     """Memory changes to apply to a Memory Document."""
 
     # Carried on the result the agent already produces so a memory write
     # costs no extra model round trip (a dedicated tool call would).
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", revalidate_instances="always")
 
-    predefined_values: dict[VariableName, Any] = Field(
+    predefined_variable_updates: dict[VariableName, MemoryVariableUpdate] = Field(
         default_factory=dict,
         description=(
-            "New values for existing predefined variables, keyed by name. "
-            "Only the value changes here."
+            "New values for existing predefined variables, keyed by the "
+            "variable's exact lower_snake_case name. The graph owns their "
+            "definition and scope, so only the value and note change here."
         ),
     )
-    working_variables: dict[VariableName, MemoryVariable] = Field(
+
+    working_variables_overrides: dict[VariableName, MemoryVariable] = Field(
         default_factory=dict,
         description=(
-            "New or updated variables, keyed by lower_snake_case name (not "
-            "a PascalCase field name). To update one, reuse its exact "
-            "definition, scope, and scope_kind — a mismatch is rejected."
+            "Working variables to create or replace, keyed by "
+            "lower_snake_case name (not a PascalCase field name). Each entry "
+            "is the whole variable, so state its definition and scope_kind "
+            "every time; an entry naming a variable that already exists "
+            "replaces it."
         ),
     )
-    append_notes: NotesText | None = Field(
+
+    append_notes: Optional[NotesText] = Field(
         default=None,
         description=(
             "Free-form prose appended to existing notes, never replacing "
@@ -539,8 +632,8 @@ class MemoryUpdate(BaseModel):
         """Return whether this update would change nothing."""
 
         return not (
-            self.predefined_values
-            or self.working_variables
+            self.predefined_variable_updates
+            or self.working_variables_overrides
             or (self.append_notes or "").strip()
         )
 
@@ -548,15 +641,18 @@ class MemoryUpdate(BaseModel):
         """Return `document` with every requested change applied."""
 
         updated = document
-        for name, value in self.predefined_values.items():
-            updated = updated.set_predefined_value(name, value)
-        for name, variable in self.working_variables.items():
+        for name, update in self.predefined_variable_updates.items():
+            updated = updated.set_predefined_value(name, update.value)
+            if update.note is not None:
+                updated = updated.set_variable_note(name, update.note)
+        for name, variable in self.working_variables_overrides.items():
             updated = updated.set_working_variable(
                 name,
                 definition=variable.definition,
                 scope=variable.scope,
                 scope_kind=variable.scope_kind,
                 value=variable.value,
+                note=variable.note,
             )
         addition = (self.append_notes or "").strip()
         if addition:
@@ -579,10 +675,11 @@ class ExecutorMemoryMiddleware(AgentMiddleware):
 
     Registers no tools, matching Deep Agents' own `MemoryMiddleware`: memory is
     read once and injected, and agents request changes through the memory field
-    of the structured result they already return (`MemoryUpdate` for nodes,
-    `HookResult.memory` for hooks), which the executor applies. A dedicated
-    read/write tool pair was measured to cost a full model round trip per use
-    and dominated token consumption, so there is deliberately no tool path.
+    of the structured result they already return (`MemoryDocumentUpdate` for
+    nodes, `HookResult.memory` for hooks), which the executor applies. A
+    dedicated read/write tool pair was measured to cost a full model round trip
+    per use and dominated token consumption, so there is deliberately no tool
+    path.
 
     The injected block is snapshotted once, on the first model call, and then
     reused verbatim for the rest of this instance's lifetime. That keeps the
@@ -599,7 +696,7 @@ class ExecutorMemoryMiddleware(AgentMiddleware):
     injects memory as of its own start.
 
     Usage: `create_deep_agent(..., middleware=[ExecutorMemoryMiddleware(store)])`
-    instead of `memory=["/memory.md"]`.
+    instead of Deep Agents' generic `memory=[...]` file mount.
     """
 
     def __init__(self, store: MemoryStore) -> None:

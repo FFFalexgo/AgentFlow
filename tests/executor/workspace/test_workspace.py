@@ -78,7 +78,7 @@ def create_inputs(tmp_path: Path, name: str = "source-inputs") -> Path:
     return inputs
 
 
-def create_request(inputs: Path) -> RunRequest:
+def create_request(inputs: Path, *, copy_user_docs: bool = True) -> RunRequest:
     return RunRequest(
         text="Review this case.",
         documents=(
@@ -88,6 +88,7 @@ def create_request(inputs: Path) -> RunRequest:
                 value=inputs / "case.md",
             ),
         ),
+        copy_user_docs=copy_user_docs,
     )
 
 
@@ -96,12 +97,14 @@ def initialize_workspace(
     *,
     graph: PolicyGraph | None = None,
     inputs: Path | None = None,
+    copy_graph_files: bool = True,
 ) -> ExecutionWorkspace:
     resolved_graph = graph or default_graph(tmp_path)
     return ExecutionWorkspace.initialize(
         workspace_store_root=tmp_path / "runtime",
         request=create_request(inputs or create_inputs(tmp_path)),
         graph=resolved_graph,
+        copy_graph_files=copy_graph_files,
     )
 
 
@@ -113,6 +116,7 @@ def test_initialize_returns_complete_execution_aggregate(tmp_path: Path) -> None
         workspace_store_root=str(tmp_path / "runtime"),
         request=create_request(inputs),
         graph=graph,
+        copy_graph_files=True,
     )
     after = datetime.now(timezone.utc)
 
@@ -152,16 +156,15 @@ def test_initialize_returns_complete_execution_aggregate(tmp_path: Path) -> None
     assert (audit_directory / "source-graph.json").read_bytes() == (
         graph.graph_path.read_bytes()
     )
-    assert (audit_directory / "source-memory-template.md").read_bytes() == (
+    assert (audit_directory / "source-memory-template.json").read_bytes() == (
         template
     )
-    assert workspace.memory_path.read_bytes() == template.replace(
-        b"<execution_id>",
-        EXECUTION_ID.encode(),
+    assert json.loads(workspace.memory_path.read_bytes()) == json.loads(
+        template.replace(b"<execution_id>", EXECUTION_ID.encode())
     )
     assert {path.name for path in audit_directory.iterdir()} == {
         "source-graph.json",
-        "source-memory-template.md",
+        "source-memory-template.json",
         "source-overlay.json",
         "hooks",
         "tools",
@@ -182,6 +185,7 @@ def test_initialize_defaults_to_project_runtime_store(
     workspace = ExecutionWorkspace.initialize(
         request=create_request(create_inputs(tmp_path)),
         graph=graph,
+        copy_graph_files=True,
     )
 
     assert workspace.root == (
@@ -222,6 +226,7 @@ def test_workspace_initialization_does_not_modify_sources(tmp_path: Path) -> Non
         workspace_store_root=tmp_path / "runtime",
         request=create_request(inputs),
         graph=graph,
+        copy_graph_files=True,
     )
     assert {path: path.read_bytes() for path in source_before} == source_before
 
@@ -239,6 +244,7 @@ def test_existing_workspace_is_not_overwritten(
             workspace_store_root=tmp_path / "runtime",
             request=create_request(inputs),
             graph=graph,
+            copy_graph_files=True,
         )
     else:
         workspace_root.mkdir(parents=True)
@@ -252,6 +258,7 @@ def test_existing_workspace_is_not_overwritten(
             workspace_store_root=tmp_path / "runtime",
             request=create_request(inputs),
             graph=graph,
+            copy_graph_files=True,
         )
     if not complete:
         assert (workspace_root / "diagnostic.txt").is_file()
@@ -260,8 +267,9 @@ def test_failed_initialization_retains_exact_incomplete_workspace(
     tmp_path: Path,
 ) -> None:
     package_root = default_package(tmp_path)
-    (package_root / "memory.md").write_text(
-        "# Runtime Memory\n",
+    # No <execution_id> placeholder, so initialization must fail.
+    (package_root / "memory.json").write_text(
+        '{"metadata": {"execution_id": "fixed", "graph_id": "g"}}\n',
         encoding="utf-8",
     )
     graph = PolicyGraph.load(package_root)
@@ -273,6 +281,7 @@ def test_failed_initialization_retains_exact_incomplete_workspace(
             workspace_store_root=tmp_path / "runtime",
             request=create_request(inputs),
             graph=graph,
+            copy_graph_files=True,
         )
     assert str(expected_root) in str(raised.value)
     assert expected_root.is_dir()
@@ -301,6 +310,7 @@ def test_history_failure_leaves_workspace_without_complete_marker(
             workspace_store_root=tmp_path / "runtime",
             request=create_request(inputs),
             graph=graph,
+            copy_graph_files=True,
         )
     assert expected_root.is_dir()
     assert not (expected_root / ".complete").exists()
@@ -384,6 +394,7 @@ def test_initialize_and_load_cache_policy_package_skills(
         workspace_store_root=tmp_path / "runtime",
         request=create_request(create_inputs(tmp_path)),
         graph=graph,
+        copy_graph_files=True,
     )
 
     loaded = ExecutionWorkspace.load(
@@ -407,6 +418,7 @@ def test_invalid_skill_fails_before_workspace_creation(tmp_path: Path) -> None:
             workspace_store_root=runtime,
             request=create_request(create_inputs(tmp_path)),
             graph=graph,
+            copy_graph_files=True,
         )
 
     assert not runtime.exists()
@@ -433,7 +445,42 @@ def test_resources_are_copied_once_and_loaded_from_workspace(
     ]
 
 
-def test_default_workspace_copies_uploads(
+def test_workspace_retains_uploads_when_requested(
+    tmp_path: Path,
+) -> None:
+    graph = default_graph(tmp_path)
+    request = RunRequest(
+        "Review.",
+        (
+            RequestDocument(
+                name="secret.txt",
+                media_type="text/plain",
+                value=b"unique-secret-bytes",
+            ),
+        ),
+        copy_user_docs=True,
+    )
+    workspace = ExecutionWorkspace.initialize(
+        graph=graph,
+        request=request,
+        workspace_store_root=tmp_path / "runtime",
+        copy_graph_files=True,
+    )
+
+    assert workspace.request_files_directory.joinpath("secret.txt").read_bytes() == (
+        b"unique-secret-bytes"
+    )
+    assert workspace.request_record["copy_user_docs"] is True
+    loaded = ExecutionWorkspace.load(
+        workspace.root,
+        graph=graph,
+    )
+    document = loaded.request_documents[0]
+    assert document.reference == "files/secret.txt"
+    assert document.read(0, document.size) == b"unique-secret-bytes"
+
+
+def test_default_workspace_does_not_retain_uploads(
     tmp_path: Path,
 ) -> None:
     graph = default_graph(tmp_path)
@@ -451,20 +498,82 @@ def test_default_workspace_copies_uploads(
         graph=graph,
         request=request,
         workspace_store_root=tmp_path / "runtime",
+        copy_graph_files=True,
+    )
+
+    assert not workspace.request_files_directory.exists()
+    assert workspace.request_record["copy_user_docs"] is False
+    assert workspace.request_documents[0].value == b"unique-secret-bytes"
+    request_record = json.loads(
+        workspace.request_path.read_text(encoding="utf-8")
+    )
+    assert request_record["copy_user_docs"] is False
+    assert "path" not in request_record["documents"][0]
+    assert "source_path" not in request_record["documents"][0]
+
+
+def test_copy_user_docs_without_copy_graph_files_still_creates_request_files(
+    tmp_path: Path,
+) -> None:
+    package_root = default_package(tmp_path)
+    graph = PolicyGraph.load(package_root)
+    inputs = create_inputs(tmp_path)
+    request = RunRequest(
+        text="Review this case.",
+        documents=(
+            RequestDocument(
+                name="case.md",
+                media_type="text/markdown",
+                value=inputs / "case.md",
+            ),
+        ),
+        copy_user_docs=True,
+    )
+
+    workspace = ExecutionWorkspace.initialize(
+        workspace_store_root=tmp_path / "runtime",
+        request=request,
+        graph=graph,
+        copy_graph_files=False,
+    )
+
+    assert workspace.copy_graph_files is False
+    assert not workspace.agents_directory.exists()
+    assert not workspace.resources_directory.exists()
+    assert workspace.request_files_directory.joinpath("case.md").is_file()
+    assert workspace.request_record["copy_user_docs"] is True
+
+    loaded = ExecutionWorkspace.load(workspace.root, graph=graph)
+    assert loaded.copy_graph_files is False
+    document = loaded.request_documents[0]
+    assert document.reference == "files/case.md"
+    assert document.read(0, document.size) == (inputs / "case.md").read_bytes()
+
+
+def test_copy_user_docs_without_copy_graph_files_accepts_in_memory_documents(
+    tmp_path: Path,
+) -> None:
+    graph = default_graph(tmp_path)
+    request = RunRequest(
+        text="Review.",
+        documents=(
+            RequestDocument(
+                name="secret.txt",
+                media_type="text/plain",
+                value=b"unique-secret-bytes",
+            ),
+        ),
+        copy_user_docs=True,
+    )
+
+    workspace = ExecutionWorkspace.initialize(
+        workspace_store_root=tmp_path / "runtime",
+        request=request,
+        graph=graph,
+        copy_graph_files=False,
     )
 
     assert workspace.request_files_directory.joinpath("secret.txt").read_bytes() == (
-        b"unique-secret-bytes"
-    )
-    assert workspace.request_record["retain_documents"] is True
-    loaded = ExecutionWorkspace.load(
-        workspace.root,
-        graph=graph,
-    )
-    assert loaded.list_request_documents()[0]["path"] == (
-        "files/secret.txt"
-    )
-    assert loaded.read_request_document("files/secret.txt") == (
         b"unique-secret-bytes"
     )
 
@@ -480,12 +589,12 @@ def test_initialize_without_copies_references_original_sources(
     inputs = create_inputs(tmp_path)
     workspace = ExecutionWorkspace.initialize(
         workspace_store_root=tmp_path / "runtime",
-        request=create_request(inputs),
+        request=create_request(inputs, copy_user_docs=False),
         graph=graph,
-        enable_copies=False,
+        copy_graph_files=False,
     )
 
-    assert workspace.enable_copies is False
+    assert workspace.copy_graph_files is False
     assert not workspace.agents_directory.exists()
     assert not workspace.resources_directory.exists()
     assert not workspace.request_directory.exists()
@@ -502,10 +611,10 @@ def test_initialize_without_copies_references_original_sources(
         {"path": "case.txt", "size": (package_root / "resources" / "case.txt").stat().st_size},
         {"path": "nested/limits.csv", "size": resource.stat().st_size},
     ]
-    assert workspace.read_resource("nested/limits.csv") == b"original\n"
+    assert workspace.read_resource("nested/limits.csv") == resource.read_bytes()
 
     request_record = json.loads(workspace.manifest_path.read_text(encoding="utf-8"))["request"]
-    assert request_record["retain_documents"] is False
+    assert request_record["copy_user_docs"] is False
     assert request_record["documents"][0]["source_path"] == str(
         inputs / "case.md"
     )
@@ -513,7 +622,7 @@ def test_initialize_without_copies_references_original_sources(
     # Editing the source after initialization is immediately visible, since
     # nothing was copied.
     resource.write_text("changed\n", encoding="utf-8")
-    assert workspace.read_resource("nested/limits.csv") == b"changed\n"
+    assert workspace.read_resource("nested/limits.csv") == resource.read_bytes()
 
 
 def test_initialize_without_copies_rejects_in_memory_documents(
@@ -536,7 +645,7 @@ def test_initialize_without_copies_rejects_in_memory_documents(
             workspace_store_root=tmp_path / "runtime",
             request=request,
             graph=graph,
-            enable_copies=False,
+            copy_graph_files=False,
         )
 
 
@@ -550,14 +659,14 @@ def test_load_without_copies_reconstructs_from_manifest_and_source_paths(
     inputs = create_inputs(tmp_path)
     workspace = ExecutionWorkspace.initialize(
         workspace_store_root=tmp_path / "runtime",
-        request=create_request(inputs),
+        request=create_request(inputs, copy_user_docs=False),
         graph=graph,
-        enable_copies=False,
+        copy_graph_files=False,
     )
 
     loaded = ExecutionWorkspace.load(workspace.root, graph=graph)
 
-    assert loaded.enable_copies is False
+    assert loaded.copy_graph_files is False
     assert loaded.request_documents[0].value == inputs / "case.md"
-    assert loaded.read_resource("limits.csv") == b"original\n"
+    assert loaded.read_resource("limits.csv") == resource.read_bytes()
     assert loaded.source_root == graph.package_root

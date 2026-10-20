@@ -197,7 +197,7 @@ The executor determines whether to retry from the node's graph `control`, the at
 
 If all allowed attempts fail, every attempt remains in history and no successful route is produced for that node.
 
-The node agent writes the per-run memory directly. Failed-attempt edits are not rolled back; a retry receives the current memory left by the previous attempt.
+Memory changes ride on the structured result rather than a direct write; a failed attempt's memory delta is not rolled back, so a retry receives the current memory left by the previous attempt.
 
 ## Attempt statuses
 

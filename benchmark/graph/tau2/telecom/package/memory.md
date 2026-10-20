@@ -18,8 +18,6 @@ Scope kind: Execution
 
 Value:
 
-
-
 ### `phone_number`
 
 Definition: User-provided or verified phone number for the target line when a line action applies.
@@ -30,8 +28,6 @@ Scope kind: Execution
 
 Value:
 
-
-
 ### `requested_service`
 
 Definition: The user's requested telecom service or reported technical symptom.
@@ -41,8 +37,6 @@ Scope: The current telecom support execution
 Scope kind: Execution
 
 Value:
-
-
 
 ### `max_refuel_gb`
 

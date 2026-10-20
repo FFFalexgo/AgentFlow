@@ -33,6 +33,7 @@ runtime/
         ├── .complete
         ├── .agents/
         │   └── executor.md
+        ├── memory.json
         ├── memory.md
         ├── node-history.json
         ├── resources/
@@ -47,11 +48,11 @@ runtime/
 
 The policy directory uses the stable `policy_id`, not the policy name or version. The graph version is already recorded in `audit/source-graph.json` and `node-history.json`, so including it in the directory name would duplicate metadata and split executions of the same policy across version-specific folders.
 
-Files under `audit/` are immutable byte-preserved snapshots of graph control sources. Workspace `resources/` is the authoritative copied graph-resource tree for the execution. `request/request.json` contains sanitized one-time request metadata; `request/files/` exists only for workspace-retained document contents. Root `memory.md` is initialized from the audited template and is the only writable working copy.
+Files under `audit/` are immutable byte-preserved snapshots of graph control sources. Workspace `resources/` is the authoritative copied graph-resource tree for the execution. `request/request.json` contains sanitized one-time request metadata; `request/files/` exists only for workspace-retained document contents. Root `memory.json` is initialized from the audited template and is the only writable working copy; root `memory.md` is a rendered view of it, rewritten in full on every change and never read back.
 
 `.complete` is written last after all workspace content is created and validated. A missing or invalid marker identifies an incomplete workspace that cannot be loaded.
 
-`memory.md` is shared by the node agents participating in that execution. `node-history.json` is maintained only by the deterministic executor. Deep Agents may retain its own checkpoints and scheduling data outside these governed artifacts.
+`memory.json` is shared by the node and hook agents participating in that execution. `node-history.json` is maintained only by the deterministic executor. Deep Agents may retain its own checkpoints and scheduling data outside these governed artifacts.
 
 Memory and history are not shared across executions. Any cross-execution or long-term memory requires a separate contract.
 
@@ -63,10 +64,11 @@ Memory and history are not shared across executions. Any cross-execution or long
 | Graph node prompts and result requirements | Approved graph | Immutable during execution |
 | Overlay guidance, knowledge references, and skill names | Approved overlay | Immutable during execution |
 | Memory metadata | Executor | Initialized once and read only to agents |
-| Predefined variable names, definitions, and scopes | Policy-to-graph generator and human reviewer | Read only to agents |
+| Predefined variable names, definitions, scopes, and scope kinds | Policy-to-graph generator and human reviewer | Read only to agents |
 | Predefined variable values | Node agents | May be assigned and revised during execution |
+| Variable notes | Node agents | Execution-time observations; may be replaced during execution |
 | Agent-created structured variables | Node agents | May be created and revised under Agent working memory |
-| Free-form working material | Node agents | May be created and revised under Agent working memory |
+| Free-form working material | Node agents | Appended under Agent working memory; never replaced |
 | Attempt records and selected routes | Executor | Append only |
 
 An artifact must not duplicate another artifact’s responsibility. In particular, memory is not an audit log, node history is not agent working memory, and an overlay is not a second graph.
@@ -114,7 +116,7 @@ An overlay revision requires a new overlay version. The executor must retain the
 
 ## Memory governance
 
-The executor creates `memory.md` from the approved policy-derived template at the start of each execution and mounts it through the Deep Agents memory backend.
+The executor creates `memory.json` from the approved policy-derived template at the start of each execution, validating it then so a malformed template fails at initialization, and injects the document into each agent prompt. Agents have no tool that writes memory.
 
 Predefined variables use a consistent Markdown shape:
 
@@ -123,16 +125,20 @@ Predefined variables use a consistent Markdown shape:
 
 Definition: <meaning and unit>
 
-Scope: <execution, subject ID, document ID, or another named indexing scope>
+Scope: <the concrete document or subject the value is keyed by>
+
+Scope kind: <Execution, Document, or Subject>
 
 Value:
 
 <value>
 ```
 
-For repeating values, `Values` contains one entry for each identifier in the declared scope. The variable name, definition, and scope are human-defined and must not be changed by an agent. The agent assigns or revises only the value area.
+For repeating values, `Values` contains one entry for each identifier in the declared scope kind. The variable name, definition, scope, and scope kind are human-defined and must not be changed by an agent. The scope kind states the indexing dimension (`Execution`, `Document`, or `Subject`) and the scope names the concrete document or subject the value is keyed by, never a restatement of the dimension. The agent assigns or revises only the value area and the optional note.
 
-Information that does not semantically match a predefined variable belongs under `Agent working memory`. When that information should be reusable as a structured variable, the agent should give it a canonical name, definition, scope, and value using the same shape as a predefined variable. It remains agent-owned and does not become a predefined variable automatically.
+Information that does not semantically match a predefined variable belongs under `Agent working memory`. When that information should be reusable as a structured variable, the agent should give it a canonical name, definition, scope kind, and value using the same shape as a predefined variable. It remains agent-owned and does not become a predefined variable automatically.
+
+A value a later node reads must be a variable. Free-form prose is appended rather than replaced, and is not addressable, so a later node cannot retrieve one field from it and must re-read the source instead. Prose is for run-level context; an observation about one variable belongs in that variable's note.
 
 Agents resolve variables by their definitions and scopes, not name similarity alone. Material ambiguity must be reported through the semantic result or an authorized human interaction rather than silently assigned.
 
@@ -162,7 +168,7 @@ The executor follows this order for one execution:
 1. Load and validate the policy graph package as one `PolicyGraph`.
 2. Create the final `runtime/<policy_id>/<execution_id>/` directory directly.
 3. Copy graph, optional overlay, and memory template to audit-only names.
-4. Initialize root `memory.md`, copied graph resources, typed request material, runtime guidance, and the empty node-history document.
+4. Initialize root `memory.json` with its rendered `memory.md` view, copied graph resources, typed request material, runtime guidance, and the empty node-history document.
 5. Write `.complete` after all workspace files are created and validated.
 6. Schedule the graph entry nodes.
 7. Resolve the active node instructions, result requirement, policy references, overlay context, skills, tools, and shared memory.

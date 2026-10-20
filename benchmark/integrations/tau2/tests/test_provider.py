@@ -82,7 +82,7 @@ def test_agentflow_tools_remain_bound_to_the_prepared_case(tmp_path, prepare):
         AIMessage(content="", tool_calls=[dict(id="lookup", name="get_order_details", args={"order_id": arguments["order_id"]})]),
         AIMessage(content="", tool_calls=[dict(id="exchange", name=action["name"], args=arguments)]),
         AIMessage(content="", tool_calls=[dict(id="ask", name="ask_customer", args={"message": "Your exchange is arranged."})]),
-        AIMessage(content="", tool_calls=[dict(id="result", name="ProcessResult", args={"summary": "Exchange arranged."})]),
+        AIMessage(content="", tool_calls=[dict(id="result", name="Submit_Result_exchange", args={"summary": "Exchange arranged."})]),
     ])
     customer = ScriptedModel(responses=[AIMessage(content="Please help."), AIMessage(content="Thank you.")])
     source = _DEFAULT_DATASET_ROOT / "domains/retail/db.json"
@@ -103,6 +103,7 @@ def test_agentflow_tools_remain_bound_to_the_prepared_case(tmp_path, prepare):
 
     report = asyncio.run(run())
     assert report.status == "completed"
+    assert len(model._contexts) == 4
     assert any(message.content == "Please help." for message in model._contexts[0])
     assert any(message.content == prepared.text for message in model._contexts[0])
     order = prepared._objects["agent"].db.orders[arguments["order_id"]]

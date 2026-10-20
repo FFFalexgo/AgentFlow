@@ -10,17 +10,18 @@ from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+from executor.middleware.document import DocumentMiddleware
 from provider.aws_service import ModelResolver, harness_profile_key
 from executor.agent import AGENT_BUILDERS
 from executor.node.node import NodeExecutionSpec
-from executor.node.prompt import assemble_node_instruction
-from executor.request import request_document_tools
-from executor.settings import DEFAULT_EXECUTOR_TYPE, ExecutorType, NODE_RECURSION_LIMIT
+from executor.prompt import assemble_node_instruction
+from executor.settings import DEFAULT_EXECUTOR_TYPE, NODE_RECURSION_LIMIT
 from executor.tool.tool import ToolLoadError, enable_recoverable_arguments, load_tool
 from executor.telemetry.usage import Usage, UsageCallback
+from executor.types import ExecutorType
 from executor.workspace import ExecutionWorkspace
 
-MAX_DOCUMENT_READS_PER_NODE = 10
+MAX_DOCUMENT_READS_PER_NODE = 1
 MAX_DOCUMENT_READS_PER_SESSION = 10
 
 # Model profile key used for nodes that do not set their own model_profile.
@@ -88,6 +89,7 @@ class NodeExecutor:
         self.default_executor_agent_type = default_executor_agent_type
         self.model_resolver = model_resolver
         self._current_model_id = self.model_id
+        self._current_model: BaseChatModel = self.model
         self.recursion_limit = recursion_limit
         self.executor_prompt = workspace.executor_prompt_path.read_text(
             encoding="utf-8"
@@ -114,6 +116,12 @@ class NodeExecutor:
         """Return the model identifier used by the current or latest attempt."""
 
         return self._current_model_id
+
+    @property
+    def current_model(self) -> BaseChatModel:
+        """Return the model instance used by the current or latest attempt."""
+
+        return self._current_model
 
     def _resolve_model(
         self, node: NodeExecutionSpec
@@ -156,6 +164,7 @@ class NodeExecutor:
                 f"{agent_type!r}; must be one of {tuple(AGENT_BUILDERS)}."
             )
         model, self._current_model_id, node_profile_key = self._resolve_model(node)
+        self._current_model = model
         self.workspace.require_request_documents()
         resource_documents = self.workspace.resource_documents()
         all_documents = (*self.workspace.request_documents, *resource_documents)
@@ -176,7 +185,7 @@ class NodeExecutor:
             f"{node_instruction.lstrip()}"
         )
         self._usage_callback = UsageCallback()
-        request_document_tool_list = request_document_tools(
+        document_middleware = DocumentMiddleware(
             all_documents,
             session_reads=self._session_document_reads,
             max_per_node=MAX_DOCUMENT_READS_PER_NODE,
@@ -193,10 +202,10 @@ class NodeExecutor:
             builder_state=self.builder_state.setdefault(agent_type, {}),
             node=node,
             tools=enable_recoverable_arguments([
-                *request_document_tool_list,
                 *node_tool_list,
                 *self.additional_tool_list,
             ]),
+            middleware=[document_middleware],
             system_prompt=system_prompt,
         )
         thread_id = f"{self.workspace.execution_id}:{node.node_id}:{attempt}"

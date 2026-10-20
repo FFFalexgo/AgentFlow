@@ -5,7 +5,7 @@ import mimetypes
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Optional
 
 from deepagents import (
     GeneralPurposeSubagentProfile,
@@ -18,16 +18,19 @@ from deepagents.backends.filesystem import FilesystemBackend
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
+from langchain.agents.middleware.types import AgentMiddleware
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from executor.middleware.memory import ExecutorMemoryMiddleware, MemoryUpdate
+from executor.middleware.document import DocumentMiddleware
+from executor.middleware.memory import ExecutorMemoryMiddleware, MemoryDocumentUpdate
 from executor.agent.deepagent.permissions import filesystem_permissions
 from executor.agent.deepagent.skills_index import SkillsIndex
-from executor.request import request_document_tools
+
 from executor.settings import DEFAULT_SKILLS_PATH, EXCLUDED_HARNESS_TOOLS
 from executor.tool.tool import enable_recoverable_arguments
 from executor.telemetry.usage import Usage, UsageCallback
+from executor.types import HookPhase
 from executor.utils import format_hook_id
 from executor.validation import validate_relative_path
 from executor.workspace import ExecutionWorkspace, SAFE_PATH_SEGMENT
@@ -58,7 +61,7 @@ class HookResult(BaseModel):
     summary: SummaryText = Field(
         description="Prose account of what this hook attempt did."
     )
-    memory: MemoryUpdate | None = Field(
+    memory: Optional[MemoryDocumentUpdate] = Field(
         default=None,
         description=(
             "Execution-memory changes this hook wants persisted, or null to "
@@ -75,7 +78,7 @@ class Hook(ABC):
     def __init__(
         self,
         *,
-        phase: str,
+        phase: HookPhase,
         workspace: ExecutionWorkspace,
         attempt: int,
         model: BaseChatModel | None = None,
@@ -174,8 +177,7 @@ class Hook(ABC):
         register_harness_profile(
             self.profile_key,
             HarnessProfile(
-                excluded_tools=EXCLUDED_HARNESS_TOOLS
-                | frozenset({"write_file", "edit_file"}),
+                excluded_tools=EXCLUDED_HARNESS_TOOLS,
                 general_purpose_subagent=GeneralPurposeSubagentProfile(
                     enabled=False
                 ),
@@ -221,22 +223,23 @@ class Hook(ABC):
                 routes=routes,
             )
             agent_skills = [DEFAULT_SKILLS_PATH]
+
+        # Use ExecutorMemoryMiddleware rather than `memory = [memory.md]`
+        middleware: list[AgentMiddleware] = [ExecutorMemoryMiddleware(self.workspace.memory_store)]
+        if include_request:
+            document_middleware = DocumentMiddleware(
+                self.workspace.request_documents,
+                max_per_node=None,
+                max_per_session=None,
+            )
+            middleware.append(document_middleware)
+
         agent = create_deep_agent(
             model=self.model,
-            tools=enable_recoverable_arguments([
-                *tools,
-                *(
-                    request_document_tools(self.workspace.request_documents)
-                    if include_request
-                    else []
-                ),
-            ]),
+            tools=enable_recoverable_arguments(list(tools)),
             subagents=[],
             system_prompt=system_prompt,
-            # Use ExecutorMemoryMiddleware rather than `memory = [memory.md]`
-            middleware=[
-                ExecutorMemoryMiddleware(self.workspace.memory_store)
-            ],
+            middleware=middleware,
             backend=backend,
             permissions=filesystem_permissions(
                 self.workspace,

@@ -26,7 +26,7 @@ from executor.request import (
     RunRequest,
 )
 from executor.runtime import ExecutionCoordinator, create_coordinator
-from executor.settings import load_tracking_settings
+from executor.settings import DEFAULT_MEMORY_FORMAT, load_tracking_settings
 from executor.workspace import ExecutionWorkspace
 
 
@@ -116,14 +116,31 @@ def _add_workspace_initialization_arguments(
         type=Path,
     )
     command_parser.add_argument(
-        "--no-copy",
-        dest="enable_copies",
-        action="store_false",
-        default=True,
+        "--copy_graph_files",
+        action="store_true",
+        default=False,
         help=(
-            "Reference the policy package and request files at their original "
-            "paths instead of copying them into the workspace."
+            "Copy the policy package into the workspace. Without --copy-user-docs, "
+            "request files must then be given by path, not bytes; "
+            "--copy-user-docs still copies request files into "
+            "request/files/ regardless of this flag."
         ),
+    )
+    command_parser.add_argument(
+        "--copy-user-docs",
+        action="store_true",
+        default=False,
+        help=(
+            "Copy uploaded request files into the workspace's request/files/ "
+            "directory so they survive a resumed or reloaded workspace. "
+            "Off by default; works independently of --copy_graph_files."
+        ),
+    )
+    command_parser.add_argument(
+        "--memory-format",
+        choices=["json", "md"],
+        default=DEFAULT_MEMORY_FORMAT,
+        help="Storage format for the workspace's execution memory.",
     )
     command_parser.add_argument("--workspace-store-root", type=Path)
 
@@ -210,9 +227,11 @@ def _initialize_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
         request=RunRequest(
             text=arguments.request_text,
             documents=documents,
+            copy_user_docs=arguments.copy_user_docs,
         ),
         workspace_store_root=arguments.workspace_store_root,
-        enable_copies=arguments.enable_copies,
+        copy_graph_files=arguments.copy_graph_files,
+        memory_format=arguments.memory_format,
     )
     _print_json(
         {

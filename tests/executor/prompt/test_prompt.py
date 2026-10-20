@@ -1,4 +1,4 @@
-from executor.node.prompt import assemble_node_instruction
+from executor.prompt import assemble_node_instruction
 
 OBSERVE_NODE = {
     "category": "observe",

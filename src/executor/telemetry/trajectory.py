@@ -1,8 +1,11 @@
 """Persist per-node-attempt message trajectories for audit and debugging."""
 
+import base64
 import json
 from pathlib import Path
 from typing import Any
+
+from pydantic_core import to_jsonable_python
 
 TRAJECTORY_DIRECTORY_NAME = "trajectories"
 
@@ -26,19 +29,31 @@ def serialize_messages(messages: list[Any]) -> list[dict[str, Any]]:
     serialized = []
     for message in messages:
         if hasattr(message, "model_dump"):
-            serialized.append(message.model_dump())
+            # Preserve opaque bytes until _json_safe can Base64-encode them.
+            value = message.model_dump(mode="python")
         elif hasattr(message, "dict"):
-            serialized.append(message.dict())
+            value = message.dict()
         elif isinstance(message, dict):
-            serialized.append(message)
+            value = message
         else:
-            serialized.append(
-                {
-                    "type": getattr(message, "type", type(message).__name__),
-                    "content": getattr(message, "content", str(message)),
-                }
-            )
+            value = {
+                "type": getattr(message, "type", type(message).__name__),
+                "content": getattr(message, "content", str(message)),
+            }
+        serialized.append(to_jsonable_python(_json_safe(value)))
     return serialized
+
+
+def _json_safe(value: Any) -> Any:
+    """Copy nested provider data, base64-encoding opaque byte blobs."""
+
+    if isinstance(value, bytes):
+        return base64.b64encode(value).decode("ascii")
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_json_safe(item) for item in value]
+    return value
 
 
 def write_trajectory(
@@ -416,7 +431,8 @@ def _normalize_content_blocks(blocks: list[Any]) -> list[dict[str, Any]]:
                 }
             )
         else:
-            normalized.append({"type": block_type})
+            # Unlisted provider block types must still satisfy the history schema.
+            normalized.append({"type": "text", "text": f"[{block_type}]"})
     return normalized
 
 

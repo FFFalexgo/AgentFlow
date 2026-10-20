@@ -20,6 +20,7 @@ from executor.node import (
 )
 from executor.settings import TrackingSettings
 from executor.telemetry.trajectory import build_trajectory, write_trajectory
+from executor.utils import reasoning_effort_label
 from executor.validation import validate_node_result
 from executor.workspace import ExecutionWorkspace
 
@@ -479,13 +480,11 @@ class ExecutionCoordinator:
         return self.current_node_id
 
     def _agent_record(self) -> dict[str, str]:
-        # TODO: reasoning_effort is hard-coded. Provider-native reasoning knobs
-        # differ (Bedrock reasoningConfig, SageMaker enable_thinking, Codex
-        # model_reasoning_effort). Surface a normalized value from ModelResolver
-        # / AgentModelConfig instead of this placeholder.
         return {
             "model": self.node_executor.current_model_id,
-            "reasoning_effort": "unspecified",
+            "reasoning_effort": reasoning_effort_label(
+                self.node_executor.current_model
+            ),
         }
 
 

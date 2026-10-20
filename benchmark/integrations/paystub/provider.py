@@ -10,6 +10,7 @@ Ground truth is retained here for scoring and never enters the request.
 import json
 import shutil
 import tempfile
+import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -145,6 +146,17 @@ def _as_number(value: Any) -> float | None:
         return None
 
 
+def _fold_accents(text: str) -> str:
+    """Strip accents/diacritics via NFKD decomposition, e.g. ``"é"`` -> ``"e"``.
+
+    OCR/model extraction frequently drops accents from French names (e.g.
+    ``"Montreal"`` for ``"Montréal"``); this normalizes both sides so accented
+    and unaccented spellings compare equal.
+    """
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
 def _values_equal(produced: Any, expected: Any) -> bool:
     """Compare two extracted values.
 
@@ -152,14 +164,15 @@ def _values_equal(produced: Any, expected: Any) -> bool:
     thousands separators, so ``"$1,077.48"`` equals ``1077.48``. Sign is ignored:
     a leading ``-`` is a display convention (e.g. deductions), not a different
     amount, so ``"-152.94"`` equals ``152.94``. Non-numeric values fall back to a
-    whitespace-normalized, case-insensitive string comparison, so
-    ``"March of Dimes Canada"`` equals ``"MARCH OF DIMES CANADA"``.
+    whitespace-normalized, case- and accent-insensitive string comparison, so
+    ``"March of Dimes Canada"`` equals ``"MARCH OF DIMES CANADA"`` and
+    ``"Ville de Montreal"`` equals ``"Ville de Montréal"``.
     """
     produced_num = _as_number(produced)
     expected_num = _as_number(expected)
     if produced_num is not None and expected_num is not None:
         return abs(produced_num) == abs(expected_num)
-    return str(produced).strip().casefold() == str(expected).strip().casefold()
+    return _fold_accents(str(produced).strip().casefold()) == _fold_accents(str(expected).strip().casefold())
 
 
 def _is_zero_or_blank(value: Any) -> bool:
@@ -316,19 +329,41 @@ class PaystubPreparedCase(PreparedCase):
 
     def evaluate(self, report: AgentReport) -> BenchmarkResult:
         """Compare each check's structured verdict to the ground-truth verdict."""
-        # Graph node -> its ground-truth check key (mirrors the post-run hook assembly).
-        node_result_keys = {
-            "current_base_pay_check": "Current_Base_Pay",
-            "current_gross_pay_check": "Current_Gross_Pay",
-            "ytd_gross_pay_check": "YTD_Gross_Pay",
-            "current_total_deductions_check": "Current_Total_Deductions",
-            "ytd_total_deductions_check": "YTD_Total_Deductions",
-            "current_net_pay_check": "Current_Net_Pay",
-            "ytd_net_pay_check": "YTD_Net_Pay",
-            "expected_fields_check": "Expected_Fields",
-            "numerical_fields_check": "Numerical_Fields",
-            "ei_check": "EI",
-            "cpp_check": "CPP",
+        # Ground-truth check key -> candidate node id(s) that can produce it (mirrors
+        # the post-run hook assembly). EI/CPP are routed through branch nodes where
+        # exactly one of the listed candidates executes per task; the others never
+        # appear in node-history and must not count as missing.
+        check_node_ids: dict[str, tuple[str, ...]] = {
+            "Current_Base_Pay": ("current_base_pay_check",),
+            "Current_Gross_Pay": ("current_gross_pay_check",),
+            "YTD_Gross_Pay": ("ytd_gross_pay_check",),
+            "Current_Total_Deductions": (
+                "current_total_deductions_calc",
+                "current_total_deductions_skip",
+            ),
+            "YTD_Total_Deductions": (
+                "ytd_total_deductions_calc",
+                "ytd_total_deductions_skip",
+            ),
+            "Current_Net_Pay": ("current_net_pay_check",),
+            "YTD_Net_Pay": (
+                "ytd_net_pay_calc",
+                "ytd_net_pay_skip",
+            ),
+            "Expected_Fields": ("expected_fields_check",),
+            "Numerical_Fields": ("numerical_fields_check",),
+            "EI": (
+                "ei_check_current_nonzero_b1",
+                "ei_check_current_and_ytd_zero_b2",
+                "ei_check_current_zero_and_ytd_nonzero_b3",
+            ),
+            "CPP": (
+                "cpp_check_no_pension_row_b1",
+                "cpp_check_pre_2024_b2",
+                "cpp_check_post_2024_separate_b3",
+                "cpp_check_post_2024_combined_b4",
+                "cpp_check_post_2024_cpp2_not_required_b5",
+            ),
         }
         ground_truth = json.loads(self.task.ground_truth.read_text(encoding="utf-8"))
         history_path = report.artifacts.get("history")
@@ -338,7 +373,7 @@ class PaystubPreparedCase(PreparedCase):
         correct = 0
         missing = 0
         total = 0
-        for node_id, check in node_result_keys.items():
+        for check, node_ids in check_node_ids.items():
             section = ground_truth.get(check)
             gt_verification = section.get("verification") if isinstance(section, Mapping) else None
             expected = verification_verdict(check, gt_verification)
@@ -354,9 +389,10 @@ class PaystubPreparedCase(PreparedCase):
             if expected is None and not deliberate_skip:
                 continue
             total += 1
-            structured = produced.get(node_id)
+            # Take whichever candidate node actually executed; the others are branches not taken.
+            structured = next((produced[node_id] for node_id in node_ids if node_id in produced), None)
             if structured is None:
-                # The node never produced a result at all (e.g. execution stopped before reaching it).
+                # No candidate node produced a result at all (e.g. execution stopped before reaching it).
                 per_check[check] = None
                 missing += 1
                 continue
@@ -388,7 +424,11 @@ class PaystubPreparedCase(PreparedCase):
                 "per_check": per_check,
             },
             terminal_reason="completed" if completed else report.status,
-            diagnostics={"produced_checks": sorted(node_result_keys[node] for node in produced if node in node_result_keys)},
+            diagnostics={
+                "produced_checks": sorted(
+                    check for check, node_ids in check_node_ids.items() if any(node_id in produced for node_id in node_ids)
+                )
+            },
         )
 
     def close(self) -> None:

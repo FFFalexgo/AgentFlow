@@ -4,7 +4,9 @@ Integration test suite for the `benchmark/graph/paystub` (`paystub_standard`) po
 
 ## Prerequisites
 
-Live runs drive the graph's pre-run hook, which calls AWS Textract and Bedrock directly. Set these up once.
+Live runs drive the graph's pre-run hook, which calls AWS Textract directly and uses the
+executor-configured hook model (Bedrock or SageMaker, per `config/agents.toml`) for knowledge
+extraction. Set these up once.
 
 **1. Python dependencies.** The graph hook needs Amazon Textractor and Pillow on top of the project's dependencies:
 
@@ -13,18 +15,19 @@ Live runs drive the graph's pre-run hook, which calls AWS Textract and Bedrock d
 ```
 
 **2. AWS credentials, region, and TLS in `.env`.** The `aws` provider loads the repository `.env`
-early (via `load_dotenv`), and every boto3 client — including the ones the hook builds itself for
-Textract and Bedrock — reads these from the environment. Put them in `.env`, not only
-`config/aws.toml`: the hook constructs a bare `AWSSettings()`, so it does not read `aws.toml`, but
-it does inherit the environment variables `.env` sets.
+early (via `load_dotenv`), and every boto3 client — including the Textract client the hook builds
+itself — reads these from the environment. Put them in `.env`, not only `config/aws.toml`: the
+hook's Textract client constructs a bare `AWSSettings()`, so it does not read `aws.toml`, but it
+does inherit the environment variables `.env` sets. The hook model (Bedrock/SageMaker) is resolved
+separately by the executor from `config/agents.toml` and `config/aws.toml`.
 
 ```dotenv
-# AWS credentials for Bedrock + Textract
+# AWS credentials for Textract (and Bedrock/SageMaker, if not already covered by aws.toml)
 AWS_ACCESS_KEY_ID=<your-key>
 AWS_SECRET_ACCESS_KEY=<your-secret>
 AWS_SESSION_TOKEN=<token-if-temporary>
 
-# Region for the hook's boto3 clients (the bare AWSSettings() has none)
+# Region for the hook's Textract client (the bare AWSSettings() has none)
 AWS_DEFAULT_REGION=us-east-1
 
 # Corporate root CA bundle so TLS to AWS is trusted behind SSL interception
@@ -32,9 +35,7 @@ AWS_CA_BUNDLE=/absolute/path/to/corp-ca-bundle.pem
 ```
 
 With these in `.env` you do **not** need to export anything per run: `AWS_DEFAULT_REGION` gives the
-hook's Bedrock client a region, and `AWS_CA_BUNDLE` makes both the Textract and Bedrock clients
-trust your network's CA. (The durable alternative is to change the graph hook to build its clients
-through `load_aws_settings()`; until then, `.env` is what carries region and CA into the hook.)
+hook's Textract client a region, and `AWS_CA_BUNDLE` makes it trust your network's CA.
 
 **3. Data mount.** The dataset JSON stores absolute paths on a mounted SMB share; mount the same
 share so each page's `masked_jpg`, `masked_tsv`, and `ground_truth` resolve.
@@ -89,7 +90,7 @@ node's last completed `structured_result` from the executor history and reduces 
 | `current_total_deductions_check` | `Current_Total_Deductions` | `verification.valid` |
 | `ytd_total_deductions_check` | `YTD_Total_Deductions` | `verification.valid` |
 | `current_net_pay_check` | `Current_Net_Pay` | `verification.valid` |
-| `ytd_net_pay_check` | `YTD_Net_Pay` | `verification.valid` |
+| `ytd_net_pay_calc` / `ytd_net_pay_skip` | `YTD_Net_Pay` | `verification.valid` |
 | `ei_check` | `EI` | `verification.EI.valid` |
 | `cpp_check` | `CPP` | all plan `valid` flags (CPP/CPP2/QPP/…) |
 | `expected_fields_check` | `Expected_Fields` | all per-field `valid` flags |

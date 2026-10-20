@@ -2,26 +2,31 @@
 
 ## Purpose
 
-`memory.md` is the shared working memory for one execution of a policy graph. Every node agent in that execution reads and writes the same file through the Deep Agents memory backend.
+`memory.json` is the shared working memory for one execution of a policy graph. Every node and hook agent in that execution reads the same document and records changes through the structured result it returns.
 
-The memory is ordinary Markdown. It has no YAML front matter, JSON representation, or machine parser.
+`memory.json` is the source of truth. `memory.md` beside it is a rendered view for human review: the executor rewrites it in full on every change and never reads it back. Nothing recovers structure from the Markdown, because its separators — blank lines and `#` — are also legal content, and that ambiguity silently dropped and truncated variables.
 
-Node history remains a separate executor-owned artifact. Semantic results, attempts, routing, tool calls, errors, and approvals belong in node history rather than `memory.md`.
+Node history remains a separate executor-owned artifact. Semantic results, attempts, routing, tool calls, errors, and approvals belong in node history rather than in memory.
 
 ## Runtime location
 
-Each execution receives its own file:
+Each execution receives its own document and view:
 
 ```text
 runtime/
 └── <policy_id>/
     └── <execution_id>/
+        ├── memory.json
         └── memory.md
 ```
 
 Memory is not shared across executions. Cross-run or long-term subject memory is outside this contract.
 
+The two files are not replaced atomically together, so a crash between the two writes can leave the view one change behind. Treat the view as a rendering and read `memory.json` for data.
+
 ## Document structure
+
+The stored document is JSON validated against the `MemoryDocument` schema: `metadata`, `predefined_variables`, `working_variables`, and free-form `notes`. The rendered view presents the same content as:
 
 ```markdown
 # Runtime Memory
@@ -38,7 +43,11 @@ Memory is not shared across executions. Cross-run or long-term subject memory is
 
 Definition: <meaning and unit>
 
-Scope: <execution, subject ID, document ID, or another named indexing scope>
+Scope: <the concrete document or subject the value is keyed by>
+
+Scope kind: <Execution, Document, or Subject>
+
+Note: <optional observation recorded during execution>
 
 Value:
 
@@ -47,7 +56,7 @@ Value:
 ## Agent working memory
 ```
 
-The template may contain any number of predefined-variable sections. `Agent working memory` may begin empty.
+The template may contain any number of predefined-variable sections. `Agent working memory` may begin empty. `Note` is omitted when no observation has been recorded.
 
 ## Metadata
 
@@ -55,7 +64,7 @@ Metadata identifies the memory file and is initialized by the executor:
 
 | Field | Meaning |
 | --- | --- |
-| `Memory format` | Version of this Markdown convention |
+| `Memory format` | Version of this memory document convention |
 | `Execution ID` | Execution directory and runtime identity |
 | `Graph ID` | Policy graph being executed |
 
@@ -67,12 +76,13 @@ The policy-to-graph generation process derives predefined variables from the pol
 
 - one canonical heading;
 - one definition;
-- one scope; and
+- one scope and scope kind;
+- one optional `Note`; and
 - one `Value` or `Values` area.
 
-The heading is the variable name. The definition states its meaning and unit when relevant. The scope states whether the value applies to the execution or repeats by an identifier such as subject ID or document ID.
+The heading is the variable name. The definition states its meaning and unit when relevant. The scope kind states the indexing dimension as one of `Execution`, `Document`, or `Subject`. The scope names the concrete document or subject the value is keyed by, such as `The paystub under review` or `paystub.pdf`; it must not restate the dimension, because `Scope: Document ID` says nothing that the scope kind does not already say.
 
-After execution begins, an agent must not rename or delete a predefined variable or change its definition or scope. The agent may edit only its `Value` or `Values` area.
+After execution begins, an agent must not rename or delete a predefined variable or change its definition, scope, or scope kind. The agent may edit only its `Value` or `Values` area and its `Note`.
 
 Example scalar:
 
@@ -81,21 +91,27 @@ Example scalar:
 
 Definition: Date used for policy evaluation.
 
-Scope: Execution
+Scope: The 2026-07-28 policy evaluation run
+
+Scope kind: Execution
 
 Value:
 
 2026-07-28
 ```
 
-Example document-indexed variable:
+Example document-indexed variable, with an observation recorded against it:
 
 ```markdown
 ### `year_to_date_ei`
 
 Definition: Year-to-date employee EI deduction in CAD.
 
-Scope: Document ID
+Scope: The paystub under review
+
+Scope kind: Document
+
+Note: Labelled "Employment Insurance - EI" in the Employee Taxes table.
 
 Values:
 
@@ -110,7 +126,9 @@ Example subject-indexed variable:
 
 Definition: Current policy risk score.
 
-Scope: Subject ID
+Scope: The subject under assessment
+
+Scope kind: Subject
 
 Values:
 
@@ -118,7 +136,7 @@ Values:
 - `subject_02`: 0.31
 ```
 
-A repeated value is keyed only by the identifier named in its scope. A document-scoped variable is not additionally nested under a subject, and a subject-scoped variable is not additionally nested under an execution.
+A repeated value is keyed only by the identifier of its scope kind. A `Document`-scoped variable is not additionally nested under a subject, and a `Subject`-scoped variable is not additionally nested under an execution.
 
 Only the value is stored in the value area. Units and interpretation remain in the definition. Evidence belongs in the semantic result recorded by node history.
 
@@ -139,7 +157,9 @@ When reusable information does not match any existing variable, the agent may cr
 
 Definition: Difference between the year-to-date employee EI deduction and the applicable cap in CAD.
 
-Scope: Document ID
+Scope: The paystub under review
+
+Scope kind: Document
 
 Values:
 
@@ -148,26 +168,39 @@ Values:
 
 Before creating a variable, the agent must search the definitions and scopes of all existing variables to avoid near-duplicates. Variables created in working memory remain local to the current execution and do not automatically become part of the approved template.
 
-Information that is useful but does not need a reusable variable may be written under `Agent working memory`.
+## Where each kind of content belongs
 
-The working-memory section is free-form. Agents may add headings, prose, lists, tables, or calculations when useful. No content is required when variables are sufficient.
+Memory holds three different kinds of content, and they are not interchangeable:
+
+| Content | Location | Write semantics |
+| --- | --- | --- |
+| A value a later node has to read back | That variable's `Value` or `Values` | Replace |
+| An observation about one variable: how the document labelled it, why it is absent, which reading was chosen | That variable's `Note` | Replace |
+| Run-level context belonging to no single variable | Free-form prose | Append |
+
+A `Note` is an execution-time observation, so unlike a `definition` it is not owned by the graph and may be rewritten as work proceeds. Free-form prose is appended instead of replaced, so no writer can erase what another recorded.
+
+Prose never substitutes for a variable. Prose is not addressable: a later node cannot ask for one field of it, so it must re-read the source to get the value. In one measured run a 2,876-character prose dump of a paystub did not prevent later nodes from reopening the PDF — `cpp_qpp` still called `read_request_document` four times. If a later node needs the value, it belongs in a variable, however many variables that takes.
+
+Prose is therefore for context that is genuinely not a value: what was attempted, what was ambiguous, what a reviewer should know. No content is required when variables are sufficient.
 
 ## Ownership
 
 | Content | Owner | Agent behavior |
 | --- | --- | --- |
 | Metadata | Executor | Read only |
-| Predefined variable names, definitions, and scopes | Policy-to-graph generator and human reviewer | Read only |
+| Predefined variable names, definitions, scopes, and scope kinds | Policy-to-graph generator and human reviewer | Read only |
 | Predefined variable values | Node and hook agents | Read, and write through the structured result |
+| Variable notes | Node and hook agents | Read, and replace through the structured result |
 | Structured variables created in working memory | Node and hook agents | Read, and write through the structured result |
 | Free-form working-memory prose | Node and hook agents | Read, and append through the structured result |
 | Node history | Executor, in a separate file | Not written through memory |
 
-These are enforced boundaries rather than instruction-level ones. Every write is a validated delta against the fixed variable schema, so an agent cannot add, rename, or remove a predefined variable, and cannot replace or delete the document. Prose is appended rather than replaced, so no writer can discard what another recorded. Prefer a structured variable whenever a later node needs to read the value back; prose is for context that is not a reusable value.
+These are enforced boundaries rather than instruction-level ones. Every write is a validated delta against the fixed variable schema, so an agent cannot add, rename, or remove a predefined variable, and cannot replace or delete the document. A value and a note are replaced; prose is appended, so no writer can discard what another recorded. Prefer a structured variable whenever a later node needs to read the value back; a note is for an observation about one variable, and prose is for run-level context that is not a value.
 
 ## Structured updates and retries
 
-Neither node nor hook agents edit `memory.md` directly. Each returns the changes
+Neither node nor hook agents edit memory directly. Each returns the changes
 it wants on the `memory` field of the structured result it already produces, and
 the executor validates them against the fixed variable schema and persists them
 under the file lock. Delivering updates this way keeps a memory change free: a
@@ -176,20 +209,20 @@ dedicated memory tool would cost a full extra model round trip per node.
 Updates are deltas, never replacements. A hook used to return a complete
 replacement document, which silently deleted every predefined variable it did
 not render, leaving later nodes with no slot to write to; a delta cannot express
-that.
+that. Prose is appended rather than replaced for the same reason.
 
 A rejected update fails the attempt as `invalid_output` rather than writing a
-partial change. Changes persisted before a failed attempt remain in the file. A
+partial change. Changes persisted before a failed attempt remain in the document. A
 retry receives the current memory and may correct or extend it. Each attempt is
 recorded separately in node history, including the delta it applied.
 
 ## Deep Agents usage
 
-The executor initializes `runtime/<policy_id>/<execution_id>/memory.md` from the approved generated template and injects the current document into each node agent's prompt, read once at the start of that node attempt.
+The executor initializes `runtime/<policy_id>/<execution_id>/memory.json` from the approved generated template, validating it on the way in so a malformed package fails at initialization rather than at the first node that reads memory. It renders `memory.md` beside it and injects the current document as JSON into each node agent's prompt, read once at the start of that node attempt.
 
 Every node agent receives:
 
-- the same per-run memory file;
+- the same per-run memory document;
 - its graph prompt and result requirement;
 - approved policy and knowledge references;
 - selected skills; and
@@ -202,11 +235,13 @@ The node agent reads definitions and scopes before assigning values, creates a c
 Because the memory is not parsed, review is semantic rather than structural. Review should confirm:
 
 1. Metadata still identifies the intended execution and graph.
-2. Predefined variable names, definitions, and scopes remain intact.
-3. Every structured variable created in working memory has a canonical name, definition, scope, and value area.
+2. Predefined variable names, definitions, scopes, and scope kinds remain intact.
+3. Every structured variable created in working memory has a canonical name, definition, scope kind, and value area.
 4. Recorded values match their definitions and scopes.
 5. Near-duplicate variables were not created.
 6. Ambiguous information was not silently assigned.
-7. Node-history records were not copied into memory as a second audit log.
+7. Notes carry observations about their variable, not values a later node must read.
+8. Values a later node reads were recorded as variables rather than left in prose.
+9. Node-history records were not copied into memory as a second audit log.
 
 The reference template is [`memory.template.md`](memory.template.md). A filled illustration is [`memory.example.md`](memory.example.md).

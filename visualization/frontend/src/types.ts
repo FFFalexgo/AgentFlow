@@ -173,7 +173,7 @@ export type ExecutionSnapshot = {
     documents?: RequestDocumentSummary[]
   }>
   request?: {
-    retain_documents: boolean
+    copy_user_docs: boolean
     documents: RequestDocumentSummary[]
   } | null
   error?: string | null
@@ -211,7 +211,7 @@ export type RequestDocumentSummary = {
 
 export type RunRequestPayload = {
   text: string
-  retain_documents: boolean
+  copy_user_docs: boolean
   documents: RequestDocumentUpload[]
 }
 

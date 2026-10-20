@@ -202,6 +202,55 @@ def load_sagemaker_endpoint_names(
         ) from error
 
 
+def load_thinking_config(
+    model_id: str | None = None,
+    config_path: Path = DEFAULT_AGENT_CONFIG,
+) -> dict[str, dict[str, object]]:
+    """Load the [thinking_config] table, keyed by model-id substring.
+
+    Bedrock rejects the wrong thinking-field shape outright, and it differs
+    by model family, so each key (other than "default") is matched as a
+    lowercase substring of the target model_id.
+    """
+
+    try:
+        document = tomllib.loads(config_path.read_text(encoding="utf-8"))
+        config = document["thinking_config"]
+        for family, fallback in config.items():
+            if family != "default" and family in model_id:
+                return dict(fallback)
+        return dict(config["default"])
+    except (
+        KeyError,
+        OSError,
+        UnicodeError,
+        tomllib.TOMLDecodeError,
+    ) as error:
+        raise AWSConfigurationError(
+            f"Cannot load thinking config {config_path}: {error}"
+        ) from error
+
+
+def select_model_params(
+    params: dict[str, object], model_id: str
+) -> dict[str, object]:
+    """Pick the [agents.<name>.params.<family>] table matching model_id.
+
+    Mirrors load_thinking_config's family-substring matching so one agent's
+    inference settings (e.g. reasoning_effort, max_tokens) can vary by model
+    family without a separate agent entry per model. A flat params table
+    (no sub-tables) is used as-is for backward compatibility.
+    """
+
+    if not params or not all(isinstance(value, dict) for value in params.values()):
+        return dict(params)
+    name = model_id.lower()
+    for family, settings in params.items():
+        if family != "default" and family in name:
+            return dict(settings)
+    return dict(params.get("default", {}))
+
+
 @dataclass(frozen=True)
 class AgentModelConfig:
     """One agent's provider, model identity, and inference parameters."""
@@ -221,7 +270,8 @@ def load_agent_models(
     tables (for example [tracking]) are skipped. Each entry requires a
     model_id for the bedrock provider or an endpoint_name for the sagemaker
     provider, and an optional [agents.<name>.params] table of inference
-    settings.
+    settings, which may be split into per-model-family sub-tables (see
+    select_model_params).
     """
 
     try:
@@ -254,6 +304,7 @@ def load_agent_models(
                     f"Agent {name!r} (bedrock) requires a model_id."
                 )
             model_id = model_id.strip()
+            params_by_model = select_model_params(params, model_id)
         else:
             if not isinstance(endpoint_name, str) or not endpoint_name.strip():
                 raise AWSConfigurationError(
@@ -264,6 +315,6 @@ def load_agent_models(
             provider=provider,
             model_id=model_id if provider == "bedrock" else None,
             endpoint_name=endpoint_name if provider == "sagemaker" else None,
-            params=dict(params),
+            params=dict(params_by_model),
         )
     return configs

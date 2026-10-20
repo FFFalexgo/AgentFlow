@@ -194,6 +194,7 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
             "Review this case.",
             "--request-file",
             str(request_file),
+            "--copy-user-docs",
             "--workspace-store-root",
             str(runtime_root),
         ]
@@ -251,7 +252,6 @@ def test_init_with_no_copy_persists_source_paths(
             "test",
             "--request-file",
             str(request_file),
-            "--no-copy",
             "--workspace-store-root",
             str(tmp_path / "workspaces"),
         ]
@@ -263,5 +263,5 @@ def test_init_with_no_copy_persists_source_paths(
     request_record = json.loads(
         (workspace_root / "file-manifest.json").read_text(encoding="utf-8")
     )["request"]
-    assert request_record["retain_documents"] is False
+    assert request_record["copy_user_docs"] is False
     assert request_record["documents"][0]["source_path"] == str(request_file)

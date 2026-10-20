@@ -14,7 +14,7 @@ from executor.node.node_executor import (
     NodeExecutor,
     load_node_tools,
 )
-from executor.node.prompt import assemble_node_instruction
+from executor.prompt import assemble_node_instruction
 
 __all__ = [
     "AgentConfigurationError",

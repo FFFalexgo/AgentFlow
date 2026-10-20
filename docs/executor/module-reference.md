@@ -98,7 +98,9 @@ This module is the aggregate root for durable execution state and the initialize
 
 | Helper | Input | Output or behavior | Purpose |
 | --- | --- | --- | --- |
-| `_materialize_request()` | Typed request and request directory | Sanitized metadata plus copied request documents | Materializes request files when workspace copies are enabled. |
+| `_materialize_request()` | Typed request and request directory | Sanitized metadata plus copied request documents | Materializes request files when `request.copy_user_docs` is `True`. |
+| `_write_request_record_only()` | Typed request and request directory | Sanitized metadata only, documents left as given | Records an unretained request without copying document bytes. |
+| `_reference_request()` | Typed request | Documents unchanged, referencing their source paths | Used for `copy_graph_files=False`; requires path-backed documents. |
 | `_initialize_skills()` | Canonical package `skills/` directory | Name-to-directory mapping | Validates each skill once and constructs the workspace registry. |
 
 Important outputs of `initialize()` include an empty graph-bound history and `.complete` written last. On failure, the exact incomplete directory is retained for inspection.
@@ -119,7 +121,7 @@ This module loads file-based overlay tool references and gives every policy-pack
 
 ## `src/executor/request.py`
 
-This module defines `RequestDocument` and `RunRequest`. A request document contains a logical name, media type, and either uploaded bytes or a caller path. A run request contains text and documents. Request-file storage is controlled by the workspace `enable_copies` setting, which also controls policy-package copies; the persisted `retain_documents` field is derived metadata. The module validates safe unique names, existing non-symlink paths, and non-empty requests, raising `executor.tool.ToolNonRecoverableException` on failure. Plain `list_request_documents()` and `read_request_document()` functions support ordinary Python callers; the reader returns complete bytes. `request_document_tools()` builds its tools with `executor.tool.robust_tool()`, so a lookup or bounds failure (`ToolRecoverableException`) comes back to the model as an `ERROR: ...` result through the shared boundary instead of a module-local decorator.
+This module defines `RequestDocument` and `RunRequest`. A request document contains a logical name, media type, and either uploaded bytes or a caller path. A run request contains text, documents, and an explicit `copy_user_docs` flag (default `False`). `copy_user_docs` is fully independent from the workspace `copy_graph_files` setting: `copy_graph_files` controls whether policy-package artifacts (resources, audit sources, agent prompt) are copied into the workspace, while `copy_user_docs` controls whether uploaded request-document bytes are copied into `request/files/`. `ExecutionWorkspace.initialize()` creates the `request/` copy area whenever either flag is `True`, so `copy_user_docs=True` works even with `copy_graph_files=False`. The module validates safe unique names, existing non-symlink paths, and non-empty requests, raising `executor.tool.ToolNonRecoverableException` on failure. Plain `list_request_documents()` and `read_request_document()` functions support ordinary Python callers; the reader returns complete bytes. `request_document_tools()` builds its tools with `executor.tool.robust_tool()`, so a lookup or bounds failure (`ToolRecoverableException`) comes back to the model as an `ERROR: ...` result through the shared boundary instead of a module-local decorator.
 
 ## `src/executor/history.py`
 
@@ -189,13 +191,13 @@ This module defines the resolved execution input and bounded semantic output for
 
 `NodeResult.require_unique_lists()` runs after field validation and rejects duplicate evidence references or reason codes.
 
-## `src/executor/prompt.py`
+## `src/executor/prompt/prompt.py`
 
 This module performs deterministic current-node prompt assembly and defines no classes.
 
 | Function | Input | Output | Why and where needed |
 | --- | --- | --- | --- |
-| `assemble_node_instruction()` | Node ID, attempt at least 1, node mapping, optional graph and node guidance | Markdown instruction ending in a newline | Gives each fresh agent only node-varying instructions while the stable behavior contract remains in `guidance/executor.md`. |
+| `assemble_node_instruction()` | Node ID, attempt at least 1, node mapping, optional graph and node guidance | Markdown instruction ending in a newline | Gives each fresh agent only node-varying instructions while the stable behavior contract remains in `prompt/executor.md`. |
 
 For decide nodes, the function adds outcome names and descriptions. It does not include successor node IDs, preventing the model from taking over routing.
 
@@ -299,6 +301,15 @@ Implementation notes:
 - Called from `ExecutionCoordinator._run_current_node()` in `runtime.py` for node attempts, and from `HookExecutor._record_invocation()` in `hook_executor.py` for hook attempts (reading `hook.raw_messages`, populated by `Hook.invoke_agent()` in `hook.py`).
 - Sub-agents are disabled in the current agent configuration, so one attempt currently produces exactly one trajectory; nested agent conversations are not yet modeled.
 
+## `src/executor/utils.py`
+
+| Function | Input | Output | Why and where needed |
+| --- | --- | --- | --- |
+| `json_schema_to_pydantic_type()` | JSON Schema object and generated model name | Pydantic-compatible Python type | Shared conversion for schema-typed structured data, including objects, arrays, nullable unions, scalar types, and local references. |
+| `format_hook_id()` | Hook phase and optional node ID | Stable hook identifier | Names graph- and node-level hook slots consistently. |
+| `reasoning_effort_label()` | Optional chat model | Effective reasoning-effort label | Normalizes provider-specific model configuration for records. |
+| `atomic_write_text()` | Path and text | Atomically replaced file | Persists executor state without partial writes. |
+
 ## `src/executor/validation.py`
 
 This module combines JSON Schema validation with domain-aware checks.
@@ -388,7 +399,7 @@ matching `*_executor` package to construct the actual compiled agent.
 | Tools | Empty list |
 | Subagents | Empty list; general-purpose subagent disabled in harness profile |
 | Excluded harness tool | `execute` |
-| Memory source | Workspace `/memory.md` |
+| Memory source | Workspace `/memory.json`, rendered to `/memory.md` |
 | Backend | Workspace filesystem, optionally composed with only selected skills |
 | Response format | `NodeResult` |
 | Checkpointer | SQLite at `audit/langgraph-checkpoints.sqlite` |
@@ -421,15 +432,15 @@ Builds the isolated Deep Agent runtime for the `"deepagent"` `executor_type`.
 | --- | --- | --- | --- |
 | `filesystem_permissions()` | Workspace, optional selected skill names | Ordered list of `FilesystemPermission` rules | Shared fail-closed filesystem boundary for node and hook agents. |
 
-## `src/executor/guidance/executor.md`
+## `src/executor/prompt/executor.md`
 
 This is a packaged runtime asset rather than a Python script. Workspace initialization copies it to `.agents/executor.md`, and `NodeExecutor` uses that copy as the stable first part of every node system prompt.
 
 | Instruction area | Responsibility | Why needed |
 | --- | --- | --- |
-| Node scope | Execute only the current node, never route or retry autonomously. | Preserves deterministic coordinator ownership. |
-| Source authority | Use supplied graph instructions and additive guidance, not the original policy or outside reconstruction. | Preserves graph as the executable contract. |
+| Source authority | Use supplied graph instructions and additive guidance without reconstructing requirements externally. | Preserves graph as the executable contract. |
+| Tool use | Reserve todo/planning tools for multi-part findings and submit immediately when the plan is complete. | Avoids unnecessary agent turns and repeated work. |
 | Evidence | Cite concrete locations, preserve uncertainty, never invent missing evidence. | Supports auditable semantic results. |
 | Working memory | Read definitions/scopes, update matching variables, avoid copying history into memory. | Keeps cross-node state useful and bounded. |
-| Workspace boundaries | Read permitted inputs/memory/history, write only memory, avoid audit and executor-owned paths. | Reinforces backend permissions at the prompt layer. |
+| Workspace boundaries | Prefer injected memory, then read relevant supplied documents or resources through bounded tools; use only selected skills and no general filesystem operations. | Keeps input access ordered, bounded, and consistent with the runtime interface. |
 | Response | Return only structured result and use a standard missing-input signal. | Enables reliable parsing and control classification. |

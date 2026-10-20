@@ -123,8 +123,8 @@ def test_observe_result_requires_evidence() -> None:
         evidence_refs=["/request/files/case.md"],
     )
     assert validate_node_result(valid, node) is valid
-    with pytest.raises(NodeResultCategoryError, match="evidence"):
-        validate_node_result(ObserveResult(summary="Observed."), node)
+    with pytest.raises(ValidationError):
+        ObserveResult(summary="Observed.")
 
 
 def test_process_result_allows_optional_evidence() -> None:
@@ -144,11 +144,8 @@ def test_decide_result_requires_evidence_and_declared_outcome() -> None:
         evidence_refs=["/memory.md#year_to_date_ei"],
     )
     assert validate_node_result(valid, node) is valid
-    with pytest.raises(NodeResultCategoryError, match="evidence"):
-        validate_node_result(
-            DecideResult(summary="Decision.", outcome="valid"),
-            node,
-        )
+    with pytest.raises(ValidationError):
+        DecideResult(summary="Decision.", outcome="valid")
     with pytest.raises(NodeResultCategoryError, match="must be one of"):
         validate_node_result(
             DecideResult(

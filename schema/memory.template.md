@@ -3,8 +3,8 @@
 ## Metadata
 
 - Memory format: 1.0.0
-- Execution ID: `<execution_id>`
-- Graph ID: `paystub_ei_validation`
+- Execution ID: <execution_id>
+- Graph ID: paystub_ei_validation
 
 ## Predefined variables
 

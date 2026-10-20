@@ -365,7 +365,7 @@ export function GraphPage({
         packagePath,
         {
           text: request,
-          retain_documents: false,
+          copy_user_docs: false,
           documents: await requestDocuments(),
         },
         "live",

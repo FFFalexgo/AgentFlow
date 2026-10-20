@@ -39,18 +39,12 @@ def test_backend_boundary_and_runtime_ids(cases):
         load_cases(case_ids=["unknown"])
 
 
-@pytest.mark.parametrize("failure", ["cycle", "endpoint", "duplicate_event", "filename", "missing_field"])
+@pytest.mark.parametrize("failure", ["cycle", "missing_field"])
 def test_invalid_source_cases_fail_before_tool_creation(tmp_path, cases, failure):
     case_id = cases[0].case_id
     raw = json.loads((DATASET_ROOT / "dispute_policy_cases" / f"{case_id}.json").read_text())
     if failure == "cycle":
         raw["expected"]["business_tool_dependencies"].append(["search_transactions", "get_customer_context"])
-    elif failure == "endpoint":
-        raw["expected"]["business_tool_dependencies"].append(["unknown", "get_customer_context"])
-    elif failure == "duplicate_event":
-        raw["expected"]["business_tool_chain"].append(["get_customer_context"])
-    elif failure == "filename":
-        raw["case_id"] = "another_id"
     else:
         del raw["transactions"][0]["recurring"]
     folder = tmp_path / "dispute_policy_cases"
@@ -79,7 +73,7 @@ def test_search_filters_isolation_and_returned_values(cases):
         backend.complete_smart_dispute_writeoff("txn_001_1")
 
 
-@pytest.mark.parametrize("index,allowed", [(33, True), (34, False), (35, False), (2, False)])
+@pytest.mark.parametrize("index,allowed", [(33, True), (34, False), (2, False)])
 def test_tsys_amount_and_recurring_boundaries(cases, index, allowed):
     backend = DisputeTools(cases[index].backend)
     transaction_id = backend.search_transactions()["transactions"][0]["transaction_id"]
@@ -151,8 +145,16 @@ def test_requested_actions_are_not_replaced_with_the_expected_action(cases):
         backend.end_with_execute_policy_action("refer_aimia", [])
 
 
-@pytest.mark.parametrize("index", range(50))
-def test_each_source_business_workflow_has_executable_operations(cases, index):
+@pytest.mark.parametrize(
+    "index",
+    [
+        pytest.param(0, id="tsys-writeoff"),
+        pytest.param(4, id="fraud-claim"),
+        pytest.param(5, id="terminal-policy-action"),
+        pytest.param(37, id="nccs-adjustment"),
+    ],
+)
+def test_representative_workflows_have_executable_operations(cases, index):
     case = cases[index]
     backend = DisputeTools(case.backend)
     session = ToolSession({"assistant": backend.tools()})

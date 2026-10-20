@@ -12,16 +12,15 @@ from typing import Any, ClassVar
 
 from executor.graph import PolicyGraph
 from executor.workspace.history import HistorySession
-from executor.middleware.memory import MemoryFormat, MemoryStore
+from executor.middleware.memory import MemoryDocument, MemoryStore
 from executor.request import (
     MAX_DOCUMENT_BYTES,
     RequestDocument,
     RunRequest,
-    list_request_documents,
-    read_request_document,
 )
-from executor.settings import DEFAULT_WORKSPACE_STORE_ROOT
+from executor.settings import DEFAULT_MEMORY_FORMAT, DEFAULT_WORKSPACE_STORE_ROOT
 from executor.validation import validate_relative_path
+from executor.types import MemoryFormat
 
 SAFE_PATH_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 MAX_RESOURCE_READ_BYTES = 20 * 1024 * 1024
@@ -41,7 +40,11 @@ class ExecutionWorkspace:
     LANGGRAPH_CHECKPOINTS_FILENAME: ClassVar[str] = (
         "langgraph-checkpoints.sqlite"
     )
-    MEMORY_FILENAME: ClassVar[str] = "memory.md"
+    # The memory source of truth, in whichever format `memory_format` picks;
+    # the view is always rendered separately, see MEMORY_VIEW_FILENAME.
+    MEMORY_JSON_FILENAME: ClassVar[str] = "memory.json"
+    MEMORY_MD_FILENAME: ClassVar[str] = "memory.md"
+    MEMORY_VIEW_FILENAME: ClassVar[str] = "memory.view.md"
     HISTORY_FILENAME: ClassVar[str] = "node-history.json"
     RESOURCES_DIRECTORY_NAME: ClassVar[str] = "resources"
     REQUEST_DIRECTORY_NAME: ClassVar[str] = "request"
@@ -58,8 +61,8 @@ class ExecutionWorkspace:
     skills: dict[str, Path] = field(default_factory=dict)
     request_documents: tuple[RequestDocument, ...] = ()
     request_record: dict[str, Any] = field(default_factory=dict)
-    enable_copies: bool = True
-    memory_format: MemoryFormat = "md"
+    copy_graph_files: bool = False
+    memory_format: MemoryFormat = DEFAULT_MEMORY_FORMAT
     
 
     @property
@@ -72,13 +75,11 @@ class ExecutionWorkspace:
     def executor_prompt_path(self) -> Path:
         """Return the executor agent's system prompt path."""
 
-        if self.enable_copies:
+        if self.copy_graph_files:
             return self.agents_directory / self.EXECUTOR_PROMPT_FILENAME
         return Path(
             str(
-                files("executor").joinpath(
-                    "guidance", self.EXECUTOR_PROMPT_FILENAME
-                )
+                files("executor.prompt").joinpath(self.EXECUTOR_PROMPT_FILENAME)
             )
         )
 
@@ -102,9 +103,9 @@ class ExecutionWorkspace:
 
     @property
     def memory_path(self) -> Path:
-        """Return the shared writable execution memory path."""
+        """Return the authoritative execution memory path, in `memory_format`."""
 
-        return self.root / self.MEMORY_FILENAME
+        return self.root / self._memory_filename(self.memory_format)
 
     @property
     def memory_store(self) -> MemoryStore:
@@ -114,7 +115,26 @@ class ExecutionWorkspace:
         lock for `memory_path`, shared by every store built against it.
         """
 
-        return MemoryStore(self.memory_path, format=self.memory_format)
+        return MemoryStore(
+            self.memory_path,
+            format=self.memory_format,
+            view_path=self.memory_view_path,
+        )
+
+    @property
+    def memory_view_path(self) -> Path:
+        """Return the rendered Markdown memory view, for human review only."""
+
+        return self.root / self.MEMORY_VIEW_FILENAME
+
+    @classmethod
+    def _memory_filename(cls, memory_format: MemoryFormat) -> str:
+        """Return the on-disk memory filename for the given format."""
+
+        if memory_format == "json":
+            return cls.MEMORY_JSON_FILENAME
+        else:
+            return cls.MEMORY_MD_FILENAME
 
     @property
     def history_path(self) -> Path:
@@ -149,7 +169,7 @@ class ExecutionWorkspace:
     def _resource_base(self) -> Path | None:
         """Return the directory that physically holds resource files."""
 
-        if self.enable_copies:
+        if self.copy_graph_files:
             return self.resources_directory
         return self.graph.resources_directory
 
@@ -157,7 +177,7 @@ class ExecutionWorkspace:
     def source_root(self) -> Path:
         """Return the directory hook and tool class references resolve against."""
 
-        if self.enable_copies:
+        if self.copy_graph_files:
             return self.audit_directory
         return self.graph.package_root
 
@@ -240,18 +260,6 @@ class ExecutionWorkspace:
                 + ", ".join(missing)
             )
 
-    def list_request_documents(self) -> list[dict[str, Any]]:
-        """List the request documents available to this workspace."""
-
-        self.require_request_documents()
-        return list_request_documents(self.request_documents)
-
-    def read_request_document(self, reference: str) -> bytes:
-        """Read one complete request document from this workspace."""
-
-        self.require_request_documents()
-        return read_request_document(self.request_documents, reference)
-
     @property
     def complete_marker_path(self) -> Path:
         """Return the workspace completion marker path."""
@@ -277,7 +285,8 @@ class ExecutionWorkspace:
         graph: PolicyGraph,
         request: RunRequest,
         workspace_store_root: str | Path | None = None,
-        enable_copies: bool = True,
+        copy_graph_files: bool = False,
+        memory_format: MemoryFormat = DEFAULT_MEMORY_FORMAT,
     ) -> "ExecutionWorkspace":
         """Create and return one new execution workspace."""
 
@@ -311,7 +320,7 @@ class ExecutionWorkspace:
 
         agents_directory = workspace_root / cls.AGENTS_DIRECTORY_NAME
         executor_prompt_path = agents_directory / cls.EXECUTOR_PROMPT_FILENAME
-        memory_path = workspace_root / cls.MEMORY_FILENAME
+        memory_path = workspace_root / cls._memory_filename(memory_format)
         history_path = workspace_root / cls.HISTORY_FILENAME
         resources_directory = workspace_root / cls.RESOURCES_DIRECTORY_NAME
         request_directory = workspace_root / cls.REQUEST_DIRECTORY_NAME
@@ -321,10 +330,9 @@ class ExecutionWorkspace:
         try:
             audit_directory = workspace_root / cls.AUDIT_DIRECTORY_NAME
             audit_directory.mkdir()
-            if enable_copies:
+            if copy_graph_files:
                 agents_directory.mkdir()
                 resources_directory.mkdir()
-                request_directory.mkdir()
                 shutil.copy2(
                     graph.graph_path,
                     audit_directory / "source-graph.json",
@@ -345,35 +353,46 @@ class ExecutionWorkspace:
                     shutil.copy2(source, destination)
                 shutil.copy2(
                     graph.memory_template_path,
-                    audit_directory / "source-memory-template.md",
+                    audit_directory
+                    / f"source-memory-template{graph.memory_template_path.suffix}",
                 )
                 executor_prompt_path.write_text(
-                    files("executor")
-                    .joinpath("guidance", "executor.md")
+                    files("executor.prompt")
+                    .joinpath("executor.md")
                     .read_text(encoding="utf-8"),
                     encoding="utf-8",
                 )
+            # The request copy area is independent of copy_graph_files: it exists
+            # whenever the policy package is copied or documents are retained.
+            if copy_graph_files or request.copy_user_docs:
+                request_directory.mkdir()
             memory = graph.memory_template_path.read_bytes()
             placeholder = b"<execution_id>"
             if memory.count(placeholder) != 1:
                 raise ValueError(
-                    "The policy graph package memory.md must contain exactly "
-                    "one <execution_id> placeholder."
+                    "The policy graph package memory template must contain "
+                    "exactly one <execution_id> placeholder."
                 )
-            memory_path.write_bytes(
-                memory.replace(placeholder, execution_id.encode("utf-8"))
+
+            document = MemoryDocument.parse(
+                memory.replace(placeholder, execution_id.encode("utf-8")).decode("utf-8"),
+                graph.memory_format,
             )
-            if enable_copies:
-                if graph.resources_directory is not None:
-                    shutil.copytree(
-                        graph.resources_directory,
-                        resources_directory,
-                        dirs_exist_ok=True,
-                    )
-                request_documents = _materialize_request(
-                    request,
-                    request_directory,
+            MemoryStore(
+                memory_path,
+                format=memory_format,
+                view_path=workspace_root / cls.MEMORY_VIEW_FILENAME,
+            ).initialize(document)
+            if copy_graph_files and graph.resources_directory is not None:
+                shutil.copytree(
+                    graph.resources_directory,
+                    resources_directory,
+                    dirs_exist_ok=True,
                 )
+            if request.copy_user_docs:
+                request_documents = _materialize_request(request, request_directory)
+            elif copy_graph_files:
+                request_documents = _write_request_record_only(request, request_directory)
             else:
                 request_documents = _reference_request(request)
             history = HistorySession.initialize(
@@ -386,7 +405,8 @@ class ExecutionWorkspace:
                 execution_id=execution_id,
                 graph=graph,
                 request=request,
-                enable_copies=enable_copies,
+                copy_graph_files=copy_graph_files,
+                memory_format=memory_format,
                 skills=skills,
             )
             complete_marker_path.write_text(
@@ -406,8 +426,9 @@ class ExecutionWorkspace:
             history=history,
             skills=skills,
             request_documents=request_documents,
-            request_record=request.metadata(retained=enable_copies),
-            enable_copies=enable_copies,
+            request_record=request.metadata(),
+            copy_graph_files=copy_graph_files,
+            memory_format=memory_format,
         )
         return workspace
 
@@ -429,14 +450,23 @@ class ExecutionWorkspace:
                 f"Execution workspace is incomplete: {workspace_root}"
             )
         manifest = _load_manifest(workspace_root / cls.MANIFEST_FILENAME)
-        enable_copies = True if manifest is None else manifest["enable_copies"]
-        if enable_copies:
+        copy_graph_files = True if manifest is None else manifest["copy_graph_files"]
+        memory_format: MemoryFormat
+        if manifest is None:
+            memory_format = DEFAULT_MEMORY_FORMAT
+        else:
+            memory_format = manifest.get(
+                "memory_format",
+                DEFAULT_MEMORY_FORMAT,
+            )
+        memory_filename = cls._memory_filename(memory_format)
+        if copy_graph_files:
             required_paths = [
                 workspace_root
                 / cls.AGENTS_DIRECTORY_NAME
                 / cls.EXECUTOR_PROMPT_FILENAME,
                 workspace_root / cls.AUDIT_DIRECTORY_NAME,
-                workspace_root / cls.MEMORY_FILENAME,
+                workspace_root / memory_filename,
                 workspace_root / cls.HISTORY_FILENAME,
                 workspace_root / cls.RESOURCES_DIRECTORY_NAME,
                 workspace_root / cls.REQUEST_DIRECTORY_NAME,
@@ -447,7 +477,7 @@ class ExecutionWorkspace:
         else:
             required_paths = [
                 workspace_root / cls.AUDIT_DIRECTORY_NAME,
-                workspace_root / cls.MEMORY_FILENAME,
+                workspace_root / memory_filename,
                 workspace_root / cls.HISTORY_FILENAME,
                 workspace_root / cls.MANIFEST_FILENAME,
             ]
@@ -456,7 +486,7 @@ class ExecutionWorkspace:
             raise WorkspaceError(
                 f"Complete workspace paths are missing: {', '.join(missing)}"
             )
-        if enable_copies:
+        if copy_graph_files:
             request_record = _load_request_record(
                 workspace_root
                 / cls.REQUEST_DIRECTORY_NAME
@@ -482,7 +512,8 @@ class ExecutionWorkspace:
             skills=skills,
             request_documents=request_documents,
             request_record=request_record,
-            enable_copies=enable_copies,
+            copy_graph_files=copy_graph_files,
+            memory_format=memory_format,
         )
         return workspace
 
@@ -493,9 +524,23 @@ def _reference_request(request: RunRequest) -> tuple[RequestDocument, ...]:
     for document in request.documents:
         if isinstance(document.value, bytes):
             raise WorkspaceError(
-                "enable_copies=False requires path-backed request documents; "
+                "copy_graph_files=False requires path-backed request documents; "
                 f"in-memory document has no source path: {document.name}"
             )
+    return request.documents
+
+
+def _write_request_record_only(
+    request: RunRequest,
+    request_directory: Path,
+) -> tuple[RequestDocument, ...]:
+    """Record an unretained request without copying document bytes."""
+
+    request_path = request_directory / ExecutionWorkspace.REQUEST_FILENAME
+    request_path.write_text(
+        json.dumps(request.metadata(), indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
     return request.documents
 
 
@@ -505,10 +550,11 @@ def _write_manifest(
     execution_id: str,
     graph: PolicyGraph,
     request: RunRequest,
-    enable_copies: bool,
+    copy_graph_files: bool,
+    memory_format: MemoryFormat,
     skills: dict[str, Path],
 ) -> None:
-    """Write the run-folder manifest recording enable_copies and sources.
+    """Write the run-folder manifest recording copy_graph_files and sources.
 
     A non-copying workspace needs this record to resolve the original policy
     package and request document paths that would otherwise be found by
@@ -516,7 +562,8 @@ def _write_manifest(
     """
 
     manifest = {
-        "enable_copies": enable_copies,
+        "copy_graph_files": copy_graph_files,
+        "memory_format": memory_format,
         "execution_id": execution_id,
         "sources": {
             "graph": str(graph.graph_path),
@@ -535,10 +582,10 @@ def _write_manifest(
             "tools": [str(path) for path in graph.tool_source_paths()],
             "skills": {name: str(path) for name, path in skills.items()},
             "executor_prompt": str(
-                files("executor").joinpath("guidance", "executor.md")
+                files("executor.prompt").joinpath("executor.md")
             ),
         },
-        "request": request.metadata(retained=enable_copies),
+        "request": request.metadata(),
     }
     manifest_path.write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
@@ -549,7 +596,7 @@ def _write_manifest(
 def _load_manifest(path: Path) -> dict[str, Any] | None:
     """Load the run-folder manifest, or None for workspaces created before it.
 
-    A missing manifest is treated as enable_copies=True, matching the only
+    A missing manifest is treated as copy_graph_files=True, matching the only
     behavior workspaces without this file could have had.
     """
 
@@ -561,9 +608,11 @@ def _load_manifest(path: Path) -> dict[str, Any] | None:
         raise WorkspaceError(f"Cannot load file manifest: {path}") from error
     if not isinstance(manifest, dict):
         raise WorkspaceError("Unsupported file manifest structure")
-    if not isinstance(manifest.get("enable_copies"), bool):
-        raise WorkspaceError("File manifest enable_copies must be a boolean")
-    if not manifest["enable_copies"]:
+    if "memory_format" in manifest and manifest["memory_format"] not in ("json", "md"):
+        raise WorkspaceError("File manifest memory_format must be 'json' or 'md'")
+    if not isinstance(manifest.get("copy_graph_files"), bool):
+        raise WorkspaceError("File manifest copy_graph_files must be a boolean")
+    if not manifest["copy_graph_files"]:
         manifest["request"] = _validate_request_record(manifest.get("request"))
     return manifest
 
@@ -575,7 +624,7 @@ def _materialize_request(
     request_path = request_directory / ExecutionWorkspace.REQUEST_FILENAME
     request_path.write_text(
         json.dumps(
-            request.metadata(retained=True),
+            request.metadata(),
             indent=2,
             ensure_ascii=False,
         )
@@ -617,12 +666,12 @@ def _validate_request_record(record: Any) -> dict[str, Any]:
     if not isinstance(record, dict):
         raise WorkspaceError("Unsupported request record structure")
     text = record.get("text")
-    retained = record.get("retain_documents")
+    retained = record.get("copy_user_docs")
     documents = record.get("documents")
     if not isinstance(text, str):
         raise WorkspaceError("Request text must be a string")
     if not isinstance(retained, bool):
-        raise WorkspaceError("retain_documents must be a boolean")
+        raise WorkspaceError("copy_user_docs must be a boolean")
     if not isinstance(documents, list):
         raise WorkspaceError("Request documents must be a list")
     if "messages" in record and not isinstance(record["messages"], list):
@@ -664,14 +713,14 @@ def _load_request_documents(
     record: dict[str, Any],
     supplied_request: RunRequest | None,
 ) -> tuple[RequestDocument, ...]:
-    retained = record["retain_documents"]
+    retained = record["copy_user_docs"]
     if not retained:
         if supplied_request is not None:
             persisted_request = {
                 key: record[key]
-                for key in ("text", "retain_documents", "documents")
+                for key in ("text", "copy_user_docs", "documents")
             }
-            if supplied_request.metadata(retained=False) != persisted_request:
+            if supplied_request.metadata() != persisted_request:
                 raise WorkspaceError("Supplied request does not match workspace metadata")
             return supplied_request.documents
         # Reconstruct documents from persisted source paths

@@ -35,7 +35,7 @@ Tau2's max_user_tool_turns instead limits simulator tool-call batches within one
 
 load_cases() separates backend records, private simulator facts, and expected criteria. Pass only case.backend to DisputeTools. Runtime transaction, rule, and claim IDs use source indices, while descriptive source case IDs remain private metadata. Each trial starts with fresh backend state. Reference calculations use the fixture's evaluation date.
 
-The [overlay](../../../benchmark/graph/smart_dispute/cce0001/package/overlay.json) defines node guidance, typed domain outputs, and capability limits. The shared post_node hook publishes accepted structured_result values to predefined memory variables. Standard result fields and decision outcomes remain the executor's recording and routing contract.
+The [overlay](../../../benchmark/graph/smart_dispute/cce0001/package/overlay.json) defines node guidance, typed domain outputs, and package-tool references for every node. The package-local `tools/dispute_tools.py` catalog delegates to the current prepared case's isolated backend and customer session; each node receives only the operations registered in its overlay `tools` list. The package's authoritative `memory.json` declares typed predefined variables; the executor injects their current values through the node's `<agent_memory>` prompt block and renders workspace Markdown only as a human-readable view. The deterministic `post_node` hook validates accepted `structured_result` values and returns a `MemoryDocumentUpdate` for the matching predefined variables. Standard result fields and decision outcomes remain the executor's recording and routing contract.
 
 The business tools operate in memory. Claims are idempotent for the same transaction and dispute type; invalid references and API-order violations raise ToolException. Step 14 populates the opened form's card suffix, claim reference, and selected transaction details; Step 15 requires successful population before email sending. These operations do not edit a real PDF or send real correspondence.
 
@@ -49,7 +49,7 @@ ToolSession records successful operations and business errors. The scorer calls 
 .\.venv\Scripts\python.exe -m pytest benchmark/integrations/smart_dispute/tests -q --show-capture=no
 ```
 
-Offline tests cover private-data separation, input validation, state isolation, write-off boundaries, form prerequisites, dependency scoring, forbidden attempts through both agent implementations, customer limits, and failure retries. All 50 reference business workflows exercise the tools and scorer; they do not measure model performance.
+Offline tests cover package loading and memory persistence, private-data separation, input validation, state isolation, write-off boundaries, form prerequisites, dependency scoring, customer limits, and failure retries. Representative TSYS write-off, fraud claim, terminal policy-action, and NCCS-adjustment workflows collectively exercise all 19 business tools and the scorer; they do not measure model performance.
 
 The retained 2026-09-14 full run used the configuration above and finished in 1h 6m 10s, averaging 45.3 cases/hour. It made 45 retry attempts across 29 cases.
 

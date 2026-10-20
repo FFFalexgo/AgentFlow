@@ -21,6 +21,9 @@ def filesystem_permissions(
     memory_path = "/" + workspace.memory_path.relative_to(
         workspace.root
     ).as_posix()
+    memory_view_path = "/" + workspace.memory_view_path.relative_to(
+        workspace.root
+    ).as_posix()
     history_path = "/" + workspace.history_path.relative_to(
         workspace.root
     ).as_posix()

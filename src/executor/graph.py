@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from executor.settings import DEFAULT_MEMORY_FORMAT
+from executor.types import ExecutorType, HookPhase, MemoryFormat
 from executor.validation import (
     DEFAULT_GRAPH_SCHEMA,
     DEFAULT_OVERLAY_SCHEMA,
@@ -27,6 +29,7 @@ class PolicyGraph:
     _package_root: Path
     _graph_path: Path
     _memory_template_path: Path
+    _memory_format: MemoryFormat
     _graph_hash: str
     _resources_directory: Path | None = None
     _overlay: dict[str, Any] | None = None
@@ -48,7 +51,8 @@ class PolicyGraph:
                 f"{resolved_package_root}"
             )
         graph_path = resolved_package_root / "graph.json"
-        memory_template_path = resolved_package_root / "memory.md"
+        memory_template_json = resolved_package_root / "memory.json"
+        memory_template_md = resolved_package_root / "memory.md"
         skills_candidate = resolved_package_root / "skills"
         resources_candidate = resolved_package_root / "resources"
         overlay_candidate = resolved_package_root / "overlay.json"
@@ -57,9 +61,17 @@ class PolicyGraph:
                 f"Policy graph package is missing graph.json: "
                 f"{resolved_package_root}"
             )
-        if not memory_template_path.is_file():
+        # JSON is preferred when a package ships both, e.g. mid-migration.
+        memory_format: MemoryFormat
+        if memory_template_json.is_file():
+            memory_template_path = memory_template_json
+            memory_format = DEFAULT_MEMORY_FORMAT
+        elif memory_template_md.is_file():
+            memory_template_path = memory_template_md
+            memory_format = "md"
+        else:
             raise ValueError(
-                f"Policy graph package is missing memory.md: "
+                "Policy graph package is missing memory.json or memory.md: "
                 f"{resolved_package_root}"
             )
         if skills_candidate.exists() and not skills_candidate.is_dir():
@@ -91,6 +103,7 @@ class PolicyGraph:
             _package_root=resolved_package_root,
             _graph_path=graph_path,
             _memory_template_path=memory_template_path,
+            _memory_format=memory_format,
             _graph_hash=graph_hash,
             _resources_directory=resources_directory,
             _overlay=overlay,
@@ -124,6 +137,12 @@ class PolicyGraph:
     @property
     def memory_template_path(self) -> Path:
         return self._memory_template_path
+
+    @property
+    def memory_format(self) -> MemoryFormat:
+        """Return the format the package's memory template is written in."""
+
+        return self._memory_format
 
     @property
     def skills_directory(self) -> Path:
@@ -170,7 +189,7 @@ class PolicyGraph:
 
     def hook_class(
         self,
-        phase: str,
+        phase: HookPhase,
         node_id: str | None = None,
     ) -> str | None:
         """Return the class reference configured for one hook slot."""
@@ -180,7 +199,7 @@ class PolicyGraph:
 
     def hook_max_attempts(
         self,
-        phase: str,
+        phase: HookPhase,
         node_id: str | None = None,
     ) -> int | None:
         """Return one hook slot's required attempt cap, or None if unconfigured."""
@@ -190,7 +209,7 @@ class PolicyGraph:
 
     def _hook_slot(
         self,
-        phase: str,
+        phase: HookPhase,
         node_id: str | None,
     ) -> dict[str, Any] | None:
         if node_id is None:
@@ -266,7 +285,7 @@ class PolicyGraph:
         schema = overlay_node.get("output_schema")
         return copy.deepcopy(schema) if schema else None
 
-    def agent_type(self, node_id: str) -> str | None:
+    def agent_type(self, node_id: str) -> ExecutorType | None:
         """Return the overlay agent_type for a node, or None."""
 
         overlay_node = self._overlay_node(node_id)

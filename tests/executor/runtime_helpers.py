@@ -113,14 +113,21 @@ def write_package(
         json.dumps(graph_doc, indent=2) + "\n",
         encoding="utf-8",
     )
-    (package / "memory.md").write_text(
-        "# Runtime Memory\n\n"
-        "## Metadata\n\n"
-        "- Memory format: 1.0.0\n"
-        "- Execution ID: <execution_id>\n"
-        "- Graph ID: runtime_test_graph\n\n"
-        "## Predefined variables\n\n"
-        "## Agent working memory\n",
+    (package / "memory.json").write_text(
+        json.dumps(
+            {
+                "metadata": {
+                    "format_version": "1.0.0",
+                    "execution_id": "<execution_id>",
+                    "graph_id": "runtime_test_graph",
+                },
+                "predefined_variables": {},
+                "working_variables": {},
+                "notes": "",
+            },
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
     if (
@@ -203,7 +210,7 @@ def create_workspace(
     skill_names: Sequence[str] = (),
     skill_extra_files: dict[str, dict[str, str]] | None = None,
     request: RunRequest | None = None,
-    enable_copies: bool = True,
+    copy_graph_files: bool = True,
 ) -> tuple[ExecutionWorkspace, Path]:
     package = write_package(
         tmp_path,
@@ -226,7 +233,7 @@ def create_workspace(
             documents=(),
         ),
         workspace_store_root=tmp_path / "runtime",
-        enable_copies=enable_copies,
+        copy_graph_files=copy_graph_files,
     )
     return workspace, package
 
@@ -267,6 +274,10 @@ class ScriptedNodeExecutor:
     @property
     def current_model_id(self) -> str:
         return self.model_id
+
+    @property
+    def current_model(self) -> Any:
+        return None
 
     def has_attempt_checkpoint(self, *_: Any) -> bool:
         return self.has_checkpoint

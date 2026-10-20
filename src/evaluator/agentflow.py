@@ -21,7 +21,8 @@ from executor.hook import HookExecutor
 from executor.node import NodeExecutionSpec, NodeExecutor
 from executor.request import RequestDocument, RunRequest
 from executor.runtime import ExecutionCoordinator
-from executor.settings import TrackingSettings
+from executor.settings import DEFAULT_MEMORY_FORMAT, TrackingSettings
+from executor.types import MemoryFormat
 from executor.workspace import DEFAULT_WORKSPACE_STORE_ROOT, ExecutionWorkspace
 
 
@@ -43,6 +44,7 @@ class AgentFlow(Agent):
         workspace_store_root: str | Path | None = None,
         conversation_mode: Literal["latest", "full"] = "full",
         node_recursion_limit: int | None = None,
+        memory_format: MemoryFormat = DEFAULT_MEMORY_FORMAT,
     ) -> None:
         """Configure reusable graph execution with caller-supplied model clients.
 
@@ -58,11 +60,13 @@ class AgentFlow(Agent):
             workspace_store_root: Parent directory for case and attempt workspaces; defaults to the executor's configured workspace store.
             conversation_mode: Public dialogue supplied at each node attempt: full history or the latest user message. Brief task text is always included; messages produced within the attempt stay in its normal model/tool loop.
             node_recursion_limit: Optional positive LangGraph step limit per node attempt. None leaves NodeExecutor's default in effect. This is not a total task or tool-call budget.
+            memory_format: Storage format for each case workspace's execution memory; defaults to "json".
         """
         if conversation_mode not in {"latest", "full"}:
             raise ValueError("Conversation mode must be latest or full.")
         self.conversation_mode = conversation_mode
         self._node_recursion_limit = node_recursion_limit
+        self._memory_format = memory_format
         self._graph = (
             policy_graph_package
             if isinstance(policy_graph_package, PolicyGraph)
@@ -157,7 +161,8 @@ class AgentFlow(Agent):
             graph=self._graph,
             request=run_request,
             workspace_store_root=attempt_root,
-            enable_copies=not path_backed,
+            copy_graph_files=not path_backed,
+            memory_format=self._memory_format,
         )
         conversation_mode = self.conversation_mode
 
@@ -206,7 +211,10 @@ class AgentFlow(Agent):
             diagnostics={"conversation_mode": conversation_mode, "node_recursion_limit": executor.recursion_limit},
             artifacts={
                 "workspace": str(workspace.root),
-                "memory": str(workspace.memory_path),
+                # The rendered view, not the JSON: read_output() feeds this to
+                # scoring, and the prose form keeps results comparable with
+                # earlier runs.
+                "memory": str(workspace.memory_view_path),
                 "history": str(workspace.history_path),
             },
         )

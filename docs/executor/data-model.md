@@ -365,7 +365,7 @@ flowchart TD
     PP -->|byte snapshots| AU["workspace/audit"]
     GR["Graph resources"] -->|copy, reject symlinks| RS["workspace/resources"]
     RR["RunRequest"] -->|metadata and selected retention| RQ["workspace/request"]
-    MT["package memory.md"] -->|replace one execution placeholder| MEM["workspace/memory.md"]
+    MT["package memory.json"] -->|replace one execution placeholder| MEM["workspace/memory.json + rendered memory.md"]
     GP["Bundled executor guidance"] --> EP["workspace/.agents/executor.md"]
     PG --> HM["History metadata"]
     PG --> CO["Coordinator routing"]

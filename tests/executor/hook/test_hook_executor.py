@@ -30,7 +30,7 @@ class PreRunHook(GraphHook):
         return HookResult(
             summary="Prepared memory.",
             memory={
-                "working_variables": {
+                "working_variables_overrides": {
                     "pre_run_note": {
                         "definition": "Note recorded by the pre-run hook.",
                         "scope_kind": "Execution",
@@ -57,7 +57,11 @@ class PreRunHook(GraphHook):
     def attempt(self):
         return HookResult(
             summary="Recorded the pay date.",
-            memory={"predefined_values": {"payment_date": "2026-08-14"}},
+            memory={
+                "predefined_variable_updates": {
+                    "payment_date": {"value": "2026-08-14"}
+                }
+            },
         )
 '''
 
@@ -100,11 +104,9 @@ def test_hook_memory_update_cannot_drop_predefined_variables(
             },
         },
     })
-    workspace.memory_path.write_text(declared.serialize("md"), encoding="utf-8")
+    workspace.memory_store.write(declared)
     assert set(
-        MemoryDocument.parse(
-            workspace.memory_path.read_text(encoding="utf-8"), "md"
-        ).predefined_variables
+        workspace.memory_store.read().predefined_variables
     ) == {"payment_date", "current_ei"}
     execution = coordinator(
         workspace,
@@ -113,9 +115,7 @@ def test_hook_memory_update_cannot_drop_predefined_variables(
     )
 
     assert execution.run() == "completed"
-    document = MemoryDocument.parse(
-        workspace.memory_path.read_text(encoding="utf-8"), "md"
-    )
+    document = workspace.memory_store.read()
     assert document.predefined_variables["payment_date"].value == "2026-08-14"
     # The variable the hook never mentioned survives.
     assert "current_ei" in document.predefined_variables
@@ -171,10 +171,10 @@ def test_hooks_and_tools_run_without_copies(
             "post_run": "hooks/runtime_hooks.py:PostRunHook",
         },
         hook_module=HOOK_MODULE,
-        enable_copies=False,
+        copy_graph_files=False,
     )
 
-    assert workspace.enable_copies is False
+    assert workspace.copy_graph_files is False
     assert not (workspace.audit_directory / "hooks").exists()
     assert workspace.source_root == package.resolve()
 
@@ -313,7 +313,7 @@ class PreNodeHook(NodeHook):
         return HookResult(
             summary=f"Prepared {self.node_id}.",
             memory={
-                "working_variables": {
+                "working_variables_overrides": {
                     f"pre_node_{self.node_id}": {
                         "definition": "Note recorded by the pre-node hook.",
                         "scope_kind": "Execution",

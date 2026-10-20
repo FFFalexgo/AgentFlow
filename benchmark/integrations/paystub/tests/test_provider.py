@@ -206,14 +206,14 @@ def test_scoring_agreement_and_missing_verdict(tmp_path):
             "current_base_pay_check": _calc(True),
             "current_gross_pay_check": _calc(True),
             "ytd_gross_pay_check": _calc(False),
-            "current_total_deductions_check": _calc(True),
-            "ytd_total_deductions_check": _calc(True),
+            "current_total_deductions_calc": _calc(True),
+            "ytd_total_deductions_calc": _calc(True),
             "current_net_pay_check": _calc(True),
-            "ytd_net_pay_check": _calc(True),
+            "ytd_net_pay_calc": _calc(True),
             "expected_fields_check": GROUND_TRUTH["Expected_Fields"],
             "numerical_fields_check": {"verification": {"*sources": {}}, "rule": "r"},
-            "ei_check": GROUND_TRUTH["EI"],
-            # cpp_check omitted -> missing verdict
+            "ei_check_current_zero_and_ytd_nonzero_b3": GROUND_TRUTH["EI"],
+            # cpp_check_post_2024_separate_b3 omitted -> missing verdict
         }
         history = _history(tmp_path, produced)
         report = AgentReport(execution_id="exec_1", status="completed", artifacts={"history": str(history)})
@@ -254,16 +254,16 @@ def test_ground_truth_skip_requires_agent_to_also_skip(tmp_path):
             "current_base_pay_check": "Current_Base_Pay",
             "current_gross_pay_check": "Current_Gross_Pay",
             "ytd_gross_pay_check": "YTD_Gross_Pay",
-            "ytd_total_deductions_check": "YTD_Total_Deductions",
+            "ytd_total_deductions_calc": "YTD_Total_Deductions",
             "current_net_pay_check": "Current_Net_Pay",
-            "ytd_net_pay_check": "YTD_Net_Pay",
+            "ytd_net_pay_calc": "YTD_Net_Pay",
             "expected_fields_check": "Expected_Fields",
             "numerical_fields_check": "Numerical_Fields",
-            "ei_check": "EI",
-            "cpp_check": "CPP",
+            "ei_check_current_zero_and_ytd_nonzero_b3": "EI",
+            "cpp_check_post_2024_separate_b3": "CPP",
         }.items()}
         # Agent wrongly computes a value instead of skipping -> counted and incorrect.
-        produced["current_total_deductions_check"] = _calc(True)
+        produced["current_total_deductions_calc"] = _calc(True)
         history = _history(tmp_path, produced)
         report = AgentReport(execution_id="exec_1", status="completed", artifacts={"history": str(history)})
         result = prepared.evaluate(report)
@@ -273,7 +273,10 @@ def test_ground_truth_skip_requires_agent_to_also_skip(tmp_path):
         assert result.score_components["checks_correct"] == 10
 
         # Agent also skips with matching blank values -> counted and correct.
-        produced["current_total_deductions_check"] = {
+        # Only one of the decide node's two mutually-exclusive branches runs per
+        # execution, so the wrongly-computed `_calc` entry must not linger here.
+        del produced["current_total_deductions_calc"]
+        produced["current_total_deductions_skip"] = {
             "verification": {"calculation": "", "stated": "", "valid": None, "_sources": {}}, "rule": "r",
         }
         history = _history(tmp_path, produced)
@@ -297,14 +300,14 @@ def test_end_to_end_scoring_through_shared_loop(tmp_path):
                 "current_base_pay_check": "Current_Base_Pay",
                 "current_gross_pay_check": "Current_Gross_Pay",
                 "ytd_gross_pay_check": "YTD_Gross_Pay",
-                "current_total_deductions_check": "Current_Total_Deductions",
-                "ytd_total_deductions_check": "YTD_Total_Deductions",
+                "current_total_deductions_calc": "Current_Total_Deductions",
+                "ytd_total_deductions_calc": "YTD_Total_Deductions",
                 "current_net_pay_check": "Current_Net_Pay",
-                "ytd_net_pay_check": "YTD_Net_Pay",
+                "ytd_net_pay_calc": "YTD_Net_Pay",
                 "expected_fields_check": "Expected_Fields",
                 "numerical_fields_check": "Numerical_Fields",
-                "ei_check": "EI",
-                "cpp_check": "CPP",
+                "ei_check_current_zero_and_ytd_nonzero_b3": "EI",
+                "cpp_check_post_2024_separate_b3": "CPP",
             }.items()}
             history = _history(tmp_path, produced)
             return AgentReport(execution_id=request.execution_id, status="completed", artifacts={"history": str(history)})
@@ -330,14 +333,14 @@ def test_hallucinated_stated_value_is_not_rewarded(tmp_path):
             "current_base_pay_check": "Current_Base_Pay",
             "current_gross_pay_check": "Current_Gross_Pay",
             "ytd_gross_pay_check": "YTD_Gross_Pay",
-            "current_total_deductions_check": "Current_Total_Deductions",
-            "ytd_total_deductions_check": "YTD_Total_Deductions",
+            "current_total_deductions_calc": "Current_Total_Deductions",
+            "ytd_total_deductions_calc": "YTD_Total_Deductions",
             "current_net_pay_check": "Current_Net_Pay",
-            "ytd_net_pay_check": "YTD_Net_Pay",
+            "ytd_net_pay_calc": "YTD_Net_Pay",
             "expected_fields_check": "Expected_Fields",
             "numerical_fields_check": "Numerical_Fields",
-            "ei_check": "EI",
-            "cpp_check": "CPP",
+            "ei_check_current_zero_and_ytd_nonzero_b3": "EI",
+            "cpp_check_post_2024_separate_b3": "CPP",
         }.items()}
         produced["current_base_pay_check"] = hallucinated
         history = _history(tmp_path, produced)
@@ -382,4 +385,11 @@ def test_values_equal_across_locales():
     assert _values_equal("3 352,87", "3352.87")
     # A genuinely different amount (wrong row) still fails.
     assert not _values_equal("25,500.00", "42500.00")
+
+
+def test_values_equal_ignores_accents():
+    # An unaccented extraction equals the accented ground truth.
+    assert _values_equal("Ville de Montreal", "Ville de Montréal")
+    # A genuinely different name still fails.
+    assert not _values_equal("Ville de Quebec", "Ville de Montréal")
 

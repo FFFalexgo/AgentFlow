@@ -157,7 +157,7 @@ def test_load_node_tools_resolves_from_package_without_copies(
         nodes={NODE_ID: node("process")},
         node_tools={NODE_ID: ["tools/runtime_tools.py:noop"]},
         tools_module=TOOLS_MODULE,
-        enable_copies=False,
+        copy_graph_files=False,
     )
 
     assert not (workspace.audit_directory / "tools").exists()
@@ -500,17 +500,18 @@ def test_retry_builds_fresh_agent_and_reloads_current_memory(
 
 def test_executor_prompt_contains_stable_contract() -> None:
     text = (
-        ROOT / "src" / "executor" / "guidance" / "executor.md"
+        ROOT / "src" / "executor" / "prompt" / "executor.md"
     ).read_text(encoding="utf-8")
     required = [
-        "Execute only the current graph node",
-        "Do not inspect the original policy",
-        "Do not continue to another graph node",
-        "Do not retry autonomously",
+        "Treat the supplied node prompt, result requirement, category, and allowed outcomes as authoritative",
+        "Apply supplied graph-wide and node-specific human guidance additively",
+        "Use a todo or planning tool only for multiple distinct sub-findings",
         "Do not invent missing evidence",
         'reason_codes: ["missing_input"]',
         "Match variables by meaning and scope",
-        "Do not read `/node-history.json` or anything under `/audit`",
+        "Memory is injected context, not a filesystem path",
+        "Use `list_request_documents` to discover available references",
+        "Observe and Decide nodes must cite the inspected memory variable or document location",
         "For Decide nodes, return exactly one allowed outcome",
         "Never return a next-node ID",
     ]

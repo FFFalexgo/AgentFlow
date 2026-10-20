@@ -9,6 +9,7 @@ import executor.workspace.history as history_module
 import executor.utils as utils_module
 from executor.graph import PolicyGraph
 from executor.workspace.history import HistorySession
+from executor.middleware.memory import MemoryDocumentUpdate
 from executor.validation import (
     DEFAULT_HISTORY_SCHEMA,
     HistoryGraphValidationError,
@@ -109,6 +110,55 @@ def test_history_session_keeps_populated_history_schema_valid(
     persisted = json.loads(history_path.read_text(encoding="utf-8"))
     assert session.document == persisted
     assert session.entries == (completed_entry,)
+
+
+def test_history_accepts_a_result_carrying_variable_notes(
+    history_path: Path,
+    graph: PolicyGraph,
+    completed_entry: dict,
+) -> None:
+    """A note-bearing delta must pass history validation, not fail the attempt.
+
+    `MemoryDocumentUpdate` is `additionalProperties: false` in the schema, so a
+    field the schema does not list is rejected and the node is retried as
+    `invalid_output` until it fails. Dumping the real model keeps the schema
+    honest about every field pydantic can actually emit.
+    """
+
+    update = MemoryDocumentUpdate.model_validate(
+        {
+            "predefined_variable_updates": {
+                "payment_date": {
+                    "value": "2026-08-14",
+                    "note": 'Shown as "Check Date" on this paystub.',
+                }
+            },
+            "working_variables_overrides": {
+                "ei_cap_variance": {
+                    "definition": "Difference between YTD EI and the cap.",
+                    "scope": "The paystub under review",
+                    "scope_kind": "Document",
+                    "value": 74.45,
+                    "note": "Cap taken from CPP.csv.",
+                }
+            },
+            "append_notes": "Reviewed the Employee Taxes table.",
+        }
+    )
+    entry = copy.deepcopy(completed_entry)
+    entry["result"]["memory"] = update.model_dump(mode="json")
+
+    session = HistorySession.load(history_path, "execution_001", graph)
+    session.append(entry)
+
+    persisted = json.loads(history_path.read_text(encoding="utf-8"))
+    memory = persisted["entries"][0]["result"]["memory"]
+    assert memory["predefined_variable_updates"]["payment_date"]["note"] == (
+        'Shown as "Check Date" on this paystub.'
+    )
+    assert memory["working_variables_overrides"]["ei_cap_variance"]["note"] == (
+        "Cap taken from CPP.csv."
+    )
 
 
 def test_load_rejects_old_history_without_changing_the_file(

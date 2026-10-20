@@ -52,8 +52,8 @@ The executor never reads the audit artifacts; keep them outside `package/`.
 - Author self-contained node prompts. Policy references are provenance, not a substitute for prompt content. Node agents have no runtime access to the source policy.
 - Every Decide node has at least two outcome keys, and at least two outcomes must route differently (a different successor or a terminal path). A single-outcome unit, or a pass/fail check whose outcomes all continue to the same successor, is a Process node that records the valid/invalid finding — not a Decide.
 - `outcome` is a Decide-only routing selector, not a validity flag; Observe and Process result requirements record findings in the `summary` (optionally `reason_codes`) and must never ask for an `outcome`. The runtime rejects an Observe or Process result that sets one.
-- Every `next` (top-level or per-branch) holds zero or one node id. A terminal path is an empty `next`. Fan-out and distinct-predecessor fan-in are rejected by the runtime.
-- Resolve unsupported fan-out, fan-in, or branch-and-rejoin by absorbing, serializing, or per-branch duplication when policy-faithful; otherwise stop with `needs_review`. Never silently merge into a converging node.
+- Entry nodes define independent paths that execute sequentially in declared order and must not converge. Every `next` (top-level or per-branch) holds zero or one node id, and a terminal path is an empty `next`. Fan-out is rejected by the runtime.
+- Distinct predecessors within one entry path may converge on one node as an OR-merge. With no fan-out, only the selected branch reaches the merge. Resolve genuine fan-out by absorbing, serializing, or per-branch duplication when policy-faithful; otherwise stop with `needs_review`.
 - Descriptive content that later nodes need goes into `memory.md` as predefined variables, selected by cross-node consumption, not by importance. Discrete case values an observe node captures for two or more later nodes are promoted to `runtime` variables (blank value, scoped by execution/document/subject); policy-defined constants become `static` variables. Do not flood `memory.md` with policy prose.
 - Emit `overlay.json` only as an empty human-owned skeleton; never invent overlay guidance or skill bindings.
 - Set `lifecycle_status` to `generated`; never mark output `reviewed` or `approved`.
@@ -63,7 +63,7 @@ The executor never reads the audit artifacts; keep them outside `package/`.
 
 ## Stopping conditions
 
-Stop with `needs_review` when the policy contains unsupported cycles, requires genuine concurrency, produces distinct-predecessor fan-in that cannot be safely duplicated, has ambiguous source authority or identity, or lacks metadata that cannot be safely derived.
+Stop with `needs_review` when the policy contains unsupported cycles, requires genuine concurrency, has ambiguous source authority or identity, or lacks metadata that cannot be safely derived.
 
 ## Resources
 
