@@ -3,11 +3,23 @@ import * as d3 from "d3"
 
 import type { ExecutionSnapshot, GraphDocument } from "@/types"
 
+export type DisplayGraph = Pick<GraphDocument, "graph_metadata"> & {
+  nodes: Record<
+    string,
+    Pick<
+      GraphDocument["nodes"][string],
+      "title" | "category" | "next" | "branches" | "policy_highlights"
+    >
+  >
+}
+
 type GraphCanvasProps = {
-  graph: GraphDocument
+  graph: DisplayGraph
   execution: ExecutionSnapshot
   selectedNodeId: string | null
   onSelectNode: (nodeId: string) => void
+  nodeStatuses?: Record<string, string>
+  focusNodeIds?: string[]
 }
 
 type PositionedNode = {
@@ -39,15 +51,14 @@ const DECIDE_NODE_WIDTH = 190
 const NODE_HORIZONTAL_GAP = 48
 const NODE_VERTICAL_GAP = 64
 const TERMINAL_NODE_SIZE = 120
-const TITLE_LINE_HEIGHT = 15
+const TITLE_LINE_HEIGHT = 17
 const GRAPH_TOP_OFFSET = 76
-const GRAPH_CONTROL_GUTTER = 340
 
 function terminalNodeId(source: string, outcome: string) {
   return `terminal:${source}:${outcome}`
 }
 
-function graphData(graph: GraphDocument) {
+function graphData(graph: Pick<DisplayGraph, "nodes">) {
   const edges = new Map<string, Edge>()
   const terminalNodes: TerminalNode[] = []
   const addEdge = (source: string, target: string, outcome?: string) => {
@@ -256,19 +267,23 @@ export function GraphCanvas({
   execution,
   selectedNodeId,
   onSelectNode,
+  nodeStatuses,
+  focusNodeIds,
 }: GraphCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const transformRef = useRef(d3.zoomIdentity)
   const graphIdRef = useRef("")
+  const canvasWidthRef = useRef(0)
+  const focusKeyRef = useRef("")
   const [size, setSize] = useState({ width: 0, height: 0 })
 
   useEffect(() => {
     if (!containerRef.current) return
     const observer = new ResizeObserver(([entry]) => {
       setSize({
-        width: Math.max(entry.contentRect.width, 320),
-        height: Math.max(entry.contentRect.height, 480),
+        width: entry.contentRect.width,
+        height: entry.contentRect.height,
       })
     })
     observer.observe(containerRef.current)
@@ -278,7 +293,7 @@ export function GraphCanvas({
   useEffect(() => {
     if (!svgRef.current || !size.width || !size.height) return
     const svg = d3.select(svgRef.current)
-    svg.selectAll("*").remove()
+    svg.selectAll("defs").remove()
 
     const { edges, terminalNodes } = graphData(graph)
     const terminalLookup = new Map(
@@ -323,7 +338,7 @@ export function GraphCanvas({
         const title = graphNode.title
         const titleLines = wrapTitle(
           title,
-          category === "decide" ? 17 : category === "observe" ? 18 : 20
+          category === "decide" ? 16 : category === "observe" ? 16 : 18
         )
         const dimensions = nodeSize(category, titleLines.length)
         return {
@@ -336,15 +351,22 @@ export function GraphCanvas({
           y: 0,
           ...dimensions,
           status:
-            execution.current_node_id === id
+            nodeStatuses?.[id] ??
+            (execution.current_node_id === id
               ? "running"
-              : (history.get(id) ?? "pending"),
+              : (history.get(id) ?? "pending")),
         }
       })
     )
     const nodes = positionNodes(nodeRows, edges)
     const positions = new Map(nodes.map((node) => [node.id, node]))
-    const root = svg.append("g")
+    // Active D3 gestures retain this layer through selection and resize redraws.
+    const root = svg
+      .selectAll<SVGGElement, null>("g.graph-root")
+      .data([null])
+      .join("g")
+      .attr("class", "graph-root")
+    root.selectAll("*").remove()
 
     const definitions = svg.append("defs")
     definitions
@@ -367,7 +389,18 @@ export function GraphCanvas({
       .attr("class", (edge) => {
         const sourceStatus = positions.get(edge.source)?.status
         const targetStatus = positions.get(edge.target)?.status
-        if (targetStatus === "running") return "is-active"
+        if (
+          nodeStatuses &&
+          (sourceStatus === "skipped" || targetStatus === "skipped")
+        )
+          return "is-skipped"
+        if (
+          targetStatus === "running" &&
+          (!nodeStatuses ||
+            sourceStatus === "visited" ||
+            sourceStatus === "completed")
+        )
+          return "is-active"
         if (sourceStatus === "completed" && targetStatus === "completed") {
           return "is-completed"
         }
@@ -417,7 +450,10 @@ export function GraphCanvas({
         (item) =>
           `translate(${item.x - item.width / 2},${item.y - item.height / 2})`
       )
-      .on("click", (_, item) => onSelectNode(item.id))
+      .on("click", (event: MouseEvent, item) => {
+        // The second click must not select a node moved under the pointer.
+        if (event.detail < 2) onSelectNode(item.id)
+      })
       .on("keydown", (event: KeyboardEvent, item) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault()
@@ -479,36 +515,77 @@ export function GraphCanvas({
 
     const zoom = d3
       .zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.35, 2.2])
+      .scaleExtent([nodeStatuses ? 0.15 : 0.35, 2.2])
       .on("zoom", (event) => {
         transformRef.current = event.transform
         root.attr("transform", event.transform.toString())
       })
-    svg.call(zoom)
+    // Node selection must not trigger D3 double-click zoom.
+    svg.call(zoom).on("dblclick.zoom", null)
 
     const graphKey = `${graph.graph_metadata.graph_id}:${graph.graph_metadata.graph_version}`
-    if (graphIdRef.current !== graphKey) {
-      graphIdRef.current = graphKey
+    const focusKey = focusNodeIds?.join("|") ?? ""
+    const focusChanged = focusKeyRef.current !== focusKey
+    const graphChanged =
+      graphIdRef.current !== graphKey || (focusChanged && !focusKey)
+    const widthChanged = canvasWidthRef.current !== size.width
+    const focusedNodes = nodes.filter((node) => focusNodeIds?.includes(node.id))
+    if (focusedNodes.length && (focusChanged || widthChanged || graphChanged)) {
+      const left = Math.min(
+        ...focusedNodes.map((node) => node.x - node.width / 2)
+      )
+      const right = Math.max(
+        ...focusedNodes.map((node) => node.x + node.width / 2)
+      )
+      const top = Math.min(
+        ...focusedNodes.map((node) => node.y - node.height / 2)
+      )
+      const bottom = Math.max(
+        ...focusedNodes.map((node) => node.y + node.height / 2)
+      )
+      const scale = Math.min(
+        1,
+        (size.width * 0.86) / (right - left),
+        Math.max(80, size.height - 180) / (bottom - top)
+      )
+      const x = size.width / 2 - (scale * (left + right)) / 2
+      const y =
+        Math.max(112, (size.height - scale * (bottom - top)) / 2) - scale * top
+      const transform = d3.zoomIdentity.translate(x, y).scale(scale)
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+        svg.call(zoom.transform, transform)
+      else svg.transition().duration(450).call(zoom.transform, transform)
+    } else if (graphChanged || widthChanged) {
       const bounds = root.node()?.getBBox()
       if (bounds) {
-        const leftGutter = size.width >= 900 ? GRAPH_CONTROL_GUTTER : 0
-        const availableWidth = size.width - leftGutter
-        const scale = Math.min(1, (availableWidth * 0.88) / bounds.width)
-        const x =
-          leftGutter +
-          availableWidth / 2 -
-          scale * (bounds.x + bounds.width / 2)
-        const y = GRAPH_TOP_OFFSET - scale * bounds.y
+        const scale = graphChanged
+          ? Math.min(1, (size.width * 0.88) / bounds.width)
+          : transformRef.current.k
+        const x = size.width / 2 - scale * (bounds.x + bounds.width / 2)
+        const y = graphChanged
+          ? (nodeStatuses ? 112 : GRAPH_TOP_OFFSET) - scale * bounds.y
+          : transformRef.current.y
         svg.call(zoom.transform, d3.zoomIdentity.translate(x, y).scale(scale))
       }
     } else {
       svg.call(zoom.transform, transformRef.current)
     }
+    graphIdRef.current = graphKey
+    canvasWidthRef.current = size.width
+    focusKeyRef.current = focusKey
 
     return () => {
       svg.on(".zoom", null)
     }
-  }, [execution, graph, onSelectNode, selectedNodeId, size])
+  }, [
+    execution,
+    graph,
+    onSelectNode,
+    selectedNodeId,
+    size,
+    nodeStatuses,
+    focusNodeIds,
+  ])
 
   return (
     <div

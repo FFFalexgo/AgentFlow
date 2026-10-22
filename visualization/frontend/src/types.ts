@@ -47,11 +47,19 @@ export type NodeControl = {
   max_attempts: number
 }
 
+export type PolicyHighlight = {
+  source_id: string
+  start_line: number
+  end_line: number
+  note?: string
+}
+
 export type GraphNode = {
   title: string
   category: string
   prompt: string
   result_requirement: string
+  policy_highlights?: PolicyHighlight[]
   policy_refs: Array<Record<string, string>>
   knowledge_refs: Array<Record<string, string>>
   skills: Array<Record<string, unknown> | string>
@@ -225,6 +233,7 @@ export type AwsCheck = {
 
 export type PolicyDocument = {
   package: string
+  source_id: string
   title: string
   source: string
   content: string

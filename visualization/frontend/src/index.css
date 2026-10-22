@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@source "./";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -140,7 +141,18 @@
 }
 
 .graph-workspace {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.graph-stage {
   position: relative;
+  min-width: 0;
   min-height: 0;
   flex: 1;
   overflow: hidden;
@@ -176,7 +188,7 @@
 .graph-edges path {
   fill: none;
   stroke: color-mix(in oklab, var(--muted-foreground) 36%, transparent);
-  stroke-width: 1.4;
+  stroke-width: 1.7;
 }
 
 .graph-edges path.is-completed {
@@ -272,13 +284,13 @@
 
 .graph-node-title {
   fill: var(--foreground);
-  font-size: 11.5px;
+  font-size: calc(11.5px + 1pt);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
 .graph-node.is-terminal .graph-node-title {
-  font-size: 10.5px;
+  font-size: calc(10.5px + 1pt);
 }
 
 .graph-node.is-completed .graph-node-shape {
@@ -623,19 +635,166 @@
 }
 
 .graph-inspector {
-  position: absolute;
+  position: relative;
   z-index: 12;
-  top: 16px;
-  right: 16px;
-  bottom: 16px;
   display: flex;
-  width: min(var(--graph-inspector-width, 368px), calc(100% - 32px));
-  animation: graph-inspector-enter 200ms ease-linear;
+  min-width: 0;
+  min-height: 0;
+  flex: none;
+  width: clamp(320px, var(--graph-inspector-width, 50%), calc(100% - 320px));
+  border-left: 1px solid var(--border);
+  background: var(--card);
 }
 
 .graph-inspector-card {
   width: 100%;
   height: 100%;
+  min-height: 0;
+  padding-bottom: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.graph-node-inspector {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  grid-template-rows: minmax(0, 1fr) minmax(232px, 32%);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.graph-policy-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.graph-policy-close {
+  position: absolute;
+  top: 12px;
+  right: 20px;
+  z-index: 2;
+}
+
+.paystub-demo-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  margin: 16px;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--muted-foreground) 42%, var(--border));
+  border-radius: 12px;
+  background: var(--background);
+}
+
+.paystub-demo-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 18px;
+}
+
+.paystub-demo-heading h2 {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.paystub-demo-messages {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-y: auto;
+  padding: 4px 18px 12px;
+  scrollbar-color: var(--muted-foreground) transparent;
+  scrollbar-width: thin;
+}
+
+.paystub-demo-message {
+  max-width: 65ch;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.paystub-demo-attachment {
+  display: flex;
+  max-width: 100%;
+  align-self: flex-end;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius);
+  background: var(--muted);
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.paystub-demo-attachment svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--primary);
+}
+
+.paystub-demo-attachment.is-uploading {
+  animation: demo-file-appear 240ms ease-out both;
+}
+
+.paystub-upload-progress {
+  width: 100%;
+  height: 4px;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+
+.paystub-upload-progress::after {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--primary);
+  transform-origin: left;
+  animation: demo-upload-progress 1600ms ease-out both;
+  content: "";
+}
+
+@keyframes demo-file-appear {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes demo-upload-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paystub-demo-attachment.is-uploading,
+  .paystub-upload-progress::after {
+    animation: none;
+  }
+}
+
+.paystub-demo-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.paystub-demo-actions > p {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
 }
 
 .graph-inspector-resize-handle {
@@ -679,23 +838,10 @@
   outline: none;
 }
 
-@keyframes graph-inspector-enter {
-  from {
-    transform: translateX(calc(100% + 16px));
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .graph-inspector {
-    animation: none;
-  }
-}
-
 .graph-status-panel {
   position: absolute;
+  width: max-content;
+  max-width: calc(100% - 112px);
   z-index: 8;
   top: 18px;
   left: 50%;
@@ -708,7 +854,7 @@
 }
 
 .graph-package-name {
-  max-width: 30rem;
+  max-width: 100%;
   overflow: hidden;
   color: var(--muted-foreground);
   font-size: 0.75rem;
@@ -719,7 +865,10 @@
 
 .graph-legend {
   display: flex;
-  gap: 14px;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: color-mix(in oklab, var(--background) 76%, transparent);
@@ -739,8 +888,9 @@
   position: absolute;
   z-index: 9;
   bottom: 16px;
-  left: 350px;
-  width: 296px;
+  left: 50%;
+  width: min(296px, calc(100% - 32px));
+  transform: translateX(-50%);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: color-mix(in oklab, var(--background) 82%, transparent);
@@ -1021,6 +1171,93 @@
   padding: 0.5rem 0.625rem !important;
 }
 
+.policy-source-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.75rem 3.5rem 0.75rem 1.125rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+
+.policy-source-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.policy-source-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  margin-top: 0.375rem;
+}
+
+.policy-source-links button {
+  padding: 0.125rem 0;
+  color: var(--foreground);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.policy-source-links button:hover {
+  color: var(--primary);
+}
+
+.policy-source-links button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.policy-source-note {
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.policy-reader {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  padding-right: 14px;
+}
+
+.policy-scroll-area [data-slot="scroll-area-viewport"] {
+  overflow-anchor: none;
+}
+
+.policy-overview {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 14px;
+  background: color-mix(in oklab, var(--muted) 22%, transparent);
+}
+
+.policy-overview-marker {
+  position: absolute;
+  left: 3px;
+  width: 8px;
+  min-height: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--primary) 70%, var(--card));
+  cursor: pointer;
+}
+
+.policy-overview-marker:hover,
+.policy-overview-marker:focus-visible {
+  background: var(--primary);
+}
+
+.policy-overview-marker:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 1px;
+}
+
 .graph-policy-status {
   display: grid;
   min-height: 12rem;
@@ -1098,6 +1335,18 @@
 
 .policy-preview .policy-table-shell tbody tr:last-child td {
   border-bottom: 0 !important;
+}
+
+.policy-preview .policy-highlight,
+.policy-preview .policy-table-shell tbody tr.policy-highlight > td {
+  background: color-mix(in oklab, var(--primary) 55%, var(--background)) !important;
+  color: var(--foreground) !important;
+}
+
+.policy-preview .policy-highlight *,
+.policy-preview li.policy-highlight::marker,
+.policy-preview .policy-highlight li::marker {
+  color: var(--foreground) !important;
 }
 
 .policy-empty-state {
@@ -1371,8 +1620,19 @@
   }
 }
 
-@media (max-width: 1100px) {
-  .graph-legend {
+@media (max-width: 900px) {
+  .graph-workspace {
+    flex-direction: column;
+  }
+
+  .graph-inspector {
+    width: 100%;
+    height: 55%;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+
+  .graph-inspector-resize-handle {
     display: none;
   }
 }
@@ -1392,15 +1652,6 @@
     left: 12px;
     width: auto;
     max-height: 54%;
-  }
-
-  .graph-inspector {
-    inset: 12px;
-    width: auto;
-  }
-
-  .graph-inspector-resize-handle {
-    display: none;
   }
 
   .settings-workspace {

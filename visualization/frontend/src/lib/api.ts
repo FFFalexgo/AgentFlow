@@ -28,10 +28,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ package: packagePath }),
     }),
-  policy: (packagePath: string) =>
+  policy: (packagePath: string, sourceId?: string) =>
     request<PolicyDocument>("/api/policy", {
       method: "POST",
-      body: JSON.stringify({ package: packagePath }),
+      body: JSON.stringify({ package: packagePath, source_id: sourceId }),
     }),
   checkAws: (credentials: Record<string, string>) =>
     request<AwsCheck>("/api/aws/check", {

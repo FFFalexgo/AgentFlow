@@ -1,5 +1,6 @@
 import base64
 import json
+import shutil
 from http import HTTPStatus
 from pathlib import Path
 from threading import Thread
@@ -9,6 +10,11 @@ import pytest
 import visualization.server as server_module
 from langgraph.checkpoint.memory import InMemorySaver
 
+from executor.validation import (
+    GraphValidationError,
+    OverlayValidationError,
+    canonical_graph_hash,
+)
 from visualization.server import (
     APIError,
     BedrockCredentials,
@@ -103,6 +109,208 @@ def test_load_policy_returns_original_markdown() -> None:
     assert policy["content"] == Path(PACKAGE_PATH, "policy.md").read_text(
         encoding="utf-8"
     )
+
+
+@pytest.fixture
+def converging_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    package = tmp_path / "graph" / "demo" / "package"
+    shutil.copytree(server_module.PROJECT_ROOT / PACKAGE_PATH, package)
+    graph_path = package / "graph.json"
+    graph = json.loads(graph_path.read_text(encoding="utf-8"))
+    graph["entry_nodes"] = [
+        "base_pay_check", "current_gross_pay_check", "ytd_gross_pay_check"
+    ]
+    for node_id in graph["entry_nodes"]:
+        graph["nodes"][node_id]["next"] = ["current_total_deductions_check"]
+    graph_path.write_text(json.dumps(graph), encoding="utf-8")
+    overlay_path = package / "overlay.json"
+    overlay = json.loads(overlay_path.read_text(encoding="utf-8"))
+    overlay["overlay_metadata"]["target_graph"]["graph_hash"] = (
+        canonical_graph_hash(graph)
+    )
+    overlay_path.write_text(json.dumps(overlay), encoding="utf-8")
+    monkeypatch.setattr(server_module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(server_module, "GRAPH_SEARCH_ROOTS", (tmp_path / "graph",))
+    return package
+
+
+def test_converging_entry_paths_can_be_discovered_and_viewed(
+    converging_package: Path,
+) -> None:
+    state = VisualizationState()
+    packages = state.list_packages()
+
+    assert [package["path"] for package in packages] == ["graph/demo/package"]
+    graph = state.load_graph("graph/demo/package")
+    assert len(graph["entry_nodes"]) == 3
+    for node_id in graph["entry_nodes"]:
+        assert graph["nodes"][node_id]["next"] == ["current_total_deductions_check"]
+    assert state.load_policy("graph/demo/package")["content"] == (
+        converging_package / "policy.md"
+    ).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("target", "issue_code"),
+    [
+        ("missing_node", "route_target_missing"),
+        ("current_total_deductions_check", "cycle_detected"),
+    ],
+)
+def test_display_still_rejects_invalid_topology(
+    converging_package: Path, target: str, issue_code: str,
+) -> None:
+    graph_path = converging_package / "graph.json"
+    graph = json.loads(graph_path.read_text(encoding="utf-8"))
+    graph["nodes"]["current_total_deductions_check"]["next"] = [target]
+    graph_path.write_text(json.dumps(graph), encoding="utf-8")
+    state = VisualizationState()
+
+    with pytest.raises(GraphValidationError) as raised:
+        state.load_graph("graph/demo/package")
+
+    assert issue_code in {issue.code for issue in raised.value.issues}
+    assert state.list_packages() == []
+
+
+def test_display_still_rejects_mismatched_overlay(
+    converging_package: Path,
+) -> None:
+    graph_path = converging_package / "graph.json"
+    graph = json.loads(graph_path.read_text(encoding="utf-8"))
+    graph["nodes"]["base_pay_check"]["title"] = "Changed graph"
+    graph_path.write_text(json.dumps(graph), encoding="utf-8")
+
+    with pytest.raises(OverlayValidationError, match="overlay_graph_hash_mismatch"):
+        VisualizationState().load_graph("graph/demo/package")
+
+
+@pytest.mark.parametrize("mode", ["simulate", "live"])
+def test_converging_entry_paths_still_require_executor_support(
+    converging_package: Path, mode: str,
+) -> None:
+    with pytest.raises(
+        GraphValidationError, match="cross_entry_convergence_unsupported"
+    ):
+        VisualizationState().start_execution(
+            package_text="graph/demo/package",
+            request_payload=run_request("Demo graph."),
+            mode=mode,
+        )
+
+
+@pytest.mark.parametrize("mode", ["simulate", "live"])
+def test_fan_out_can_be_viewed_but_still_requires_executor_support(
+    converging_package: Path, mode: str,
+) -> None:
+    graph_path = converging_package / "graph.json"
+    graph = json.loads(graph_path.read_text(encoding="utf-8"))
+    graph["entry_nodes"] = ["base_pay_check"]
+    successors = ["current_gross_pay_check", "ytd_gross_pay_check"]
+    graph["nodes"]["base_pay_check"]["next"] = successors
+    graph_path.write_text(json.dumps(graph), encoding="utf-8")
+    overlay_path = converging_package / "overlay.json"
+    overlay = json.loads(overlay_path.read_text(encoding="utf-8"))
+    overlay["overlay_metadata"]["target_graph"]["graph_hash"] = (
+        canonical_graph_hash(graph)
+    )
+    overlay_path.write_text(json.dumps(overlay), encoding="utf-8")
+    state = VisualizationState()
+
+    assert state.list_packages()[0]["path"] == "graph/demo/package"
+    displayed = state.load_graph("graph/demo/package")
+    assert displayed["nodes"]["base_pay_check"]["next"] == successors
+    for node_id in successors:
+        assert displayed["nodes"][node_id]["next"] == [
+            "current_total_deductions_check"
+        ]
+    with pytest.raises(GraphValidationError, match="fan_out_unsupported"):
+        state.start_execution(
+            package_text="graph/demo/package",
+            request_payload=run_request("Demo graph."),
+            mode=mode,
+        )
+
+
+def test_policy_highlights_are_display_annotations(converging_package: Path) -> None:
+    graph_path = converging_package / "graph.json"
+    graph = json.loads(graph_path.read_text(encoding="utf-8"))
+    source_id = next(iter(graph["policy_sources"]))
+    highlights = [{"source_id": source_id, "start_line": 1, "end_line": 3}]
+    graph["nodes"]["base_pay_check"]["policy_highlights"] = highlights
+    graph_path.write_text(json.dumps(graph), encoding="utf-8")
+
+    state = VisualizationState()
+    displayed = state.load_graph("graph/demo/package")
+
+    assert displayed["nodes"]["base_pay_check"]["policy_highlights"] == highlights
+    assert state.load_policy("graph/demo/package")["source_id"] == source_id
+    assert state.list_packages()[0]["path"] == "graph/demo/package"
+
+
+def test_demo_nodes_link_to_original_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    root = server_module.PROJECT_ROOT
+    monkeypatch.setattr(server_module, "GRAPH_SEARCH_ROOTS", (root / "graph",))
+    state = VisualizationState()
+    graph = state.load_graph("graph/paystub_demo/package")
+    policy = state.load_policy("graph/paystub_demo/package")
+    lines = policy["content"].splitlines()
+    original = root / "benchmark/graph/paystub/package/policy.md"
+
+    assert policy["content"] == original.read_text(encoding="utf-8")
+    source_lines = {
+        source_id: state.load_policy("graph/paystub_demo/package", source_id)["content"].splitlines()
+        for source_id in graph["policy_sources"]
+    }
+    for node in graph["nodes"].values():
+        assert node["policy_highlights"], node["title"]
+        for span in node["policy_highlights"]:
+            assert span["source_id"] in source_lines
+            source = source_lines[span["source_id"]]
+            assert 1 <= span["start_line"] <= span["end_line"] <= len(source)
+            assert any(source[span["start_line"] - 1:span["end_line"]])
+
+    for node_id, expected_text in {
+        "ytd_net_pay_decide": "Rule: YTD_Net_Pay",
+        "expected_fields_check": "Rule: Expected_Fields",
+        "numerical_fields_check": "Rule: Numerical_Fields",
+        "ei_check_current_nonzero_b1": "Current EI is non-zero",
+        "ei_check_current_and_ytd_zero_b2": "No EI ever recorded",
+        "ei_check_current_zero_and_ytd_nonzero_b3": "Year-to-date compared against cap",
+    }.items():
+        span = graph["nodes"][node_id]["policy_highlights"][0]
+        passage = lines[span["start_line"] - 1:span["end_line"]]
+        assert any(expected_text in line for line in passage)
+    no_pension = graph["nodes"]["cpp_check_no_pension_row_b1"]
+    assert no_pension["policy_highlights"][0]["note"]
+
+
+def test_demo_extraction_precedes_parallel_checks(monkeypatch: pytest.MonkeyPatch) -> None:
+    root = server_module.PROJECT_ROOT
+    monkeypatch.setattr(server_module, "GRAPH_SEARCH_ROOTS", (root / "graph",))
+    state = VisualizationState()
+    graph = state.load_graph("graph/paystub_demo/package")
+    extraction = graph["nodes"]["document_ai_extraction"]
+
+    assert graph["entry_nodes"] == ["document_ai_extraction"]
+    assert extraction["category"] == "observe"
+    assert extraction["next"] == [
+        "current_base_pay_check", "current_gross_pay_check", "ytd_gross_pay_check",
+    ]
+    assert len(graph["nodes"]) == 24
+    for node_id in extraction["next"]:
+        assert graph["nodes"][node_id]["next"] == ["current_total_deductions_decide"]
+    preparation = state.load_policy("graph/paystub_demo/package", "demo_preparation")
+    assert preparation["source"].endswith("/preparation.md")
+    assert "masked paystub" in preparation["content"]
+    assert "preparation step added for the demo" in preparation["content"]
+    assert state.load_policy("graph/paystub_demo/package")["source_id"] == "policy"
+
+
+@pytest.mark.parametrize("source_id", ["missing", "../policy.md", ["policy"]])
+def test_policy_source_must_be_declared(source_id: object) -> None:
+    with pytest.raises(APIError, match="policy source was not found"):
+        VisualizationState().load_policy(PACKAGE_PATH, source_id)
 
 
 def test_bootstrap_omits_legacy_input_catalog() -> None:

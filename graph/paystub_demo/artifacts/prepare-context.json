@@ -1,0 +1,217 @@
+{
+  "metadata": {
+    "policy_id": "paystub_standard",
+    "graph_id": "paystub_standard",
+    "graph_version": "1.0.0",
+    "schema_version": "2.0.0",
+    "policy_title": "paystub_standard",
+    "policy_version": "unversioned",
+    "source_uri": "policy.md",
+    "identity_source": "explicit",
+    "generated_at": "2026-08-18T20:05:56Z"
+  },
+  "defaults": {
+    "control": {
+      "on_missing_input": "needs_review",
+      "on_invalid_output": "retry",
+      "on_error": "needs_review",
+      "max_attempts": 2
+    },
+    "lifecycle_status": "generated"
+  },
+  "paths": {
+    "policy_source": "/Users/ruoqishu/BMODev/workspace/DigitalCoreAI-AutoClose_92517/policy/paystub_standard.md",
+    "output_root": "/Users/ruoqishu/BMODev/workspace/DigitalCoreAI-AutoClose_92517/graph/paystub_standard",
+    "package_dir": "/Users/ruoqishu/BMODev/workspace/DigitalCoreAI-AutoClose_92517/graph/paystub_standard/package",
+    "artifacts_dir": "/Users/ruoqishu/BMODev/workspace/DigitalCoreAI-AutoClose_92517/graph/paystub_standard/artifacts"
+  },
+  "policy_text": "---\npolicy_id: paystub-standard-0\npolicy_type: \"Paystub Check\"\nversion: 0.1.0\nstatus: draft\nowner: \"\"\nlast_updated: 2026-08-18\n---\n\n## 1. Detailed Description\n\nThis skill verifies a standard (non-government) Canadian paystub against fraud-detection rules. Fraudulent paystubs typically fail in at least one of these ways: arithmetic totals don't reconcile, required fields are missing, numeric cells contain text, or government deductions exceed statutory annual caps.\n\n### Rule Inventory\n\n| # | Output Key | Rule Type | Rule Description |\n|---|-----------|-----------|-----------------|\n| 1 | `Current_Base_Pay` | calc | The current base pay should equal rate * hours. |\n| 2 | `Current_Gross_Pay` | calc | The current gross pay should equal the sum of all current earnings items. |\n| 3 | `YTD_Gross_Pay` | calc | The YTD gross pay should equal the sum of all YTD earnings items. |\n| 4 | `Current_Total_Deductions` | calc | The current total deductions should equal the sum of all current deduction items. |\n| 5 | `YTD_Total_Deductions` | calc | The YTD total deductions should equal the sum of all YTD deduction items. |\n| 6 | `Current_Net_Pay` | calc | The current net pay should equal current gross pay - current total deductions. |\n| 7 | `YTD_Net_Pay` | calc | The YTD net pay should equal YTD gross pay - YTD total deductions. |\n| 8 | `Expected_Fields` | non-calc | The expected fields must be present in the document. |\n| 9 | `Numerical_Fields` | non-calc | All numerical fields have numerical values, not text. |\n| 10 | `EI` | non-calc | YTD EI deductions should be within the annual limit if current EI deductions are 0. |\n| 11 | `CPP` | non-calc | YTD CPP/CPP2/QPP deductions should be within the annual limit if current CPP/CPP2/QPP deductions are 0. |\n\n> In every rule's output, the `rule` field must be substituted with the Rule Description from this table for the corresponding task key \u2014 do not paraphrase or modify the text.\n\n> **Output keys are fixed.** Use the exact Output Key names and casing from this table \u2014 no more, no fewer, no variants.\n\n> **No outcome field.** Rules \u00a73\u2013\u00a713 are process steps that record findings; they do not route. Never include an `outcome` field in their results.\n\n---\n\n## 2. Calculation Rules (Shared Framework)\n\nRules \u00a73\u2013\u00a79 are calculation rules. They share the following conventions.\n\n### Shared output fields\n\nEach calculation rule records:\n\n- `calculation` \u2014 arithmetic expression formatted as `\"<formula> = <computed_value>\"`. Empty string `\"\"` when skipped.\n- `stated` \u2014 value printed on the document's own summary line. Empty string `\"\"` when absent. **Never** re-derived from line items.\n- `valid` \u2014 `true` when the calculation matches the stated value or the rule is skipped; `false` when mismatched.\n\n> `verification` must contain only `calculation`, `stated`, `valid`, and `_sources`. Do not add `formula`, `calculated`, `calculated_value`, `stated_value`, or `computed`.\n\n### Skip rules\n\nA calculation rule is skipped (`valid: true`, `calculation: \"\"`, `stated: \"\"`) when:\n- The stated value is absent from the document, **or**\n- The formula is empty (required operands are missing or non-numerical).\n\n### Ghost-zero handling\n\nWhen all formula operands and the stated value are zero, the rule is resolved as `valid: true` with `calculation: \"\"`.\n\n### Monetary value normalization\n\n- *Working values* (passed to formulas): strip thousands-separator commas and ensure full decimal representation (`\"52000\"` \u2192 `\"52000.00\"`).\n- *Source values*: record verbatim as they appear on the document \u2014 do **not** strip commas.\n\n### Deduction exclusion list\n\nThe following are **not** earnings and must never be included in gross pay calculations: Federal Tax, Provincial Tax, CPP, CPP2, QPP, QPP2, EI, Union Dues, Pension Plan, Group Benefits, Garnishments, Taxable Benefits (TB), Advance Repayments. When a label is ambiguous, ask: does it *increase* the employee's gross pay? If not, exclude it.\n\n### Bilingual support\n\nPaystubs may be in English or French. Apply the same logic regardless of language. Key French equivalents:\n\n| French label | English meaning |\n|---|---|\n| `Gains \u00e0 ce jour` / `Gains date` | YTD Gross Pay \u2014 **never** YTD Net Pay |\n| `Maladie` | Sick (ambiguous \u2014 evaluate in context) |\n| `R\u00e9mun\u00e9ration r\u00e9guli\u00e8re` | Regular Pay |\n| `Salaire Brut` | Gross Salary |\n| `Date de paiement` / `Date de ch\u00e8que` | Pay Date |\n| `Retenues totales` | Total Deductions |\n| `Paie nette` | Net Pay |\n| `R\u00e9gime de retraite` / `Rentes` | Pension Plan (not an earnings item) |\n\n---\n\n## 3. Rule: Current_Base_Pay\n\n### Normalization rules\n\n1. Identify the **hourly rate** and **hours worked** from the current-period earnings row.\n2. If rate equals the current base pay value, ignore hours and use the rate value alone as the formula.\n\n### Validity rules\n\n1. If hours or rate are missing, empty, non-numerical, or zero \u2192 skip the rule.\n2. If rate is not unambiguously hourly (e.g. labelled Weekly, Bi-weekly, Semi-monthly, Monthly, Annual) \u2192 skip the rule.\n3. Read the **stated** Current Base Pay (or Regular Pay) total from the document's own printed summary line. If absent \u2192 skip the rule.\n4. Calculate: `rate * hours`. Compare to stated value.\n   - If match \u2192 `valid: true`.\n   - If mismatch \u2192 `valid: false`.\n\n---\n\n## 4. Rule: Current_Gross_Pay\n\n### Normalization rules\n\n1. Sum **current-period** earnings rows.\n2. Include line items whose label indicates an **increase in pay** (e.g. Regular Pay, Overtime, Vacation Pay, Bonus, Commission, Shift Premium).\n3. **Exclude** non-earnings items (see \u00a72 Deduction exclusion list).\n4. **Sick / Maladie items**: ambiguous \u2014 use context to decide whether to include, exclude, or subtract. If truly indeterminate, exclude the row.\n5. Exclude any item with a non-numerical value.\n\n### Validity rules\n\n1. Read the **stated** Current Gross Pay from the document's own printed summary line. If absent \u2192 skip the rule.\n2. If no valid earnings items remain \u2192 skip the rule.\n3. Calculate: sum of all included current earnings items. Compare to stated value.\n   - If match \u2192 `valid: true`.\n   - If mismatch \u2192 `valid: false`.\n\n---\n\n## 5. Rule: YTD_Gross_Pay\n\nSame logic as `Current_Gross_Pay` (\u00a74), applied to the YTD column. Read the **stated** YTD Gross Pay from the document's own printed YTD summary line. If absent \u2192 skip the rule.\n\n---\n\n## 6. Rule: Current_Total_Deductions\n\n### Normalization rules\n\n1. Include all current-period items in the **deductions** section of the paystub.\n2. Exclude non-numerical items.\n\n### Validity rules\n\n1. Read the **stated** Current Total Deductions from the document's own printed deductions subtotal line (e.g. \"Total Deductions\", \"Payroll Deductions\"). If absent \u2192 skip the rule.\n2. If no valid deduction items remain \u2192 skip the rule.\n3. Calculate: sum of all included current deduction items. Compare to stated value.\n   - If match \u2192 `valid: true`.\n   - If mismatch \u2192 `valid: false`.\n\n---\n\n## 7. Rule: YTD_Total_Deductions\n\nSame logic as `Current_Total_Deductions` (\u00a76), applied to the YTD column. Read the **stated** YTD Total Deductions from the document's own printed YTD deductions subtotal line. If absent \u2192 skip the rule.\n\n---\n\n## 8. Rule: Current_Net_Pay\n\n### Normalization rules\n\n1. Net pay formula: `Current Gross Pay \u2212 Current Total Deductions`.\n2. Use the values from the document's own printed summary lines or independently calculated values.\n3. Exclude any operand with a non-numerical value.\n\n### Validity rules\n\n1. Read the **stated** Current Net Pay from the document's own dedicated printed Net Pay line. If no dedicated Net Pay line exists \u2192 skip the rule.\n2. Calculate: `Current Gross Pay \u2212 Current Total Deductions`. Compare to stated value.\n   - If match \u2192 `valid: true`.\n   - If mismatch \u2192 `valid: false`.\n\n---\n\n## 9. Rule: YTD_Net_Pay\n\nSame logic as `Current_Net_Pay` (\u00a78), applied to the YTD column. Read the **stated** YTD Net Pay from the document's own dedicated printed YTD Net Pay line. If no dedicated YTD Net Pay line exists \u2192 skip the rule.\n\n---\n\n## 10. Rule: Expected_Fields\n\nRead the following fields:\n- Employer_Name\n- Current_Regular_Pay\n- YTD_Regular_Pay\n- Pay_Date\n- YTD_CPP_QPP\n- Current_CPP_QPP\n- YTD_EI\n- Current_EI\n\n### Normalization rules\n\n1. **Employer_Name** \u2014 Record only the organization name. If a name-plus-address string is returned, split at the first street-number token and retain only the text before it.\n   - `\"Acme Corp, 123 Main St, Toronto\"` \u2192 `\"Acme Corp\"`\n\n2. **Current_Regular_Pay** \u2014 Current-period amount for standard regular pay or salary (not the rate amount). Look for: Regular, Regular Pay, Regular Earnings, Regular Time. If none found, use first available: Salary, Hourly Wage, Gross Salary (French: Salaire Brut), Commission, Overtime, Shift Premium, Bank Stat, Maternity Top-Up, Bonus, or similar.\n\n3. **YTD_Regular_Pay** \u2014 YTD amount for the same label as `Current_Regular_Pay`.\n\n4. **Pay_Date** \u2014 May appear as Advice Date, Pay Date, Payment Date, Cheque Date, or Deposit Date. Format as YYYYMMDD.\n\n5. **CPP/QPP fields** \u2014 May appear as Government Pension. Use `YTD_CPP_QPP` / `Current_CPP_QPP` as the key regardless of whether the document labels it as CPP-only or QPP-only.\n\n### Validity rules\n\n1. A field is `present: true` when its extracted value is non-blank, and `present: false` with `value: \"\"` when its value is blank or absent.\n2. A field is `valid: true` when present and non-blank; `valid: false` when missing or blank.\n\n---\n\n## 11. Rule: Numerical_Fields\n\nCheck all numerical cells in the document for non-numeric content.\n\n### Validity rules\n\n1. A cell is **valid** if it is: empty, or contains only numbers, symbols, or punctuation (e.g. `$`, `,`, `.`, `-`).\n2. A cell is **invalid** if it contains text where a number is expected (e.g. `\"amount\"`, `\"three hundred\"`).\n3. Consider whether special characters or symbols make sense for financial or business reasons before marking a cell invalid.\n4. If **all** cells are valid \u2192 `valid: true`.\n5. If **any** cell is invalid \u2192 `valid: false`, and record each invalid cell.\n\n---\n\n## 12. Rule: EI\n\nRead Pay_Date, Current_EI, and YTD_EI from the document. Look up the annual EI cap from `ei_data` for the pay year derived from Pay_Date.\n\n### Normalization rules\n\n1. Format Pay_Date as YYYYMMDD.\n2. Record `Current` and `YTD` as the verbatim string from the document.\n3. When a value is present but zero, use `\"0\"` (not `\"0.00\"`).\n4. When a value is absent from the document, use `\"\"`.\n\n### Validity rules\n\n| Condition | Result |\n|-----------|--------|\n| Current EI is non-zero | Skip the check. `valid: true`. |\n| Current EI is 0 or blank **and** YTD EI is also 0 or blank | `valid: false`. |\n| Current EI is 0 or blank **and** YTD EI is not 0 or blank | If `YTD EI \u2264 EI cap` \u2192 `valid: true`; otherwise \u2192 `valid: false`. |\n\n---\n\n## 13. Rule: CPP\n\nRead CPP/QPP values from the document, determine the employee's province and pay date, then compare against CRA annual caps.\n\n### Normalization rules\n\n1. Determine the employee's **Province** as a two-letter code from the employee address. If province cannot be determined \u2192 `valid: false` for all pension entries.\n2. Format Pay_Date as YYYYMMDD.\n3. Extract YTD_Gross_Pay (needed for CPP2/QPP2 pensionable cap check).\n4. If `Province == \"QC\"` \u2192 use QPP and QPP2 caps from `qpp_data` and `qpp2_data`. Otherwise \u2192 use CPP and CPP2 caps from `cpp_data` and `cpp2_data`.\n5. When a value is present but zero, use `\"0\"` (not `\"0.00\"`). When a value is absent from the document, use `\"\"`.\n\n### 13.1 Determine pension presentation branch\n\n| Branch | Condition | Output key |\n|--------|-----------|------------|\n| **A** Pre-2024 | `Pay_Date < 20240101` | `CPP` or `QPP` only |\n| **B** Separate post-2024 | `Pay_Date \u2265 20240101` and CPP/QPP and CPP2/QPP2 are listed as **separate rows** | `CPP`+`CPP2` or `QPP`+`QPP2` |\n| **C** Combined Government Pension | `Pay_Date \u2265 20240101` and both are combined under \"Government Pension\" or similar | `Combined_CPP` |\n| **D** Combined under CPP/QPP (over cap) | `Pay_Date \u2265 20240101` and only CPP/QPP is displayed (no CPP2/QPP2 row) and `YTD_Gross_Pay > pensionable cap` | `Combined_CPP` |\n| **E** CPP only, under pensionable cap | `Pay_Date \u2265 20240101` and only CPP/QPP is displayed (no CPP2/QPP2 row) and `YTD_Gross_Pay \u2264 pensionable cap` | `CPP` or `QPP` only \u2014 CPP2/QPP2 not yet required |\n\n### Validity rules\n\n**Branch A \u2014 Pre-2024 (CPP or QPP only):**\n\n| Condition | Result |\n|-----------|--------|\n| Current CPP/QPP non-zero | Skip. `valid: true`. |\n| Current and YTD both 0 or blank | `valid: false`. |\n| Current 0/blank, YTD not 0/blank | If `YTD \u2264 cap` \u2192 `valid: true`; else `valid: false`. |\n\n**Branch B \u2014 Separate CPP + CPP2 (or QPP + QPP2), post-2024:**\n\nApply the same 3-row logic from Branch A independently to each of CPP/QPP and CPP2/QPP2.\n\nFor CPP2/QPP2 specifically: when both current and YTD are 0 or blank, check `YTD_Gross_Pay`:\n- If `YTD_Gross_Pay \u2264 pensionable cap` \u2192 `valid: true` with `\"note\": \"CPP2/QPP2 not required\"`.\n- Otherwise \u2192 `valid: false`.\n\n**Branch C & D \u2014 Combined under `Combined_CPP`:**\n\nCap = `CPP/QPP cap + CPP2/QPP2 cap` for the pay year derived from `Pay_Date`.\n\n| Condition | Result |\n|-----------|--------|\n| Current non-zero | Skip. `valid: true`. |\n| Current and YTD both 0 or blank | `valid: false`. |\n| Current 0/blank, YTD not 0/blank | If `YTD \u2264 combined cap` \u2192 `valid: true`; else `valid: false`. |\n\n**Branch E \u2014 Post-2024, CPP only, under pensionable cap:**\n\nApply the same 3-row logic as Branch A to the CPP/QPP row only. Do not add a `CPP2`/`QPP2` sub-entry.\n\n> For Quebec employees, replace `CPP`/`CPP2` keys with `QPP`/`QPP2` throughout. `Combined_CPP` key name is unchanged regardless of province.\n",
+  "outline": [
+    {
+      "level": 2,
+      "title": "1. Detailed Description",
+      "line": 10
+    },
+    {
+      "level": 3,
+      "title": "Rule Inventory",
+      "line": 14
+    },
+    {
+      "level": 2,
+      "title": "2. Calculation Rules (Shared Framework)",
+      "line": 38
+    },
+    {
+      "level": 3,
+      "title": "Shared output fields",
+      "line": 42
+    },
+    {
+      "level": 3,
+      "title": "Skip rules",
+      "line": 52
+    },
+    {
+      "level": 3,
+      "title": "Ghost-zero handling",
+      "line": 58
+    },
+    {
+      "level": 3,
+      "title": "Monetary value normalization",
+      "line": 62
+    },
+    {
+      "level": 3,
+      "title": "Deduction exclusion list",
+      "line": 67
+    },
+    {
+      "level": 3,
+      "title": "Bilingual support",
+      "line": 71
+    },
+    {
+      "level": 2,
+      "title": "3. Rule: Current_Base_Pay",
+      "line": 88
+    },
+    {
+      "level": 3,
+      "title": "Normalization rules",
+      "line": 90
+    },
+    {
+      "level": 3,
+      "title": "Validity rules",
+      "line": 95
+    },
+    {
+      "level": 2,
+      "title": "4. Rule: Current_Gross_Pay",
+      "line": 106
+    },
+    {
+      "level": 3,
+      "title": "Normalization rules",
+      "line": 108
+    },
+    {
+      "level": 3,
+      "title": "Validity rules",
+      "line": 116
+    },
+    {
+      "level": 2,
+      "title": "5. Rule: YTD_Gross_Pay",
+      "line": 126
+    },
+    {
+      "level": 2,
+      "title": "6. Rule: Current_Total_Deductions",
+      "line": 132
+    },
+    {
+      "level": 3,
+      "title": "Normalization rules",
+      "line": 134
+    },
+    {
+      "level": 3,
+      "title": "Validity rules",
+      "line": 139
+    },
+    {
+      "level": 2,
+      "title": "7. Rule: YTD_Total_Deductions",
+      "line": 149
+    },
+    {
+      "level": 2,
+      "title": "8. Rule: Current_Net_Pay",
+      "line": 155
+    },
+    {
+      "level": 3,
+      "title": "Normalization rules",
+      "line": 157
+    },
+    {
+      "level": 3,
+      "title": "Validity rules",
+      "line": 163
+    },
+    {
+      "level": 2,
+      "title": "9. Rule: YTD_Net_Pay",
+      "line": 172
+    },
+    {
+      "level": 2,
+      "title": "10. Rule: Expected_Fields",
+      "line": 178
+    },
+    {
+      "level": 3,
+      "title": "Normalization rules",
+      "line": 190
+    },
+    {
+      "level": 3,
+      "title": "Validity rules",
+      "line": 203
+    },
+    {
+      "level": 2,
+      "title": "11. Rule: Numerical_Fields",
+      "line": 210
+    },
+    {
+      "level": 3,
+      "title": "Validity rules",
+      "line": 214
+    },
+    {
+      "level": 2,
+      "title": "12. Rule: EI",
+      "line": 224
+    },
+    {
+      "level": 3,
+      "title": "Normalization rules",
+      "line": 228
+    },
+    {
+      "level": 3,
+      "title": "Validity rules",
+      "line": 235
+    },
+    {
+      "level": 2,
+      "title": "13. Rule: CPP",
+      "line": 245
+    },
+    {
+      "level": 3,
+      "title": "Normalization rules",
+      "line": 249
+    },
+    {
+      "level": 3,
+      "title": "13.1 Determine pension presentation branch",
+      "line": 257
+    },
+    {
+      "level": 3,
+      "title": "Validity rules",
+      "line": 267
+    }
+  ],
+  "diagnostics": {
+    "repeated_headings": [
+      "Normalization rules",
+      "Validity rules"
+    ]
+  }
+}

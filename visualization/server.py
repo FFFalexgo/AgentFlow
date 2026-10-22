@@ -37,6 +37,14 @@ from executor.graph import PolicyGraph
 from executor.hook import HookExecutor
 from executor.runtime import ExecutionCoordinator
 from executor.request import RequestDocument, RunRequest
+from executor.validation import (
+    GraphValidationError,
+    canonical_graph_hash,
+    load_json_object,
+    validate_graph,
+    validate_overlay,
+    validate_resources_directory,
+)
 from executor.workspace import ExecutionWorkspace
 
 STATIC_ROOT = Path(__file__).resolve().parent / "frontend" / "dist"
@@ -334,7 +342,7 @@ class VisualizationState:
         }
 
     def list_packages(self) -> list[dict[str, Any]]:
-        """Find valid graph packages below the standard graph root."""
+        """Find graph packages that can be displayed."""
 
         packages: list[dict[str, Any]] = []
         seen: set[Path] = set()
@@ -348,48 +356,79 @@ class VisualizationState:
                 seen.add(package_root)
                 if not (package_root / "memory.md").is_file():
                     continue
+                package_text = package_root.relative_to(PROJECT_ROOT).as_posix()
                 try:
-                    graph = PolicyGraph.load(package_root)
+                    document = self.load_graph(package_text)
                 except (OSError, TypeError, ValueError):
                     continue
+                metadata = document["graph_metadata"]
                 packages.append(
                     {
-                        "path": package_root.relative_to(PROJECT_ROOT).as_posix(),
-                        "graph_id": graph.graph_id,
-                        "policy_id": graph.policy_id,
-                        "version": graph.graph_version,
+                        "path": package_text,
+                        "graph_id": metadata["graph_id"],
+                        "policy_id": metadata["policy_id"],
+                        "version": metadata["graph_version"],
                     }
                 )
         return packages
 
     def load_graph(self, package_text: str) -> dict[str, Any]:
-        """Load one validated graph and its optional overlay."""
+        """Load a graph for display, allowing fan-out and converging paths.
+
+        Execution still validates the package through PolicyGraph.load.
+        Viewing validates data without importing hook or tool code.
+        """
 
         package_path = self._resolve_package(package_text)
-        graph = PolicyGraph.load(package_path)
-        document = json.loads(graph.graph_path.read_text(encoding="utf-8"))
-        document["overlay"] = (
-            json.loads(graph.overlay_path.read_text(encoding="utf-8"))
-            if graph.overlay_path is not None
-            else None
+        document = load_json_object(package_path / "graph.json")
+        # Display annotations are separate from the executable graph contract.
+        highlights = {}
+        nodes = document.get("nodes")
+        if isinstance(nodes, dict):
+            for node_id, node in nodes.items():
+                if isinstance(node, dict) and "policy_highlights" in node:
+                    highlights[node_id] = node.pop("policy_highlights")
+        try:
+            validate_graph(document)
+        except GraphValidationError as error:
+            issues = [
+                issue for issue in error.issues
+                if issue.code not in {
+                    "cross_entry_convergence_unsupported",
+                    "fan_out_unsupported",
+                }
+            ]
+            if issues:
+                raise GraphValidationError(issues) from error
+        graph_hash = canonical_graph_hash(document)
+        overlay_path = package_path / "overlay.json"
+        overlay = None
+        if overlay_path.exists():
+            overlay = load_json_object(overlay_path)
+            validate_overlay(overlay, document)
+        resources_directory = validate_resources_directory(
+            package_path / "resources"
         )
+        for node_id, spans in highlights.items():
+            document["nodes"][node_id]["policy_highlights"] = spans
+        document["overlay"] = overlay
         document["package"] = {
             "path": package_path.relative_to(PROJECT_ROOT).as_posix(),
-            "graph_hash": graph.graph_hash,
-            "has_overlay": graph.has_overlay,
+            "graph_hash": graph_hash,
+            "has_overlay": overlay is not None,
             "resources": [
                 {
                     "path": path.relative_to(
-                        graph.resources_directory
+                        resources_directory
                     ).as_posix(),
                     "size": path.stat().st_size,
                 }
                 for path in (
                     sorted(
-                        graph.resources_directory.rglob("*"),
+                        resources_directory.rglob("*"),
                         key=lambda path: path.as_posix(),
                     )
-                    if graph.resources_directory is not None
+                    if resources_directory is not None
                     else []
                 )
                 if path.is_file()
@@ -397,19 +436,24 @@ class VisualizationState:
         }
         return document
 
-    def load_policy(self, package_text: str) -> dict[str, str]:
-        """Return the package's original local policy markdown."""
+    def load_policy(
+        self, package_text: str, source_id: str | None = None,
+    ) -> dict[str, str]:
+        """Return a declared local source, defaulting to the first policy."""
 
         package_path = self._resolve_package(package_text)
-        graph = PolicyGraph.load(package_path)
-        document = json.loads(graph.graph_path.read_text(encoding="utf-8"))
+        document = self.load_graph(package_text)
         sources = document.get("policy_sources", {})
         if not isinstance(sources, dict) or not sources:
             raise APIError(
                 "The graph does not declare a policy source.",
                 HTTPStatus.NOT_FOUND,
             )
-        source = next(iter(sources.values()))
+        if source_id is None:
+            source_id = next(iter(sources))
+        if not isinstance(source_id, str) or source_id not in sources:
+            raise APIError("The requested policy source was not found.", HTTPStatus.NOT_FOUND)
+        source = sources[source_id]
         if not isinstance(source, dict) or not isinstance(source.get("uri"), str):
             raise APIError(
                 "The graph policy source is invalid.",
@@ -430,6 +474,7 @@ class VisualizationState:
             )
         return {
             "package": package_path.relative_to(PROJECT_ROOT).as_posix(),
+            "source_id": source_id,
             "title": str(source.get("title") or policy_path.stem),
             "source": policy_path.relative_to(PROJECT_ROOT).as_posix(),
             "content": policy_path.read_text(encoding="utf-8"),
@@ -948,7 +993,9 @@ class VisualizationHandler(BaseHTTPRequestHandler):
             if path == "/api/graph":
                 self._send_json(self.state.load_graph(payload.get("package", "")))
             elif path == "/api/policy":
-                self._send_json(self.state.load_policy(payload.get("package", "")))
+                self._send_json(self.state.load_policy(
+                    payload.get("package", ""), payload.get("source_id"),
+                ))
             elif path == "/api/executions":
                 result = self.state.start_execution(
                     package_text=payload.get("package", ""),

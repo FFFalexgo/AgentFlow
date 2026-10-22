@@ -5,7 +5,15 @@ import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  root:
+    mode === "demo"
+      ? fileURLToPath(new URL("./demo", import.meta.url))
+      : undefined,
+  base: mode === "demo" ? "./" : "/",
+  publicDir: mode === "demo" ? false : "public",
+  build:
+    mode === "demo" ? { outDir: "../dist-demo", emptyOutDir: true } : undefined,
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
@@ -17,4 +25,4 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
-})
+}))

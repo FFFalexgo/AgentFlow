@@ -20,6 +20,7 @@ import {
   NetworkIcon,
   PlusIcon,
   SendIcon,
+  UploadIcon,
   XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -57,7 +58,6 @@ import { FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Textarea } from "@/components/ui/textarea"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Tooltip,
   TooltipContent,
@@ -90,11 +90,8 @@ const idleExecution: ExecutionSnapshot = {
 
 const MAX_REQUEST_DOCUMENTS = 10
 const MAX_REQUEST_DOCUMENT_BYTES = 12_000_000
-const DEFAULT_INSPECTOR_WIDTH = 368
-const MIN_INSPECTOR_WIDTH = 320
-const MAX_INSPECTOR_WIDTH = 720
+const MIN_CANVAS_WIDTH = 320
 const hookPhases: HookPhase[] = ["pre_run", "post_run"]
-type InspectorTab = "graph" | "overlay" | "policy"
 type ControlPanel = "graph" | "input" | "response"
 type InspectorSelection =
   | { kind: "node"; id: string }
@@ -163,22 +160,36 @@ export function GraphPage({
   const [requestFiles, setRequestFiles] = useState<File[]>([])
   const [policyResult, setPolicyResult] = useState<{
     packagePath: string
+    sourceId?: string
     policy: PolicyDocument | null
     error: string | null
   }>({ packagePath: "", policy: null, error: null })
+  const policySourceId =
+    selection?.kind === "node"
+      ? graph?.nodes[selection.id]?.policy_highlights?.[0]?.source_id
+      : undefined
   const [recordModelCalls, setRecordModelCalls] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [visiblePanels, setVisiblePanels] = useState<
     Record<ControlPanel, boolean>
-  >({ graph: true, input: true, response: true })
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("graph")
-  const [inspectorWidth, setInspectorWidth] = useState(DEFAULT_INSPECTOR_WIDTH)
+  >({ graph: false, input: false, response: false })
+  const [inspectorWidth, setInspectorWidth] = useState(50)
+  const [demoUpload, setDemoUpload] = useState<"idle" | "uploading" | "ready">(
+    "idle"
+  )
   const requestFileInputRef = useRef<HTMLInputElement>(null)
+  const workspaceRef = useRef<HTMLElement>(null)
   const inspectorResizeRef = useRef<{
     pointerId: number
     startX: number
     startWidth: number
   } | null>(null)
+
+  useEffect(() => {
+    if (demoUpload !== "uploading") return
+    const timer = window.setTimeout(() => setDemoUpload("ready"), 1800)
+    return () => window.clearTimeout(timer)
+  }, [demoUpload])
 
   useEffect(() => {
     if (!packagePath) return
@@ -201,19 +212,30 @@ export function GraphPage({
     if (!packagePath) return
     let active = true
     api
-      .policy(packagePath)
+      .policy(packagePath, policySourceId)
       .then((policy) => {
-        if (active) setPolicyResult({ packagePath, policy, error: null })
+        if (active)
+          setPolicyResult({
+            packagePath,
+            sourceId: policySourceId,
+            policy,
+            error: null,
+          })
       })
       .catch((error: Error) => {
         if (active) {
-          setPolicyResult({ packagePath, policy: null, error: error.message })
+          setPolicyResult({
+            packagePath,
+            sourceId: policySourceId,
+            policy: null,
+            error: error.message,
+          })
         }
       })
     return () => {
       active = false
     }
-  }, [packagePath])
+  }, [packagePath, policySourceId])
 
   useEffect(() => {
     if (
@@ -244,20 +266,7 @@ export function GraphPage({
         .at(-1) ?? null,
     [execution.history, selectedNodeId]
   )
-  const selectedOverlay = graph?.overlay ?? null
-  const selectedOverlayNode =
-    selectedNodeId && selectedOverlay
-      ? (selectedOverlay.nodes[selectedNodeId] ?? null)
-      : null
-  const selectedStatus =
-    execution.current_node_id === selectedNodeId
-      ? "running"
-      : (selectedHistory?.status ?? "pending")
   const responseEntry = selectedHistory ?? execution.history.at(-1) ?? null
-  const selectedNodeUsage =
-    execution.current_node_id === selectedNodeId
-      ? execution.current_usage
-      : (selectedHistory?.usage ?? null)
   const selectedTerminal = (() => {
     if (!selectedTerminalId || !graph) return null
     const [, sourceId, ...outcomeParts] = selectedTerminalId.split(":")
@@ -396,11 +405,10 @@ export function GraphPage({
   }
 
   function clampInspectorWidth(width: number) {
-    const viewportMaximum = Math.max(
-      MIN_INSPECTOR_WIDTH,
-      Math.min(MAX_INSPECTOR_WIDTH, window.innerWidth - 48)
-    )
-    return Math.min(viewportMaximum, Math.max(MIN_INSPECTOR_WIDTH, width))
+    const workspaceWidth =
+      workspaceRef.current?.clientWidth ?? window.innerWidth
+    const minimum = Math.min(50, (MIN_CANVAS_WIDTH / workspaceWidth) * 100)
+    return Math.min(100 - minimum, Math.max(minimum, width))
   }
 
   function startInspectorResize(event: ReactPointerEvent<HTMLDivElement>) {
@@ -418,7 +426,12 @@ export function GraphPage({
     if (!resize || resize.pointerId !== event.pointerId) return
     event.preventDefault()
     setInspectorWidth(
-      clampInspectorWidth(resize.startWidth + resize.startX - event.clientX)
+      clampInspectorWidth(
+        resize.startWidth +
+          ((resize.startX - event.clientX) /
+            (workspaceRef.current?.clientWidth ?? window.innerWidth)) *
+            100
+      )
     )
   }
 
@@ -435,12 +448,12 @@ export function GraphPage({
   ) {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
     event.preventDefault()
-    const change = event.key === "ArrowLeft" ? 24 : -24
+    const change = event.key === "ArrowLeft" ? 2 : -2
     setInspectorWidth((width) => clampInspectorWidth(width + change))
   }
 
   const inspectorStyle = {
-    "--graph-inspector-width": `${inspectorWidth}px`,
+    "--graph-inspector-width": `${inspectorWidth}%`,
   } as CSSProperties
   const inspectorResizeHandle = (
     <div
@@ -448,9 +461,10 @@ export function GraphPage({
       role="separator"
       aria-label="Resize details panel"
       aria-orientation="vertical"
-      aria-valuemin={MIN_INSPECTOR_WIDTH}
-      aria-valuemax={MAX_INSPECTOR_WIDTH}
+      aria-valuemin={0}
+      aria-valuemax={100}
       aria-valuenow={inspectorWidth}
+      aria-valuetext={`${Math.round(inspectorWidth)}% of workspace`}
       tabIndex={0}
       onPointerDown={startInspectorResize}
       onPointerMove={resizeInspector}
@@ -461,422 +475,471 @@ export function GraphPage({
   )
 
   return (
-    <main className="graph-workspace">
-      {graph ? (
-        <GraphCanvas
-          graph={graph}
-          execution={execution}
-          selectedNodeId={selectedNodeId ?? selectedTerminalId}
-          onSelectNode={(id) =>
-            setSelection({
-              kind: id.startsWith("terminal:") ? "terminal" : "node",
-              id,
-            })
-          }
-        />
-      ) : (
-        <div className="flex h-full items-center justify-center text-muted-foreground">
-          <NetworkIcon />
-          <span className="ml-2 text-sm">Select a graph package</span>
-        </div>
-      )}
+    <main ref={workspaceRef} className="graph-workspace">
+      <div className="graph-stage">
+        {graph ? (
+          <GraphCanvas
+            graph={graph}
+            execution={execution}
+            selectedNodeId={selectedNodeId ?? selectedTerminalId}
+            onSelectNode={(id) => {
+              setSelection({
+                kind: id.startsWith("terminal:") ? "terminal" : "node",
+                id,
+              })
+            }}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-muted-foreground">
+            <NetworkIcon />
+            <span className="ml-2 text-sm">Select a graph package</span>
+          </div>
+        )}
 
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="outline"
-              size="icon-sm"
-              className="absolute top-4 left-4 z-20 bg-background/90 shadow-sm"
-              aria-label="Panel menu"
-              title="Panel menu"
-            />
-          }
-        >
-          <MenuIcon />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-44">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Panels</DropdownMenuLabel>
-            {(
-              [
-                ["graph", "Graph"],
-                ["input", "Input"],
-                ["response", "Live response"],
-              ] as const
-            ).map(([panel, label]) => (
-              <DropdownMenuCheckboxItem
-                key={panel}
-                checked={visiblePanels[panel]}
-                onCheckedChange={(checked) =>
-                  setVisiblePanels((current) => ({
-                    ...current,
-                    [panel]: checked,
-                  }))
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="outline"
+                size="icon-sm"
+                className="absolute top-4 left-4 z-20 bg-background/90 shadow-sm"
+                aria-label="Panel menu"
+                title="Panel menu"
+              />
+            }
+          >
+            <MenuIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-44">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Panels</DropdownMenuLabel>
+              {(
+                [
+                  ["graph", "Graph"],
+                  ["input", "Input"],
+                  ["response", "Live response"],
+                ] as const
+              ).map(([panel, label]) => (
+                <DropdownMenuCheckboxItem
+                  key={panel}
+                  checked={visiblePanels[panel]}
+                  onCheckedChange={(checked) =>
+                    setVisiblePanels((current) => ({
+                      ...current,
+                      [panel]: checked,
+                    }))
+                  }
+                >
+                  {label}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                disabled={!hasVisiblePanels}
+                onClick={() =>
+                  setVisiblePanels({
+                    graph: false,
+                    input: false,
+                    response: false,
+                  })
                 }
               >
-                {label}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem
-              disabled={!hasVisiblePanels}
-              onClick={() =>
-                setVisiblePanels({
-                  graph: false,
-                  input: false,
-                  response: false,
-                })
-              }
-            >
-              <EyeOffIcon />
-              Hide all
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+                <EyeOffIcon />
+                Hide all
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
-      {hasVisiblePanels && (
-        <div id="graph-controls" className="graph-controls">
-          {visiblePanels.graph && (
-            <Card size="sm" className="glass-card graph-picker-card">
-              <CardHeader>
-                <CardTitle>Graph</CardTitle>
-                <CardAction>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() =>
-                      setVisiblePanels((current) => ({
-                        ...current,
-                        graph: false,
-                      }))
-                    }
-                    aria-label="Dismiss Graph panel"
-                  >
-                    <XIcon data-icon="inline-start" />
-                  </Button>
-                </CardAction>
-              </CardHeader>
-              <CardContent className="min-h-0 px-0">
-                {bootstrap.packages.length ? (
-                  <div className="graph-picker-scroll">
-                    <ul
-                      className="graph-picker-list"
-                      aria-label="Available graphs"
+        {hasVisiblePanels && (
+          <div id="graph-controls" className="graph-controls">
+            {visiblePanels.graph && (
+              <Card size="sm" className="glass-card graph-picker-card">
+                <CardHeader>
+                  <CardTitle>Graph</CardTitle>
+                  <CardAction>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() =>
+                        setVisiblePanels((current) => ({
+                          ...current,
+                          graph: false,
+                        }))
+                      }
+                      aria-label="Dismiss Graph panel"
                     >
-                      {bootstrap.packages.map((item) => {
-                        const isActive = item.path === packagePath
-                        return (
-                          <li key={item.path}>
+                      <XIcon data-icon="inline-start" />
+                    </Button>
+                  </CardAction>
+                </CardHeader>
+                <CardContent className="min-h-0 px-0">
+                  {bootstrap.packages.length ? (
+                    <div className="graph-picker-scroll">
+                      <ul
+                        className="graph-picker-list"
+                        aria-label="Available graphs"
+                      >
+                        {bootstrap.packages.map((item) => {
+                          const isActive = item.path === packagePath
+                          return (
+                            <li key={item.path}>
+                              <button
+                                type="button"
+                                aria-pressed={isActive}
+                                className={cn(
+                                  "graph-picker-option",
+                                  isActive && "is-active"
+                                )}
+                                title={item.path}
+                                onClick={() => onPackageChange(item.path)}
+                              >
+                                <FileJsonIcon aria-hidden="true" />
+                                <span className="graph-picker-label">
+                                  {item.graph_id}
+                                </span>
+                                <span className="graph-picker-version">
+                                  {item.version}
+                                </span>
+                                {isActive && <CheckIcon aria-hidden="true" />}
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  ) : (
+                    <p className="graph-picker-empty">
+                      No graph packages found.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {visiblePanels.input && (
+              <Card size="sm" className="glass-card run-request-card">
+                <CardHeader>
+                  <CardTitle>Input</CardTitle>
+                  <CardAction>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() =>
+                        setVisiblePanels((current) => ({
+                          ...current,
+                          input: false,
+                        }))
+                      }
+                      aria-label="Dismiss Input panel"
+                    >
+                      <XIcon data-icon="inline-start" />
+                    </Button>
+                  </CardAction>
+                </CardHeader>
+                <CardContent>
+                  <div className="request-composer">
+                    <FieldLabel htmlFor="user-request" className="sr-only">
+                      {execution.execution_id &&
+                      ["needs_review", "blocked"].includes(execution.status)
+                        ? "Human response"
+                        : "Request text"}
+                    </FieldLabel>
+                    <Textarea
+                      id="user-request"
+                      rows={5}
+                      value={request}
+                      onChange={(event) => setRequest(event.target.value)}
+                      placeholder="Describe what this execution should evaluate."
+                      className="request-composer-input"
+                    />
+                    {requestFiles.length > 0 && (
+                      <ul
+                        className="request-attachments"
+                        aria-label="Attached documents"
+                      >
+                        {requestFiles.map((file) => (
+                          <li
+                            key={`${file.name}-${file.size}-${file.lastModified}`}
+                            className="request-attachment"
+                            title={`${file.name}\n${file.type || "Unknown file type"} · ${file.size.toLocaleString()} bytes`}
+                          >
+                            <FileIcon aria-hidden="true" />
+                            <span>{file.name}</span>
                             <button
                               type="button"
-                              aria-pressed={isActive}
-                              className={cn(
-                                "graph-picker-option",
-                                isActive && "is-active"
-                              )}
-                              title={item.path}
-                              onClick={() => onPackageChange(item.path)}
+                              aria-label={`Remove ${file.name}`}
+                              onClick={() =>
+                                setRequestFiles((current) =>
+                                  current.filter((item) => item !== file)
+                                )
+                              }
                             >
-                              <FileJsonIcon aria-hidden="true" />
-                              <span className="graph-picker-label">
-                                {item.graph_id}
-                              </span>
-                              <span className="graph-picker-version">
-                                {item.version}
-                              </span>
-                              {isActive && <CheckIcon aria-hidden="true" />}
+                              <XIcon aria-hidden="true" />
                             </button>
                           </li>
-                        )
-                      })}
-                    </ul>
-                  </div>
-                ) : (
-                  <p className="graph-picker-empty">
-                    No graph packages found.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
-          {visiblePanels.input && (
-            <Card size="sm" className="glass-card run-request-card">
-              <CardHeader>
-                <CardTitle>Input</CardTitle>
-                <CardAction>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() =>
-                      setVisiblePanels((current) => ({
-                        ...current,
-                        input: false,
-                      }))
-                    }
-                    aria-label="Dismiss Input panel"
-                  >
-                    <XIcon data-icon="inline-start" />
-                  </Button>
-                </CardAction>
-              </CardHeader>
-              <CardContent>
-                <div className="request-composer">
-                  <FieldLabel htmlFor="user-request" className="sr-only">
-                    {execution.execution_id &&
-                    ["needs_review", "blocked"].includes(execution.status)
-                      ? "Human response"
-                      : "Request text"}
-                  </FieldLabel>
-                  <Textarea
-                    id="user-request"
-                    rows={5}
-                    value={request}
-                    onChange={(event) => setRequest(event.target.value)}
-                    placeholder="Describe what this execution should evaluate."
-                    className="request-composer-input"
-                  />
-                  {requestFiles.length > 0 && (
-                    <ul
-                      className="request-attachments"
-                      aria-label="Attached documents"
-                    >
-                      {requestFiles.map((file) => (
-                        <li
-                          key={`${file.name}-${file.size}-${file.lastModified}`}
-                          className="request-attachment"
-                          title={`${file.name}\n${file.type || "Unknown file type"} · ${file.size.toLocaleString()} bytes`}
-                        >
-                          <FileIcon aria-hidden="true" />
-                          <span>{file.name}</span>
-                          <button
-                            type="button"
-                            aria-label={`Remove ${file.name}`}
-                            onClick={() =>
-                              setRequestFiles((current) =>
-                                current.filter((item) => item !== file)
-                              )
-                            }
-                          >
-                            <XIcon aria-hidden="true" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <FieldLabel htmlFor="request-files" className="sr-only">
-                    Request documents
-                  </FieldLabel>
-                  <Input
-                    ref={requestFileInputRef}
-                    id="request-files"
-                    type="file"
-                    multiple
-                    className="sr-only"
-                    onChange={selectRequestFiles}
-                  />
-                  <div className="request-composer-toolbar">
-                    <div className="request-composer-options">
-                      <TooltipProvider delay={350}>
-                        <Tooltip>
-                          <TooltipTrigger
+                        ))}
+                      </ul>
+                    )}
+                    <FieldLabel htmlFor="request-files" className="sr-only">
+                      Request documents
+                    </FieldLabel>
+                    <Input
+                      ref={requestFileInputRef}
+                      id="request-files"
+                      type="file"
+                      multiple
+                      className="sr-only"
+                      onChange={selectRequestFiles}
+                    />
+                    <div className="request-composer-toolbar">
+                      <div className="request-composer-options">
+                        <TooltipProvider delay={350}>
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  onClick={() =>
+                                    requestFileInputRef.current?.click()
+                                  }
+                                  aria-label="Add documents"
+                                />
+                              }
+                            >
+                              <PlusIcon />
+                            </TooltipTrigger>
+                            <TooltipContent
+                              side="top"
+                              align="start"
+                              className="max-w-56"
+                            >
+                              Add documents · Up to 10 files / 12 MB; not
+                              retained after the session
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
                             render={
                               <Button
                                 variant="ghost"
-                                size="icon-sm"
-                                onClick={() =>
-                                  requestFileInputRef.current?.click()
-                                }
-                                aria-label="Add documents"
+                                size="xs"
+                                aria-label="Model call recording"
                               />
                             }
                           >
-                            <PlusIcon />
-                          </TooltipTrigger>
-                          <TooltipContent
-                            side="top"
-                            align="start"
-                            className="max-w-56"
-                          >
-                            Add documents · Up to 10 files / 12 MB; not
-                            retained after the session
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
+                            {recordModelCalls ? "Record" : "Don't record"}
+                            <ChevronDownIcon data-icon="inline-end" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start" className="w-36">
+                            <DropdownMenuRadioGroup
+                              value={recordModelCalls ? "record" : "off"}
+                              onValueChange={(value) =>
+                                setRecordModelCalls(value === "record")
+                              }
+                            >
+                              <DropdownMenuRadioItem value="off">
+                                Don't record
+                              </DropdownMenuRadioItem>
+                              <DropdownMenuRadioItem value="record">
+                                Record
+                              </DropdownMenuRadioItem>
+                            </DropdownMenuRadioGroup>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                      <div className="request-composer-actions">
+                        {execution.execution_id &&
+                          ["needs_review", "blocked"].includes(
+                            execution.status
+                          ) && (
                             <Button
-                              variant="ghost"
                               size="xs"
-                              aria-label="Model call recording"
-                            />
-                          }
+                              onClick={sendInput}
+                              disabled={
+                                !hasRequestPayload || busy === "message"
+                              }
+                            >
+                              <SendIcon data-icon="inline-start" />
+                              Send
+                            </Button>
+                          )}
+                        <Button
+                          size="icon-sm"
+                          className="request-submit-button rounded-full"
+                          onClick={runLive}
+                          disabled={!hasRequestPayload || running}
+                          aria-label="Run live"
+                          title="Run live"
                         >
-                          {recordModelCalls ? "Record" : "Don't record"}
-                          <ChevronDownIcon data-icon="inline-end" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start" className="w-36">
-                          <DropdownMenuRadioGroup
-                            value={recordModelCalls ? "record" : "off"}
-                            onValueChange={(value) =>
-                              setRecordModelCalls(value === "record")
-                            }
-                          >
-                            <DropdownMenuRadioItem value="off">
-                              Don't record
-                            </DropdownMenuRadioItem>
-                            <DropdownMenuRadioItem value="record">
-                              Record
-                            </DropdownMenuRadioItem>
-                          </DropdownMenuRadioGroup>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                    <div className="request-composer-actions">
-                      {execution.execution_id &&
-                        ["needs_review", "blocked"].includes(
-                          execution.status
-                        ) && (
-                          <Button
-                            size="xs"
-                            onClick={sendInput}
-                            disabled={!hasRequestPayload || busy === "message"}
-                          >
-                            <SendIcon data-icon="inline-start" />
-                            Send
-                          </Button>
-                        )}
-                      <Button
-                        size="icon-sm"
-                        className="request-submit-button rounded-full"
-                        onClick={runLive}
-                        disabled={!hasRequestPayload || running}
-                        aria-label="Run live"
-                        title="Run live"
-                      >
-                        <ArrowUpIcon />
-                      </Button>
+                          <ArrowUpIcon />
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+                </CardContent>
+              </Card>
+            )}
 
-          {visiblePanels.response && (
-            <Card size="sm" className="graph-response glass-card">
-              <CardHeader className="pr-4 has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_auto]">
-                <CardTitle className="min-w-0">Live response</CardTitle>
-                {responseEntry && (
-                  <CardDescription className="min-w-0 break-all">
-                    {responseEntry.node_id} · attempt {responseEntry.attempt}
-                  </CardDescription>
-                )}
-                <CardAction className="flex items-center gap-1">
-                  {execution.status !== "idle" && (
-                    <Badge variant={statusVariant(execution.status)}>
-                      {execution.status}
-                    </Badge>
+            {visiblePanels.response && (
+              <Card size="sm" className="graph-response glass-card">
+                <CardHeader className="pr-4 has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_auto]">
+                  <CardTitle className="min-w-0">Live response</CardTitle>
+                  {responseEntry && (
+                    <CardDescription className="min-w-0 break-all">
+                      {responseEntry.node_id} · attempt {responseEntry.attempt}
+                    </CardDescription>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() =>
-                      setVisiblePanels((current) => ({
-                        ...current,
-                        response: false,
-                      }))
-                    }
-                    aria-label="Dismiss Live response panel"
-                  >
-                    <XIcon data-icon="inline-start" />
-                  </Button>
-                </CardAction>
-              </CardHeader>
-              <CardContent>
-                {visibleHookPhases.length > 0 && (
-                  <div
-                    className="mb-3 flex flex-col items-start gap-2 border-b pb-3"
-                    aria-label="Lifecycle hooks"
-                  >
-                    <span className="text-[9px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                      Hooks
-                    </span>
-                    <div className="flex w-full flex-wrap gap-1.5">
-                      {visibleHookPhases.map((phase) => {
-                        const status = hookStatus(phase)
-                        const entry = hookEntry(phase)
-                        const description =
-                          entry?.result?.summary ??
-                          entry?.errors?.[0]?.message ??
-                          status.replaceAll("_", " ")
-                        return (
-                          <button
-                            key={phase}
-                            type="button"
-                            className={cn(
-                              "grid min-w-28 cursor-pointer grid-cols-[auto_1fr] items-center gap-x-2 rounded-md border bg-background/60 px-2.5 py-2 text-left transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                              selectedHookId === phase &&
-                                "border-foreground/60 bg-accent/60"
-                            )}
-                            onClick={() =>
-                              setSelection({ kind: "hook", id: phase })
-                            }
-                            aria-pressed={selectedHookId === phase}
-                            aria-label={`${hookLabel(phase)} hook, ${description}`}
-                            title={description}
-                          >
-                            <i
+                  <CardAction className="flex items-center gap-1">
+                    {execution.status !== "idle" && (
+                      <Badge variant={statusVariant(execution.status)}>
+                        {execution.status}
+                      </Badge>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() =>
+                        setVisiblePanels((current) => ({
+                          ...current,
+                          response: false,
+                        }))
+                      }
+                      aria-label="Dismiss Live response panel"
+                    >
+                      <XIcon data-icon="inline-start" />
+                    </Button>
+                  </CardAction>
+                </CardHeader>
+                <CardContent>
+                  {visibleHookPhases.length > 0 && (
+                    <div
+                      className="mb-3 flex flex-col items-start gap-2 border-b pb-3"
+                      aria-label="Lifecycle hooks"
+                    >
+                      <span className="text-[9px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                        Hooks
+                      </span>
+                      <div className="flex w-full flex-wrap gap-1.5">
+                        {visibleHookPhases.map((phase) => {
+                          const status = hookStatus(phase)
+                          const entry = hookEntry(phase)
+                          const description =
+                            entry?.result?.summary ??
+                            entry?.errors?.[0]?.message ??
+                            status.replaceAll("_", " ")
+                          return (
+                            <button
+                              key={phase}
+                              type="button"
                               className={cn(
-                                "row-span-2 size-1.5 rounded-full bg-muted-foreground",
-                                status === "running" &&
-                                  "bg-primary motion-safe:animate-pulse",
-                                status === "completed" && "bg-chart-2",
-                                status === "failed" && "bg-destructive"
+                                "grid min-w-28 cursor-pointer grid-cols-[auto_1fr] items-center gap-x-2 rounded-md border bg-background/60 px-2.5 py-2 text-left transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                                selectedHookId === phase &&
+                                  "border-foreground/60 bg-accent/60"
                               )}
-                              aria-hidden="true"
-                            />
-                            <span className="text-[11px] leading-none font-semibold">
-                              {hookLabel(phase)}
-                            </span>
-                            <small className="mt-0.5 text-[9px] leading-none text-muted-foreground capitalize">
-                              {status.replaceAll("_", " ")}
-                            </small>
-                          </button>
-                        )
-                      })}
+                              onClick={() =>
+                                setSelection({ kind: "hook", id: phase })
+                              }
+                              aria-pressed={selectedHookId === phase}
+                              aria-label={`${hookLabel(phase)} hook, ${description}`}
+                              title={description}
+                            >
+                              <i
+                                className={cn(
+                                  "row-span-2 size-1.5 rounded-full bg-muted-foreground",
+                                  status === "running" &&
+                                    "bg-primary motion-safe:animate-pulse",
+                                  status === "completed" && "bg-chart-2",
+                                  status === "failed" && "bg-destructive"
+                                )}
+                                aria-hidden="true"
+                              />
+                              <span className="text-[11px] leading-none font-semibold">
+                                {hookLabel(phase)}
+                              </span>
+                              <small className="mt-0.5 text-[9px] leading-none text-muted-foreground capitalize">
+                                {status.replaceAll("_", " ")}
+                              </small>
+                            </button>
+                          )
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
-                {responseEntry || execution.error ? (
-                  <JsonValue
-                    value={
-                      responseEntry?.result ??
-                      responseEntry?.errors?.[0]?.message ??
-                      execution.error
-                    }
-                  />
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    Node responses will appear here during execution.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          )}
+                  )}
+                  {responseEntry || execution.error ? (
+                    <JsonValue
+                      value={
+                        responseEntry?.result ??
+                        responseEntry?.errors?.[0]?.message ??
+                        execution.error
+                      }
+                    />
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Node responses will appear here during execution.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        )}
+
+        <div className="graph-status-panel">
+          <p className="graph-package-name">{policyTitle}</p>
+          <div className="graph-legend" aria-hidden="true">
+            {["pending", "running", "completed", "needs review"].map(
+              (status) => (
+                <span key={status}>
+                  <i className={`legend-dot is-${status.replace(" ", "_")}`} />
+                  {status}
+                </span>
+              )
+            )}
+          </div>
         </div>
-      )}
+
+        <div
+          className={cn(
+            "provider-run-status",
+            providerConnected ? "is-connected" : "is-disconnected",
+            execution.usage && "has-session-usage"
+          )}
+          role="status"
+          aria-live="polite"
+          title={providerStatusText}
+        >
+          <i aria-hidden="true" />
+          <span>{providerStatusText}</span>
+        </div>
+
+        {execution.usage && (
+          <section className="graph-session-usage" aria-label="Session usage">
+            <p>Session usage</p>
+            <dl>
+              {usageMetrics(
+                execution.usage,
+                elapsedMs(execution.started_at, execution.completed_at)
+              ).map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+      </div>
 
       {(selectedTerminal || selectedNode || selectedHookId) && (
         <div className="graph-inspector" style={inspectorStyle}>
           {inspectorResizeHandle}
           {selectedTerminal && selectedTerminalId && (
-            <Card size="sm" className="graph-inspector-card glass-card">
+            <Card size="sm" className="graph-inspector-card">
               <CardHeader className="border-b">
                 <CardTitle>Terminal outcome</CardTitle>
                 <CardDescription className="font-mono text-[11px]">
@@ -946,148 +1009,124 @@ export function GraphPage({
           )}
 
           {selectedNode && selectedNodeId && (
-            <Card size="sm" className="graph-inspector-card glass-card">
-              <CardHeader className="border-b">
-                <CardTitle>{selectedNode.title}</CardTitle>
-                <CardDescription className="font-mono text-[11px]">
-                  {selectedNodeId}
-                </CardDescription>
-                <CardAction className="flex items-center gap-2">
-                  <Badge variant={statusVariant(selectedStatus)}>
-                    {selectedStatus}
-                  </Badge>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => setSelection(null)}
-                    aria-label="Close node details"
-                  >
-                    <XIcon data-icon="inline-start" />
-                  </Button>
-                </CardAction>
-              </CardHeader>
-              <CardContent className="min-h-0 flex-1 p-0">
-                <Tabs
-                  value={inspectorTab}
-                  onValueChange={(value) =>
-                    setInspectorTab(value as InspectorTab)
-                  }
-                  className="h-full min-h-0 gap-0"
+            <div className="graph-node-inspector">
+              <section
+                className="graph-policy-pane"
+                aria-label="Original policy"
+              >
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="graph-policy-close"
+                  onClick={() => setSelection(null)}
+                  aria-label="Close node details"
                 >
-                  <TabsList
-                    variant="line"
-                    className="h-10 w-full shrink-0 rounded-none border-b px-4"
-                  >
-                    <TabsTrigger value="graph">Graph</TabsTrigger>
-                    <TabsTrigger value="overlay">Overlay</TabsTrigger>
-                    <TabsTrigger value="policy">Policy</TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="graph" className="min-h-0">
-                    <ScrollArea className="h-full">
-                      <div className="flex flex-col gap-5 p-4">
-                        {selectedHistory?.agent_record?.model && (
-                          <Badge className="self-start" variant="outline">
-                            {selectedHistory.agent_record.model}
-                          </Badge>
+                  <XIcon data-icon="inline-start" />
+                </Button>
+                {policyResult.packagePath !== packagePath ||
+                policyResult.sourceId !== policySourceId ? (
+                  <div className="graph-policy-status">
+                    <LoaderCircleIcon className="animate-spin" />
+                    <p>Loading policy</p>
+                  </div>
+                ) : policyResult.error ? (
+                  <div className="graph-policy-status">
+                    <p className="font-medium text-foreground">
+                      Policy unavailable
+                    </p>
+                    <p>{policyResult.error}</p>
+                  </div>
+                ) : policyResult.policy ? (
+                  <PolicyPreview
+                    policy={policyResult.policy}
+                    highlights={selectedNode.policy_highlights ?? []}
+                    compact
+                  />
+                ) : null}
+              </section>
+              <section className="paystub-demo-panel" aria-label="Paystub demo">
+                <header className="paystub-demo-heading">
+                  <h2>Paystub demo</h2>
+                  <Badge variant="outline">
+                    {demoUpload === "uploading"
+                      ? "Uploading…"
+                      : demoUpload === "ready"
+                        ? "Ready"
+                        : "Ready for upload"}
+                  </Badge>
+                </header>
+                <div
+                  className="paystub-demo-messages"
+                  role="log"
+                  aria-live="polite"
+                >
+                  {demoUpload === "idle" ? (
+                    <p className="paystub-demo-message">
+                      Upload a paystub to begin the demo.
+                    </p>
+                  ) : (
+                    <>
+                      <div
+                        className={cn(
+                          "paystub-demo-attachment",
+                          demoUpload === "uploading" && "is-uploading"
                         )}
-                        <Detail title="Prompt" value={selectedNode.prompt} />
-                        <Detail
-                          title="Required output"
-                          value={selectedNode.result_requirement}
-                        />
-                        <ToolTags
-                          toolCallCounts={
-                            selectedNodeUsage?.tool_call_counts ?? {}
-                          }
-                        />
-                        <SkillTags skills={selectedNode.skills} />
-                        {selectedNodeUsage && (
-                          <UsageMetrics
-                            title={
-                              execution.current_node_id === selectedNodeId
-                                ? "Current node usage"
-                                : "Node usage"
-                            }
-                            usage={selectedNodeUsage}
-                            wallLatencyMs={
-                              execution.current_node_id === selectedNodeId
-                                ? null
-                                : elapsedMs(
-                                    selectedHistory?.started_at,
-                                    selectedHistory?.completed_at
-                                  )
-                            }
-                          />
+                      >
+                        <FileIcon aria-hidden="true" />
+                        <span>Demo paystub.pdf</span>
+                        {demoUpload === "ready" && (
+                          <CheckIcon aria-hidden="true" />
                         )}
-                        <Disclosure
-                          title="Control"
-                          value={selectedNode.control}
-                        />
-                        <Disclosure
-                          title="References"
-                          value={{
-                            policy: selectedNode.policy_refs,
-                            knowledge: selectedNode.knowledge_refs,
-                          }}
-                        />
-                        <LatestResponse
-                          value={
-                            selectedHistory?.result ?? selectedHistory?.errors
-                          }
-                        />
                       </div>
-                    </ScrollArea>
-                  </TabsContent>
-                  <TabsContent value="overlay" className="min-h-0">
-                    <ScrollArea className="h-full">
-                      <div className="flex flex-col gap-5 p-4">
-                        {selectedOverlayNode?.guidance ? (
-                          <Detail
-                            title="Guidance"
-                            value={selectedOverlayNode.guidance}
-                          />
-                        ) : (
-                          <p className="text-sm text-muted-foreground">
-                            No node-specific overlay guidance.
-                          </p>
-                        )}
-                        <SkillTags skills={selectedOverlayNode?.skills ?? []} />
-                        <Disclosure
-                          title="References"
-                          value={{
-                            knowledge:
-                              selectedOverlayNode?.knowledge_refs ?? [],
-                          }}
+                      {demoUpload === "uploading" && (
+                        <div
+                          className="paystub-upload-progress"
+                          role="progressbar"
+                          aria-label="Demo paystub upload"
+                          aria-valuetext="Simulated upload in progress"
                         />
-                      </div>
-                    </ScrollArea>
-                  </TabsContent>
-                  <TabsContent value="policy" className="min-h-0">
-                    <ScrollArea className="h-full">
-                      {policyResult.packagePath !== packagePath ? (
-                        <div className="graph-policy-status">
-                          <LoaderCircleIcon className="animate-spin" />
-                          <p>Loading policy</p>
-                        </div>
-                      ) : policyResult.error ? (
-                        <div className="graph-policy-status">
-                          <p className="font-medium text-foreground">
-                            Policy unavailable
-                          </p>
-                          <p>{policyResult.error}</p>
-                        </div>
-                      ) : policyResult.policy ? (
-                        <PolicyPreview policy={policyResult.policy} compact />
-                      ) : null}
-                    </ScrollArea>
-                  </TabsContent>
-                </Tabs>
-              </CardContent>
-            </Card>
+                      )}
+                      <p className="paystub-demo-message">
+                        {demoUpload === "uploading"
+                          ? "Uploading paystub…"
+                          : "Paystub ready. Select a graph node to explore its policy."}
+                      </p>
+                    </>
+                  )}
+                </div>
+                <footer className="paystub-demo-actions">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      disabled={demoUpload === "uploading"}
+                      onClick={() => setDemoUpload("uploading")}
+                    >
+                      <UploadIcon data-icon="inline-start" />
+                      {demoUpload === "uploading"
+                        ? "Uploading…"
+                        : demoUpload === "ready"
+                          ? "Replay upload"
+                          : "Upload paystub"}
+                    </Button>
+                    {demoUpload !== "idle" && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => setDemoUpload("idle")}
+                        aria-label="Reset demo upload"
+                      >
+                        <XIcon data-icon="inline-start" />
+                      </Button>
+                    )}
+                  </div>
+                  <p>Simulated upload. No file required.</p>
+                </footer>
+              </section>
+            </div>
           )}
 
           {selectedHookId && (
-            <Card size="sm" className="graph-inspector-card glass-card">
+            <Card size="sm" className="graph-inspector-card">
               <CardHeader className="border-b">
                 <CardTitle>{hookLabel(selectedHookId)} hook</CardTitle>
                 <CardDescription className="font-mono text-[11px]">
@@ -1157,49 +1196,6 @@ export function GraphPage({
           )}
         </div>
       )}
-
-      <div className="graph-status-panel">
-        <p className="graph-package-name">{policyTitle}</p>
-        <div className="graph-legend" aria-hidden="true">
-          {["pending", "running", "completed", "needs review"].map((status) => (
-            <span key={status}>
-              <i className={`legend-dot is-${status.replace(" ", "_")}`} />
-              {status}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <div
-        className={cn(
-          "provider-run-status",
-          providerConnected ? "is-connected" : "is-disconnected",
-          execution.usage && "has-session-usage"
-        )}
-        role="status"
-        aria-live="polite"
-        title={providerStatusText}
-      >
-        <i aria-hidden="true" />
-        <span>{providerStatusText}</span>
-      </div>
-
-      {execution.usage && (
-        <section className="graph-session-usage" aria-label="Session usage">
-          <p>Session usage</p>
-          <dl>
-            {usageMetrics(
-              execution.usage,
-              elapsedMs(execution.started_at, execution.completed_at)
-            ).map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
     </main>
   )
 }
@@ -1211,78 +1207,6 @@ function Detail({ title, value }: { title: string; value: string }) {
         {title}
       </p>
       <p className="text-[13px] leading-relaxed">{value}</p>
-    </section>
-  )
-}
-
-function SkillTags({
-  skills,
-}: {
-  skills: Array<Record<string, unknown> | string>
-}) {
-  return (
-    <section>
-      <p className="mb-2 text-xs font-medium tracking-wider text-muted-foreground uppercase">
-        Skills
-      </p>
-      {skills.length ? (
-        <div className="flex flex-wrap gap-2">
-          {skills.map((skill, index) => {
-            const label =
-              typeof skill === "string"
-                ? skill
-                : typeof skill.ref === "string"
-                  ? skill.ref
-                  : JSON.stringify(skill)
-            return (
-              <Badge
-                key={`${label}-${index}`}
-                variant="secondary"
-                title={label}
-              >
-                {label}
-              </Badge>
-            )
-          })}
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          No skills bound in this layer.
-        </p>
-      )}
-    </section>
-  )
-}
-
-function ToolTags({
-  toolCallCounts,
-}: {
-  toolCallCounts: Record<string, number>
-}) {
-  const tools = Object.entries(toolCallCounts).sort(([left], [right]) =>
-    left.localeCompare(right)
-  )
-  return (
-    <section>
-      <p className="mb-2 text-xs font-medium tracking-wider text-muted-foreground uppercase">
-        Tools
-      </p>
-      {tools.length ? (
-        <div className="flex flex-wrap gap-2">
-          {tools.map(([name, count]) => (
-            <Badge key={name} variant="secondary" title={name}>
-              {name}
-              {count > 1 && (
-                <span className="text-muted-foreground">×{count}</span>
-              )}
-            </Badge>
-          ))}
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          No tool calls recorded for this node.
-        </p>
-      )}
     </section>
   )
 }
