@@ -2,6 +2,8 @@
 
 Recorded on 2026-10-26. This record retains the two complete Telecom ablation evaluations from this session. Earlier interrupted provider-debugging batches, single-case smoke tests, and offline unit tests are excluded. Failed agent trajectories remain in the denominator when the native evaluator produced a valid score.
 
+The broader [retained experiment table](experiments_2026-10-26.md) also includes the earlier benchmark suites.
+
 | Benchmark and selection | Arm | Provider and model | Cases × trials | Workers | Native successes | Native success rate | Execution statuses |
 |---|---|---|---|---|---|---|---|
 | τ²-bench Telecom, all 40 pinned test cases | `agentflow_full_policy` | Codex, `gpt-5.6-luna` | 40 × 1 | 5 | 39 / 40 | 97.50% | 35 completed; 4 needs_review; 1 blocked |
