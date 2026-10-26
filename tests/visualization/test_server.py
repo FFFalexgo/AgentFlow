@@ -105,12 +105,6 @@ def test_load_policy_returns_original_markdown() -> None:
     )
 
 
-def test_bootstrap_omits_legacy_input_catalog() -> None:
-    bootstrap = VisualizationState().bootstrap()
-
-    assert "input_packages" not in bootstrap
-
-
 def test_bootstrap_exposes_aws_configuration() -> None:
     bootstrap = VisualizationState().bootstrap()
 

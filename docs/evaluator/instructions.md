@@ -24,6 +24,8 @@ The CLI prints the output directory and uses Rich Live to maintain an in-memory 
 
 Use `--progress-interval SECONDS` to change the redirected-output summary interval from its default of 120 seconds. The interactive Rich display refreshes independently. This option belongs to the CLI and is not an `EvaluatorConfig` field, a run TOML setting, or a `--set` override. It does not change when the evaluator saves progress.
 
+Progress snapshots attempt atomic replacement up to five times, 50 ms apart, because Windows readers can briefly lock `progress.json`. Persistent write failures still propagate.
+
 ## Configuration files
 
 | File | Purpose |
@@ -51,14 +53,36 @@ The named class must already exist and inherit `Evaluator`. Reading or listing r
 |---|---|
 | `benchmark` | Registered name and automatic output-directory prefix |
 | `provider`, `provider_config`, `models`, `reasoning_effort` | Existing model service configuration; model IDs keyed by role |
-| `agents`, `conversation_mode` | Architectures and AgentFlow dialogue selection; baseline keeps its continuous conversation |
+| `agents`, `conversation_mode` | Select `baseline`, `agentflow`, `agentflow_full_policy`, or `agentflow_llm_routing`; AgentFlow dialogue selection; baseline and LLM routing keep continuous conversations |
 | `dataset_root`, `graph_root` | Source location and graph packages at `graph_root/<group>/package` |
 | `task_ids`, `task_indices`, `num_trials` | Ordered native selection and independent trials; the integration resolves source identities |
 | `workers`, `max_retries` | Global concurrency and fresh failure retries |
-| `max_steps`, `node_recursion_limit` | Baseline budget and LangGraph step limit per AgentFlow node attempt |
+| `max_steps`, `node_recursion_limit` | Baseline budget and LangGraph step limit per AgentFlow node attempt or LLM-routing step |
 | `output_dir` | Optional artifact directory; otherwise allocate a timestamped directory |
 
 Paths resolve from the working directory. The base class loads and validates graphs for AgentFlow. `node_recursion_limit` passes through AgentFlow to NodeExecutor and controls each node attempt's LangGraph steps, not total task steps or tool calls. Omit it to use the executor default (currently 80). Resolved settings and AgentFlow results record the effective value; baseline results record null for this field. Use `num_trials=1` with retries, or `max_retries=0` for independent trials.
+
+For the localization ablation, select `agents = ["baseline", "agentflow", "agentflow_full_policy"]`, or select `agentflow_full_policy` alone. Each source package must contain a nonempty UTF-8 `policy.md` with the complete policy corpus. The evaluator appends that text to every original node prompt and exposes the union of the package's overlay tool references at every node. Benchmark-supplied tools already reach every node. Guidance, topology, result schemas, hooks, memory, and execution budgets are preserved. This measures the combined effect of policy and tool scoping while retaining local guidance.
+
+`--dry-run` validates the derived graph and overlay without writing files or opening models. An actual run generates one package per group at `<output_dir>/agentflow_full_policy/<group>/package/`, including supporting files, before model preflight. All tasks and trials in that group reuse the generated package through the existing AgentFlow executor. The source package is never edited, and each new run uses its current policy and prompts. Existing result fields `agent` and `graph_package` identify the arm and its saved package. Use `num_trials = 3` and `max_retries = 0` for three independent trials; node-level attempt budgets remain those of the original graph.
+
+For model-controlled graph execution, select `agentflow_llm_routing`. The evaluator reads the original package without transforming it and creates one persistent DeepAgent per case/trial. Its system prompt contains every node ID, title, category, and original successor/branch guidance. Each step supplies only the current node's policy prompt and result requirement, plus new public conversation. All agent-side case tools and the union of overlay tools are available throughout; case-owned tools take precedence on name collisions. Customer-only tools stay with the simulator. Framework filesystem and delegation tools are unavailable.
+
+The evaluator-local response contains `status` (`waiting`, `advance`, `completed`, or `blocked`), `summary`, optional `assistant_message`, and optional `next_node_id`. Waiting delivers one customer exchange and repeats the current node; advancing accepts any existing node ID, including self, backward, or non-successor transitions. Unknown IDs and invalid responses fail without route correction. Execution begins at the first entry node and allows at most twice the graph's node count in iterations, including waiting. Each iteration uses `node_recursion_limit`; native customer limits and termination still apply. Exhausting either execution budget produces `max_steps`.
+
+This arm uses conversation/tool history instead of executor memory, hooks, output schemas, or per-node retries. It reads local policy prompts and routing guidance, not executor-specific overlay guidance. It currently supports text-based cases such as Telecom and Smart Dispute. Report it as model-controlled graph execution: persistent history and global tool availability change alongside routing ownership. Scoring and persistence are unchanged; the existing report diagnostics retain the selected steps, end node, and iteration limit, and history retains model/tool messages. Results identify the original `graph_package` and record `conversation_mode="full"` regardless of the AgentFlow setting.
+
+Select ablations through CLI overrides on the existing benchmark configurations; do not create separate ablation TOML files. These examples select the full-policy and LLM-routing arms, three independent trials, and Haiku 4.5 through OpenRouter. Telecom uses all 40 pinned test cases; Smart Dispute uses all 50 current cases. Sonnet 5 stays fixed as simulator and, where needed, judge. Dataset counts describe the current checkout; freeze the desired sources before paper runs.
+
+```powershell
+$env:PYTHONPATH = "src"
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau2.toml --set 'domains=["telecom"]' --set 'split="test"' --set 'agents=["agentflow_full_policy","agentflow_llm_routing"]' --set 'provider="openrouter"' --set 'models.agent="anthropic/claude-haiku-4.5"' --set 'models.simulator="anthropic/claude-sonnet-5"' --set 'models.judge="anthropic/claude-sonnet-5"' --set 'num_trials=3' --set 'max_retries=0' --set 'workers=4' --dry-run
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/smart_dispute.toml --set 'agents=["agentflow_full_policy","agentflow_llm_routing"]' --set 'provider="openrouter"' --set 'models.agent="anthropic/claude-haiku-4.5"' --set 'models.simulator="anthropic/claude-sonnet-5"' --set 'num_trials=3' --set 'max_retries=0' --set 'workers=4' --dry-run
+```
+
+Remove `--dry-run` to execute the selected experiment. Replace the agent override with `--set 'models.agent="openai/gpt-5.6-luna"'` for Luna. Each dataset/model combination gets a separate run directory. The two selected ablations produce 240 Telecom episodes or 300 Smart Dispute episodes per model. To select all four arms, replace the arms override with `--set 'agents=["baseline","agentflow","agentflow_full_policy","agentflow_llm_routing"]'`; that produces 480 Telecom or 600 Smart Dispute episodes per model.
+
+For a single-case Telecom routing smoke test, append `--set 'agents=["agentflow_llm_routing"]' --set 'task_indices=[17]' --set 'num_trials=1' --set 'workers=1'` to the Telecom command. Later overrides replace earlier ones; source index 17 belongs to the pinned test split.
 
 Example run configuration for the hypothetical registration above:
 

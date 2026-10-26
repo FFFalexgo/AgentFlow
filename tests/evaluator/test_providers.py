@@ -33,15 +33,11 @@ import evaluator
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.skip(
-    reason="codex/openrouter provider extras are intentionally not installed"
-)
 @pytest.mark.parametrize("provider", ["codex", "aws", "openrouter"])
 @pytest.mark.parametrize("failure", [None, "construction", "execution"])
 def test_private_model_scopes_and_cleanup(monkeypatch, tmp_path, provider, failure):
     import provider.aws_service as aws
     import provider.codex_provider as codex_provider
-    import langchain_aws
     import provider.openrouter_provider as openrouter_provider
 
     resources, models = [], []
@@ -78,7 +74,7 @@ def test_private_model_scopes_and_cleanup(monkeypatch, tmp_path, provider, failu
         def __exit__(self, *exc_info):
             self.close()
 
-    def openrouter_model(model_name, reasoning_effort):
+    def openrouter_model(model_name, reasoning_effort, *, provider=None):
         model = Model(model=model_name, reasoning_effort=reasoning_effort)
         model.client = model
         return model
@@ -86,7 +82,9 @@ def test_private_model_scopes_and_cleanup(monkeypatch, tmp_path, provider, failu
     monkeypatch.setattr(aws, "load_aws_settings", lambda: aws.AWSSettings(bedrock_runtime_region="us-east-1"))
     monkeypatch.setattr(aws, "create_bedrock_client", Client)
     monkeypatch.setattr(codex_provider, "CodexAppServerChatModel", Model)
-    monkeypatch.setattr(langchain_aws, "ChatBedrockConverse", Model)
+    monkeypatch.setattr(aws, "create_bedrock_model", lambda *, model_id, client, model_kwargs: Model(
+        model=model_id, client=client, bedrock_client=client,
+    ))
     monkeypatch.setattr(openrouter_provider, "create_openrouter_model", openrouter_model)
     service = ModelProvider(roles=("solver", "critic"), model_ids={"critic": "second"}, config_path=config)
     assert not resources and not models

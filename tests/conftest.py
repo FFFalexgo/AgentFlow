@@ -1,20 +1,26 @@
-"""Shared pytest fixtures for test isolation."""
+"""Shared pytest fixtures for isolation within tests/."""
 
+from importlib.util import find_spec
+
+import httpx
 import pytest
 
 
 @pytest.fixture(autouse=True)
-def _isolate_harness_profile_registry():
-    """Reset deepagents' process-global harness profile registry per test.
+def _block_live_provider_calls(monkeypatch):
+    """Require mocked HTTP transports and prevent Codex runtime startup."""
+    def forbidden(*args, **kwargs):
+        pytest.fail("Live provider calls are forbidden in tests; use a fake SDK or MockTransport.", pytrace=False)
 
-    `register_harness_profile` (called by builder.py/hook.py during real
-    node/hook construction) merges into a module-level dict in deepagents
-    that otherwise persists for the whole pytest process. Without this reset,
-    a test that registers tool exclusions for a provider/model key can leak
-    into unrelated later tests that happen to resolve to the same key (e.g.
-    tests/evaluator/test_baseline.py's ScriptedModel), causing order-dependent
-    failures.
-    """
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", forbidden)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", forbidden)
+    if find_spec("openai_codex") is not None:
+        monkeypatch.setattr("openai_codex.client.CodexClient.start", forbidden)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_harness_profile_registry():
+    """Keep harness profile registrations private to each test."""
     from deepagents.profiles.harness import harness_profiles
 
     snapshot = dict(harness_profiles._HARNESS_PROFILES)

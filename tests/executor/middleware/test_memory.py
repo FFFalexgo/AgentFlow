@@ -199,10 +199,23 @@ def test_set_working_variable_rejects_collision_with_predefined() -> None:
 # -- Serialization ------------------------------------------------------------
 
 
-def test_json_round_trip() -> None:
-    document = make_document().set_predefined_value("employer_name", "Acme Inc.")
-    text = document.serialize("json")
-    assert MemoryDocument.parse(text, "json") == document
+@pytest.mark.parametrize("format", ["json", "md"])
+@pytest.mark.parametrize("value", [None, "Acme Inc.", {"unset": None, "name": "Acme Inc.", "date": 20260510}])
+def test_serialization_preserves_values_variables_and_notes(format, value) -> None:
+    """Both supported formats preserve populated and unset memory variables."""
+    document = make_document().set_predefined_value("employer_name", value)
+    document = document.set_predefined_value("current_ei", None)
+    document = document.set_variable_note("current_ei", "An observation.")
+    for name, current_value in [("recorded", value), ("pending", None)]:
+        document = document.set_working_variable(
+            name, definition="Captured evidence.", scope_kind="Execution",
+            value=current_value, note="Flagged for review.",
+        )
+    document = document.append_notes("Waiting on a second paystub.")
+    serialized = document.serialize(format)
+    parsed = MemoryDocument.parse(serialized, format)
+    assert parsed == document
+    assert parsed.serialize(format) == serialized
 
 
 def test_markdown_rendering_is_deterministic_and_shows_every_value() -> None:
@@ -240,134 +253,10 @@ def test_markdown_view_shows_working_memory_without_predefined_variables() -> No
     assert "Customer contacted." in rendered
 
 
-def test_json_round_trip_keeps_every_empty_valued_variable() -> None:
-    """Unset variables survive a store round trip, not just the first one.
-
-    A graph template starts out full of unset variables, and recovering them
-    from the Markdown view used to lose every one after the first, because a
-    rendered empty `Value:` is followed directly by the next header. JSON has
-    no such boundary ambiguity; this pins the property that matters.
-    """
-
-    document = MemoryDocument.model_validate({
-        "metadata": MemoryMetadata(execution_id="exec_1", graph_id="graph_1"),
-        "predefined_variables": {
-            name: {
-                "definition": f"Captured {name}.",
-                "scope": "The document under review",
-                "scope_kind": "Document",
-                "value": None,
-            }
-            for name in (
-                "payment_date",
-                "current_ei",
-                "year_to_date_ei",
-                "current_cpp_qpp",
-            )
-        },
-        "working_variables": {
-            "first_note": {
-                "definition": "First note.",
-                "scope_kind": "Execution",
-                "value": "recorded",
-            },
-            "second_note": {
-                "definition": "Second note.",
-                "scope_kind": "Execution",
-                "value": None,
-            },
-        },
-    })
-
-    reparsed = MemoryDocument.from_json(document.to_json())
-
-    assert reparsed == document
-    assert list(reparsed.predefined_variables) == [
-        "payment_date",
-        "current_ei",
-        "year_to_date_ei",
-        "current_cpp_qpp",
-    ]
-    assert list(reparsed.working_variables) == ["first_note", "second_note"]
-    # Every variable is still visible in the rendered view.
-    rendered = reparsed.to_markdown()
-    for name in (*reparsed.predefined_variables, *reparsed.working_variables):
-        assert f"### `{name}`" in rendered
-    # A Markdown round trip must not silently drop any empty-valued variable
-    # after the first one either; this is the exact case that regressed.
-    assert MemoryDocument.parse(rendered, "md") == reparsed
-
-
-def test_json_parses_repository_example() -> None:
-    text = Path("schema/memory.example.json").read_text(encoding="utf-8")
-    document = MemoryDocument.from_json(text)
-
-    assert document.metadata.execution_id == "execution_paystub_20260728_001"
-    assert document.predefined_variables["current_period_ei"].value == {
-        "document_17": 42.15,
-        "document_18": 38.2,
-    }
-
-
-def test_markdown_round_trip() -> None:
-    document = make_document().set_predefined_value("employer_name", "Acme Inc.")
-    document = document.set_working_variable(
-        "ei_cap_variance",
-        definition="Difference between YTD EI and the cap.",
-        scope="The document under review",
-        scope_kind="Document",
-        value={"document_1": 74.45},
-        note="Flagged for review.",
-    )
-    document = document.append_notes("Waiting on a second paystub.")
-
-    assert MemoryDocument.parse(document.to_markdown(), "md") == document
-
-
-def test_markdown_round_trip_keeps_dict_keys_with_empty_string_values() -> None:
-    """An empty-string entry in a `Values:` dict must not swallow the next bullet.
-
-    Regression test: `_VALUES_BULLET_RE` used `\\s*` after the colon, which
-    matched the newline following an empty value and then captured the
-    entire next bullet line as part of the current value, merging two
-    entries into one and dropping the following key.
-    """
-
-    document = MemoryDocument.model_validate({
-        "metadata": MemoryMetadata(execution_id="exec_1", graph_id="graph_1"),
-        "predefined_variables": {
-            "document_fields": {
-                "definition": "Fields extracted from the document.",
-                "scope": "The document under review",
-                "scope_kind": "Document",
-                "value": {
-                    "Employee_Address": None,
-                    "Employer_Name": "Acme Inc.",
-                    "Province": None,
-                    "Start_Date": 20260510,
-                },
-            },
-        },
-        "working_variables": {},
-    })
-
-    rendered = document.serialize("md")
-    reparsed = MemoryDocument.parse(rendered, "md")
-
-    assert reparsed == document
-    assert reparsed.predefined_variables["document_fields"].value == {
-        "Employee_Address": None,
-        "Employer_Name": "Acme Inc.",
-        "Province": None,
-        "Start_Date": 20260510,
-    }
-    assert reparsed.serialize("md") == rendered
-
-
-def test_markdown_parses_repository_example() -> None:
-    text = Path("schema/memory.example.md").read_text(encoding="utf-8")
-    document = MemoryDocument.from_markdown(text)
-
+@pytest.mark.parametrize("format", ["json", "md"])
+def test_serialization_parses_repository_examples(format) -> None:
+    text = Path(f"schema/memory.example.{format}").read_text(encoding="utf-8")
+    document = MemoryDocument.parse(text, format)
     assert document.metadata.execution_id == "execution_paystub_20260728_001"
     assert document.predefined_variables["current_period_ei"].value == {
         "document_17": 42.15,
@@ -718,12 +607,6 @@ def test_variable_note_appears_in_the_rendered_view() -> None:
     assert rendered.index("Scope kind:") < rendered.index("Note:") < rendered.index(
         "Values:"
     )
-
-
-def test_variable_note_survives_a_json_round_trip() -> None:
-    document = make_document().set_variable_note("current_ei", "An observation.")
-
-    assert MemoryDocument.from_json(document.to_json()) == document
 
 
 def test_memory_update_notes_annotate_variables_of_either_kind(

@@ -70,13 +70,7 @@ def test_hook_memory_update_cannot_drop_predefined_variables(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A hook records values without replacing the whole document.
-
-    Regression test: HookResult.memory used to be a complete replacement, so a
-    hook that rendered only the variables it cared about silently deleted every
-    other predefined variable the graph had declared, leaving later nodes with
-    no slot to write to.
-    """
+    """A hook updates named values while preserving other declared variables."""
 
     workspace, _ = create_workspace(
         tmp_path,

@@ -1,4 +1,4 @@
-"""Offline regression checks for the restored OpenRouter provider."""
+"""Current OpenRouter configuration and usage behavior with fake clients."""
 
 from unittest.mock import MagicMock, patch
 
@@ -59,22 +59,20 @@ def test_tracks_task_scoped_usage_without_changing_model_output() -> None:
     assert metrics["execution_time_seconds"] >= 0
 
 
-def test_create_model_accepts_existing_legacy_key_name(monkeypatch) -> None:
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    monkeypatch.setenv("OPEN_ROUTER_APIKEY", "test-key")
-
-    model = create_openrouter_model("test/model", "high")
-
+@pytest.mark.parametrize("reasoning", [None, "medium"])
+@pytest.mark.parametrize("primary,alias,expected", [
+    ("primary-test-key", None, "primary-test-key"),
+    (None, "alias-test-key", "alias-test-key"),
+    ("primary-test-key", "alias-test-key", "primary-test-key"),
+])
+def test_model_configuration_resolves_credentials_and_reasoning(monkeypatch, reasoning, primary, alias, expected):
+    for name, value in [("OPENROUTER_API_KEY", primary), ("OPEN_ROUTER_APIKEY", alias)]:
+        if value is not None:
+            monkeypatch.setenv(name, value)
+    model = create_openrouter_model("test/model", reasoning)
     assert isinstance(model, BenchmarkChatOpenRouter)
     assert model.defer_agent_structured_output is True
-
-
-@pytest.mark.parametrize("reasoning", [None, "medium"])
-def test_primary_key_and_optional_reasoning(monkeypatch, reasoning):
-    monkeypatch.setenv("OPENROUTER_API_KEY", "primary-test-key")
-    monkeypatch.setenv("OPEN_ROUTER_APIKEY", "legacy-test-key")
-    model = create_openrouter_model("test/model", reasoning)
-    assert model.openrouter_api_key.get_secret_value() == "primary-test-key"
+    assert model.openrouter_api_key.get_secret_value() == expected
     assert model.model == "test/model"
     assert model.reasoning == (None if reasoning is None else {"effort": reasoning})
 

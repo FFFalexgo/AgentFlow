@@ -1,14 +1,14 @@
+"""Current Codex adapter behavior exercised with a fake SDK."""
+
 import json
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-pytest.skip(
-    "codex provider extra (openai-codex) is intentionally not installed",
-    allow_module_level=True,
-)
+pytest.importorskip("openai_codex")
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from openai_codex import ImageInput, TextInput
@@ -39,6 +39,7 @@ class FakeCodex:
     def __init__(self, config: Any) -> None:
         self.config = config
         self.closed = False
+        self.closed_event = Event()
         self.prompt = ""
         self.run_arguments: dict[str, Any] = {}
         self.thread_arguments: dict[str, Any] = {}
@@ -81,6 +82,7 @@ class FakeCodex:
 
     def close(self) -> None:
         self.closed = True
+        self.closed_event.set()
 
 
 @pytest.fixture(autouse=True)
@@ -256,3 +258,30 @@ def test_close_stops_reused_app_server() -> None:
     model.close()
     assert FakeCodex.instances[0].closed is True
     assert not directory.exists()
+
+
+@pytest.mark.parametrize("transport_error", [False, True])
+def test_request_deadline_closes_transport_and_next_call_uses_fresh_client(monkeypatch, transport_error):
+    """A stalled request cannot hold a worker forever or leave its closed client reusable."""
+    original_run = FakeThread.run
+
+    def stalled_run(self, prompt, **kwargs):
+        assert self.owner.closed_event.wait(timeout=2), "Deadline did not close the transport."
+        if transport_error:
+            raise RuntimeError("Transport closed.")
+        return self.owner.result
+
+    monkeypatch.setattr(model_module, "REQUEST_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(FakeThread, "run", stalled_run)
+    model = CodexAppServerChatModel()
+    try:
+        with pytest.raises(TimeoutError, match="Codex request exceeded"):
+            model.invoke("Test.")
+        assert FakeCodex.instances[0].closed
+        assert model._client is None
+        monkeypatch.setattr(FakeThread, "run", original_run)
+        monkeypatch.setattr(model_module, "REQUEST_TIMEOUT_SECONDS", 240)
+        assert model.invoke("Retry.").text == "Ready."
+        assert len(FakeCodex.instances) == 2
+    finally:
+        model.close()

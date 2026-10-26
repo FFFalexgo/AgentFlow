@@ -349,10 +349,10 @@ Run a focused area:
 ```powershell
 & .\.venv\Scripts\python.exe -m pytest tests\executor -q
 & .\.venv\Scripts\python.exe -m pytest tests\visualization -q
-& .\.venv\Scripts\python.exe -m pytest tests\codex -q
+& .\.venv\Scripts\python.exe -m pytest tests\provider -q
 ```
 
-Live-provider tests are intentionally opt-in because they require credentials, network access, and may incur cost.
+Codex and OpenRouter tests are offline. Fixtures in `tests/conftest.py` reject real HTTPX requests and Codex runtime startup for tests under `tests/`; use fake SDK clients or mock HTTP transports. The existing live AWS test remains opt-in.
 
 ## Further documentation
 

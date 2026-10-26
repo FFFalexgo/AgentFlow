@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import shutil
 import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -12,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 from threading import Lock
-from time import perf_counter
+from time import perf_counter, sleep
 from typing import Annotated, Any, ClassVar, Literal
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -20,12 +21,14 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from evaluator.agentflow import AgentFlow
 from evaluator.baseline import BaselineDeepAgent
+from evaluator.llm_routing import LLMRoutingAgent
 from evaluator.contracts import Benchmark
 from evaluator.providers import DEFAULT_MODEL_CONFIG, ModelProvider
 from evaluator.results import create_eval_run_dir, save_run_results, save_summary
 from executor.graph import PolicyGraph
 from executor.settings import DEFAULT_MEMORY_FORMAT, NODE_RECURSION_LIMIT
 from executor.types import MemoryFormat
+from executor.validation import canonical_graph_hash, validate_graph, validate_overlay
 
 BenchmarkFactory = Callable[[Mapping[str, BaseChatModel]], Benchmark]
 
@@ -33,6 +36,44 @@ _RUNTIME_EVENT_CONTEXT: ContextVar[str] = ContextVar(
     "evaluator_runtime_event_context",
     default="evaluator",
 )
+
+
+def _prepare_full_policy_package(source: PolicyGraph, destination: Path | None = None) -> None:
+    """Validate the ablation, optionally saving a fresh package for one run.
+
+    Append the package's policy.md without changing existing node instructions, and expose the union of overlay tools at every node. Benchmark-supplied tools already reach every node. Omitting destination performs validation without writes; supplying it copies supporting files and saves the derived graph and overlay without modifying the source.
+    """
+    policy_path = source.package_root / "policy.md"
+    try:
+        policy = policy_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise ValueError(f"Full-policy ablation requires readable UTF-8 policy.md: {policy_path}") from error
+    if not policy.strip():
+        raise ValueError(f"Full-policy ablation requires nonempty policy.md: {policy_path}")
+    graph = json.loads(source.graph_path.read_text(encoding="utf-8"))
+    for node in graph["nodes"].values():
+        node["prompt"] += "\n\nFull policy reference:\n\n" + policy
+    overlay = None
+    if source.overlay_path is not None:
+        overlay = json.loads(source.overlay_path.read_text(encoding="utf-8"))
+        tools = list(dict.fromkeys(
+            reference for node in overlay["nodes"].values() for reference in node.get("tools", [])
+        ))
+        if tools:
+            for node_id in graph["nodes"]:
+                overlay["nodes"].setdefault(node_id, {})["tools"] = tools
+        # Refresh the existing required overlay binding after changing prompts.
+        overlay["overlay_metadata"]["target_graph"]["graph_hash"] = canonical_graph_hash(graph)
+    validate_graph(graph)
+    if overlay is not None:
+        validate_overlay(overlay, graph)
+    if destination is not None:
+        if destination.resolve().is_relative_to(source.package_root):
+            raise ValueError("Generated packages must be outside the source package.")
+        shutil.copytree(source.package_root, destination, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        (destination / "graph.json").write_text(json.dumps(graph, indent=2) + "\n", encoding="utf-8")
+        if overlay is not None:
+            (destination / "overlay.json").write_text(json.dumps(overlay, indent=2) + "\n", encoding="utf-8")
 
 
 def current_runtime_event_context() -> str:
@@ -93,7 +134,7 @@ def _deduplicate_run_warnings() -> Iterator[None]:
 class EvaluatorConfig(BaseModel):
     """Shared settings; subclasses add native fields or narrow supported values.
 
-    Paths resolve from the working directory. Model IDs are keyed by the subclass's declared roles. max_steps controls the baseline; node_recursion_limit controls LangGraph steps per AgentFlow node attempt, using the executor default when omitted. Task indices refer to source rows, never positions after filtering.
+    Paths resolve from the working directory. Model IDs are keyed by the subclass's declared roles. max_steps controls the baseline; node_recursion_limit controls LangGraph steps per AgentFlow node attempt or LLM-routing step, using the executor default when omitted. Task indices refer to source rows, never positions after filtering.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
@@ -103,7 +144,7 @@ class EvaluatorConfig(BaseModel):
     provider_config: Path = DEFAULT_MODEL_CONFIG
     models: dict[str, str] = Field(default_factory=dict)
     reasoning_effort: str | None = None
-    agents: tuple[Literal["agentflow", "baseline"], ...] = ("agentflow",)
+    agents: tuple[Literal["agentflow", "agentflow_full_policy", "agentflow_llm_routing", "baseline"], ...] = ("agentflow",)
     dataset_root: Path | None = None
     graph_root: Path | None = None
     task_ids: tuple[str, ...] | None = None
@@ -121,7 +162,7 @@ class EvaluatorConfig(BaseModel):
     def validate_selection(self) -> "EvaluatorConfig":
         """Reject conflicting selections and retry/trial semantics before preparation."""
         if not self.agents or len(set(self.agents)) != len(self.agents):
-            raise ValueError("Select distinct agentflow/baseline architectures.")
+            raise ValueError("Select distinct agentflow/agentflow_full_policy/agentflow_llm_routing/baseline arms.")
         if self.task_ids is not None and self.task_indices is not None:
             raise ValueError("Use task_ids or task_indices, not both.")
         for values in (self.task_ids, self.task_indices):
@@ -159,6 +200,7 @@ class Evaluator:
         self.config = self.config_type.model_validate(config)
         self.groups: dict[str, EvaluationGroup] = {}
         self.graphs: dict[str, PolicyGraph] = {}
+        self._full_policy_graphs: dict[str, PolicyGraph] = {}
         self.settings: dict[str, Any] = {}
         self.provider: ModelProvider | None = None
         self.output_dir: Path | None = None
@@ -196,11 +238,14 @@ class Evaluator:
             if not group.task_ids or len(group.task_ids) != len(group.factories) or any(not callable(factory) for factory in group.factories):
                 raise ValueError("Each group requires one fresh benchmark factory per selected task.")
         node_limit = None
-        if "agentflow" in config.agents:
+        if any(agent != "baseline" for agent in config.agents):
             node_limit = NODE_RECURSION_LIMIT if config.node_recursion_limit is None else config.node_recursion_limit
             if config.graph_root is None:
                 raise ValueError("Supply graph_root for AgentFlow.")
             self.graphs = {name: PolicyGraph.load(config.graph_root / name / "package") for name in self.groups}
+            if "agentflow_full_policy" in config.agents:
+                for graph in self.graphs.values():
+                    _prepare_full_policy_package(graph)
         self.settings = {**config.model_dump(mode="json"), **self.provider.provenance,
                          "registered_benchmark": config.benchmark,
                          "evaluator": f"{type(self).__module__}:{type(self).__name__}",
@@ -213,7 +258,15 @@ class Evaluator:
         self.progress["updated_at"] = datetime.now(timezone.utc).isoformat()
         temporary = self.output_dir / "progress.tmp"
         temporary.write_text(json.dumps(self.progress, indent=2) + "\n", encoding="utf-8")
-        temporary.replace(self.output_dir / "progress.json")
+        for attempt in range(5):
+            try:
+                temporary.replace(self.output_dir / "progress.json")
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                # Windows readers can briefly prevent replacement of an open file.
+                sleep(0.05)
 
     def run(self) -> list[dict[str, Any]]:
         """Run the entire configured batch and return ordered results, retaining every attempt.
@@ -236,6 +289,11 @@ class Evaluator:
         with _deduplicate_run_warnings():
             try:
                 with _runtime_event_context("preflight"):
+                    if "agentflow_full_policy" in self.config.agents:
+                        for name, graph in self.graphs.items():
+                            package = output / "agentflow_full_policy" / name / "package"
+                            _prepare_full_policy_package(graph, package)
+                            self._full_policy_graphs[name] = PolicyGraph.load(package)
                     self.preflight()
             except Exception as error:
                 (output / "preflight_failure.json").write_text(json.dumps({"exception_type": type(error).__name__}), encoding="utf-8")
@@ -267,6 +325,11 @@ class Evaluator:
         job = self.progress["jobs"][position]
         agent_name, name, index = job["agent"], job["group"], job["job"]
         prompt = self.groups[name].baseline_prompt if agent_name == "baseline" else None
+        graph = None
+        if agent_name in {"agentflow", "agentflow_llm_routing"}:
+            graph = self.graphs[name]
+        elif agent_name == "agentflow_full_policy":
+            graph = self._full_policy_graphs[name]
         for attempt in range(1, self.config.max_retries + 2):
             folder = self.output_dir / agent_name / name / f"job_{index}" / f"attempt_{attempt}"
             store = folder / "workspaces"
@@ -286,16 +349,23 @@ class Evaluator:
                         benchmark = self.groups[name].factories[index](models)
                         if self.config.max_retries and len(list(benchmark.cases())) != 1:
                             raise ValueError("Retries require one case per benchmark factory.")
-                        agent = AgentFlow(
-                            self.graphs[name], model=models["agent"], model_id=self.provider.model_ids["agent"],
-                            hook_model=models.get("hook"),
-                            profile_key=self.provider.profile_key, workspace_store_root=store,
-                            conversation_mode=self.config.conversation_mode,
-                            node_recursion_limit=self.settings["node_recursion_limit"],
-                            memory_format=self.config.memory_format,
-                        ) if agent_name == "agentflow" else BaselineDeepAgent(
-                            models["agent"], system_prompt=prompt, max_steps=self.config.max_steps,
-                        )
+                        if agent_name == "agentflow_llm_routing":
+                            agent = LLMRoutingAgent(
+                                graph, model=models["agent"], node_recursion_limit=self.settings["node_recursion_limit"],
+                            )
+                        elif graph is not None:
+                            agent = AgentFlow(
+                                graph, model=models["agent"], model_id=self.provider.model_ids["agent"],
+                                hook_model=models.get("hook"),
+                                profile_key=self.provider.profile_key, workspace_store_root=store,
+                                conversation_mode=self.config.conversation_mode,
+                                node_recursion_limit=self.settings["node_recursion_limit"],
+                                memory_format=self.config.memory_format,
+                            )
+                        else:
+                            agent = BaselineDeepAgent(
+                                models["agent"], system_prompt=prompt, max_steps=self.config.max_steps,
+                            )
                         run_result = asyncio.run(benchmark.evaluate(agent))
                     failed = any(report.status != "completed" or result.diagnostics.get("exception_type")
                                  or any(key.endswith("_error") for key in result.diagnostics)
@@ -306,10 +376,10 @@ class Evaluator:
                        "agent": agent_name, "group": name, "workers": self.config.workers,
                        "attempt": attempt, "max_retries": self.config.max_retries, "duration_seconds": perf_counter() - started,
                        "max_steps": self.config.max_steps if agent_name == "baseline" else None,
-                       "node_recursion_limit": self.settings["node_recursion_limit"] if agent_name == "agentflow" else None,
+                       "node_recursion_limit": self.settings["node_recursion_limit"] if graph is not None else None,
                        "baseline_prompt": prompt if agent_name == "baseline" else None,
-                       "conversation_mode": self.config.conversation_mode if agent_name == "agentflow" else None,
-                       "graph_package": str(self.graphs[name].package_root) if agent_name == "agentflow" else None}
+                       "conversation_mode": "full" if agent_name == "agentflow_llm_routing" else self.config.conversation_mode if graph is not None else None,
+                       "graph_package": str(graph.package_root) if graph is not None else None}
             # Persistence failures propagate: retrying cannot repair unwritable artifacts.
             rows = save_run_results(run_result, folder, details) if run_result is not None else []
             if error:

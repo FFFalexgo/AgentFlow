@@ -21,6 +21,7 @@ from evaluator.contracts import (
 from evaluator.evaluate import evaluate
 from evaluator.evaluator import EvaluationGroup, Evaluator, EvaluatorConfig
 from evaluator.interaction import ModelConversation
+from evaluator.llm_routing import LLMRoutingAgent
 from evaluator.providers import ModelProvider
 from evaluator.results import (
     create_eval_run_dir,
@@ -53,6 +54,7 @@ __all__ = [
     "Evaluator",
     "EvaluatorConfig",
     "EvaluationGroup",
+    "LLMRoutingAgent",
     "ModelProvider",
     "ModelConversation",
     "PolicyGraph",

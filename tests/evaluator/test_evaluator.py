@@ -93,6 +93,37 @@ def test_evaluator_provider_config_requires_a_path():
         runtime.EvaluatorConfig.model_validate({"provider_config": {"openrouter": {}}})
 
 
+@pytest.mark.parametrize("permanent", [False, True])
+def test_progress_publish_handles_temporary_file_lock(monkeypatch, tmp_path, permanent):
+    batch = Evaluator({})
+    batch.output_dir = tmp_path
+    batch.progress = {"phase": "running"}
+    destination = tmp_path / "progress.json"
+    destination.write_text('{"phase": "pending"}', encoding="utf-8")
+    replace = Path.replace
+    attempts = 0
+
+    def locked_replace(path, target):
+        nonlocal attempts
+        attempts += 1
+        if permanent or attempts < 3:
+            assert json.loads(destination.read_text()) == {"phase": "pending"}
+            raise PermissionError("A reader has the progress file open.")
+        return replace(path, target)
+
+    monkeypatch.setattr(Path, "replace", locked_replace)
+    monkeypatch.setattr(runtime, "sleep", lambda seconds: None)
+    if permanent:
+        with pytest.raises(PermissionError, match="reader"):
+            batch.publish()
+        assert attempts == 5
+        assert json.loads(destination.read_text()) == {"phase": "pending"}
+    else:
+        batch.publish()
+        assert json.loads(destination.read_text()) == batch.progress
+        assert not (tmp_path / "progress.tmp").exists()
+
+
 @pytest.mark.parametrize("use_cli", [False, True])
 def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatch, tmp_path, capsys, use_cli):
     barrier = Barrier(2, timeout=10)

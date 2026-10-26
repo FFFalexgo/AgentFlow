@@ -25,6 +25,8 @@ from openai_codex import (
 )
 from pydantic import Field, PrivateAttr
 
+REQUEST_TIMEOUT_SECONDS = 240
+
 _BASE_INSTRUCTIONS = """You are a chat-model compatibility layer.
 Use only the supplied conversation and tool definitions.
 Do not inspect files, execute commands, browse, or call app-server tools.
@@ -121,24 +123,46 @@ class CodexAppServerChatModel(BaseChatModel):
             client = self._get_client()
             if self._directory is None:
                 self._directory = TemporaryDirectory(prefix="policy-codex-provider-")
-            thread = client.thread_start(
-                approval_mode=ApprovalMode.deny_all,
-                base_instructions=_BASE_INSTRUCTIONS,
-                config=thread_config,
-                cwd=str(Path(self._directory.name).resolve()),
-                ephemeral=True,
-                model=self.model_name,
-                sandbox=Sandbox.read_only,
-            )
-            turn_input: str | list[TextInput | ImageInput] = prompt
-            if images:
-                turn_input = [TextInput(prompt), *images]
-            result = thread.run(
-                turn_input,
-                approval_mode=ApprovalMode.deny_all,
-                output_schema=schema,
-                sandbox=Sandbox.read_only,
-            )
+            expired = threading.Event()
+
+            def expire_request() -> None:
+                expired.set()
+                # Close the SDK transport directly; model.close() takes this invocation's lock.
+                client.close()
+
+            deadline = threading.Timer(REQUEST_TIMEOUT_SECONDS, expire_request)
+            deadline.daemon = True
+            deadline.start()
+            try:
+                thread = client.thread_start(
+                    approval_mode=ApprovalMode.deny_all,
+                    base_instructions=_BASE_INSTRUCTIONS,
+                    config=thread_config,
+                    cwd=str(Path(self._directory.name).resolve()),
+                    ephemeral=True,
+                    model=self.model_name,
+                    sandbox=Sandbox.read_only,
+                )
+                turn_input: str | list[TextInput | ImageInput] = prompt
+                if images:
+                    turn_input = [TextInput(prompt), *images]
+                result = thread.run(
+                    turn_input,
+                    approval_mode=ApprovalMode.deny_all,
+                    output_schema=schema,
+                    sandbox=Sandbox.read_only,
+                )
+            except Exception as error:
+                if expired.is_set():
+                    raise TimeoutError(f"Codex request exceeded {REQUEST_TIMEOUT_SECONDS} seconds.") from error
+                raise
+            finally:
+                deadline.cancel()
+                deadline.join()
+                if expired.is_set():
+                    self._client = None
+            if expired.is_set():
+                raise TimeoutError(f"Codex request exceeded {REQUEST_TIMEOUT_SECONDS} seconds.")
 
         if result.final_response is None:
             raise CodexProviderError(
