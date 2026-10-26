@@ -4,10 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-pytest.skip(
-    "openrouter provider extra (langchain-openrouter) is intentionally not installed",
-    allow_module_level=True,
-)
+pytest.importorskip("langchain_openrouter")
 
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -21,7 +18,7 @@ from provider.openrouter_provider import (
 @pytest.fixture(autouse=True)
 def isolated_credentials_and_client(monkeypatch, tmp_path):
     """Prevent reading real credentials or creating network clients."""
-    monkeypatch.setattr("openrouter_provider.model.DEFAULT_ENV_FILE", tmp_path / ".env")
+    monkeypatch.setattr("provider.openrouter_provider.model.DEFAULT_ENV_FILE", tmp_path / ".env")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("OPEN_ROUTER_APIKEY", raising=False)
     monkeypatch.setattr(ChatOpenRouter, "_build_client", lambda self: MagicMock())
@@ -45,7 +42,9 @@ def test_tracks_task_scoped_usage_without_changing_model_output() -> None:
         ]
     )
 
-    with patch.object(ChatOpenRouter, "_generate", return_value=response):
+    with patch.object(BenchmarkChatOpenRouter, "_send_request", return_value={}), patch.object(
+        BenchmarkChatOpenRouter, "_create_chat_result", return_value=response,
+    ):
         with model.track_task("ACC1"):
             result = model._generate([HumanMessage(content="test")])
 
@@ -83,3 +82,20 @@ def test_primary_key_and_optional_reasoning(monkeypatch, reasoning):
 def test_missing_credentials_raise_configuration_error():
     with pytest.raises(OpenRouterConfigurationError):
         create_openrouter_model("test/model")
+
+
+@pytest.mark.parametrize("identity", ["google/gemma-4-26b-a4b-it", "other/model"])
+@pytest.mark.parametrize("routing", [
+    None,
+    {},
+    {"only": ["Cloudflare"], "allow_fallbacks": False},
+    {"order": ["Other"], "allow_fallbacks": True, "require_parameters": True},
+])
+def test_gemma_defaults_to_vertex_and_explicit_routing_overrides(monkeypatch, identity, routing):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    model = create_openrouter_model(identity, provider=routing)
+    expected = routing
+    if identity == "google/gemma-4-26b-a4b-it" and routing is None:
+        expected = {"only": ["google-vertex/global"], "allow_fallbacks": False}
+    assert model.openrouter_provider == expected
+    assert model._default_params.get("provider") == expected

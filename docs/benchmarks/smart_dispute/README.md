@@ -23,7 +23,7 @@ $env:PYTHONPATH = 'src'
 .\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/smart_dispute.toml --dry-run
 ```
 
-Remove --dry-run to execute. The configuration selects all 50 cases with five workers, one trial, two retries for execution or scoring failures, 80 steps per node, and full conversation. Models are OpenRouter openai/gpt-5.6-luna for the agent and anthropic/claude-sonnet-5 for the simulator, with high reasoning effort. Valid completed zero scores are not retried.
+Remove --dry-run to execute. The default configuration selects AgentFlow on all 50 cases with four workers, one trial, one eligible whole-case retry, full conversation, JSON memory, and at most 40 customer exchanges. AgentFlow uses the default 80-step limit per node attempt. The agent is OpenRouter google/gemma-4-26b-a4b-it pinned to Google Vertex with fallbacks disabled; the simulator is anthropic/claude-sonnet-5 on default routing. Both use high reasoning effort. OpenRouter applies a 240-second request deadline and two provider retries shared per AgentFlow node, or per request outside nodes, with a 60-second rate-limit backoff. Valid completed zero scores and failures marked retryable=false are not retried. To run the baseline, use `--set 'agents=["baseline"]'`; its configured `max_steps=200` applies to the whole DeepAgent invocation.
 
 Use task_indices for zero-based source positions or task_ids for exact source case IDs; omit both for all cases. For example, --set 'task_indices=[3, 1]' preserves that order. The common30 manifest is an overlapping subset, not a separate test split.
 
@@ -51,7 +51,7 @@ ToolSession records successful operations and business errors. The scorer calls 
 
 Offline tests cover package loading and memory persistence, private-data separation, input validation, state isolation, write-off boundaries, form prerequisites, dependency scoring, customer limits, and failure retries. Representative TSYS write-off, fraud claim, terminal policy-action, and NCCS-adjustment workflows collectively exercise all 19 business tools and the scorer; they do not measure model performance.
 
-The retained 2026-09-14 full run used the configuration above and finished in 1h 6m 10s, averaging 45.3 cases/hour. It made 45 retry attempts across 29 cases.
+The retained 2026-09-14 full run used its historical configuration recorded in the linked run settings and finished in 1h 6m 10s, averaging 45.3 cases/hour. It made 45 retry attempts across 29 cases.
 
 | Outcome | First attempt | After failure retries |
 |---|---:|---:|

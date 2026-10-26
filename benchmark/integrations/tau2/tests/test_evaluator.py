@@ -1,5 +1,6 @@
 """Tau2 selections, policy delivery, and role wiring with provider-free models."""
 
+import ast
 import json
 from contextlib import nullcontext
 from types import SimpleNamespace
@@ -7,9 +8,35 @@ from types import SimpleNamespace
 import pytest
 from langchain_core.messages import AIMessage
 
-from benchmark.integrations.tau2.evaluator import Tau2Evaluator, Tau2EvaluatorConfig
+from benchmark.integrations.tau2.evaluator import SOURCE_ROOT, Tau2Evaluator, Tau2EvaluatorConfig, load_baseline_prompt
+from benchmark.integrations.tau2.provider import Tau2Config
 from evaluator import AgentReport
 from evaluator import evaluator as runtime
+
+
+@pytest.mark.parametrize("domain", ["retail", "telecom"])
+def test_baseline_prompt_matches_native_tau2(domain):
+    source_path = SOURCE_ROOT / "tau2/agent/llm_agent.py"
+    if not source_path.is_file():
+        pytest.skip("Prompt parity requires the optional full upstream tau2 checkout.")
+    source = ast.parse(source_path.read_text(encoding="utf-8"))
+    native = {
+        node.targets[0].id: ast.literal_eval(node.value.func.value).strip()
+        for node in source.body
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id in {"AGENT_INSTRUCTION", "SYSTEM_PROMPT"}
+    }
+    config = Tau2Config(domain=domain)
+    folder = Tau2EvaluatorConfig().dataset_root / "domains" / domain
+    if domain == "retail":
+        policy = (folder / "policy.md").read_text(encoding="utf-8")
+    else:
+        main = (folder / "main_policy.md").read_text(encoding="utf-8")
+        support = (folder / "tech_support_manual.md").read_text(encoding="utf-8")
+        policy = f"<main_policy>\n{main}\n</main_policy>\n<tech_support_policy>\n{support}\n</tech_support_policy>"
+    assert load_baseline_prompt(config) == native["SYSTEM_PROMPT"].format(
+        agent_instruction=native["AGENT_INSTRUCTION"], domain_policy=policy,
+    )
 
 
 @pytest.fixture

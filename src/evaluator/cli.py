@@ -381,7 +381,7 @@ def run_with_progress(evaluator: Evaluator, *, progress_interval: float = 120) -
 def main(argv: Sequence[str] | None = None) -> int:
     """Load one class, validate its settings, and delegate the experiment lifecycle.
 
-    --set accepts TOML assignments, including dotted model keys. Assignments override the config file in order; changing task_ids/task_indices clears the other selection. Execution settings are validated by the registered Evaluator; console reporting options belong to this CLI.
+    --set accepts TOML assignments, including dotted model keys. Assignments override the config file in order; changing task_ids/task_indices clears the other selection. An openrouter table belongs to ModelProvider and makes this file the provider_config path. Routing must be edited in that file, not overridden with --set. Execution settings are validated by the registered Evaluator; console reporting options belong to this CLI.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path)
@@ -409,9 +409,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             if len(update) != 1:
                 raise ValueError("Each --set must supply one TOML setting.")
             for key, value in update.items():
+                if key == "openrouter":
+                    raise ValueError("Edit OpenRouter model routing in the provider configuration file, not with --set.")
                 if key in {"task_ids", "task_indices"}:
                     config.pop("task_indices" if key == "task_ids" else "task_ids", None)
                 config[key] = {**config.get(key, {}), **value} if isinstance(value, dict) else value
+        if "openrouter" in config:
+            provider_path = args.config.resolve()
+            configured_provider_path = config.get("provider_config", provider_path)
+            if not isinstance(configured_provider_path, (str, Path)):
+                raise ValueError("provider_config must be a file path.")
+            if Path(configured_provider_path).resolve() != provider_path:
+                raise ValueError("A benchmark file with OpenRouter model routing must also be its provider_config file.")
+            config.pop("openrouter")
+            config["provider_config"] = provider_path
         configured_registry = config.pop("registry", DEFAULT_REGISTRY)
         registry_path = Path(args.registry or configured_registry).resolve()
         registry = load_registry(registry_path)

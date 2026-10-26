@@ -6,11 +6,12 @@ Codex and OpenRouter model behavior stays in their provider packages. AWS settin
 import tomllib
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
-from pydantic import JsonValue
+from pydantic import JsonValue, TypeAdapter
 
 DEFAULT_MODEL_CONFIG = Path(__file__).resolve().parents[2] / "config/agents.toml"
 
@@ -44,11 +45,11 @@ class ModelProvider:
         """Resolve a provider and role models using existing project configuration.
 
         Args:
-            provider: "codex", "aws", "sagemaker", or "openrouter"; None uses the provider in config/agents.toml. "aws" is Bedrock; "sagemaker" invokes a deployed endpoint.
+            provider: "codex", "aws", "sagemaker", or "openrouter"; None uses the configured provider. "aws" is Bedrock; "sagemaker" invokes a deployed endpoint.
             roles: Distinct model roles needed by the caller; these names have no benchmark-specific behavior.
             model_ids: Optional per-role model overrides. Other roles use the configured executor model for this provider, which is the endpoint name for "sagemaker".
             reasoning_effort: Codex/OpenRouter reasoning override; otherwise use that provider's executor reasoning. Codex defaults to low; OpenRouter leaves reasoning unspecified when omitted.
-            config_path: Agent/model TOML configuration to read. Bedrock and SageMaker roles also apply its agents.executor.params inference settings, such as max_tokens. AWS connection settings use the existing aws package.
+            config_path: Agent/model TOML path. OpenRouter routing is selected by model ID from openrouter.<model>.provider. Bedrock and SageMaker roles also apply agents.executor.params inference settings. AWS connection settings use the existing aws package.
 
         Raises:
             ValueError: The provider, roles, or model IDs are invalid.
@@ -64,7 +65,11 @@ class ModelProvider:
         overrides = dict(model_ids or {})
         if overrides.keys() - set(roles):
             raise ValueError("Model overrides must refer to requested roles.")
-        executor = settings["agents"]["executor"]
+        agent_settings = settings.get("agents", {})
+        if isinstance(agent_settings, list):
+            # A benchmark file uses agents for architecture selection, not model defaults.
+            agent_settings = {}
+        executor = agent_settings.get("executor", {})
         default_model = executor.get("models", {}).get(self.provider)
         if default_model is None and self.provider == "sagemaker":
             # agents.toml identifies a SageMaker deployment with endpoint_name rather than a model ID.
@@ -73,6 +78,19 @@ class ModelProvider:
         if any(not isinstance(value, str) or not value.strip() for value in self.model_ids.values()):
             raise ValueError("Configure a nonempty model ID for every requested role.")
         self.model_ids = {role: value.strip() for role, value in self.model_ids.items()}
+        self.openrouter_provider: dict[str, dict[str, JsonValue]] = {}
+        if self.provider == "openrouter":
+            from provider.openrouter_provider.model import resolve_provider_routing
+
+            model_settings = TypeAdapter(dict[str, dict[str, dict[str, JsonValue]]]).validate_python(
+                settings.get("openrouter", {}),
+            )
+            for role, model_id in self.model_ids.items():
+                routing = resolve_provider_routing(
+                    model_id, model_settings.get(model_id, {}).get("provider"),
+                )
+                if routing is not None:
+                    self.openrouter_provider[role] = routing
         self.reasoning_effort = (
             reasoning_effort if reasoning_effort is not None
             else executor.get("reasoning", {}).get(
@@ -98,13 +116,26 @@ class ModelProvider:
             # params family is selected against that same identity, not agents.hook.model_id.
             agent_model_id = self.model_ids.get("agent", default_model)
             self.model_params = select_model_params(_agent_params(executor, "executor"), agent_model_id)
-            hook_params = select_model_params(_agent_params(settings["agents"].get("hook", {}), "hook"), agent_model_id)
+            hook_params = select_model_params(_agent_params(agent_settings.get("hook", {}), "hook"), agent_model_id)
             if hook_params:
                 self.hook_model_params = hook_params
 
     @property
     def provenance(self) -> dict[str, JsonValue]:
         """Return resolved provider/model settings suitable for saved results, excluding credentials."""
+        provider_limits: dict[str, JsonValue] = {}
+        if self.provider == "openrouter":
+            from provider.openrouter_provider.model import (
+                PROVIDER_MAX_RETRIES,
+                REQUEST_TIMEOUT_SECONDS,
+            )
+
+            provider_limits = {
+                "request_timeout_seconds": REQUEST_TIMEOUT_SECONDS,
+                "provider_max_retries": PROVIDER_MAX_RETRIES,
+                "provider_retry_scope": "node_when_available_else_request",
+                "openrouter_provider": deepcopy(self.openrouter_provider),
+            }
         region = None
         if self._aws_settings is not None:
             region = (
@@ -118,6 +149,7 @@ class ModelProvider:
             "model_params": dict(self.model_params),
             "reasoning_effort": self.reasoning_effort if self.provider in {"codex", "openrouter"} else None,
             "region": region,
+            **provider_limits,
         }
 
     @contextmanager
@@ -145,7 +177,10 @@ class ModelProvider:
 
                 models = {}
                 for role, model_id in self.model_ids.items():
-                    model = create_openrouter_model(model_id, self.reasoning_effort)
+                    model = create_openrouter_model(
+                        model_id, self.reasoning_effort,
+                        provider=self.openrouter_provider.get(role),
+                    )
                     stack.enter_context(model.client)
                     models[role] = model
             elif self.provider in {"sagemaker", "aws"}:

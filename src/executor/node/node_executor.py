@@ -1,6 +1,7 @@
 """Reusable node-agent runtime shared across executor types."""
 
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, cast
 
@@ -209,14 +210,21 @@ class NodeExecutor:
             system_prompt=system_prompt,
         )
         thread_id = f"{self.workspace.execution_id}:{node.node_id}:{attempt}"
-        return agent.invoke(
-            {"messages": [dict(message) for message in messages]},
-            config={
-                "recursion_limit": self.recursion_limit,
-                "configurable": {"thread_id": thread_id},
-                "callbacks": [self._usage_callback],
-            },
-        )
+        request_scope = nullcontext()
+        if node_profile_key == "openrouter":
+            from provider.openrouter_provider import BenchmarkChatOpenRouter
+
+            if isinstance(model, BenchmarkChatOpenRouter):
+                request_scope = model.node_scope(f"{self.workspace.root}:{node.node_id}")
+        with request_scope:
+            return agent.invoke(
+                {"messages": [dict(message) for message in messages]},
+                config={
+                    "recursion_limit": self.recursion_limit,
+                    "configurable": {"thread_id": thread_id},
+                    "callbacks": [self._usage_callback],
+                },
+            )
 
     def has_attempt_checkpoint(self, node_id: str, attempt: int) -> bool:
         """Return whether one Deep Agent attempt persisted a checkpoint."""

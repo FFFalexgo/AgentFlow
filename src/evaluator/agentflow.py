@@ -205,15 +205,21 @@ class AgentFlow(Agent):
                 tracking=self._tracking,
             )
             status = coordinator.run()
+        diagnostics = {
+            "conversation_mode": conversation_mode,
+            "node_recursion_limit": executor.recursion_limit,
+        }
+        if status != "completed" and workspace.history.entries and any(
+            error["code"] == "provider_failure"
+            for error in workspace.history.entries[-1].get("errors", [])
+        ):
+            diagnostics["retryable"] = False
         return AgentReport(
             execution_id=request.execution_id,
             status=status,
-            diagnostics={"conversation_mode": conversation_mode, "node_recursion_limit": executor.recursion_limit},
+            diagnostics=diagnostics,
             artifacts={
                 "workspace": str(workspace.root),
-                # The rendered view, not the JSON: read_output() feeds this to
-                # scoring, and the prose form keeps results comparable with
-                # earlier runs.
                 "memory": str(workspace.memory_view_path),
                 "history": str(workspace.history_path),
             },

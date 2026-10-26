@@ -3,6 +3,7 @@
 import csv
 import importlib.util
 import json
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -97,7 +98,7 @@ class SOPBench(Benchmark):
 
 
 class SOPPreparedCase(PreparedCase):
-    """Own one native tool manager and recorded calls; scoring reads final agent output."""
+    """Own native tools and score the terminal structured decision or baseline output."""
 
     def __init__(self, task: SOPTask, dataset_root: Path) -> None:
         self.task = task
@@ -146,14 +147,19 @@ class SOPPreparedCase(PreparedCase):
         """Use the native parser/comparison; a wrong answer remains a complete zero."""
         if self.session.execution_error:
             raise RuntimeError("Native tool execution failed.")
-        output = report.read_scoring_response()
+        if report.status != "completed":
+            return BenchmarkResult(
+                execution_id=report.execution_id, score=0.0,
+                terminal_reason=report.status,
+                score_components={"native_evaluation_complete": False, "execution_completed": False},
+            )
+        output = _decision_output(report)
         parsed = self.parser.parse_decision(output, ["final_decision"])
         correct = self.parser.compare_decisions(parsed.get("decision"), self.task.expected_output)
-        completed = report.status == "completed"
         return BenchmarkResult(
-            execution_id=report.execution_id, score=float(completed and correct),
-            score_components={"native_evaluation_complete": True, "decision_correct": correct, "execution_completed": completed},
-            terminal_reason="completed" if completed else report.status,
+            execution_id=report.execution_id, score=float(correct),
+            score_components={"native_evaluation_complete": True, "decision_correct": correct, "execution_completed": True},
+            terminal_reason="completed",
             diagnostics={"predicted_output": parsed.get("decision"), "output_format": parsed["format"]},
         )
 
@@ -163,3 +169,28 @@ class SOPPreparedCase(PreparedCase):
         self.tools = ()
         self.manager = None
         self.parser = None
+
+
+def _decision_output(report: AgentReport) -> str:
+    """Read validated terminal XML from AgentFlow history, or explicit baseline text."""
+    history_path = report.artifacts.get("history")
+    if not history_path:
+        return report.output
+    history = json.loads(Path(history_path).read_text(encoding="utf-8"))
+    terminal = next(
+        (entry for entry in reversed(history["entries"])
+         if entry["node_id"] == "emit_final_decision_xml"),
+        None,
+    )
+    if terminal is None or terminal["status"] != "completed":
+        raise ValueError("SOP-Bench requires a completed emit_final_decision_xml result.")
+    result = terminal.get("result") or {}
+    structured = result.get("structured_result") or {}
+    output = structured.get("final_decision_xml")
+    match = (
+        re.fullmatch(r"<final_decision>([^<>&]+)</final_decision>", output)
+        if isinstance(output, str) else None
+    )
+    if match is None or not match.group(1).strip():
+        raise ValueError("SOP-Bench requires valid structured_result.final_decision_xml.")
+    return output

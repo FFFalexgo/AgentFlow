@@ -59,6 +59,15 @@ class ConversationMessage(BaseModel):
 _CONVERSATION = TypeAdapter(tuple[ConversationMessage, ...])
 
 
+class ConversationTurn(BaseModel):
+    """Public reply and case-owned termination status for automatic text delivery."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    reply: str | None = None
+    status: Literal["active", "completed", "max_turns"] = "active"
+
+
 class AgentRequest(BaseModel):
     """Agent-visible task instructions, public dialogue, and attachments for one execution.
 
@@ -72,6 +81,7 @@ class AgentRequest(BaseModel):
     text: str = ""
     documents: tuple[RequestDocumentSpec, ...] = ()
     conversation: Callable[[], Sequence[ConversationMessage]] | None = Field(default=None, exclude=True, repr=False)
+    customer_turn: Callable[[str | None], ConversationTurn] | None = Field(default=None, exclude=True, repr=False)
 
     def messages(self, mode: Literal["latest", "full"] = "full") -> list[dict[str, str]]:
         """Read current public dialogue and select node-entry context without changing history.
@@ -201,6 +211,12 @@ class PreparedCase(ABC):
 
     A benchmark subclass supplies visible inputs and case-scoped tools to
     ``super().__init__`` and implements ``evaluate``. Override ``open`` for initialization that must happen after the loop owns the case, and ``close`` for resource cleanup.
+    """
+
+    customer_turn: Callable[[str | None], ConversationTurn] | None = None
+    """Optional baseline text delivery, replacing the model-visible ask_customer tool.
+
+    Calling with None reads status without sending text or invoking a model. Calling with text delivers one assistant turn and returns only its public customer reply and termination status. The case owns budgets and transcript recording; native objects never cross this boundary. AgentFlow continues to use its existing communication tool.
     """
 
     def __init__(

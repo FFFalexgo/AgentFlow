@@ -505,6 +505,25 @@ def test_invocation_retry_exhaustion_escalates_for_review(
     assert workspace.history.entries[-1]["errors"][0]["retryable"] is False
 
 
+def test_provider_failure_does_not_use_node_retries(tmp_path, monkeypatch):
+    class RequestFailure(RuntimeError):
+        error_code = "provider_failure"
+        retryable = False
+
+    workspace, _ = create_workspace(
+        tmp_path, entries=["process"], nodes={
+            "process": node("process", node_control=control(error="retry", max_attempts=3)),
+        },
+    )
+    runner = ScriptedRunner({"process": [RequestFailure("Request retries exhausted.")]})
+
+    assert coordinator(workspace, runner, monkeypatch).run() == "needs_review"
+    assert runner.calls == [("process", 1)]
+    assert workspace.history.entries[-1]["errors"][0]["code"] == "provider_failure"
+    assert workspace.history.entries[-1]["errors"][0]["message"] == "Request retries exhausted."
+    assert workspace.history.entries[-1]["errors"][0]["retryable"] is False
+
+
 def test_retry_preserves_memory_written_by_failed_attempt(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

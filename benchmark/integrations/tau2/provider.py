@@ -8,7 +8,7 @@ from functools import wraps
 from pathlib import Path
 
 from evaluator.contracts import (
-    AgentReport, Benchmark, BenchmarkResult, ConversationMessage, PreparedCase,
+    AgentReport, Benchmark, BenchmarkResult, ConversationMessage, ConversationTurn, PreparedCase,
 )
 from evaluator.tools import EvaluatorTool, ToolSession, TrajectoryMessage
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -142,6 +142,7 @@ class Tau2PreparedCase(PreparedCase):
             ask_customer,
             *(self._session.wrap_tool("assistant", tool.name) for tool in domain_tools["assistant"]),
         ])
+        self.customer_turn = self._customer_turn
 
     def open(self) -> None:
         """Generate the customer opening after the shared loop owns this case."""
@@ -204,6 +205,23 @@ class Tau2PreparedCase(PreparedCase):
                 raise
             self._stopped = self._user.is_stop(reply)
             return reply
+
+    def _customer_turn(self, message: str | None) -> ConversationTurn:
+        """Deliver baseline speech through the existing customer session, or read its status."""
+        with self._session.lock:
+            reply = None
+            if self._stopped:
+                return ConversationTurn(status="completed")
+            if self._limit or self._user.limit_reached or self._ask_count >= self._config.max_ask_customer:
+                return ConversationTurn(status="max_turns")
+            if message is not None:
+                reply = self._ask_customer(message)
+                if self._user.limit_reached:
+                    reply = None
+                if self._ask_count >= self._config.max_ask_customer:
+                    self._limit = True
+            status = "completed" if self._stopped else "max_turns" if self._limit or self._user.limit_reached else "active"
+            return ConversationTurn(reply=reply, status=status)
 
     def evaluate(self, report: AgentReport) -> BenchmarkResult:
         """Score the completed live state and delivered conversation using tau2 reward rules."""

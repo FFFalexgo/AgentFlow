@@ -29,7 +29,8 @@ def _failure_result(execution_id: str, phase: str, error: Exception) -> Benchmar
         execution_id=execution_id,
         score=0.0,
         terminal_reason=f"{phase}_error",
-        diagnostics={"phase": phase, "exception_type": type(error).__name__},
+        diagnostics={"phase": phase, "exception_type": type(error).__name__,
+                     **({"retryable": False} if getattr(error, "retryable", True) is False else {})},
     )
 
 
@@ -38,7 +39,8 @@ def _failure_report(execution_id: str, phase: str, error: Exception) -> AgentRep
     return AgentReport(
         execution_id=execution_id,
         status="failed",
-        diagnostics={"phase": phase, "exception_type": type(error).__name__},
+        diagnostics={"phase": phase, "exception_type": type(error).__name__,
+                     **({"retryable": False} if getattr(error, "retryable", True) is False else {})},
     )
 
 
@@ -51,6 +53,7 @@ def _record_secondary_failure(
     """
     return result.model_copy(update={"diagnostics": {
         **result.diagnostics,
+        **({"retryable": False} if getattr(error, "retryable", True) is False else {}),
         f"{phase}_error": {"exception_type": type(error).__name__},
     }})
 
@@ -134,6 +137,7 @@ async def evaluate(benchmark: Benchmark, agent: Agent) -> BenchmarkRun:
                     text=prepared.text,
                     documents=prepared.documents,
                     conversation=prepared.conversation,
+                    customer_turn=prepared.customer_turn,
                 )
                 phase = "agent"
                 candidate_report = await agent.run(request, prepared.tools)

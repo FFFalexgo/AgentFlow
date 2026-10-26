@@ -1,6 +1,7 @@
 """Offline checks of AgentFlow through the real executor and a scripted model."""
 
 import asyncio
+import builtins
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -56,6 +57,47 @@ def scripted_model() -> ScriptedModel:
             "id": "result", "type": "tool_call",
         }]),
     ])
+
+
+@pytest.mark.parametrize("profile_key", ["amazon_bedrock", "codex"])
+def test_other_providers_retry_normally_without_openrouter(tmp_path, monkeypatch, profile_key):
+    original_import = builtins.__import__
+
+    def guarded_import(name, *args, **kwargs):
+        if name.startswith(("provider.openrouter_provider", "langchain_openrouter", "openrouter")):
+            raise AssertionError(f"Unrelated provider imported {name}")
+        return original_import(name, *args, **kwargs)
+
+    class RetryingModel(ScriptedModel):
+        def node_scope(self, *args):
+            raise AssertionError("Unrelated provider entered an OpenRouter node scope")
+
+        def _generate(self, messages, **kwargs):
+            if not self._contexts:
+                self._contexts.append(list(messages))
+                raise RuntimeError("Ordinary invocation failure.")
+            return super()._generate(messages, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
+    _, package = create_workspace(tmp_path, entries=["check"], nodes={
+        "check": node("process", node_control=control(error="retry", max_attempts=2)),
+    })
+    model = RetryingModel(provider_name=profile_key, responses=[AIMessage(
+        content="", tool_calls=[{
+            "name": "Submit_Result_check", "args": {"summary": "Done."}, "id": "result",
+        }],
+    )])
+    agent = AgentFlow(package, model=model, profile_key=profile_key,
+                      workspace_store_root=tmp_path / "runs")
+    report = asyncio.run(agent.run(
+        AgentRequest(task_id="task", execution_id="case", text="Check."), [],
+    ))
+    assert report.status == "completed"
+    assert "retryable" not in report.diagnostics
+    entries = json.loads(Path(report.artifacts["history"]).read_text())["entries"]
+    assert [entry["attempt"] for entry in entries] == [1, 2]
+    assert entries[0]["errors"][0]["code"] == "invocation_error"
+    assert entries[0]["errors"][0]["retryable"] is True
 
 
 @pytest.mark.parametrize("profile_options,provider_name,preloaded", [

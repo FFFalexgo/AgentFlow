@@ -18,7 +18,19 @@ from .scoring import judge_assertions
 from .tools import SOURCE_ROOT
 
 SOURCE_REVISION = "672227c6b6676edc20d57ea53b7000262aae77b9"
-BASELINE_PROMPT = "Help the customer using the supplied domain policy and tools. Use ask_customer to communicate with the customer."
+# Match tau2.agent.llm_agent without importing its optional LiteLLM runtime.
+BASELINE_PROMPT = """<instructions>
+You are a customer service agent that helps the user according to the <policy> provided below.
+In each turn you can either:
+- Send a message to the user.
+- Make a tool call.
+You cannot do both at the same time.
+
+Try to be helpful and always follow the policy. Always make sure you generate valid JSON only.
+</instructions>
+<policy>
+{domain_policy}
+</policy>"""
 
 
 class Tau2EvaluatorConfig(EvaluatorConfig):
@@ -42,10 +54,14 @@ class Tau2EvaluatorConfig(EvaluatorConfig):
 
 
 def load_baseline_prompt(config: Tau2Config) -> str:
-    """Load the selected domain's public policy into baseline instructions."""
+    """Match native tau2's system prompt and selected domain policy formatting."""
     filenames = {"retail": ("policy.md",), "telecom": ("main_policy.md", "tech_support_manual.md")}[config.domain]
     folder = (config.dataset_root or _DEFAULT_DATASET_ROOT) / "domains" / config.domain
-    return "\n\n".join([BASELINE_PROMPT, *((folder / name).read_text(encoding="utf-8") for name in filenames)])
+    policies = [(folder / name).read_text(encoding="utf-8") for name in filenames]
+    domain_policy = policies[0]
+    if config.domain == "telecom":
+        domain_policy = f"<main_policy>\n{policies[0]}\n</main_policy>\n<tech_support_policy>\n{policies[1]}\n</tech_support_policy>"
+    return BASELINE_PROMPT.format(domain_policy=domain_policy)
 
 
 def _benchmark(config: Tau2Config, models: Mapping[str, BaseChatModel]) -> Tau2Benchmark:

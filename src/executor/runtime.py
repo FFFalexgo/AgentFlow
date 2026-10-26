@@ -38,6 +38,7 @@ class ErrorCode(StrEnum):
     missing_input = "missing_input"
     invalid_output = "invalid_output"
     invocation_error = "invocation_error"
+    provider_failure = "provider_failure"
     interrupted = "interrupted"
 
 
@@ -55,6 +56,7 @@ FAILURE_CONTROL_FIELDS: dict[ErrorCode, ControlName] = {
     ErrorCode.missing_input: "on_missing_input",
     ErrorCode.invalid_output: "on_invalid_output",
     ErrorCode.invocation_error: "on_error",
+    ErrorCode.provider_failure: "on_error",
     ErrorCode.interrupted: "on_error",
 }
 
@@ -238,7 +240,11 @@ class ExecutionCoordinator:
                 )
             self._record_failure(
                 started_at=started_at,
-                error_code=ErrorCode.invocation_error,
+                error_code=(
+                    ErrorCode.provider_failure
+                    if getattr(error, "error_code", None) == ErrorCode.provider_failure
+                    else ErrorCode.invocation_error
+                ),
                 error_message=str(error),
                 raw_messages=raw_messages,
             )
@@ -340,6 +346,9 @@ class ExecutionCoordinator:
         control = node["control"]
         control_name = FAILURE_CONTROL_FIELDS[error_code]
         action = control["control_action"][control_name]
+        if error_code == ErrorCode.provider_failure:
+            # Provider recovery is finished; node retries must not restart it.
+            action = "needs_review"
         attempts_remain = attempt < control["max_attempts"]
         retryable = action == "retry" and attempts_remain
         if action == "retry":

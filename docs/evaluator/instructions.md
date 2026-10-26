@@ -32,7 +32,7 @@ Use `--progress-interval SECONDS` to change the redirected-output summary interv
 | [benchmark/configs/sop_bench.toml](../../benchmark/configs/sop_bench.toml), [tau2.toml](../../benchmark/configs/tau2.toml) | Selects a benchmark, tasks, models, directories, and execution limits for a run |
 | [config/agents.toml](../../config/agents.toml) | Supplies provider/model defaults when the run configuration omits them |
 
-Choose a run configuration with `--config PATH`. Its `benchmark` field selects the registered class; `--benchmark NAME` overrides that selection. Use `--registry PATH`, or `registry = "PATH"` in the run TOML, for a different registry. `provider_config` selects another provider-defaults file. Relative paths resolve from the working directory.
+Choose a run configuration with `--config PATH`. Its `benchmark` field selects the registered class; `--benchmark NAME` overrides that selection. Use `--registry PATH`, or `registry = "PATH"` in the run TOML, for a different registry. `provider_config` is a file path, never a table. When the run TOML contains an `openrouter` table, the CLI passes that same file path to `ModelProvider` and keeps the provider table out of `EvaluatorConfig`. A separate provider file remains supported when the run file has no `openrouter` table. Relative paths resolve from the working directory.
 
 To register an existing subclass, add a table to the registry:
 
@@ -74,7 +74,7 @@ max_retries = 0
 agent = "openai/gpt-5.6-luna"
 ```
 
-`ModelProvider` resolves unspecified IDs from `config/agents.toml`, or the configured `provider_config` path. The subclass declares required `model_roles`; overrides for other roles fail. Each attempt opens private clients and closes them afterward. Switching providers requires corresponding model IDs and credentials.
+`ModelProvider` reads `config/agents.toml` by default, or the file named by `provider_config`. A combined benchmark/provider file supplies role models under `[models]`; it does not also read the default provider file. Gemma 4 26B A4B defaults to Google Vertex with fallbacks disabled even when the file has no routing entry. To pin it explicitly, use `[openrouter."google/gemma-4-26b-a4b-it".provider]` with `only = ["google-vertex/global"]` and `allow_fallbacks = false`. An explicit provider table overrides this default; an empty table opts into OpenRouter default routing. Routing follows the selected model ID regardless of its role. Other models use default routing, and services other than OpenRouter ignore the `openrouter` section. Edit routing in the file rather than with `--set`; a combined file cannot also point `provider_config` at a different file. The subclass declares required `model_roles`; overrides for other roles fail. Each attempt opens private clients and closes them afterward. Switching providers requires corresponding model IDs and credentials.
 
 Use `--set KEY=TOML` for any common or native setting. Strings need TOML quotes; numeric values and arrays retain their types. Overrides apply in order. Dotted model assignments merge with other configured roles. Setting `task_ids` clears a configured `task_indices`, and vice versa.
 

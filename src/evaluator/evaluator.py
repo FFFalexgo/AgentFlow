@@ -314,12 +314,23 @@ class Evaluator:
             rows = save_run_results(run_result, folder, details) if run_result is not None else []
             if error:
                 folder.mkdir(parents=True, exist_ok=True)
-                (folder / "failure.json").write_text(json.dumps({"exception_type": type(error).__name__, **details}), encoding="utf-8")
+                failure = {"exception_type": type(error).__name__, **details}
+                if getattr(error, "retryable", True) is False:
+                    failure["retryable"] = False
+                (folder / "failure.json").write_text(json.dumps(failure), encoding="utf-8")
             outcomes = [{key: row[key] for key in ("native_ids", "status", "score", "result")} |
                         {"metrics": {key: row["score_components"].get(key) for key in self.metrics}} for row in rows]
-            retry = failed and attempt <= self.config.max_retries
+            retry_forbidden = getattr(error, "retryable", True) is False or (
+                run_result is not None and any(
+                    record.diagnostics.get("retryable") is False
+                    for record in (*run_result.agent_reports, *run_result.benchmark_results)
+                )
+            )
+            retry = failed and not retry_forbidden and attempt <= self.config.max_retries
             with self._lock:
                 info.update(state="finished", finished_at=datetime.now(timezone.utc).isoformat(), failed=bool(failed), outcomes=outcomes)
+                if retry_forbidden:
+                    info["retryable"] = False
                 if error:
                     info["exception_type"] = type(error).__name__
                 job.update(state="retrying" if retry else "finished", failed=bool(failed))

@@ -429,3 +429,113 @@ def test_customer_tool_loop_records_ids_errors_and_limits(scenario, monkeypatch,
         assert [(m.tool_call_id, m.content, m.status) for m in messages] == [
             (r.id, r.content, "error" if r.error else "success") for r in results
         ]
+
+
+@pytest.mark.parametrize("domain", ["retail", "telecom"])
+def test_baseline_delivers_text_and_resumes_native_tools_in_one_run(domain, monkeypatch):
+    from evaluator import BaselineDeepAgent
+    from evaluator import baseline as runtime
+    from tests.evaluator.model_helpers import ScriptedModel as AgentModel
+    from ..evaluator import load_baseline_prompt
+
+    task = load_tasks(domain, task_ids=(CASE_IDS[domain][0],))[0]
+    if domain == "retail":
+        action = next(action for action in task.raw["evaluation_criteria"]["actions"] if "order_id" in action["arguments"])
+        name, arguments = "get_order_details", {"order_id": action["arguments"]["order_id"]}
+    else:
+        name, arguments = "get_customer_by_id", {"customer_id": "missing-offline-customer"}
+    customer = ScriptedModel(responses=[
+        AIMessage(content="Please help."), AIMessage(content="Yes, please check."), AIMessage(content=STOP),
+    ])
+    config = Tau2Config(domain=domain, task_ids=(task.id,))
+    benchmark = Tau2Benchmark(config, customer)
+    model = AgentModel(responses=[
+        AIMessage(content="May I check the details?"),
+        AIMessage(content="", tool_calls=[dict(name=name, args=arguments, id="lookup")]),
+        AIMessage(content="Here are the details."),
+    ])
+    builds = []
+    create = runtime.create_deep_agent
+
+    def build(**kwargs):
+        builds.append(kwargs)
+        return create(**kwargs)
+
+    monkeypatch.setattr(runtime, "create_deep_agent", build)
+    prompt = load_baseline_prompt(config)
+    result = asyncio.run(benchmark.evaluate(BaselineDeepAgent(model, system_prompt=prompt, max_steps=80)))
+    report, score = result.agent_reports[0], result.benchmark_results[0]
+    assert len(builds) == 1
+    assert report.status == "completed"
+    assert report.output == "Here are the details."
+    assert score.terminal_reason == "user_stop"
+    assert score.score_components["native_evaluation_complete"]
+    assert len(model._contexts) == 3 and len(customer._seen) == 3
+    assert model._tool_choices == ["auto"] * 3
+    assert all(context[0].text == prompt for context in model._contexts)
+    assert not any("Use ask_customer" in message.text for message in model._contexts[0])
+    assert model._tool_names == {tool.name for tool in builds[0]["tools"]}
+    assert not model._tool_names & {"ask_customer", "task", "execute", "write_file", "read_file", "write_todos"}
+    assert any(message.type == "human" and message.text == "Yes, please check." for message in model._contexts[1])
+    assert any(isinstance(message, ToolMessage) and message.tool_call_id == "lookup" for message in model._contexts[2])
+    trajectory = score.diagnostics["trajectory"]
+    assert [turn["content"] for turn in trajectory if turn["role"] == "assistant" and not turn["tool_calls"]] == [
+        "Hello, thank you for contacting support. How can I help you today?",
+        "May I check the details?", "Here are the details.",
+    ]
+    assert report.history[-1]["type"] == "human" and report.history[-1]["data"]["content"] == STOP
+
+
+@pytest.mark.parametrize("token", [STOP, TRANSFER, OUT_OF_SCOPE])
+@pytest.mark.parametrize("stop_at_opening", [True, False])
+def test_baseline_respects_native_customer_stops(token, stop_at_opening, prepare):
+    from evaluator import AgentRequest, BaselineDeepAgent
+    from tests.evaluator.model_helpers import ScriptedModel as AgentModel
+
+    customer = ScriptedModel(responses=[
+        *([] if stop_at_opening else [AIMessage(content="Please help.")]), AIMessage(content=token),
+    ])
+    case = prepare(Tau2Task(id="stop", domain="retail", instructions="", raw={"id": "stop"}), customer)
+    model = AgentModel(responses=[AIMessage(content="Anything else?")])
+    agent = BaselineDeepAgent(model, system_prompt="Assist.", max_steps=80)
+    report = asyncio.run(agent.run(AgentRequest(
+        execution_id="stop", task_id="stop", conversation=case.conversation, customer_turn=case.customer_turn,
+    ), case.tools))
+    assert report.status == "completed"
+    assert len(model._contexts) == int(not stop_at_opening)
+    assert case.evaluate(report).terminal_reason == "user_stop"
+
+
+@pytest.mark.parametrize("failure", ["customer_budget", "customer_tool_budget", "provider"])
+def test_baseline_customer_limits_and_failure_keep_delivered_trajectory(failure, prepare):
+    from evaluator import AgentRequest, BaselineDeepAgent
+    from tests.evaluator.model_helpers import ScriptedModel as AgentModel
+
+    class Customer(ScriptedModel):
+        def invoke(self, messages):
+            if failure == "provider" and self.i == 1:
+                raise ConnectionError("offline simulator failure")
+            return super().invoke(messages)
+
+    responses = [AIMessage(content="Please help.")]
+    if failure == "customer_tool_budget":
+        responses.extend(AIMessage(content="", tool_calls=[dict(name="check_status", args={}, id=f"device-{i}")]) for i in range(2))
+    else:
+        responses.append(AIMessage(content="Please continue."))
+    customer = Customer(responses=responses)
+    task = Tau2Task(id="limits", domain="telecom", instructions="", raw={"id": "limits"})
+    case = prepare(task, customer, max_ask_customer=1, max_user_tool_turns=1)
+    model = AgentModel(responses=[AIMessage(content="Please check your device.")])
+    report = asyncio.run(BaselineDeepAgent(model, system_prompt="Assist.", max_steps=80).run(AgentRequest(
+        execution_id="limits", task_id="limits", conversation=case.conversation, customer_turn=case.customer_turn,
+    ), case.tools))
+    assert report.status == ("failed" if failure == "provider" else "max_turns")
+    assert len(model._contexts) == 1
+    assert sum(turn.role == "assistant" and turn.content == "Please check your device." for turn in case.trajectory) == 1
+    assert not any("limit reached" in (turn.content or "") for turn in case.trajectory)
+    assert any(message["type"] == "ai" and message["data"]["content"] == "Please check your device." for message in report.history)
+    if failure == "provider":
+        assert report.diagnostics["exception_type"] == "ConnectionError"
+    else:
+        assert case.evaluate(report).terminal_reason == "max_steps"
+        assert len(customer._seen) == (3 if failure == "customer_tool_budget" else 2)

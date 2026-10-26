@@ -54,23 +54,25 @@ The native tools return account facts and generic enforcement guidance; they do 
 
 Package version 1.1.0 returns domain fields directly in each node's `structured_result`; `state_updates` is no longer part of its prompts or schemas. The outer `NodeResult` retains summary, evidence references, and reason codes. Policy calculations, thresholds, and the six-node order are unchanged.
 
-Every node configures the package-local [PersistReferralResults hook](../../../benchmark/graph/sop_bench/referral_abuse_detection_v2/package/hooks/memory.py) through `overlay.json`. After the executor validates and records the node result, this deterministic hook validates the domain fields against the package's JSON Schema and returns a complete memory replacement through the existing `HookResult.memory` contract. It makes no model calls. The existing executor writes the replacement atomically before advancing, and DeepAgent loads `/memory.md` into the next node's context. Executor and evaluator code are unchanged.
+Every node configures the package-local [PersistReferralResults hook](../../../benchmark/graph/sop_bench/referral_abuse_detection_v2/package/hooks/memory.py) through `overlay.json`. After the executor validates and records the node result, this deterministic hook validates the domain fields against the package's JSON Schema and returns a memory update through the existing `HookResult.memory` contract. It makes no model calls. The executor persists the updated memory before advancing, using JSON by default, and supplies it in the next node's `<agent_memory>` block. Executor and evaluator code are unchanged.
 
-The hook rebuilds its marked memory section from completed node results, including evidence references, while preserving text before the marker. Rebuilding makes replay idempotent and preserves earlier node sections without trusting model edits to generated memory. Required nullable fields omitted by the executor's `exclude_none` serialization are restored to null according to the output schema. This preserves null violation dates and non-applicable severity; the rehabilitation enum `"None"` remains a string. Invalid domain values or memory-write failures stop execution before the next node.
+The hook appends validated node outputs and evidence references to the `notes` field, with each entry labeled by its source node ID. Required nullable fields omitted by the executor's `exclude_none` serialization are restored to null according to the output schema. This preserves null violation dates and non-applicable severity; the rehabilitation enum `"None"` remains a string. Invalid domain values or memory-write failures stop execution before the next node.
 
-Nodes return outputs instead of editing memory themselves. Downstream nodes use the injected memory and read the file only when that context is missing or stale. The terminal node still places the final XML in its outer summary for the existing native scorer, as well as in `structured_result.final_decision_xml`.
+Nodes return outputs instead of editing memory themselves. Downstream nodes use the relevant source-node entries in the `notes` field of the `<agent_memory>` block; no tool call is needed to access them. Package version 1.2.0 places terminal XML only in `structured_result.final_decision_xml`; the outer `summary` stays a narrative explanation. The terminal prompt and overlay describe this scoring contract explicitly.
 
 ## Native scoring and recorded calls
 
-The source `OutputParser.parse_decision` parses the final text and `compare_decisions` compares it with the private CSV label. This preserves native format fallbacks and fuzzy comparison, including case, underscore/hyphen normalization, and substring matching. It is not a stricter exact-string metric. No second implementation of the policy's enforcement rules is used to grade the agent.
+The source `OutputParser.parse_decision` parses the selected decision text and `compare_decisions` compares it with the private CSV label. Native fuzzy comparison, including case, underscore/hyphen normalization, and substring matching, is unchanged. Baseline text retains the native format fallbacks; AgentFlow must supply a valid XML field as described below. No second implementation of the policy's enforcement rules is used to grade the agent.
 
-Scoring calls `AgentReport.read_scoring_response()`, which prefers nonempty `output` and otherwise reads the last completed node's result summary from declared history. The supplied graph's terminal node places its final XML in that summary. A custom graph must likewise put its final decision in the last completed summary. Workspace memory is never a scoring fallback. Missing or malformed declared history fails scoring; the reader does not populate `report.output` or establish customer delivery.
+For AgentFlow reports with declared history, scoring reads the latest attempt of `emit_final_decision_xml`, requires it to be completed, and extracts `result.structured_result.final_decision_xml`. The value must contain a single `final_decision` tag with a nonempty plain-text decision and no surrounding content. Missing or malformed history, an absent or unsuccessful terminal attempt, or an invalid XML field fails scoring. Summary, workspace memory, explicit report output, and earlier successful terminal attempts are not fallbacks. Custom graphs must use the same terminal node and field contract.
+
+Baseline reports without a history artifact are scored from `report.output`. Incomplete executions receive zero without parsing a decision and retain their execution status. Valid but incorrect decisions remain completed zero scores; malformed AgentFlow results follow the evaluator's scoring-failure path. Shared report readers and other benchmark scorers are unchanged. Saved experiment snapshots and previously recorded scores are not rewritten.
 
 | Result field | Meaning |
 |---|---|
 | `score` | One if execution completed and the native decision comparison passed; otherwise zero |
 | `native_evaluation_complete` | Whether native decision scoring completed; failures retain an explicit false flag |
-| `decision_correct` | Native parser/comparator outcome, independent of execution status |
+| `decision_correct` | Native parser/comparator outcome when decision scoring completes |
 | `execution_completed` | Whether the agent report completed |
 | `tool_call_count`, `successful_tool_calls` | Recorded native domain calls and calls returning without tool errors |
 | `tool_accuracy` | Successful native calls divided by native calls, or null for no calls |
@@ -109,7 +111,7 @@ The native parser contains support for other output formats; retaining that file
 
 ## Verification
 
-Focused tests cover source selection, real tools, case isolation, public/private inputs, native positive and negative scores, AgentFlow final-summary extraction, failure cleanup/identity, persisted call evidence, and CLI role selection. Run:
+Focused tests cover source selection, real tools, case isolation, public/private inputs, native positive and negative scores, terminal structured XML extraction independent of summary, malformed or missing terminal results, failure cleanup/identity, persisted call evidence, and CLI role selection. Run:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest benchmark/integrations/sop_bench/tests benchmark/integrations/tau2/tests tests/evaluator -q --show-capture=no

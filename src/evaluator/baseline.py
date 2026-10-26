@@ -1,15 +1,117 @@
 """Provider-independent DeepAgent baseline for the shared evaluator."""
 
 import base64
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from typing import Any
 
 from deepagents import create_deep_agent
+from langchain.agents.middleware.types import (
+    AgentMiddleware, AgentState, ModelCallResult, ModelRequest, hook_config,
+)
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import HumanMessage, convert_to_messages, messages_to_dict
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage, convert_to_messages, messages_to_dict
 from langchain_core.messages.content import ContentBlock
+from langchain_core.tools import BaseTool
+from langgraph.errors import GraphRecursionError
+from langgraph.prebuilt.tool_node import ToolCallRequest
+from langgraph.runtime import Runtime
+from langgraph.types import Command
 
-from evaluator.contracts import Agent, AgentReport, AgentRequest, Tool
+from evaluator.contracts import Agent, AgentReport, AgentRequest, ConversationTurn, Tool
 from evaluator.tools import build_base_tools
+
+
+class InvalidModelResponseError(ValueError):
+    """A model turn violated the dialogue contract and must not be retried."""
+
+    retryable = False
+
+    def __init__(self, message: AIMessage) -> None:
+        if message.invalid_tool_calls:
+            description = "Invalid agent tool calls."
+            response_kind = "malformed_tool_call"
+        elif message.tool_calls and message.text.strip():
+            description = "A turn cannot contain both customer speech and tool calls."
+            response_kind = "mixed_speech_and_tool_call"
+        else:
+            description = "The agent returned neither customer speech nor a tool call."
+            has_reasoning = bool(
+                message.additional_kwargs.get("reasoning_content")
+                or message.additional_kwargs.get("reasoning_details")
+                or any(block["type"] == "reasoning" for block in message.content_blocks)
+            )
+            response_kind = "reasoning_only" if has_reasoning else "empty"
+        super().__init__(description)
+        self.diagnostics = {
+            "error_code": "invalid_model_response",
+            "response_kind": response_kind,
+            "retryable": False,
+            "usage": message.usage_metadata,
+            **{key: message.response_metadata[key] for key in (
+                "id", "model_name", "provider", "finish_reason", "native_finish_reason", "cost",
+            ) if key in message.response_metadata},
+        }
+
+
+class _CustomerDialogue(AgentMiddleware):
+    """Continue one DeepAgent invocation through case-owned customer exchanges."""
+
+    def __init__(
+        self, customer_turn: Callable[[str | None], ConversationTurn],
+        tools: list[BaseTool], system_prompt: str,
+    ) -> None:
+        self.customer_turn = customer_turn
+        self.domain_tools = tools
+        self.tool_names = {tool.name for tool in tools}
+        self.system_prompt = system_prompt
+        self.status = customer_turn(None).status
+
+    def wrap_model_call(
+        self, request: ModelRequest,
+        handler: Callable[[ModelRequest], ModelCallResult],
+    ) -> ModelCallResult:
+        """Expose only native domain tools and policy, without changing global profiles."""
+        return handler(request.override(
+            tools=self.domain_tools,
+            system_message=SystemMessage(content=self.system_prompt),
+            tool_choice="auto",
+        ))
+
+    def wrap_tool_call(
+        self, request: ToolCallRequest,
+        handler: Callable[[ToolCallRequest], ToolMessage | Command[Any]],
+    ) -> ToolMessage | Command[Any]:
+        """Return native-style unavailable-tool errors without executing framework tools."""
+        call = request.tool_call
+        if call["name"] not in self.tool_names:
+            return ToolMessage(
+                content=f"Error: Tool '{call['name']}' not found.",
+                name=call["name"], tool_call_id=call["id"], status="error",
+            )
+        return handler(request)
+
+    @hook_config(can_jump_to=["model", "end"])
+    def after_model(self, state: AgentState, runtime: Runtime) -> dict[str, Any] | None:
+        """Deliver speech exactly once; domain calls retain the normal tool loop."""
+        message = state["messages"][-1]
+        if not isinstance(message, AIMessage):
+            raise ValueError("Invalid agent response/tool calls.")
+        if message.invalid_tool_calls:
+            raise InvalidModelResponseError(message)
+        if message.tool_calls:
+            if message.text.strip():
+                raise InvalidModelResponseError(message)
+            return None
+        if not message.text.strip():
+            raise InvalidModelResponseError(message)
+        turn = self.customer_turn(message.text)
+        self.status = turn.status
+        if turn.status == "active" and not turn.reply:
+            raise ValueError("An active customer turn must provide a reply.")
+        return {
+            "messages": [HumanMessage(content=turn.reply)] if turn.reply is not None else [],
+            "jump_to": "model" if turn.status == "active" else "end",
+        }
 
 
 class BaselineDeepAgent(Agent):
@@ -17,7 +119,7 @@ class BaselineDeepAgent(Agent):
 
     The caller owns model configuration and cleanup. Each run starts a fresh
     conversation and returns its history for the benchmark runner to persist.
-    Cases may supply text, documents, and optional interaction tools.
+    Cases may supply text, documents, optional interaction tools, or automatic customer text delivery.
     Streaming retains emitted history if the model/tool loop fails.
     """
 
@@ -39,9 +141,22 @@ class BaselineDeepAgent(Agent):
         self, request: AgentRequest, tools: Sequence[Tool],
     ) -> AgentReport:
         messages = convert_to_messages(request.messages())
+        dialogue = None
+        base_tools = build_base_tools(tools)
+        if request.customer_turn is not None:
+            base_tools = [tool for tool in base_tools if tool.name != "ask_customer"]
+            dialogue = _CustomerDialogue(request.customer_turn, base_tools, self.system_prompt)
+            # Public dialogue supplies the task; wrapper text may describe AgentFlow's tool interface.
+            if request.text:
+                messages = messages[1:]
+            if dialogue.status != "active":
+                return AgentReport(
+                    execution_id=request.execution_id, status=dialogue.status,
+                    history=tuple(messages_to_dict(messages)),
+                )
         if request.documents:
             blocks: list[ContentBlock] = []
-            if request.text:
+            if request.text and dialogue is None:
                 blocks.append({"type": "text", "text": request.text})
             for document in request.documents:
                 media_type = document.media_type.strip().lower()
@@ -58,15 +173,16 @@ class BaselineDeepAgent(Agent):
                         "extras": {"filename": document.name},
                     })
             message = HumanMessage(content_blocks=blocks)
-            if request.text:
+            if request.text and dialogue is None:
                 messages[0] = message
             else:
                 messages.insert(0, message)
         agent = create_deep_agent(
             model=self.model,
-            tools=build_base_tools(tools),
+            tools=base_tools,
             system_prompt=self.system_prompt,
             subagents=[],
+            middleware=[dialogue] if dialogue is not None else [],
         )
         messages = messages or [HumanMessage(content="")]
         try:
@@ -79,13 +195,17 @@ class BaselineDeepAgent(Agent):
         except Exception as error:
             return AgentReport(
                 execution_id=request.execution_id,
-                status="failed",
+                status="max_steps" if dialogue is not None and isinstance(error, GraphRecursionError) else "failed",
                 history=tuple(messages_to_dict(messages)),
-                diagnostics={"phase": "agent", "exception_type": type(error).__name__},
+                diagnostics={
+                    "phase": "agent", "exception_type": type(error).__name__,
+                    **({"retryable": False} if getattr(error, "retryable", True) is False else {}),
+                    **(error.diagnostics if isinstance(error, InvalidModelResponseError) else {}),
+                },
             )
         return AgentReport(
             execution_id=request.execution_id,
-            status="completed",
-            output=messages[-1].text,
+            status=dialogue.status if dialogue is not None else "completed",
+            output=next((message.text for message in reversed(messages) if isinstance(message, AIMessage)), ""),
             history=tuple(messages_to_dict(messages)),
         )

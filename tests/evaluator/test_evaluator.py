@@ -6,15 +6,20 @@ import warnings
 from io import StringIO
 from collections import Counter
 from contextlib import contextmanager
+from pathlib import Path
 from threading import Barrier, get_ident
 from types import SimpleNamespace
 
 import pytest
+from langchain_core.messages import AIMessage
 
 from evaluator import evaluator as runtime
 from evaluator import cli
 from evaluator import EvaluationGroup, Evaluator
 from evaluator import AgentReport, Benchmark, BenchmarkResult, PreparedCase
+from evaluator import ConversationMessage, ConversationTurn
+from provider.openrouter_provider import OpenRouterRequestError
+from tests.evaluator.model_helpers import ScriptedModel
 
 
 @pytest.mark.parametrize("benchmark,overrides,group,expected,roles", [
@@ -37,6 +42,55 @@ def test_dry_run_resolves_tasks_and_roles_without_clients_or_output(monkeypatch,
     assert settings["benchmark"] == benchmark
     assert settings["tasks"] == {group: expected}
     assert set(settings["models"]) == roles and not output.exists()
+
+
+@pytest.mark.parametrize("simulator", [None, "another/simulator", "google/gemma-4-26b-a4b-it"])
+def test_smart_dispute_benchmark_uses_one_vertex_config(monkeypatch, capsys, simulator):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Dry run must not open model clients.")
+
+    monkeypatch.setattr(runtime.ModelProvider, "open", forbidden)
+    overrides = ["--set", f"models.simulator='{simulator}'"] if simulator else []
+    assert cli.main([
+        "--config", "benchmark/configs/smart_dispute.toml",
+        *overrides, "--dry-run",
+    ]) == 0
+    settings = json.loads(capsys.readouterr().out)
+    assert settings["models"] == {"agent": "google/gemma-4-26b-a4b-it", "simulator": simulator or "anthropic/claude-sonnet-5"}
+    routing = {
+        "agent": {"only": ["google-vertex/global"], "allow_fallbacks": False},
+    }
+    if simulator == "google/gemma-4-26b-a4b-it":
+        routing["simulator"] = routing["agent"]
+    assert settings["openrouter_provider"] == routing
+    assert Path(settings["provider_config"]) == Path("benchmark/configs/smart_dispute.toml").resolve()
+
+
+@pytest.mark.parametrize("assignment,message", [
+    ('provider_config="config/agents.toml"', "must also be its provider_config file"),
+    ('provider_config={}', "provider_config must be a file path"),
+    ('openrouter."google/gemma-4-26b-a4b-it".provider.only=["Other"]', "not with --set"),
+])
+def test_smart_dispute_config_rejects_ambiguous_routing_sources(capsys, assignment, message):
+    with pytest.raises(SystemExit) as error:
+        cli.main([
+            "--config", "benchmark/configs/smart_dispute.toml",
+            "--set", assignment, "--dry-run",
+        ])
+    assert error.value.code == 2
+    assert message in capsys.readouterr().err
+
+
+def test_evaluator_rejects_routing_outside_provider_config():
+    with pytest.raises(ValueError, match="openrouter_provider"):
+        runtime.EvaluatorConfig.model_validate({"openrouter_provider": {"agent": {"only": ["Cloudflare"]}}})
+
+
+def test_evaluator_provider_config_requires_a_path():
+    config = runtime.EvaluatorConfig.model_validate({"provider_config": "config/agents.toml"})
+    assert str(config.provider_config).replace("\\", "/") == "config/agents.toml"
+    with pytest.raises(ValueError, match="provider_config"):
+        runtime.EvaluatorConfig.model_validate({"provider_config": {"openrouter": {}}})
 
 
 @pytest.mark.parametrize("use_cli", [False, True])
@@ -223,3 +277,120 @@ def test_runner_failure_is_saved_and_not_reported_as_success(monkeypatch, tmp_pa
     progress = json.loads((tmp_path / "progress.json").read_text())
     assert progress["phase"] == "failed" and len(progress["jobs"][0]["attempts"]) == 2
     assert len(list(tmp_path.glob("baseline/broken/job_0/attempt_*/failure.json"))) == 2
+
+
+@pytest.mark.parametrize("source", ["report", "agent", "provider"])
+def test_non_retryable_failure_does_not_restart_case(monkeypatch, tmp_path, source):
+    class TerminalError(RuntimeError):
+        retryable = False
+
+    @contextmanager
+    def open_models():
+        if source == "provider":
+            raise TerminalError("Request retries exhausted.")
+        yield {"agent": object()}
+
+    class Case(PreparedCase):
+        def evaluate(self, report):
+            return BenchmarkResult(execution_id=report.execution_id, score=0)
+
+    class Example(Benchmark):
+        def cases(self):
+            return ["task"]
+
+        def task_id(self, case):
+            return case
+
+        def prepare_case(self, case):
+            return Case(text=case, tools=[])
+
+    class Agent:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def run(self, request, tools):
+            if source == "agent":
+                raise TerminalError("Request retries exhausted.")
+            return AgentReport(
+                execution_id=request.execution_id, status="needs_review",
+                diagnostics={"retryable": False},
+            )
+
+    monkeypatch.setattr(runtime, "BaselineDeepAgent", Agent)
+    provider = SimpleNamespace(model_ids={"agent": "offline"}, provenance={}, open=open_models)
+    monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: provider)
+
+    class Batch(Evaluator):
+        def prepare(self):
+            return {"example": EvaluationGroup(("task",), [lambda models: Example()])}
+
+    batch = Batch({"output_dir": tmp_path, "agents": ("baseline",), "max_retries": 3})
+    if source == "provider":
+        with pytest.raises(RuntimeError, match="runner errors"):
+            batch.run()
+    else:
+        batch.run()
+    progress = json.loads((tmp_path / "progress.json").read_text())
+    attempts = progress["jobs"][0]["attempts"]
+    assert len(attempts) == 1
+    assert attempts[0]["failed"] is True
+    assert attempts[0]["retryable"] is False
+
+
+@pytest.mark.parametrize("response", [
+    AIMessage(content=""),
+    AIMessage(content="", additional_kwargs={"reasoning_content": "Thinking."}),
+    AIMessage(content="I will check.", tool_calls=[dict(name="lookup", args={}, id="mixed")]),
+    AIMessage(content="", invalid_tool_calls=[dict(name="lookup", args="{", id="invalid", error="Invalid JSON")]),
+    OpenRouterRequestError("Request retries exhausted."),
+])
+def test_non_retryable_baseline_failure_cannot_become_a_retry_success(monkeypatch, tmp_path, response):
+    opened = []
+
+    class Model(ScriptedModel):
+        def _generate(self, messages, **kwargs):
+            if isinstance(response, Exception) and len(opened) == 1:
+                raise response
+            return super()._generate(messages, **kwargs)
+
+    @contextmanager
+    def open_models():
+        reply = response if isinstance(response, AIMessage) and not opened else AIMessage(content="Done.")
+        model = Model(responses=[reply])
+        opened.append(model)
+        yield {"agent": model}
+
+    class Case(PreparedCase):
+        def conversation(self):
+            return [ConversationMessage(role="user", content="Help please.")]
+
+        def customer_turn(self, message):
+            return ConversationTurn(reply="Continue.", status="active" if message is None else "completed")
+
+        def evaluate(self, report):
+            return BenchmarkResult(execution_id=report.execution_id, score=float(report.status == "completed"))
+
+    class Example(Benchmark):
+        def cases(self):
+            return ["task"]
+
+        def task_id(self, case):
+            return case
+
+        def prepare_case(self, case):
+            return Case(tools=[])
+
+    provider = SimpleNamespace(model_ids={"agent": "offline"}, provenance={}, open=open_models)
+    monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: provider)
+
+    class Batch(Evaluator):
+        def prepare(self):
+            return {"example": EvaluationGroup(("task",), [lambda models: Example()])}
+
+    batch = Batch({"output_dir": tmp_path, "agents": ("baseline",), "max_retries": 3})
+    rows = batch.run()
+    attempts = batch.progress["jobs"][0]["attempts"]
+    assert len(opened) == len(attempts) == 1
+    assert attempts[0]["failed"] is True and attempts[0]["retryable"] is False
+    assert rows[0]["score"] == 0 and rows[0]["status"] == "failed"
+    assert json.loads((tmp_path / "first_attempt_summary.json").read_text()) == rows

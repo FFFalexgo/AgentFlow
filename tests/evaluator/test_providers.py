@@ -1,11 +1,36 @@
 """Offline provider setup using existing configuration and scripted client boundaries."""
 
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import subprocess
+import sys
 from threading import Barrier, get_ident
+from types import SimpleNamespace
 
 import pytest
 
 from evaluator import ModelProvider
+
+
+def test_executor_and_evaluator_import_without_openrouter():
+    root = Path(__file__).resolve().parents[2]
+    probe = '''
+import importlib.abc
+import sys
+
+class BlockOpenRouter(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.startswith(("provider.openrouter_provider", "langchain_openrouter", "openrouter")):
+            raise AssertionError(f"Core import requires {fullname}")
+
+sys.path.insert(0, "src")
+sys.meta_path.insert(0, BlockOpenRouter())
+import executor.runtime
+import evaluator
+'''
+    result = subprocess.run([sys.executable, "-c", probe], cwd=root,
+                            capture_output=True, text=True, timeout=45)
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.skip(
@@ -118,6 +143,108 @@ def test_openrouter_does_not_inherit_codex_reasoning(tmp_path):
     service = ModelProvider(config_path=config)
     assert service.reasoning_effort is None
     assert service.provenance["reasoning_effort"] is None
+    assert service.provenance["request_timeout_seconds"] == 240
+    assert service.provenance["provider_max_retries"] == 2
+    assert service.provenance["provider_retry_scope"] == "node_when_available_else_request"
+    assert service.provenance["openrouter_provider"] == {}
+
+
+@pytest.mark.parametrize("agent_model", ["any/model", "another/model"])
+def test_openrouter_routes_selected_models(monkeypatch, tmp_path, agent_model):
+    from contextlib import nullcontext
+
+    import provider.openrouter_provider as openrouter
+
+    calls = []
+
+    def create(model_name, reasoning_effort, *, provider=None):
+        calls.append((model_name, provider))
+        return SimpleNamespace(client=nullcontext())
+
+    monkeypatch.setattr(openrouter, "create_openrouter_model", create)
+    routing = {"only": ["Cloudflare"], "allow_fallbacks": False}
+    config = tmp_path / "models.toml"
+    config.write_text('''provider = "openrouter"
+[agents.executor.models]
+openrouter = "any/model"
+[openrouter."any/model".provider]
+only = ["Cloudflare"]
+allow_fallbacks = false
+[openrouter."unused/model".provider]
+only = ["Other"]
+''')
+    service = ModelProvider(
+        roles=("agent", "simulator", "judge"),
+        config_path=config,
+        model_ids={"agent": agent_model, "simulator": "any/model", "judge": "judge/model"},
+    )
+    with service.open():
+        pass
+    agent_routing = routing if agent_model == "any/model" else None
+    assert calls == [(agent_model, agent_routing), ("any/model", routing), ("judge/model", None)]
+    expected = {"simulator": routing}
+    if agent_routing is not None:
+        expected["agent"] = routing
+    assert service.provenance["openrouter_provider"] == expected
+
+
+def test_gemma_vertex_default_is_recorded_and_sent_for_each_role(monkeypatch, tmp_path):
+    from contextlib import nullcontext
+
+    import provider.openrouter_provider as openrouter
+
+    calls = []
+
+    def create(model_name, reasoning_effort, *, provider=None):
+        calls.append((model_name, provider))
+        return SimpleNamespace(client=nullcontext())
+
+    monkeypatch.setattr(openrouter, "create_openrouter_model", create)
+    config = tmp_path / "models.toml"
+    config.write_text('provider = "openrouter"\n')
+    gemma = "google/gemma-4-26b-a4b-it"
+    service = ModelProvider(
+        config_path=config,
+        model_ids={"agent": gemma, "simulator": "anthropic/claude-sonnet-5", "judge": gemma},
+    )
+    routing = {"only": ["google-vertex/global"], "allow_fallbacks": False}
+    assert service.provenance["openrouter_provider"] == {"agent": routing, "judge": routing}
+    with service.open():
+        pass
+    assert calls == [(gemma, routing), ("anthropic/claude-sonnet-5", None), (gemma, routing)]
+
+
+@pytest.mark.parametrize("provider", ["codex", "aws", "sagemaker"])
+def test_other_services_ignore_openrouter_routing(monkeypatch, tmp_path, provider):
+    if provider in {"aws", "sagemaker"}:
+        import provider.aws_service as aws
+
+        monkeypatch.setattr(aws, "load_aws_settings", lambda: aws.AWSSettings())
+    config = tmp_path / "models.toml"
+    config.write_text(f'''provider = "{provider}"
+[agents.executor.models]
+{provider} = "any/model"
+[openrouter."any/model".provider]
+only = ["Cloudflare"]
+''')
+    service = ModelProvider(roles=("agent",), config_path=config)
+    assert service.openrouter_provider == {}
+
+
+@pytest.mark.parametrize("routing", [
+    'openrouter = []',
+    'openrouter = {"any/model" = "Cloudflare"}',
+    'openrouter = {"any/model" = {provider = "Cloudflare"}}',
+])
+def test_rejects_malformed_routing_in_provider_config(tmp_path, routing):
+    config = tmp_path / "models.toml"
+    config.write_text(f'''provider = "openrouter"
+{routing}
+[agents.executor.models]
+openrouter = "any/model"
+''')
+    with pytest.raises(ValueError):
+        ModelProvider(roles=("agent",), config_path=config)
 
 
 def test_sagemaker_uses_configured_endpoint_and_shared_client(monkeypatch, tmp_path):

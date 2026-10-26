@@ -6,7 +6,7 @@ import base64
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 
-from evaluator import Agent, AgentRequest, BaselineDeepAgent, ConversationMessage, EvaluatorTool, RequestDocumentSpec
+from evaluator import Agent, AgentRequest, BaselineDeepAgent, ConversationMessage, ConversationTurn, EvaluatorTool, RequestDocumentSpec
 from tests.evaluator.model_helpers import ScriptedModel
 
 
@@ -29,7 +29,7 @@ def test_baseline_uses_supplied_model_prompt_and_isolated_cases(tmp_path, monkey
     assert isinstance(baseline, Agent)
     assert len(baseline.model._contexts) == 2
     assert all("Use the supplied review policy." in context[0].text for context in baseline.model._contexts)
-    assert {"write_todos", "read_file", "write_file"} <= baseline.model._tool_names
+    assert {"read_file", "write_file"} <= baseline.model._tool_names
     for i, report in enumerate(reports):
         assert report.execution_id == f"case:{i}"
         assert report.status == "completed"
@@ -205,3 +205,100 @@ def test_baseline_rejects_invalid_utf8_text():
     with pytest.raises(UnicodeDecodeError):
         asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="invalid", documents=(document,)), []))
     assert model._contexts == []
+
+
+@pytest.mark.parametrize("response,response_kind", [
+    (AIMessage(content=""), "empty"),
+    (AIMessage(content="", additional_kwargs={"reasoning_content": "Thinking."}), "reasoning_only"),
+    (AIMessage(content="I will check.", tool_calls=[dict(name="lookup", args={}, id="mixed")]), "mixed_speech_and_tool_call"),
+    (AIMessage(content="", invalid_tool_calls=[dict(name="lookup", args="{", id="invalid", error="Invalid JSON")]), "malformed_tool_call"),
+])
+def test_automatic_dialogue_rejects_invalid_turns_before_dispatch(response, response_kind):
+    calls = []
+
+    def customer_turn(message):
+        if message is not None:
+            calls.append(message)
+        return ConversationTurn(reply="Continue")
+
+    model = ScriptedModel(responses=[response])
+    baseline = BaselineDeepAgent(model, system_prompt="Native policy only.", max_steps=40)
+    tools = [EvaluatorTool(name="lookup", description="Look up a record.", func=lambda: calls.append("lookup"))]
+    report = asyncio.run(baseline.run(AgentRequest(
+        task_id="task", execution_id="invalid-turn", customer_turn=customer_turn,
+        conversation=lambda: [ConversationMessage(role="user", content="Help please.")],
+    ), tools))
+
+    assert report.status == "failed"
+    assert report.diagnostics["exception_type"] == "InvalidModelResponseError"
+    assert report.diagnostics["response_kind"] == response_kind
+    assert report.diagnostics["retryable"] is False
+    assert calls == []
+    assert model._tool_names == {"lookup"}
+    assert model._tool_choices == ["auto"]
+    assert model._contexts[0][0].text == "Native policy only."
+    assert report.history[-1]["type"] == "ai"
+
+
+@pytest.mark.parametrize("reasoning", [None, "Private reasoning must not be delivered."])
+def test_empty_reply_after_write_retains_diagnostics_without_repeating_tool(reasoning):
+    writes, delivered = [], []
+
+    def customer_turn(message):
+        if message is not None:
+            delivered.append(message)
+        return ConversationTurn(reply="Continue.")
+
+    response = AIMessage(
+        content="", additional_kwargs={"reasoning_content": reasoning} if reasoning else {},
+        response_metadata={
+            "id": "gen-fixture", "provider": "Cloudflare", "finish_reason": "stop",
+            "native_finish_reason": "stop", "cost": 0.001, "private_field": "not diagnostic",
+        },
+        usage_metadata={"input_tokens": 100, "output_tokens": 30, "total_tokens": 130},
+    )
+    model = ScriptedModel(responses=[
+        AIMessage(content="", tool_calls=[dict(name="update_address", args={}, id="write")]),
+        response,
+    ])
+    report = asyncio.run(BaselineDeepAgent(model, system_prompt="Assist.", max_steps=40).run(
+        AgentRequest(task_id="task", execution_id="empty-after-write", customer_turn=customer_turn,
+                     conversation=lambda: [ConversationMessage(role="user", content="Confirmed.")]),
+        [EvaluatorTool(name="update_address", description="Update the address.",
+                       func=lambda: writes.append("updated") or "Address updated.")],
+    ))
+
+    assert report.status == "failed"
+    assert writes == ["updated"] and delivered == []
+    assert len(model._contexts) == 2
+    assert report.history[-2]["data"]["content"] == "Address updated."
+    assert report.history[-1]["data"]["additional_kwargs"] == response.additional_kwargs
+    assert report.diagnostics == {
+        "phase": "agent", "exception_type": "InvalidModelResponseError",
+        "error_code": "invalid_model_response",
+        "response_kind": "reasoning_only" if reasoning else "empty",
+        "retryable": False,
+        "id": "gen-fixture", "provider": "Cloudflare", "finish_reason": "stop",
+        "native_finish_reason": "stop", "cost": 0.001, "usage": response.usage_metadata,
+    }
+
+
+def test_automatic_dialogue_keeps_one_cumulative_recursion_budget():
+    delivered = []
+
+    def customer_turn(message):
+        if message is not None:
+            delivered.append(message)
+        return ConversationTurn(reply="Continue.")
+
+    model = ScriptedModel(responses=[AIMessage(content="Still helping.") for _ in range(6)])
+    baseline = BaselineDeepAgent(model, system_prompt="Assist.", max_steps=6)
+    report = asyncio.run(baseline.run(AgentRequest(
+        task_id="task", execution_id="bounded-dialogue", customer_turn=customer_turn,
+        conversation=lambda: [ConversationMessage(role="user", content="Help please.")],
+    ), []))
+
+    assert report.status == "max_steps"
+    assert report.diagnostics["exception_type"] == "GraphRecursionError"
+    assert 1 <= len(delivered) <= len(model._contexts) <= 6
+    assert sum(message["type"] == "human" for message in report.history) == len(delivered) + 1
