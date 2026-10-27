@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -132,6 +133,37 @@ def test_app_server_exposes_stable_harness_profile_key() -> None:
         "ls_model_name": "subscription-default",
         "ls_model_type": "chat",
     }
+
+
+@pytest.mark.parametrize("with_usage", [True, False])
+@pytest.mark.parametrize("response,expected", [
+    (None, "without a final response"),
+    ('{"private": "sensitive-input"', "invalid JSON:.*line 1 column"),
+    ("[]", "response must be a JSON object"),
+    (json.dumps({"content": "", "tool_calls": [{
+        "name": "lookup", "arguments": '{"private": "sensitive-input"',
+    }]}), "invalid arguments for tool 'lookup':.*line 1 column"),
+])
+def test_rejected_response_preserves_usage_without_retry(response, expected, with_usage):
+    model = CodexAppServerChatModel()
+    client = model._get_client()
+    client.result.final_response = response
+    if not with_usage:
+        client.result.usage = None
+    try:
+        with patch.object(FakeThread, "run", autospec=True, return_value=client.result) as run:
+            with pytest.raises(CodexProviderError, match=expected) as caught:
+                model.invoke("Test response accounting.")
+        assert run.call_count == 1
+        error = caught.value
+        assert error.provider_response_id == "turn_123"
+        assert error.usage == ({
+            "input_tokens": 10, "output_tokens": 4, "total_tokens": 14,
+            "input_token_details": {"cache_read": 3},
+        } if with_usage else None)
+        assert "sensitive-input" not in str(error)
+    finally:
+        model.close()
 
 
 def test_explicit_reasoning_effort_is_sent_and_recorded() -> None:

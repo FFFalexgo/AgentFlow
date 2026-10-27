@@ -143,7 +143,30 @@ def test_tool_failure_preserves_emitted_history(tmp_path):
     ]))
     assert report.status == "failed"
     assert report.diagnostics["exception_type"] == "RuntimeError"
+    assert report.diagnostics["exception_message"] == "Native tool failed."
     assert report.read_tool_calls()[0]["name"] == "native"
+
+
+def test_model_failure_preserves_usage_and_response_id(tmp_path, monkeypatch):
+    pytest.importorskip("openai_codex")
+    from provider.codex_provider import CodexProviderError
+
+    error = CodexProviderError("Invalid tool arguments.")
+    error.usage = {"input_tokens": 10, "output_tokens": 4, "total_tokens": 14}
+    error.provider_response_id = "turn_123"
+
+    def fail(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(ScriptedModel, "_generate", fail)
+    model = ScriptedModel(responses=[step()])
+    agent = LLMRoutingAgent(graph(tmp_path), model=model, node_recursion_limit=20)
+    report = asyncio.run(agent.run(AgentRequest(execution_id="run", task_id="case"), []))
+    assert report.status == "failed"
+    assert report.diagnostics["exception_type"] == "CodexProviderError"
+    assert report.diagnostics["exception_message"] == str(error)
+    assert report.diagnostics["usage"] == error.usage
+    assert report.diagnostics["provider_response_id"] == "turn_123"
 
 
 def test_tool_loop_has_a_separate_recursion_budget(tmp_path):

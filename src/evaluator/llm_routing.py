@@ -178,7 +178,10 @@ class LLMRoutingAgent(Agent):
                 status = "max_steps"
         except Exception as error:
             status = "max_steps" if isinstance(error, GraphRecursionError) else "failed"
-            diagnostics.update(phase="agent", exception_type=type(error).__name__)
+            diagnostics.update(phase="agent", exception_type=type(error).__name__, exception_message=str(error)[:1000])
+            for key in ("usage", "provider_response_id"):
+                if hasattr(error, key):
+                    diagnostics[key] = getattr(error, key)
             if getattr(error, "retryable", True) is False:
                 diagnostics["retryable"] = False
         diagnostics["end_node"] = current

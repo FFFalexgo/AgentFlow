@@ -11,6 +11,7 @@ from uuid import uuid4
 from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.base import LangSmithParams
 from langchain_core.messages import AIMessage, BaseMessage, messages_to_dict
+from langchain_core.messages.ai import UsageMetadata
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
@@ -36,6 +37,9 @@ Return exactly one JSON object matching the requested output schema.
 
 class CodexProviderError(RuntimeError):
     """Raised when Codex app-server cannot provide a valid chat turn."""
+
+    usage: UsageMetadata | None = None
+    provider_response_id: str | None = None
 
 
 class CodexAppServerChatModel(BaseChatModel):
@@ -164,29 +168,45 @@ class CodexAppServerChatModel(BaseChatModel):
             if expired.is_set():
                 raise TimeoutError(f"Codex request exceeded {REQUEST_TIMEOUT_SECONDS} seconds.")
 
-        if result.final_response is None:
-            raise CodexProviderError(
-                "Codex app-server completed without a final response."
-            )
+        usage: UsageMetadata | None = None
+        if result.usage is not None:
+            total = result.usage.total
+            usage = {
+                "input_tokens": total.input_tokens,
+                "output_tokens": total.output_tokens,
+                "total_tokens": total.total_tokens,
+                "input_token_details": {
+                    "cache_read": total.cached_input_tokens,
+                },
+            }
         try:
-            document = json.loads(result.final_response)
-        except json.JSONDecodeError as error:
-            raise CodexProviderError(
-                "Codex app-server returned invalid JSON."
-            ) from error
+            if result.final_response is None:
+                raise CodexProviderError(
+                    "Codex app-server completed without a final response."
+                )
+            try:
+                document = json.loads(result.final_response)
+            except json.JSONDecodeError as error:
+                raise CodexProviderError(
+                    f"Codex app-server returned invalid JSON: {error}"
+                ) from error
 
-        message = _message_from_document(
-            document,
-            allowed_tools={tool["function"]["name"] for tool in tools},
-            usage=result.usage,
-            response_metadata={
-                "provider": "codex-app-server",
-                "model_name": self._effective_model_name,
-                "reasoning_effort": self._effective_reasoning_effort,
-                "provider_response_id": result.id,
-                "metrics": {"latencyMs": result.duration_ms or 0},
-            },
-        )
+            message = _message_from_document(
+                document,
+                allowed_tools={tool["function"]["name"] for tool in tools},
+                usage=usage,
+                response_metadata={
+                    "provider": "codex-app-server",
+                    "model_name": self._effective_model_name,
+                    "reasoning_effort": self._effective_reasoning_effort,
+                    "provider_response_id": result.id,
+                    "metrics": {"latencyMs": result.duration_ms or 0},
+                },
+            )
+        except CodexProviderError as error:
+            error.usage = usage
+            error.provider_response_id = result.id
+            raise
         return ChatResult(
             generations=[ChatGeneration(message=message)],
             llm_output={
@@ -374,7 +394,7 @@ def _message_from_document(
     document: Any,
     *,
     allowed_tools: set[str],
-    usage: Any,
+    usage: UsageMetadata | None,
     response_metadata: Mapping[str, Any] | None = None,
 ) -> AIMessage:
     if not isinstance(document, Mapping):
@@ -398,7 +418,7 @@ def _message_from_document(
             arguments = json.loads(arguments_json)
         except (TypeError, json.JSONDecodeError) as error:
             raise CodexProviderError(
-                f"Codex returned invalid arguments for tool {name!r}."
+                f"Codex returned invalid arguments for tool {name!r}: {error}"
             ) from error
         if name not in allowed_tools or not isinstance(arguments, Mapping):
             raise CodexProviderError(
@@ -413,20 +433,9 @@ def _message_from_document(
             }
         )
 
-    usage_metadata = None
-    if usage is not None:
-        total = usage.total
-        usage_metadata = {
-            "input_tokens": total.input_tokens,
-            "output_tokens": total.output_tokens,
-            "total_tokens": total.total_tokens,
-            "input_token_details": {
-                "cache_read": total.cached_input_tokens,
-            },
-        }
     return AIMessage(
         content=content,
         tool_calls=tool_calls,
-        usage_metadata=usage_metadata,
+        usage_metadata=usage,
         response_metadata=dict(response_metadata or {}),
     )
