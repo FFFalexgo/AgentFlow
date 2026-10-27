@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import ValidationError
 
 from evaluator import AgentRequest, ConversationTurn, EvaluatorTool, LLMRoutingAgent
@@ -71,6 +71,26 @@ def test_invalid_targets_and_route_budget_are_recorded(tmp_path, target, expecte
 def test_routing_response_rejects_inconsistent_fields(value):
     with pytest.raises(ValidationError):
         LLMRouterStepResult.model_validate({"summary": "Result.", **value})
+
+
+def test_invalid_response_receives_feedback_and_model_corrects_route(tmp_path):
+    model = ScriptedModel(responses=[step("advance"), step("advance", next_node_id="second"), step()])
+    agent = LLMRoutingAgent(graph(tmp_path), model=model, node_recursion_limit=20)
+    report = asyncio.run(agent.run(AgentRequest(execution_id="run", task_id="case"), []))
+    assert report.status == "completed"
+    assert [value["node_id"] for value in report.diagnostics["steps"]] == ["first", "second"]
+    assert len(model._contexts) == 3
+    assert any(isinstance(message, ToolMessage) and "Advance requires next_node_id" in message.content for message in model._contexts[1])
+
+
+def test_invalid_response_corrections_exhaust_existing_recursion_budget(tmp_path):
+    model = ScriptedModel(responses=[step("advance")])
+    agent = LLMRoutingAgent(graph(tmp_path), model=model, node_recursion_limit=12)
+    report = asyncio.run(agent.run(AgentRequest(execution_id="run", task_id="case"), []))
+    assert report.status == "max_steps"
+    assert report.diagnostics["exception_type"] == "GraphRecursionError"
+    assert report.diagnostics["steps"] == []
+    assert 1 < len(model._contexts) <= 12
 
 
 def test_all_overlay_and_case_tools_are_available_at_entry_and_framework_tools_are_blocked(tmp_path):

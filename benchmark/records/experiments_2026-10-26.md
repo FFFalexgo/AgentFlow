@@ -67,4 +67,21 @@ Verification on 2026-10-26 recomputed first-attempt and final rates and all-thre
 
 Most raw artifacts are Git-ignored under `benchmark/results/`. Relative links require those retained artifacts on another machine. The historical Paystub archive retains its manifest and task records in Git. This Markdown records the results and their limitations; it does not replace the underlying case evidence.
 
-The previous Telecom ablation results were withdrawn on 2026-10-26 at the user's request. Their result directories and generated node packages were moved outside the active results tree. The replacement suite completed all 720 authorized executions across two runs per benchmark/model/arm and is documented in [the audited ablation results](ablation_reruns_2026-10-26.md), including per-run pass¹, token averages, missing native scoring/usage, and the cancellation of run 3. Its settings and two-run results are separate from the earlier Gemma three-run suites above.
+## Completed Haiku and Luna ablations
+
+The previous Telecom ablations were withdrawn on 2026-10-26. Their replacement suite completed on 2026-10-27: 1,080 retained executions across three trials for both arms, both benchmarks, and both models. The [final ablation record](ablation_reruns_2026-10-26.md) contains all 24 per-run pass¹ and agent token means, all-three pass³, frozen settings, recovery provenance, and limitations. The final audit passed; all 900 outcomes completed before the final Luna restart were preserved.
+
+| Benchmark | Model / provider | Arm | Pass¹ runs 1 / 2 / 3 | Pass³ |
+|---|---|---|---|---|
+| τ² Telecom | Haiku 4.5 / OpenRouter | Full policy | 50.00% / 55.00% / 50.00% | 25.00% |
+| τ² Telecom | Haiku 4.5 / OpenRouter | LLM routing | 52.50% / 52.50% / 45.00% | 20.00% |
+| τ² Telecom | Luna 5.6 / Codex | Full policy | 87.50% / 80.00% / 95.00% | 70.00% |
+| τ² Telecom | Luna 5.6 / Codex | LLM routing | 47.50% / 55.00% / 65.00% | 45.00% |
+| Smart Dispute | Haiku 4.5 / OpenRouter | Full policy | 12.00% / 12.00% / 16.00% | 6.00% |
+| Smart Dispute | Haiku 4.5 / OpenRouter | LLM routing | 30.00% / 28.00% / 36.00% | 20.00% |
+| Smart Dispute | Luna 5.6 / Codex | Full policy | 82.00% / 92.00% / 84.00% | 64.00% |
+| Smart Dispute | Luna 5.6 / Codex | LLM routing | 50.00% / 48.00% / 48.00% | 46.00% |
+
+Pass³ requires the same case to pass every trial. All scored failures and 35 cases without completed native scoring remain in denominators; 17 retained requests lack usage. Excluded service/budget attempts and diagnostic consumption are disclosed separately. Luna trial 3 used three workers total with sequential benchmarks; all other runs used four workers per benchmark. Haiku used Sonnet 5 as simulator, while Luna used Luna through Codex. These runs therefore do not isolate a cross-model capability ranking and do not supply matched ordinary-AgentFlow/baseline controls for these models.
+
+Historical recovery notes are preserved in the ablation record’s linked pre-finalization timeline. The earlier Gemma and Paystub suites above are unchanged.

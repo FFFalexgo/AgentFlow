@@ -128,7 +128,7 @@ class LLMRoutingAgent(Agent):
             model=self.model, tools=list(all_tools.values()), system_prompt=self.prompt,
             middleware=[_RoutingTools(list(all_tools.values()), self.prompt, request.customer_turn)],
             subagents=[], memory=None, skills=None,
-            response_format=ToolStrategy(LLMRouterStepResult, handle_errors=False),
+            response_format=ToolStrategy(LLMRouterStepResult),
         )
         messages = []
         steps = []
