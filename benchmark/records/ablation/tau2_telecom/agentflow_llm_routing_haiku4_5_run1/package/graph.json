@@ -1,0 +1,472 @@
+{
+  "graph_metadata": {
+    "graph_id": "telecom_policy",
+    "graph_version": "1.0.0",
+    "schema_version": "2.0.0",
+    "policy_id": "telecom_policy",
+    "generated_at": "2026-08-19T16:43:11Z",
+    "lifecycle_status": "generated",
+    "generator": {
+      "model": "policy2graph",
+      "reasoning_effort": "high"
+    }
+  },
+  "policy_sources": {
+    "telecom_policy": {
+      "title": "Telecom Policy Corpus",
+      "version": "unversioned",
+      "uri": "policy.md"
+    }
+  },
+  "segments": [
+    {
+      "segment_id": "general_policy",
+      "title": "General telecom policy",
+      "node_ids": [
+        "identify_customer_and_request",
+        "route_request",
+        "pay_overdue_bill",
+        "handle_line_suspension",
+        "refuel_data",
+        "change_plan",
+        "enable_roaming",
+        "deny_request",
+        "transfer_unsupported_request"
+      ]
+    },
+    {
+      "segment_id": "technical_workflow",
+      "title": "Technical support workflow",
+      "node_ids": [
+        "classify_technical_issue",
+        "troubleshoot_no_service",
+        "troubleshoot_mobile_data",
+        "troubleshoot_mms"
+      ]
+    },
+    {
+      "segment_id": "technical_manual",
+      "title": "Technical support manual",
+      "node_ids": []
+    }
+  ],
+  "entry_nodes": [
+    "identify_customer_and_request"
+  ],
+  "nodes": {
+    "identify_customer_and_request": {
+      "title": "Identify customer and request",
+      "category": "observe",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nIdentify what the user is requesting. For technical support, identify the customer before troubleshooting. A customer may be looked up by exactly one of these methods: phone number; customer ID; or full name together with date of birth. Date of birth is required for a full-name lookup. For another account action, perform a lookup when the requested action needs account or line data. Ask for recoverable missing lookup information rather than treating it as denial or unsupported scope.",
+      "result_requirement": "Return a summary of the requested service and any verified customer identity. Include at least one evidence reference to the user request and, when lookup applies, the lookup result. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "next": [
+        "route_request"
+      ]
+    },
+    "route_request": {
+      "title": "Route telecom request",
+      "category": "decide",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nClassify the verified request into exactly one policy path. Supported actions are technical support, overdue-bill payment, line suspension, data refueling, plan options or plan changes, and roaming enablement for travel outside the home network. A reported no-service, unavailable-data, slow-data, or MMS symptom is technical_support even when the customer is traveling; the data_roaming path is only for a standalone request to check or enable roaming without a reported technical symptom. Choose against_policy only when evidence establishes a conflict with the supplied policy. Choose unsupported only after recoverable request details have been collected and the request cannot be handled by the available actions. Do not treat missing information as unsupported.",
+      "result_requirement": "Return a summary, at least one evidence reference supporting the classification, and exactly one outcome: overdue_payment, line_suspension, data_refueling, plan_change, data_roaming, technical_support, against_policy, or unsupported.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "branches": {
+        "overdue_payment": {
+          "description": "The user requests payment of an overdue bill.",
+          "next": [
+            "pay_overdue_bill"
+          ]
+        },
+        "line_suspension": {
+          "description": "The user requests help with a suspended line.",
+          "next": [
+            "handle_line_suspension"
+          ]
+        },
+        "data_refueling": {
+          "description": "The user requests additional data for a line.",
+          "next": [
+            "refuel_data"
+          ]
+        },
+        "plan_change": {
+          "description": "The user requests plan options or a plan change.",
+          "next": [
+            "change_plan"
+          ]
+        },
+        "data_roaming": {
+          "description": "The user is outside the home network and makes a standalone request to check or enable roaming, without reporting a no-service, data, or MMS symptom.",
+          "next": [
+            "enable_roaming"
+          ]
+        },
+        "technical_support": {
+          "description": "The user reports no service, unavailable or slow mobile data, or MMS trouble, including while traveling.",
+          "next": [
+            "classify_technical_issue"
+          ]
+        },
+        "against_policy": {
+          "description": "Evidence establishes that the request conflicts with the telecom policy.",
+          "next": [
+            "deny_request"
+          ]
+        },
+        "unsupported": {
+          "description": "Evidence establishes that the request cannot be handled with the available policy actions.",
+          "next": [
+            "transfer_unsupported_request"
+          ]
+        }
+      }
+    },
+    "pay_overdue_bill": {
+      "title": "Pay overdue bill",
+      "category": "process",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nExecute the overdue-bill workflow in order. Check that the selected bill status is OVERDUE and obtain its amount before sending a payment request; the send-payment-request tool does not verify overdue status. Ensure the customer has no other bill in AWAITING PAYMENT because only one is allowed. Send the payment request, tell the user to inspect it with check_payment_request, and wait for acceptance. Only after acceptance, use make_payment. Finally recheck that the bill status is PAID before saying payment succeeded. Do not pay a bill that is not overdue and do not bypass acceptance.",
+      "result_requirement": "Return a summary of every status and amount check, the payment-request action and acceptance, the payment action, and the final verified bill status. Record incomplete or invalid conditions in the summary or reason codes. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "next": []
+    },
+    "handle_line_suspension": {
+      "title": "Handle line suspension",
+      "category": "process",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nFor the requested line, check every overdue bill and the contract end date. Lift suspension only after all overdue bills are paid and only if the contract end date is not in the past. Never lift suspension when the contract end date is in the past, even when bills are paid. When overdue bills must be paid, follow the overdue-payment checks, request, acceptance, payment, and final PAID verification before lifting. After resuming the line, instruct the user to reboot the device to restore service.",
+      "result_requirement": "Return a summary of all overdue-bill checks, the contract-end-date check, whether the suspension was lifted, and any required reboot instruction. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "next": []
+    },
+    "refuel_data": {
+      "title": "Refuel line data",
+      "category": "process",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nIdentify the line associated with the user-provided phone number. Ask how much data the user wants. Reject an amount above the policy maximum max_refuel_gb of 2 GB. Calculate the price from the plan's data-refueling price per GB, confirm that price with the user, and only then apply the confirmed amount to the line.",
+      "result_requirement": "Return a summary with the line, requested GB, enforcement of the 2 GB maximum, calculated and confirmed price, and applied change. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "next": []
+    },
+    "change_plan": {
+      "title": "Change line plan",
+      "category": "process",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nIdentify the line to change. Gather the available plans and present them without a subjective recommendation. Ask the user to select one, calculate the selected plan's price, confirm the price, and only then apply that plan to the line associated with the user-provided phone number.",
+      "result_requirement": "Return a summary with the line, plans presented, user selection, calculated and confirmed price, and applied plan. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "next": []
+    },
+    "enable_roaming": {
+      "title": "Handle data roaming",
+      "category": "process",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nThis workflow applies when the user is traveling outside the home network. Check whether the line associated with the user's phone number is roaming enabled. If it is disabled, enable roaming at no cost. If the user is not outside the home network, record that the condition is not applicable; absence of roaming enablement is not a failure in that case.",
+      "result_requirement": "Return a summary of travel applicability, the line's roaming status, and any no-cost enablement. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "next": []
+    },
+    "deny_request": {
+      "title": "Deny prohibited request",
+      "category": "process",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nDeny the request because evidence established that it conflicts with the telecom policy. Do not provide information, procedures, subjective recommendations, or comments beyond information supplied by the user, this policy, or available tools.",
+      "result_requirement": "Return a summary of the denial and the specific policy conflict. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "next": []
+    },
+    "transfer_unsupported_request": {
+      "title": "Transfer unsupported request",
+      "category": "process",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nConfirm from the gathered evidence that the request cannot be handled within the available actions and that relevant resolution paths have been exhausted. Then call transfer_to_human_agents. In a later turn, send exactly the policy transfer message: YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.",
+      "result_requirement": "Return a summary of why the request is outside the available actions, the transfer tool result, and confirmation that the exact transfer message was sent in a separate turn. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "next": []
+    },
+    "classify_technical_issue": {
+      "title": "Classify technical issue",
+      "category": "decide",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nFirst confirm that the customer has been identified. If not, collect one permitted lookup method before troubleshooting. Classify the reported technical issue: no_service_or_multiple when the phone shows No Service, cannot connect to the cellular network, or reports multiple issues that require basic connectivity first; mobile_data when cellular internet is unavailable or slow and no no-service issue takes precedence; or mms when picture or group messages cannot be sent or received and basic connectivity does not take precedence. For multiple issues, address basic connectivity first and preserve the remaining reported issues for the downstream procedure.",
+      "result_requirement": "Return a summary, at least one evidence reference to the verified customer and reported symptoms, and exactly one outcome: no_service_or_multiple, mobile_data, or mms.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        },
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "technical_workflow"
+        },
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "technical_manual"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "branches": {
+        "no_service_or_multiple": {
+          "description": "No service is reported, or multiple issues require basic connectivity first.",
+          "next": [
+            "troubleshoot_no_service"
+          ]
+        },
+        "mobile_data": {
+          "description": "Unavailable or slow cellular data is reported without a preceding no-service issue.",
+          "next": [
+            "troubleshoot_mobile_data"
+          ]
+        },
+        "mms": {
+          "description": "MMS failure is reported without a preceding basic-connectivity issue.",
+          "next": [
+            "troubleshoot_mms"
+          ]
+        }
+      }
+    },
+    "troubleshoot_no_service": {
+      "title": "Troubleshoot no service",
+      "category": "process",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nExecute the applicable no-service steps in order and check the status bar after every fix. First use check_status_bar; service is unavailable when it shows no signal or airplane mode. Determine whether the customer is currently outside the home network. When the customer is outside the home network, always check both roaming layers, one tool call at a time: use check_network_status to inspect the phone-side Data Roaming setting, and check the account line's roaming status. Do not treat one enabled layer as evidence that the other is enabled. If phone-side Data Roaming is off, use toggle_roaming to turn it on and then use check_status_bar to recheck service. If account-side roaming is disabled, you must call enable_roaming at no cost and then use check_status_bar to recheck service before continuing.\n\nUse the customer-returned check_network_status result for Airplane Mode and connection details. If Airplane Mode is on, use ask_customer to instruct the customer to run toggle_airplane_mode and then check_status_bar. If service remains unavailable, use ask_customer to instruct the customer to run check_sim_status. If the SIM is missing, instruct them through ask_customer to run reseat_sim_card, then check_sim_status and check_status_bar in separate turns. A PIN/PUK-locked SIM requires transfer after safe checks; do not attempt an unsafe unlock. If the SIM is active and service is still absent, instruct the customer through separate ask_customer calls to run reset_apn_settings, reboot_device, and check_status_bar. Then directly check whether the account line is suspended. If suspended, directly check all overdue bills and the contract end date. An overdue bill blocking the suspension is a condition to resolve, not a reason to stop: for each overdue bill, directly confirm it is OVERDUE and its amount due, directly send the payment request (only one bill may be AWAITING PAYMENT at a time), use ask_customer to tell the customer to check the payment request and confirm whether they accept it, and if accepted directly make the payment and directly verify the bill status is now PAID before treating it as resolved. Do not conclude the suspension is blocked without first offering and attempting this payment sequence for every overdue bill. Lift the suspension only once every bill is confirmed PAID and only when the contract end date is not in the past; after resuming the line, instruct the customer through ask_customer to run reboot_device and check_status_bar. Never lift a line whose contract end date is past, even after bills are paid.\n\nWhen this path represents multiple reported issues, restore service first and then complete each remaining issue. For remaining mobile-data trouble, use ask_customer to instruct the customer to run run_speed_test. Resolve no connection by checking travel and phone-side roaming through ask_customer, directly checking account-side roaming and enabling it at no cost when needed, checking mobile-data status through ask_customer, and directly checking account data usage. Offer a confirmed refuel of at most 2 GB or a confirmed user-selected plan when usage is exceeded. Resolve slow data by guiding the customer through ask_customer to check Data Saver, network preference, and VPN in order and to rerun run_speed_test after changes. For remaining MMS trouble, verify mobile-data connectivity through ask_customer, require at least 3G, guide the customer to turn off Wi-Fi Calling when on, grant missing storage and SMS permissions to the messaging app, and reset APN plus reboot when the MMSC URL is missing; use ask_customer to have the customer retry MMS after each fix.\n\nBefore declaring persistent failure, re-examine the evidence and retry each safe relevant failed diagnostic or correction once. If the request remains unresolved only after all relevant steps and retries are exhausted, call transfer_to_human_agents. In a later turn, send exactly: YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.",
+      "result_requirement": "Return a summary of every applicable ordered check and fix, customer-returned service rechecks, the evidence reassessment and retry, any continued mobile-data or MMS procedure for multiple issues, and the final resolved state or transfer. When the customer is outside the home network, require customer-returned evidence for the phone-side Data Roaming setting, direct account-side line roaming evidence, any customer-performed toggle_roaming action or mandatory agent-performed enable_roaming call, and the customer-returned service recheck after enablement. This roaming evidence is not required when the customer is not outside the home network. When suspension is blocked by an overdue bill, require evidence of the overdue/amount check, the payment request, the customer's acceptance decision, and the resulting bill status for every overdue bill, not merely that an overdue bill exists. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        },
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "technical_workflow"
+        },
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "technical_manual"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "next": []
+    },
+    "troubleshoot_mobile_data": {
+      "title": "Troubleshoot mobile data",
+      "category": "process",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nPhone-side diagnostic and fix actions are customer-owned actions, not tools available for you to call directly. For each phone-side action, call ask_customer with one clear instruction naming the action; the customer will perform it on the device and return the result. Use that returned result as evidence before continuing. Do not search the workspace for phone-side tools or report missing input merely because they are absent from your direct tool list. Account-side telecom tools remain directly callable by you. Keep every ask_customer or account-tool call separate so there is only one tool call at a time.\n\nTroubleshoot cellular data only; this path does not cover Wi-Fi. Use ask_customer to instruct the customer to run run_speed_test and return its result. Determine whether the customer is currently outside the usual service area before treating any speed result as resolution, asking through ask_customer if this is not already known. When the customer is outside the usual service area, always use ask_customer to instruct the customer to run check_network_status and inspect the returned phone-side Data Roaming setting, even when the initial speed test returns Excellent. An Excellent result does not skip this roaming check. If phone-side Data Roaming is off, use ask_customer to instruct the customer to run toggle_roaming, then use ask_customer again to instruct them to rerun run_speed_test before classifying or resolving the issue. After this required abroad check, no connection means unavailable data; any available speed below Excellent is slow; Excellent is not slow.\n\nFor unavailable data, first confirm cellular service from customer-returned device results. If service is absent, apply the complete no-service sequence through ask_customer: have the customer check status and network, turn off Airplane Mode if on, check and reseat a missing SIM, and reset APN plus reboot if service remains absent. Transfer a PIN/PUK-locked SIM after safe checks. Directly check account-side line suspension and lift it only after all overdue bills are paid and the contract end date is not past. Use ask_customer to have the customer recheck service and rerun run_speed_test. When the customer is traveling and phone-side Data Roaming is on but data still fails, directly check account-side line roaming, directly call enable_roaming at no cost if disabled, and use ask_customer to have the customer rerun run_speed_test. Then use ask_customer to have the customer run check_network_status; if mobile data is off, instruct them through ask_customer to run toggle_data and then rerun run_speed_test. Directly check whether account data usage exceeds the plan limit. If exceeded, use ask_customer to ask the user to choose either refueling or a higher-data plan. For refueling, ask the amount through ask_customer, enforce max_refuel_gb of 2 GB, calculate and confirm the per-GB price through ask_customer, and directly apply the confirmed amount. For a plan change, directly gather and present plans through ask_customer, obtain a selection and price confirmation through ask_customer, and directly apply it. Use ask_customer to have the customer rerun run_speed_test. If usage is not exceeded, still have the customer rerun it before concluding failure.\n\nFor slow data, use ask_customer to instruct the customer to run check_data_restriction_status. If Data Saver is on, instruct them through ask_customer to run toggle_data_saver_mode and then rerun run_speed_test. Next instruct the customer through ask_customer to run check_network_mode_preference; if restricted to 2G or 3G, instruct them to run set_network_mode_preference with 4g_5g_preferred and then rerun run_speed_test. Next instruct the customer through ask_customer to run check_vpn_status; when the returned result shows an active VPN, instruct them to run disconnect_vpn and then rerun run_speed_test, with the manual specifically identifying Poor performance as a VPN case. If a no-connection result appears, return to the unavailable-data procedure.\n\nBefore declaring persistent failure, re-examine the evidence and retry each safe relevant failed diagnostic or correction once. If the request remains unresolved only after all relevant steps and retries are exhausted, call transfer_to_human_agents. In a later turn, send exactly: YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.",
+      "result_requirement": "Return a summary of the customer-returned initial speed classification, every applicable ordered check and fix, customer-returned speed-test evidence after changes, conditional phone-side and direct account-side roaming evidence, any refuel or plan confirmation, the evidence reassessment and retry, and the final resolved state or transfer. For every customer outside the usual service area, require customer-returned phone-side Data Roaming evidence even when the initial speed test was Excellent; when it was off, also require evidence of the customer-performed toggle_roaming action and subsequent customer-returned speed test. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        },
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "technical_workflow"
+        },
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "technical_manual"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "next": []
+    },
+    "troubleshoot_mms": {
+      "title": "Troubleshoot MMS",
+      "category": "process",
+      "prompt": "Apply these rules throughout this node:\n- Make only one tool call at a time. Never send a user response in the same turn as a tool call.\n- Use only information supplied by the user, this prompt, prior verified workflow results, or available tools. Do not add subjective recommendations.\n- Collect recoverable missing information before returning. Missing information is not proof that a policy condition failed.\n- If a tool call, action, or output fails, re-examine the evidence and applicable policy branch, then retry the safe relevant action before declaring the issue unresolved.\n- Try all relevant resolution steps before transferring an unresolved request.\n\nPhone-side diagnostic and fix actions are customer-owned actions, not tools available for you to call directly. For each phone-side action, call ask_customer with one clear instruction naming the action; the customer will perform it on the device and return the result. Use that returned result as evidence before continuing. Do not search the workspace for phone-side tools or report missing input merely because they are absent from your direct tool list. Account-side telecom tools remain directly callable by you. Keep every ask_customer or account-tool call separate so there is only one tool call at a time.\n\nUse ask_customer to instruct the customer to run can_send_mms with the default messaging app and return the result. If MMS works, record that no MMS issue remains. Otherwise execute the following in order and use ask_customer to have the customer retry MMS after every applicable fix.\n\nFirst confirm cellular service through customer-returned check_status_bar and check_network_status results requested with ask_customer. If absent, apply the complete no-service sequence through ask_customer: have the customer turn off Airplane Mode if on, check and reseat a missing SIM, and reset APN plus reboot if service remains absent. Transfer a PIN/PUK-locked SIM after safe checks. Directly check account line suspension and lift it only after all overdue bills are paid and the contract end date is not past. Use ask_customer to have the customer recheck service. Next confirm mobile-data connectivity through a customer-run speed test; speed does not matter for MMS. If there is no connection, apply the unavailable-data sequence: when traveling use ask_customer to have the customer check and enable phone-side roaming, directly check and enable account-side line roaming at no cost, use ask_customer to have the customer check and enable mobile data, directly check account usage, and offer a confirmed refuel of at most 2 GB or a confirmed user-selected higher-data plan when usage is exceeded. Use ask_customer to have the customer recheck connectivity and MMS.\n\nOnce service and data are available, use ask_customer to instruct the customer to run check_network_status. MMS requires at least 3G; if the returned result shows only 2G, instruct the customer through ask_customer to run set_network_mode_preference with a mode including 3G, 4G, or 5G and then retry MMS. Use ask_customer to have the customer run check_wifi_calling_status; if on, instruct them to run toggle_wifi_calling and retry MMS. Use ask_customer to have the customer run check_app_permissions for the messaging app; instruct them to run grant_app_permission separately for whichever of storage and SMS are missing, then retry MMS. Use ask_customer to have the customer run check_apn_settings. If the MMSC URL is missing, instruct them through separate ask_customer calls to run reset_apn_settings, reboot_device, and then retry MMS.\n\nBefore declaring persistent failure, re-examine the evidence and retry each safe relevant failed diagnostic or correction once. If the request remains unresolved only after all relevant steps and retries are exhausted, call transfer_to_human_agents. In a later turn, send exactly: YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON.",
+      "result_requirement": "Return a summary of the customer-returned initial MMS check, every prerequisite and applicable ordered check and fix, customer-returned MMS retry evidence, the evidence reassessment and retry, and the final resolved state or transfer. Conditional evidence is required only when its condition applies. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "general_policy"
+        },
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "technical_workflow"
+        },
+        {
+          "source_id": "telecom_policy",
+          "segment_id": "technical_manual"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+            "on_broken_workspace": "fail",
+            "on_missing_input": "block",
+            "on_invalid_output": "retry",
+            "on_error": "retry"
+        },
+        "max_attempts": 3
+      },
+      "next": []
+    }
+  }
+}
