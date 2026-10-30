@@ -92,11 +92,11 @@ Enterprise agents are expected to deliver correct and consistent outcomes while 
 \section{Introduction}
 \label{sec:introduction}
 
-Enterprise deployment places several simultaneous demands on LLM agents: correct and consistent task completion, acceptable operating cost, and procedural compliance with the governing policy. Enterprise workflows connect local judgments through conditional rules and facts established earlier in a procedure \citep{yang2026business,liu2026analyzing}. An LLM agent can therefore make a correct local judgment yet fail to complete the business process that depends on it. The execution system must achieve high accuracy while preserving relevant information across steps and ensuring that required actions follow the conditions and dependencies specified by policy. Meeting these obligations within practical resource budgets makes the organization of the execution system central to effective enterprise deployment.
+Enterprise deployment places several simultaneous demands on LLM agents, including correct and consistent task completion, acceptable operating cost, and procedural compliance with the governing policy. Enterprise workflows connect local judgments through conditional rules and facts established earlier in a procedure \citep{yang2026business,liu2026analyzing}. An LLM agent can therefore make a correct local judgment yet fail to complete the business process that depends on it. The execution system must achieve high accuracy while preserving relevant information across steps and ensuring that required actions follow the conditions and dependencies specified by policy. Meeting these obligations within practical resource budgets makes the organization of the execution system central to effective enterprise deployment.
 
 A monolithic agent must interpret policy and case evidence while retaining relevant facts, tracking procedural progress, and selecting subsequent actions. These responsibilities place competing demands on the same reasoning process as workflow complexity and accumulated context increase \citep{liu2024lost}. Recent work on workflow compilation and graph-based agent systems highlights the value of making data dependencies, execution state, and control flow explicit \citep{xu2026artic,feng2026graphengineering}. Building on this direction, we ask \textit{how an LLM execution system should be designed to reliably carry out complex enterprise workflows at an acceptable cost while maintaining compliance}. Localizing policy reasoning requires the execution system to preserve information and procedural dependencies across task boundaries. We approach this question through the integrated design of bounded reasoning tasks, shared execution state, evidence access, and runtime coordination.
 
-We introduce \textsc{Stage}, an integrated execution framework for enterprise workflows that is being evaluated in an internal banking pilot. It translates authoritative workflow instructions into a reviewed executable graph that connects bounded policy reasoning through persistent case state (Figure~\ref{fig:dispute-comparison}). The runtime controls procedural progression, allowing each agent to focus on its current task. This division of responsibility organizes execution around a simple principle: \textit{the LLM owns local meaning while code owns control}.
+We introduce \textsc{Stage}, an integrated execution framework for enterprise workflows that is being evaluated in an internal banking pilot. It translates authoritative workflow instructions into a reviewed executable graph that connects bounded policy reasoning through persistent case state (Figure~\ref{fig:dispute-comparison}). The runtime controls procedural progression, allowing each agent to focus on its current task. This division of responsibility follows the principle that \textit{the LLM owns local meaning while code owns control}.
 
 Our contributions are threefold. First, we present an integrated execution design for enterprise workflows under policy and resource constraints. Second, we evaluate task success, repeated-run reliability, and inference cost across public benchmarks and proprietary banking workflows using matched underlying models. Third, we isolate policy localization and routing ownership through fixed-graph ablations and analyze procedural coverage across workflow lengths. These comparisons characterize the reliability benefits and inference-cost tradeoffs of the design.
 
@@ -130,7 +130,7 @@ Each node carries the policy obligations for a bounded task together with explic
 The coordinator executes the reviewed workflow graph and owns procedural progression. At each step, it provides the node contract and current case state to the configured executor, validates the returned result against its contract, and applies accepted memory updates and declared transitions. Models and agent types can be selected per node through a common execution interface. This design allows task-specific execution strategies within a shared control structure, separating how a task is solved from how the workflow progresses.
 
 \paragraph{Research Questions.}
-Having defined the \textsc{Stage} execution model, we next examine its empirical consequences through three research questions:
+Having defined the \textsc{Stage} execution model, we next examine its empirical consequences through three research questions.
 
 \textbf{RQ1:}
 Does an integrated execution architecture centered on localized policy reasoning improve task success and repeated-run reliability across enterprise workflows and underlying models?
@@ -223,10 +223,13 @@ On Referral Abuse, \textsc{Stage} improves \(\mathrm{Pass}^{3}\) by 7.5--16.0 pe
 
 Across public and banking workflows, these consistent gains support structured execution as a means of improving the reliable delivery of correct case-level outcomes under each benchmark's evaluation criteria.
 
+\paragraph{Inference cost.}
+Agent inference costs estimated from usage recorded during the RQ1 experiments are reported in Table~\ref{tab:inference-cost} and discussed in Appendix~\ref{sec:inference-cost}. Structured execution does not invariably increase cost. \textsc{Stage} costs less than the baseline for Gemma on Retail and Nova on Smart Dispute, although most model--workflow pairs incur additional cost. Efficiency depends on how readily the model handles the workflow and satisfies node-level requirements. Additional turns and retries, together with structured outputs for compliance checks and review, can increase inference cost. Overall, we consider the reported agent inference costs acceptable relative to the observed reliability gains in these experiments.
+
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{smart_dispute_chain_length.png}
-\caption{Dependency coverage above and strict success below on Smart Dispute by required procedure length. Small points in the coverage panels show case means over evaluable runs; large markers in both rows show equally weighted case averages with 95\% case-bootstrap intervals. Strict success is a per-run rate, distinct from $\mathrm{Pass}^{3}$.}
+\caption{Dependency coverage above and strict success below on Smart Dispute by required procedure length. Small points in the coverage panels show case means over evaluable runs. Large markers in both rows show equally weighted case averages with 95\% case-bootstrap intervals. Strict success is a per-run rate, distinct from $\mathrm{Pass}^{3}$.}
 \label{fig:rq3-chain-length}
 \end{figure*}
 
@@ -276,7 +279,7 @@ Figure~\ref{fig:rq3-chain-length} compares dependency coverage and strict succes
 
 Across all three models, \textsc{Stage}'s strict success is lower on long procedures than on short procedures, although the extent of the decline varies. It nevertheless remains substantially higher than the baseline.
 
-These findings are consistent with the intended division of responsibility in \textsc{Stage}: localized policy context supports reasoning within each task, while shared state and coordinator-owned progression preserve procedural obligations across tasks. The fixed-graph ablations provide complementary evidence for these design choices. Appendix~\ref{sec:smart-dispute-analysis} provides detailed metric definitions, the complementary outcome-safety results, and a step-level analysis of required operations matched or missed across runs.
+These findings are consistent with the intended division of responsibility in \textsc{Stage}. Localized policy context supports reasoning within each task, while shared state and coordinator-owned progression preserve procedural obligations across tasks. The fixed-graph ablations provide complementary evidence for these design choices. Appendix~\ref{sec:smart-dispute-analysis} provides detailed metric definitions, the complementary outcome-safety results, and a step-level analysis of required operations matched or missed across runs.
 
 \section{Related Work}
 \label{sec:related-work}
@@ -364,7 +367,7 @@ Paystub Fraud Detection & GPT-5.6 Luna & 0.0094 & 0.0602 & \(+13.7\) & --- & ---
 & Amazon Nova 2 Lite & 0.0172 & 0.1251 & \(+35.3\) & --- & --- \\
 \bottomrule
 \end{tabular*}
-\caption{Mean agent inference cost per case across three runs. Cost columns are in USD; \(\Delta\mathrm{Pass}^{3}\) is the percentage-point gain of \textsc{Stage} over the baseline from Table~\ref{tab:success-reliability}. Full-policy and LLM-routing are the policy-localization and routing-ownership ablations. Dashes indicate settings not evaluated.}
+\caption{Mean agent inference cost per case across three runs. Cost columns are in USD. \(\Delta\mathrm{Pass}^{3}\) is the percentage-point gain of \textsc{Stage} over the baseline from Table~\ref{tab:success-reliability}. Full-policy and LLM-routing are the policy-localization and routing-ownership ablations. Dashes indicate settings not evaluated.}
 \label{tab:inference-cost}
 \end{table*}
 
