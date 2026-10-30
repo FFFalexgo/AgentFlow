@@ -5,263 +5,118 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Policy-to-Graph Construction</title>
   <style>
-    :root {
-      color-scheme: light;
-      --page: rgb(255, 255, 255);
-      --surface: rgb(255, 255, 255);
-      --text: rgb(23, 32, 51);
-      --muted: rgb(83, 96, 121);
-      --line: rgb(99, 112, 138);
-      --source: rgb(232, 241, 255);
-      --source-stroke: rgb(63, 111, 174);
-      --semantic: rgb(241, 235, 255);
-      --semantic-stroke: rgb(114, 84, 168);
-      --topology: rgb(255, 243, 217);
-      --topology-stroke: rgb(166, 108, 19);
-      --compile: rgb(229, 246, 237);
-      --compile-stroke: rgb(52, 117, 84);
-      font-family: Aptos, "Segoe UI Variable", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      overflow-x: hidden;
-      background: var(--page);
-      color: var(--text);
-    }
-
-    main {
-      min-width: 0;
-      max-width: 100vw;
-      width: min(1020px, calc(100% - 40px));
-      margin: 32px auto;
-    }
-
-    header {
-      margin: 0 0 20px;
-    }
-
-    h1 {
-      margin: 0;
-      font-size: clamp(24px, 3vw, 34px);
-      font-weight: 650;
-      letter-spacing: -0.025em;
-    }
-
-    header p {
-      max-width: 72ch;
-      margin: 8px 0 0;
-      color: var(--muted);
-      font-size: 15px;
-      line-height: 1.5;
-    }
-
-    figure {
-      min-width: 0;
-      width: 100%;
-      max-width: 100%;
-      margin: 0;
-      overflow-x: auto;
-      border: 1px solid rgb(222, 227, 235);
-      border-radius: 16px;
-      background: var(--surface);
-      box-shadow: 0 12px 36px rgba(23, 32, 51, 0.07);
-    }
-
-    svg {
-      display: block;
-      min-width: 800px;
-      width: 100%;
-      height: auto;
-    }
-
-    .edge {
-      fill: none;
-      stroke: var(--line);
-      stroke-width: 2.2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-
-    .arrowhead {
-      fill: var(--line);
-    }
-
-    .node rect,
-    .node polygon {
-      stroke-width: 2.2;
-    }
-
-    .source rect {
-      fill: var(--source);
-      stroke: var(--source-stroke);
-    }
-
-    .semantic rect {
-      fill: var(--semantic);
-      stroke: var(--semantic-stroke);
-    }
-
-    .topology rect,
-    .topology polygon {
-      fill: var(--topology);
-      stroke: var(--topology-stroke);
-    }
-
-    .compile rect {
-      fill: var(--compile);
-      stroke: var(--compile-stroke);
-    }
-
-    .primary {
-      fill: var(--text);
-      font-size: 21px;
-      font-weight: 650;
-      text-anchor: middle;
-    }
-
-    .secondary {
-      fill: var(--muted);
-      font-size: 15px;
-      font-weight: 450;
-      text-anchor: middle;
-    }
-
-    .decision-text {
-      fill: var(--text);
-      font-size: 18px;
-      font-weight: 650;
-      text-anchor: middle;
-    }
-
-    .branch-label {
-      fill: var(--muted);
-      font-size: 15px;
-      font-weight: 650;
-    }
-
-    .workaround {
-      fill: rgb(114, 76, 14);
-      font-size: 15px;
-      font-weight: 550;
-      text-anchor: middle;
-    }
-
-    @media print {
-      main {
-        width: 100%;
-        margin: 0;
-      }
-
-      header {
-        display: none;
-      }
-
-      figure {
-        border: 0;
-        box-shadow: none;
-      }
-    }
-
-    @media (max-width: 640px) {
-      main {
-        width: 100%;
-        overflow: hidden;
-        margin: 24px 0;
-      }
-
-      header {
-        width: 100vw;
-        max-width: 100vw;
-        padding: 0 20px;
-      }
-
-      figure {
-        width: 100vw;
-        max-width: 100vw;
-        border-right: 0;
-        border-left: 0;
-        border-radius: 0;
-      }
-    }
+    body { margin: 0; background: white; color: rgb(23, 32, 51); font-family: Arial, sans-serif; }
+    main { width: min(1040px, calc(100% - 32px)); margin: 28px auto; }
+    header { margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 26px; }
+    header p { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: rgb(83, 96, 121); }
+    figure { margin: 0; }
+    svg { display: block; width: 100%; height: auto; }
+    @media print { main { width: 100%; margin: 0; } header { display: none; } }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>Policy-to-Graph Construction</h1>
-      <p>Semantic authoring is followed by topology checks, graph compilation, and human review.</p>
+      <div>
+        <h1>Policy-to-Graph Construction</h1>
+        <p>Extract policy semantics, author bounded nodes, reconstruct routing, and validate the executable graph.</p>
+      </div>
     </header>
+    <figure aria-label="Offline policy-to-graph construction workflow">
+      <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="1384" viewBox="0 0 1040 1384" role="img" aria-labelledby="figure-title figure-description">
+        <title id="figure-title">Offline policy-to-graph construction</title>
+        <desc id="figure-description">Preprocessing and segmentation precedes the Policy ingestion group, which contains atomic rule and procedure extraction, rule context, tool selection, shared memory structure, and node authoring. The incoming links to node authoring group rule contexts, assign tools, and define schema. Graph reconstruction iterates routing reorganization and topology validation. The Validation and audit group contains graph compilation, validation of schema, coverage, and topology, and human review.</desc>
+        <style>
+          text { font-family: Arial, sans-serif; text-anchor: middle; fill: rgb(23, 32, 51); }
+          .group-title { font-size: 29px; font-weight: 700; text-anchor: start; }
+          .node-label { font-size: 27px; font-weight: 700; }
+          .detail { font-size: 24px; fill: rgb(67, 80, 102); }
+          .branch-detail { font-size: 22px; fill: rgb(67, 80, 102); }
+          .edge-label { font-size: 22px; font-weight: 600; fill: rgb(110, 75, 16); }
+          .input-label { font-size: 22px; font-weight: 600; fill: rgb(91, 62, 132); }
+          .validation-label { font-size: 22px; font-weight: 600; fill: rgb(52, 117, 84); text-anchor: end; }
+          .edge { fill: none; stroke: rgb(89, 103, 127); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+          .arrow { fill: rgb(89, 103, 127); }
+          .node { stroke-width: 2.2; }
+          .source { fill: rgb(232, 241, 255); stroke: rgb(63, 111, 174); }
+          .semantic { fill: rgb(241, 235, 255); stroke: rgb(114, 84, 168); }
+          .memory { fill: rgb(233, 245, 247); stroke: rgb(58, 118, 130); }
+          .topology { fill: rgb(255, 243, 217); stroke: rgb(166, 108, 19); }
+          .compile { fill: rgb(229, 246, 237); stroke: rgb(52, 117, 84); }
+        </style>
+        <rect width="1040" height="1384" fill="white"/>
+        <rect x="30" y="164" width="980" height="570" rx="12" fill="rgb(220, 201, 246)" fill-opacity="0.25" stroke="rgb(168, 143, 202)" stroke-width="1.8"/>
+        <rect x="70" y="768" width="900" height="228" rx="12" fill="rgb(255, 251, 242)" stroke="rgb(193, 161, 104)" stroke-width="1.8"/>
+        <rect x="70" y="1020" width="900" height="344" rx="12" fill="rgb(198, 232, 214)" fill-opacity="0.25" stroke="rgb(116, 168, 140)" stroke-width="1.8"/>
+        <text class="group-title" x="54" y="201">Policy ingestion</text>
+        <text class="group-title" x="94" y="1057">Validation &amp; audit</text>
 
-    <figure aria-label="Policy-to-graph construction process">
-      <svg viewBox="0 0 1000 920" role="img" aria-labelledby="figure-title figure-description">
-        <title id="figure-title">Policy-to-graph construction process</title>
-        <desc id="figure-description">The policy is segmented before procedural semantics, nodes, routing, and memory are authored. Fan-in, fan-out, or convergence is reorganized and rechecked. The resulting graph is compiled and reviewed by a human.</desc>
+        <rect class="node source" x="380" y="24" width="280" height="112" rx="10"/>
+        <text class="node-label" x="520" y="72">Preprocessing &amp;</text>
+        <text class="node-label" x="520" y="106">segmentation</text>
+        <path class="edge" d="M520 136 V231"/>
+        <polygon class="arrow" points="520,231 513,219 527,219"/>
 
-        <path class="edge" d="M380 145 V205"></path>
-        <polygon class="arrowhead" points="380,205 372,192 388,192"></polygon>
-        <path class="edge" d="M380 315 V370"></path>
-        <polygon class="arrowhead" points="380,370 372,357 388,357"></polygon>
+        <g transform="translate(0,84)">
+        <path class="edge" d="M520 259 V291 M185 330 V291 H855 V314 M520 291 V330"/>
+        <polygon class="arrow" points="185,330 178,318 192,318"/>
+        <polygon class="arrow" points="520,330 513,318 527,318"/>
+        <polygon class="arrow" points="855,314 848,302 862,302"/>
+        <path class="edge" d="M185 410 V506 H430 V536 M520 410 V536 M855 426 V506 H610 V536"/>
+        <polygon class="arrow" points="430,536 423,524 437,524"/>
+        <polygon class="arrow" points="520,536 513,524 527,524"/>
+        <polygon class="arrow" points="610,536 603,524 617,524"/>
+        <text class="input-label" x="370" y="534" style="text-anchor: end">Group rule contexts</text>
+        <text class="input-label" x="544" y="458" style="text-anchor: start">Assign tools</text>
+        <text class="input-label" x="674" y="534" style="text-anchor: start">Define schema</text>
 
-        <path class="edge" d="M380 540 V645"></path>
-        <polygon class="arrowhead" points="380,645 372,632 388,632"></polygon>
-        <text x="402" y="598" class="branch-label">No</text>
+        <rect class="node semantic" x="352" y="147" width="336" height="112" rx="10"/>
+        <text class="node-label" x="520" y="195">Atomic rule &amp;</text>
+        <text class="node-label" x="520" y="229">procedure extraction</text>
 
-        <path class="edge" d="M560 455 H650"></path>
-        <polygon class="arrowhead" points="650,455 637,447 637,463"></polygon>
-        <text x="600" y="436" class="branch-label">Yes</text>
+        <rect class="node semantic" x="71" y="330" width="228" height="80" rx="10"/>
+        <text class="node-label" x="185" y="379">Rule context</text>
 
-        <path class="edge" d="M800 515 V570"></path>
-        <polygon class="arrowhead" points="800,570 792,557 808,557"></polygon>
-        <path class="edge" d="M680 610 H620 V515 H560 V455"></path>
-        <polygon class="arrowhead" points="560,455 568,468 552,468"></polygon>
+        <rect class="node semantic" x="398" y="330" width="244" height="80" rx="10"/>
+        <text class="node-label" x="520" y="379">Tool selection</text>
 
-        <path class="edge" d="M380 735 V790"></path>
-        <polygon class="arrowhead" points="380,790 372,777 388,777"></polygon>
+        <rect class="node semantic" x="719" y="314" width="272" height="112" rx="10"/>
+        <text class="node-label" x="855" y="362">Shared memory</text>
+        <text class="node-label" x="855" y="396">structure</text>
 
-        <g class="node source">
-          <rect x="170" y="55" width="420" height="90" rx="12"></rect>
-          <text x="380" y="94" class="primary">Segmentation</text>
-          <text x="380" y="121" class="secondary">Divide the policy into coherent units</text>
+        <rect class="node semantic" x="388" y="536" width="264" height="80" rx="10"/>
+        <text class="node-label" x="520" y="585">Node authoring</text>
         </g>
 
-        <g class="node semantic">
-          <rect x="150" y="205" width="460" height="110" rx="12"></rect>
-          <text x="380" y="248" class="primary">Procedural extraction and node authoring</text>
-          <text x="380" y="278" class="secondary">Extract tasks; author routing and memory</text>
+        <g transform="translate(0,84)">
+        <text class="group-title" x="94" y="721">Graph reconstruction</text>
+        <path class="edge" d="M520 616 V739 H285 V755"/>
+        <polygon class="arrow" points="285,755 278,743 292,743"/>
+        <path class="edge" d="M441 795 H595"/>
+        <polygon class="arrow" points="595,795 583,788 583,802"/>
+        <path class="edge" d="M680 835 V855 H285 V835"/>
+        <polygon class="arrow" points="285,835 278,847 292,847"/>
+        <text class="edge-label" x="483" y="888">Revise routing if needed</text>
+        <path class="edge" d="M830 835 V1002 H520 V1036"/>
+        <polygon class="arrow" points="520,1036 513,1024 527,1024"/>
+        <text class="edge-label" x="875" y="876">Valid</text>
+
+        <rect class="node topology" x="129" y="755" width="312" height="80" rx="10"/>
+        <text class="node-label" x="285" y="804">Reorganize routing</text>
+        <rect class="node topology" x="595" y="755" width="320" height="80" rx="10"/>
+        <text class="node-label" x="755" y="804">Topology validation</text>
         </g>
 
-        <g class="node topology">
-          <polygon points="380,370 560,455 380,540 200,455"></polygon>
-          <text x="380" y="441" class="decision-text">Fan-in, fan-out,</text>
-          <text x="380" y="467" class="decision-text">or convergence?</text>
-        </g>
+        <g transform="translate(0,146)">
+        <rect class="node compile" x="392" y="974" width="256" height="80" rx="10"/>
+        <text class="node-label" x="520" y="1023">Compile graph</text>
+        <path class="edge" d="M520 1054 V1114"/>
+        <polygon class="arrow" points="520,1114 513,1102 527,1102"/>
+        <text class="validation-label" x="500" y="1096">Validate schema, coverage &amp; topology</text>
 
-        <g class="node topology">
-          <rect x="650" y="395" width="300" height="120" rx="12"></rect>
-          <text x="800" y="440" class="primary">Reorganize routing</text>
-          <text x="800" y="475" class="workaround">Absorb / serialize / duplicate</text>
-        </g>
-
-        <g class="node topology">
-          <rect x="680" y="570" width="240" height="80" rx="12"></rect>
-          <text x="800" y="617" class="primary">Recheck topology</text>
-        </g>
-
-        <g class="node compile">
-          <rect x="170" y="645" width="420" height="90" rx="12"></rect>
-          <text x="380" y="684" class="primary">Compile graph</text>
-          <text x="380" y="711" class="secondary">Validate schema, coverage, and topology</text>
-        </g>
-
-        <g class="node compile">
-          <rect x="170" y="790" width="420" height="90" rx="12"></rect>
-          <text x="380" y="829" class="primary">Human review</text>
-          <text x="380" y="856" class="secondary">Inspect source mapping and approve the graph</text>
+        <rect class="node compile" x="394" y="1114" width="252" height="80" rx="10"/>
+        <text class="node-label" x="520" y="1163">Human review</text>
         </g>
       </svg>
     </figure>

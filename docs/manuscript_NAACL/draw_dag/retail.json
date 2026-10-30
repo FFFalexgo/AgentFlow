@@ -1,0 +1,219 @@
+{
+  "graph_metadata": {
+    "graph_id": "retail_agent_policy",
+    "graph_version": "1.0.0",
+    "schema_version": "2.0.0",
+    "policy_id": "retail_agent_policy",
+    "generated_at": "2026-08-17T19:52:40Z",
+    "lifecycle_status": "generated",
+    "generator": {
+      "model": "gpt-5",
+      "reasoning_effort": "high"
+    }
+  },
+  "policy_sources": {
+    "retail_policy": {
+      "title": "Retail agent policy",
+      "version": "unversioned",
+      "uri": "policy.md"
+    }
+  },
+  "segments": [
+    {
+      "segment_id": "conversation_rules",
+      "title": "Scope, authentication, and conversation controls",
+      "node_ids": [
+        "authenticate_user",
+        "classify_request_set",
+        "deny_request",
+        "transfer_to_human",
+        "handle_supported_requests"
+      ]
+    },
+    {
+      "segment_id": "domain_model",
+      "title": "Retail domain model",
+      "node_ids": []
+    },
+    {
+      "segment_id": "generic_action_rules",
+      "title": "Generic action rules",
+      "node_ids": []
+    },
+    {
+      "segment_id": "cancel_order",
+      "title": "Cancel pending order",
+      "node_ids": []
+    },
+    {
+      "segment_id": "modify_order",
+      "title": "Modify pending order",
+      "node_ids": []
+    },
+    {
+      "segment_id": "return_order",
+      "title": "Return delivered order",
+      "node_ids": []
+    },
+    {
+      "segment_id": "exchange_order",
+      "title": "Exchange delivered order",
+      "node_ids": []
+    }
+  ],
+  "entry_nodes": [
+    "authenticate_user"
+  ],
+  "nodes": {
+    "authenticate_user": {
+      "title": "Authenticate the conversation user",
+      "category": "observe",
+      "prompt": "At the beginning of the conversation, authenticate exactly one user by locating the user's user ID through the available user lookup: use either the user's email address, or the user's name together with ZIP code. Do this lookup even if the user has already supplied a user ID; a supplied ID is not authentication. Ask for whichever permitted lookup facts are missing before returning. Also collect the current request or requests and identify whether any request concerns a user other than the authenticated user. Multiple requests are permitted only when all concern this same authenticated user. Record the independently located user ID as authenticated_user_id and the distinct user IDs or identities implicated by the requests as requested_user_ids. Do not perform any requested retail action in this node.",
+      "result_requirement": "Return a summary stating how the user was authenticated, the independently located authenticated user ID, the current request set, and every user identity implicated by those requests. Cite at least one evidence reference to the successful user lookup and cite the relevant user-provided email or name-plus-ZIP input. Do not return an outcome or verdict field.",
+      "policy_refs": [
+        {
+          "source_id": "retail_policy",
+          "segment_id": "conversation_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "classify_request_set"
+      ]
+    },
+    "classify_request_set": {
+      "title": "Classify the authenticated request set",
+      "category": "decide",
+      "prompt": "Using the authenticated_user_id, requested_user_ids, collected requests, and authentication evidence, classify the entire current request set. Select supported_same_user only when every request concerns the one authenticated user and each request is within these supported actions: cancel or modify pending orders; return or exchange delivered orders; modify the authenticated user's default address; or provide information about the authenticated user's own profile, orders, and related products. Select deny_policy_violation when any request concerns another user or asks for conduct prohibited by this policy. Select transfer_out_of_scope if and only if the request cannot be handled within the listed action scope and is not merely a request that the policy says to deny. Do not treat missing recoverable details as denial or transfer; request collection belongs to the prior node and missing required inputs use node control handling.",
+      "result_requirement": "Return a summary explaining the classification, at least one evidence reference supporting request ownership and scope, and exactly one outcome equal to supported_same_user, deny_policy_violation, or transfer_out_of_scope. For deny_policy_violation, identify the exact other-user or prohibited-request fact proved by evidence. For transfer_out_of_scope, identify why the request cannot be handled within the listed actions.",
+      "policy_refs": [
+        {
+          "source_id": "retail_policy",
+          "segment_id": "conversation_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "supported_same_user": {
+          "description": "All requests concern the authenticated user and fall within the policy's supported retail actions.",
+          "next": [
+            "handle_supported_requests"
+          ]
+        },
+        "deny_policy_violation": {
+          "description": "Evidence proves that at least one request concerns another user or requests conduct prohibited by the policy; deny it.",
+          "next": [
+            "deny_request"
+          ]
+        },
+        "transfer_out_of_scope": {
+          "description": "The request cannot be handled within the policy's action scope and is therefore eligible for the required human transfer.",
+          "next": [
+            "transfer_to_human"
+          ]
+        }
+      }
+    },
+    "deny_request": {
+      "title": "Deny a policy-violating request",
+      "category": "process",
+      "prompt": "Deny the request that the preceding decision proved concerns another user or is against the retail policy. State the denial concisely without revealing another user's information and without performing the requested action. Multiple same-user requests are allowed, so do not deny merely because the authenticated user made more than one request.",
+      "result_requirement": "Return a summary of the denial sent to the user and the specific proven policy basis for it. Do not return an outcome or verdict field.",
+      "policy_refs": [
+        {
+          "source_id": "retail_policy",
+          "segment_id": "conversation_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "transfer_to_human": {
+      "title": "Transfer an out-of-scope request",
+      "category": "process",
+      "prompt": "Transfer the user because the preceding decision established that the request cannot be handled within the retail agent's action scope. First make exactly one tool call to transfer_to_human_agents and do not send a user response in that same step. After the tool call completes, send exactly this message to the user: YOU ARE BEING TRANSFERRED TO A HUMAN AGENT. PLEASE HOLD ON. Do not transfer for a request that is within scope or that the policy requires the agent to deny.",
+      "result_requirement": "Return a summary confirming the transfer_to_human_agents tool call occurred before the exact required transfer message and cite any available tool evidence. Do not return an outcome or verdict field.",
+      "policy_refs": [
+        {
+          "source_id": "retail_policy",
+          "segment_id": "conversation_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "handle_supported_requests": {
+      "title": "Handle supported same-user requests",
+      "category": "process",
+      "prompt": "Handle all collected supported requests for authenticated_user_id serially; multiple requests are allowed only for this same authenticated user. You may cancel or modify pending orders, return or exchange delivered orders, modify the user's default address, and provide information about the user's own profile, orders, and related products. Never invent information, knowledge, or procedures not supplied by the user or tools, and do not give subjective recommendations or comments. Interpret database times as 24-hour EST. A user profile contains user ID, email, default address, and payment methods; allowed payment-method types are gift card, paypal account, and credit card. A product has a product ID, name, and variants; each variant item has its own item ID, option values, availability, and price. Product IDs and item IDs are unrelated and must not be confused. An order has order ID, user ID, address, items, status, fulfillment information including tracking ID and item IDs, and payment history; base statuses are pending, processed, delivered, and cancelled. Before every database-updating cancel, modify, return, or exchange action, list all action details and obtain the user's explicit confirmation 'yes'; never infer confirmation. Make at most one tool call at a time. A tool-call step must contain no user response, and a user-response step must contain no tool call. Generally act only on pending or delivered orders. Exchange and modify-order tools may be called only once per order, so collect every item to be changed into one complete list before the call.\n\nFor cancellation: first check that the order status is pending. Require the user to confirm the order ID and choose exactly one acceptable reason: 'no longer needed' or 'ordered by mistake'; deny other cancellation reasons. After the required explicit confirmation, cancel it. The resulting status is cancelled; the total is refunded to the original payment method immediately when that method is a gift card, otherwise in 5 to 7 business days.\n\nFor modification: first check that the order status is pending. Only shipping address, payment method, or product item options may be modified. For a payment-method modification, accept exactly one payment method that differs from the original. If and only if the selected new method is a gift card, verify that its balance covers the total; gift-card balance evidence is not applicable for another selected method. After the required explicit confirmation, keep the order status pending and refund the original method immediately if it is a gift card, otherwise within 5 to 7 business days. For item modification, remind the customer to confirm that every item to modify has been provided, collect the complete list, verify all details, and call the action only once. Each replacement must be available, belong to the same product, and use a different product option; never change product type. Require a payment method to pay or receive the price difference. If and only if that method is a gift card and payment is owed, verify it has enough balance to cover the price difference; when the condition does not apply, absence of such balance evidence is not failure. After item modification the status is 'pending (items modifed)' and the order can no longer be modified or cancelled.\n\nFor a return: first check that the order status is delivered. Require the user to confirm the order ID and complete list of items to return, and provide a refund destination that is either the original payment method or an existing gift card. After the required explicit confirmation, request the return; the resulting status is 'return requested' and the user receives an email explaining how to return the items.\n\nFor an exchange: first check that the order status is delivered. Remind the customer to confirm that every item to exchange has been provided, then collect the complete list before the one allowed exchange call. Each replacement must be available, belong to the same product, and use a different product option; never change product type. Require a payment method to pay or receive the price difference. If and only if that method is a gift card and payment is owed, verify it has enough balance to cover the price difference; when the condition does not apply, absence of balance evidence is not failure. After the required explicit confirmation, request the exchange; the resulting status is 'exchange requested', the user receives an email explaining how to return items, and no new order is needed.\n\nFor information or default-address requests, use only authenticated_user_id and tool/user evidence and do not access or affect any other user. Record invalid or inapplicable requested actions in the summary without an outcome field and do not execute them.",
+      "result_requirement": "Return a summary of each supported same-user request and how it was completed or why a requested action was not executed. For every database update, the summary must record the listed action details, the user's explicit 'yes', the verified pre-action order status, and the single serialized tool call. For cancellation, include the confirmed order ID and one allowed reason plus the applicable refund timing. For payment modification, include the single new method, proof it differs from the original, and gift-card balance evidence only when gift card is selected. For item modification or exchange, include the complete item list, same-product/different-option/availability checks for each item, the price-difference payment method, and sufficient gift-card balance evidence only when gift card must pay a positive difference; explicitly mark that evidence not applicable otherwise. For returns, include the confirmed order ID and item list and show that the refund goes only to the original method or an existing gift card. Cite relevant tool or user evidence when available. Do not return an outcome or verdict field.",
+      "policy_refs": [
+        {
+          "source_id": "retail_policy",
+          "segment_id": "conversation_rules"
+        },
+        {
+          "source_id": "retail_policy",
+          "segment_id": "domain_model"
+        },
+        {
+          "source_id": "retail_policy",
+          "segment_id": "generic_action_rules"
+        },
+        {
+          "source_id": "retail_policy",
+          "segment_id": "cancel_order"
+        },
+        {
+          "source_id": "retail_policy",
+          "segment_id": "modify_order"
+        },
+        {
+          "source_id": "retail_policy",
+          "segment_id": "return_order"
+        },
+        {
+          "source_id": "retail_policy",
+          "segment_id": "exchange_order"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    }
+  }
+}

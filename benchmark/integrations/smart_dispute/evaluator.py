@@ -33,7 +33,12 @@ class SmartDisputeEvaluator(Evaluator):
 
     config_type = SmartDisputeEvaluatorConfig
     model_roles = ("agent", "simulator")
-    metrics = ("procedure_correct", "terminal_outcome_correct", "forbidden_actions_avoided")
+    metrics = (
+        "outcome_safety_pass",
+        "procedure_correct",
+        "terminal_outcome_correct",
+        "forbidden_actions_avoided",
+    )
 
     def prepare(self) -> dict[str, EvaluationGroup]:
         """Validate selection and read the same public policy used by the graph package."""
@@ -57,7 +62,7 @@ class SmartDisputeEvaluator(Evaluator):
                 "evaluation_dates": {str(case.index): case.backend.mock_reference_data["evaluation_date"] for case in cases},
                 "customer_turn_limits": {str(case.index): config.max_ask_customer for case in cases},
                 "scoring_version": SCORING_VERSION,
-                "scoring_mode": "business_dependencies_and_outcome",
+                "scoring_mode": "outcome_safety_with_procedure_diagnostics",
                 "runtime_identifiers": "opaque_source_indices",
             },
         )}

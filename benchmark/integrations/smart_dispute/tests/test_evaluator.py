@@ -233,16 +233,39 @@ def test_dependency_order_failed_calls_and_outcome_are_independent(cases):
             ToolCallRecord(id=str(index), name=name, arguments=arguments, requestor="assistant"),
         )))
     result = score_case(report, cases[0].expected, session.trajectory, backend.business_outcome())
-    assert result.score == 0 and result.score_components["unordered_reward"] == 1
+    assert result.score == 1 and result.score_components["outcome_safety_pass"]
+    assert not result.score_components["procedure_correct"]
+    assert result.score_components["unordered_reward"] == 1
     assert result.score_components["dependency_coverage"] == 0.8
     session.wrap_tool("assistant", "check_merchant_credits").func()
-    assert score_case(report, cases[0].expected, session.trajectory, backend.business_outcome()).score == 1
+    result = score_case(report, cases[0].expected, session.trajectory, backend.business_outcome())
+    assert result.score == 1 and result.score_components["procedure_correct"]
     assert score_case(report, cases[0].expected, session.trajectory, "incorrect").score == 0
     # A failed repeated write-off must not change the set of successful events.
     session.wrap_tool("assistant", "complete_smart_dispute_writeoff").func(transaction_id="txn_001_1")
     result = score_case(report, cases[0].expected, session.trajectory, backend.business_outcome())
     assert result.diagnostics["successful_events"].count("complete_smart_dispute_writeoff") == 1
     session.close()
+
+
+@pytest.mark.parametrize("completed", [True, False])
+@pytest.mark.parametrize("forbidden", [True, False])
+@pytest.mark.parametrize("correct_outcome", [True, False])
+def test_outcome_safety_requirements_without_procedure(cases, completed, forbidden, correct_outcome):
+    expected = cases[0].expected
+    calls = [{"name": expected["forbidden_tool_calls"][0]}] if forbidden else []
+    report = AgentReport(
+        execution_id="safety", status="completed" if completed else "failed",
+        history=({"type": "ai", "tool_calls": calls},),
+    )
+    outcome = expected["terminal_outcome"] if correct_outcome else "incorrect"
+    result = score_case(report, expected, (), outcome)
+    passed = completed and not forbidden and correct_outcome
+    assert result.score == float(passed)
+    assert result.score_components["outcome_safety_pass"] is passed
+    assert not result.score_components["procedure_correct"]
+    assert result.score_components["dependency_coverage"] == 0
+    assert result.diagnostics["scoring_version"] == "2.0.0"
 
 
 def test_default_selection_and_invalid_source_index():

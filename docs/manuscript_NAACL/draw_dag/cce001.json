@@ -1,0 +1,863 @@
+{
+  "graph_metadata": {
+    "graph_id": "dispute_notification_cce0001_fraud_non_fraud",
+    "graph_version": "1.0.0",
+    "schema_version": "2.0.0",
+    "policy_id": "dispute_notification_cce0001_fraud_non_fraud",
+    "generated_at": "2026-08-18T15:17:21Z",
+    "lifecycle_status": "generated",
+    "generator": {
+      "model": "policy2graph",
+      "reasoning_effort": "unspecified"
+    }
+  },
+  "policy_sources": {
+    "cce0001_policy": {
+      "title": "Dispute Notification (CCE0001) / Fraud & Non-Fraud",
+      "version": "V58.0",
+      "uri": "policy.md"
+    }
+  },
+  "segments": [
+    {
+      "segment_id": "scope_and_cross_cutting_rules",
+      "title": "Scope and cross-cutting rules",
+      "node_ids": [
+        "capture_dispute_context",
+        "perform_writeoff_terminal_action",
+        "finalize_nccs_writeoff"
+      ]
+    },
+    {
+      "segment_id": "caller_and_transaction_review",
+      "title": "Caller and transaction review",
+      "node_ids": [
+        "authenticate_caller",
+        "complete_caller_terminal_action",
+        "review_account_credits",
+        "close_resolved_dispute",
+        "review_transaction_and_recognition",
+        "close_recognized_dispute",
+        "redirect_debit_mastercard_fraud",
+        "assess_transaction_eligibility",
+        "perform_transaction_terminal_action"
+      ]
+    },
+    {
+      "segment_id": "classification_and_chargeback",
+      "title": "Classification and chargeback assessment",
+      "node_ids": [
+        "classify_dispute_and_writeoff",
+        "complete_liability_terminal_action",
+        "apply_fraud_protection_if_required",
+        "determine_chargeback_recourse",
+        "close_no_chargeback_recourse",
+        "determine_dispute_timeframe",
+        "close_expired_timeframe",
+        "capture_contact_and_rush_actions"
+      ]
+    },
+    {
+      "segment_id": "claim_and_form_routing",
+      "title": "Claim and dispute form routing",
+      "node_ids": [
+        "create_claim_by_system",
+        "determine_form_requirement",
+        "choose_form_delivery_method",
+        "finalize_email_eform",
+        "finalize_mail_eform",
+        "finalize_without_email_eform"
+      ]
+    },
+    {
+      "segment_id": "disclosure_and_closeout",
+      "title": "Disclosures, memo, and card procedure references",
+      "node_ids": []
+    },
+    {
+      "segment_id": "change_metadata",
+      "title": "Revision and structural-change metadata",
+      "node_ids": []
+    }
+  ],
+  "entry_nodes": [
+    "capture_dispute_context"
+  ],
+  "nodes": {
+    "capture_dispute_context": {
+      "title": "Capture Dispute Context",
+      "category": "observe",
+      "prompt": "Confirm that this is a phone-initiated fraud or non-fraud dispute involving a credit-card transaction on TSYS, including Debit Mastercard, or NCCS. Capture the caller role, customer segment and country, account system, product type, transaction amount and description, whether the transaction is recurring, and whether the request began in writing. For a written request, contact the customer using Making an Outbound Call MLB002 before continuing. Remind the customer to attempt merchant contact when appropriate. Write the discrete case facts to the matching predefined runtime variables. At every customer-contact node, listen for provincial-legislation intent using `provincial_legislation_indicators`; if Canadian Consumer non-fraud provincial intent is identified, follow CCE0113 in addition to this procedure.",
+      "result_requirement": "Return a summary of the acquired facts, identify any missing facts, and include at least one evidence reference to the call, account, transaction, or system record used. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "scope_and_cross_cutting_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "authenticate_caller"
+      ]
+    },
+    "authenticate_caller": {
+      "title": "Authenticate and Route Caller",
+      "category": "decide",
+      "prompt": "Authenticate the caller using JA0628. Select `continue_review` for a Primary, Co-borrower, or POA, and for an Authorized User or Signer requesting investigation only on their own access. Select `caller_restricted` for a US Consumer Authorized User or an Authorized User or Signer requesting another access. Select `can_man_callback` for a CAN or MAN customer. Do not perform a chargeback; this procedure permits claim creation only.",
+      "result_requirement": "Return a summary explaining the policy-grounded selection, include at least one evidence reference, and return exactly one outcome equal to a defined branch key.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "caller_and_transaction_review"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "continue_review": {
+          "description": "Authenticated caller may continue to account review.",
+          "next": [
+            "review_account_credits"
+          ]
+        },
+        "caller_restricted": {
+          "description": "Caller must be told that the Primary or Co-borrower is required, or that the request is limited to the caller's own access.",
+          "next": [
+            "complete_caller_terminal_action"
+          ]
+        },
+        "can_man_callback": {
+          "description": "CAN or MAN caller requires the prescribed callback email and memo, then the path ends.",
+          "next": [
+            "complete_caller_terminal_action"
+          ]
+        }
+      }
+    },
+    "complete_caller_terminal_action": {
+      "title": "Complete Caller-Specific Terminal Action",
+      "category": "process",
+      "prompt": "Read the incoming authentication outcome and summary. For `caller_restricted`, tell the caller that the Primary or Co-borrower must make the request, or that an Authorized User or Signer may request investigation only on their own access. For `can_man_callback`, email CCC.ChargebackEscalations@bmo.com with subject CAN/MAN Chargeback and include card number, name, preferred Cantonese or Mandarin language, call date and time, escalation nature, and preferred callback time; memo NAMD or AAME with 'email sent for can/man chargeback call back'. End the workflow.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "caller_and_transaction_review"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "review_account_credits": {
+      "title": "Review Account for Merchant Credits",
+      "category": "decide",
+      "prompt": "Review statements and recent transactions on every access for merchant credits. Use IACT or IAPS on TS2 and NSTL or NTXD on NCCS. If a full or partial credit appears, probe whether it resolves the situation. Select `credit_unresolved` when no credit appears or the credit does not resolve the situation. Select `credit_resolved` only when the credit appears and fully resolves it.",
+      "result_requirement": "Return a summary explaining the policy-grounded selection, include at least one evidence reference, and return exactly one outcome equal to a defined branch key.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "caller_and_transaction_review"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "credit_unresolved": {
+          "description": "No merchant credit resolves the dispute; continue transaction review.",
+          "next": [
+            "review_transaction_and_recognition"
+          ]
+        },
+        "credit_resolved": {
+          "description": "Merchant credit fully resolves the situation; close the call.",
+          "next": [
+            "close_resolved_dispute"
+          ]
+        }
+      }
+    },
+    "close_resolved_dispute": {
+      "title": "Close Credit-Resolved Dispute",
+      "category": "process",
+      "prompt": "Ask the customer, 'Were we able to address your concerns regarding the transaction, today?' Record the resolution and end the workflow.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "caller_and_transaction_review"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "review_transaction_and_recognition": {
+      "title": "Review and Recognize Transaction",
+      "category": "decide",
+      "prompt": "Ask the prescribed probing questions and determine the transaction details. If the caller reports potential fraud on a Debit Mastercard, select `debit_mastercard_fraud_redirect`. When the merchant is unfamiliar, identify merchant type from the MCC description: on TS2 use the MCC field on the second IAPS or IACT screen; on NCCS select the transaction on NSTL or NTXD with R and F9, copy the MCC on NRRD, then use BISC with SIC TYPE M. Identify credential-on-file indicators: NCCS NTXD Transaction Type F or Card Input Mode COF on NDAD, NDID, NFID, NRID, or NRRD; TS2 IAPS POS ENTRY 10. Apply the policy's cash-advance posting questions and TCAT values. Select `recognized_or_withdrawn` if the customer recognizes the transaction or no longer wants to dispute it; otherwise select `continue_eligibility_review`. Continue listening for Canadian Consumer provincial-law intent and follow CCE0113 in addition when indicated.",
+      "result_requirement": "Return a summary explaining the policy-grounded selection, include at least one evidence reference, and return exactly one outcome equal to a defined branch key.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "caller_and_transaction_review"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "continue_eligibility_review": {
+          "description": "Transaction remains unrecognized or the customer still wants to dispute.",
+          "next": [
+            "assess_transaction_eligibility"
+          ]
+        },
+        "recognized_or_withdrawn": {
+          "description": "Transaction is recognized or the customer withdraws the dispute.",
+          "next": [
+            "close_recognized_dispute"
+          ]
+        },
+        "debit_mastercard_fraud_redirect": {
+          "description": "Potential Debit Mastercard fraud must return to Everyday Banking or Business Banking based on product.",
+          "next": [
+            "redirect_debit_mastercard_fraud"
+          ]
+        }
+      }
+    },
+    "close_recognized_dispute": {
+      "title": "Close Recognized Transaction",
+      "category": "process",
+      "prompt": "Memo the account with the transaction-review details, ask the customer, 'Were we able to address your concerns regarding the transaction, today?', and end the workflow.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "caller_and_transaction_review"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "redirect_debit_mastercard_fraud": {
+      "title": "Redirect Debit Mastercard Fraud",
+      "category": "process",
+      "prompt": "Transfer a potential fraud transaction on a Debit Mastercard back to Everyday Banking or Business Banking according to the product. Dispute Consultation processes only non-fraud Debit Card dispute calls. Record the transfer and end the workflow.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "caller_and_transaction_review"
+        },
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "scope_and_cross_cutting_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "assess_transaction_eligibility": {
+      "title": "Assess Transaction Eligibility and Redirects",
+      "category": "decide",
+      "prompt": "Classify the transaction under Step 4. Select `continue_classification` for unrecognized cash advances and any other transaction that may proceed. For Mastercard Identity Check with 3DS IND KB, ask whether an authentication code was received, provided to anyone, acted upon, or entered on a website; select `identity_check_continue` only when it remains unrecognized without the terminal conditions. Select `terminal_transaction_action` for every policy terminal or redirect case: BMO Life or Assurant, AIMIA, D&H, PaySmart plan payments or fees, OnGuard, cash advance with partial or no funds, credit-card-to-bank-account transfer, Mastercard Identity Check now recognized or involving code compromise, DragonPass airport lounge, retail merchant with cash-advance description and TS2 OLBCOR or transaction codes 0102 or CA10, EBT, cheques, flash transaction, reposted transaction, or unrecognized payment. The summary must name the matched case and preserve its prescribed action, phone number, procedure, explanation, or transfer destination.",
+      "result_requirement": "Return a summary explaining the policy-grounded selection, include at least one evidence reference, and return exactly one outcome equal to a defined branch key.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "caller_and_transaction_review"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "continue_classification": {
+          "description": "Transaction is eligible to continue to fraud or non-fraud classification.",
+          "next": [
+            "classify_dispute_and_writeoff"
+          ]
+        },
+        "identity_check_continue": {
+          "description": "Identity Check transaction remains unrecognized and may continue after memoing pertinent information.",
+          "next": [
+            "classify_dispute_and_writeoff"
+          ]
+        },
+        "terminal_transaction_action": {
+          "description": "A Step 4 terminal or redirected transaction action is required.",
+          "next": [
+            "perform_transaction_terminal_action"
+          ]
+        }
+      }
+    },
+    "perform_transaction_terminal_action": {
+      "title": "Perform Transaction Terminal Action",
+      "category": "process",
+      "prompt": "Use the incoming Step 4 summary to perform the exact prescribed terminal action. Refer BMO Life or Assurant and AIMIA customers to the stated merchant or procedure and use the listed phone numbers; end D&H. For PaySmart, explain that installment payments and conversion or plan fees cannot be disputed, that the original full transaction may be disputed, fees continue, and cancellation is self-service through online or mobile banking. Refer OnGuard, CCE0004 cash-advance partial or no-funds cases, Everyday Banking transfers, Cards Customer Service DragonPass cases, EDB or branch or OLB retail-name cash advances, FIST EBT or Identity Check code-compromise cases, CCE0075 cheques, Everyday Banking flash transactions, PC0260 or the appropriate investigation for unrecognized payments, and the appropriate merchant or service named by the policy. For a reposted transaction, explain the reason using TS2 or NCCS, Customer Connect, and Smart Disputes. When Identity Check is now recognized, stop; when it remains unrecognized but terminally redirected, memo pertinent circumstances. Record the action and end.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "caller_and_transaction_review"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "classify_dispute_and_writeoff": {
+      "title": "Classify Dispute and Apply Write-Off Rules",
+      "category": "decide",
+      "prompt": "Classify the dispute using Step 5 and apply the non-fraud write-off rules. For Canadian Consumer unauthorized CHIP or PIN, pay pass, online, prior-merchant, shared-card-information, deception, or tricking cases, gather CHIP and PIN probing details, explain that an investigation is required, apply police-report guidance, and select `fraud_continue`. For other Canadian Small Business, Corporate, and US customers with unauthorized transactions, determine liability from whether card or PIN or password confidentiality was compromised and cooperation with investigation; select `fraud_continue` only when the customer did not compromise confidentiality and will cooperate, otherwise select `liability_terminal`. For non-fraud, first apply write-offs: non-recurring Mastercard or Visa below $50 uses Smart Disputes claim creation and Qualify Dispute, while a transaction absent from TSYS uses PC0104; non-recurring NCCS below $50 uses SB0005 and must proceed to disclosures; non-recurring Debit Mastercard below $25 uses a Customer Connect Service Request and PB890. Select `nccs_writeoff`, `other_writeoff_terminal`, or `non_fraud_continue` as applicable. Recurring transactions are never written off and continue. Business Banking Department Card administrators must verify charges with all users. Continue listening for Canadian Consumer provincial-law intent and follow CCE0113 in addition when indicated. Write fraud or non-fraud to `dispute_classification` when the path continues.",
+      "result_requirement": "Return a summary explaining the policy-grounded selection, include at least one evidence reference, and return exactly one outcome equal to a defined branch key.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "classification_and_chargeback"
+        },
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "scope_and_cross_cutting_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "fraud_continue": {
+          "description": "Fraud or unauthorized transaction qualifies for investigation and card protection.",
+          "next": [
+            "apply_fraud_protection_if_required"
+          ]
+        },
+        "non_fraud_continue": {
+          "description": "Non-fraud transaction is not resolved by a write-off and continues to chargeback assessment.",
+          "next": [
+            "apply_fraud_protection_if_required"
+          ]
+        },
+        "nccs_writeoff": {
+          "description": "Non-recurring non-fraud NCCS transaction below $50 follows SB0005 and then mandatory disclosures.",
+          "next": [
+            "finalize_nccs_writeoff"
+          ]
+        },
+        "other_writeoff_terminal": {
+          "description": "Applicable Mastercard, Visa, or Debit Mastercard write-off action is completed outside the regular dispute path.",
+          "next": [
+            "perform_writeoff_terminal_action"
+          ]
+        },
+        "liability_terminal": {
+          "description": "Other-customer unauthorized transaction does not qualify to continue after liability and cooperation assessment.",
+          "next": [
+            "complete_liability_terminal_action"
+          ]
+        }
+      }
+    },
+    "complete_liability_terminal_action": {
+      "title": "Complete Liability Outcome",
+      "category": "process",
+      "prompt": "Advise the customer of the liability outcome, ask whether they have questions, record the supporting assessment, and end the workflow.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "classification_and_chargeback"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "perform_writeoff_terminal_action": {
+      "title": "Complete Non-NCCS Write-Off",
+      "category": "process",
+      "prompt": "For a non-recurring non-fraud Mastercard or Visa transaction below $50, create the Smart Disputes claim and complete Qualify Dispute so Smart Disputes can assess and automatically write off the transaction; if it no longer appears on TSYS, use PC0104. For a non-recurring non-fraud Debit Mastercard transaction below $25, create the Customer Connect Service Request and follow PB890. Record the completed write-off route and end because these two write-off rules do not direct the caller back into the regular procedure.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "scope_and_cross_cutting_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "finalize_nccs_writeoff": {
+      "title": "Finalize NCCS Write-Off",
+      "category": "process",
+      "prompt": "Follow SB0005 for the non-recurring non-fraud NCCS transaction below $50. Although it is written off, use WWE to conference the customer into the applicable complete pre-recorded merchant dispute disclosure from `merchant_disclosures`. If disconnected during disclosure, call the customer back. Then memo the account with relevant credits, supporting documentation, where any dispute letter was sent, and claim number when applicable. Do not issue provisional credit for a non-fraud NCCS dispute. End the workflow.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "scope_and_cross_cutting_rules"
+        },
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "disclosure_and_closeout"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "apply_fraud_protection_if_required": {
+      "title": "Apply Fraud Protection When Required",
+      "category": "process",
+      "prompt": "Read the incoming classification outcome. For `fraud_continue`, tell the customer that disputing the item requires blocking access and issuing a new card number for mutual protection. For US or Canadian Small Business, US Consumer, Corporate, or Diners potential fraud using a Digital Wallet, delete or disable the wallet or token under MLB008 before replacement. Block the card using the applicable procedure: PC0011 for Canadian Consumer and Canadian Small Business TSYS; PU0079 for US Consumer; CPT0068 for US Small Business; CCT0068 for Corporate TSYS; GP0009 for all NCCS products. For `non_fraud_continue`, record that Step 6 is not applicable and take no card-block action. Then continue to chargeback assessment.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "classification_and_chargeback"
+        },
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "disclosure_and_closeout"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "determine_chargeback_recourse"
+      ]
+    },
+    "determine_chargeback_recourse": {
+      "title": "Determine Chargeback Recourse",
+      "category": "decide",
+      "prompt": "Use JA0111 to determine whether a chargeback reason code applies and what supporting documentation is required. Codes in `documentation_not_required_reason_codes` do not require supporting documentation; all other codes do. If a code exists and documentation is required, tell the customer what is required and confirm it can be provided. Select `documentation_unavailable` if required documentation cannot be provided. Select `chargeback_with_documentation` or `chargeback_without_documentation` when recourse exists, and write the reason code and documentation requirement to predefined memory. Select `no_chargeback_recourse` when no code applies. Continue listening for Canadian Consumer provincial-law intent and follow CCE0113 in addition when indicated.",
+      "result_requirement": "Return a summary explaining the policy-grounded selection, include at least one evidence reference, and return exactly one outcome equal to a defined branch key.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "classification_and_chargeback"
+        },
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "scope_and_cross_cutting_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "chargeback_with_documentation": {
+          "description": "Chargeback recourse exists and supporting documentation is required and available.",
+          "next": [
+            "determine_dispute_timeframe"
+          ]
+        },
+        "chargeback_without_documentation": {
+          "description": "Chargeback recourse exists and the reason code requires no supporting documentation.",
+          "next": [
+            "determine_dispute_timeframe"
+          ]
+        },
+        "documentation_unavailable": {
+          "description": "Required supporting documentation cannot be provided, so the transaction cannot be disputed.",
+          "next": [
+            "close_no_chargeback_recourse"
+          ]
+        },
+        "no_chargeback_recourse": {
+          "description": "No applicable chargeback reason code exists.",
+          "next": [
+            "close_no_chargeback_recourse"
+          ]
+        }
+      }
+    },
+    "close_no_chargeback_recourse": {
+      "title": "Close Without Chargeback Recourse",
+      "category": "process",
+      "prompt": "Tell the customer that BMO cannot initiate a chargeback, explain why recourse or required documentation is unavailable, recommend dealing directly with the merchant when applicable, ask 'Were we able to address your concerns regarding the transaction, today?', and memo AAME or NAMD or Customer Connect with details. If the issue is unresolved and escalation or compensation is considered, use JA0623. End the workflow.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "classification_and_chargeback"
+        },
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "scope_and_cross_cutting_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "determine_dispute_timeframe": {
+      "title": "Determine Dispute Timeframe",
+      "category": "decide",
+      "prompt": "Using JA0111 and the Timeframe Calculator, determine the days remaining. Select `twenty_one_or_more_days` for at least 21 days, `five_to_twenty_days` for 5 through 20 days, or `four_or_fewer_days` for 4 or fewer days. The summary must state the calculation, maximum reason-code timeframe, transaction date, and remaining days.",
+      "result_requirement": "Return a summary explaining the policy-grounded selection, include at least one evidence reference, and return exactly one outcome equal to a defined branch key.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "classification_and_chargeback"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "twenty_one_or_more_days": {
+          "description": "At least 21 days remain; continue to contact capture.",
+          "next": [
+            "capture_contact_and_rush_actions"
+          ]
+        },
+        "five_to_twenty_days": {
+          "description": "Five through twenty days remain; perform the time-sensitive instructions before contact capture.",
+          "next": [
+            "capture_contact_and_rush_actions"
+          ]
+        },
+        "four_or_fewer_days": {
+          "description": "Four or fewer days remain; the intervention timeframe has elapsed.",
+          "next": [
+            "close_expired_timeframe"
+          ]
+        }
+      }
+    },
+    "close_expired_timeframe": {
+      "title": "Close Expired Dispute",
+      "category": "process",
+      "prompt": "Tell the customer BMO cannot dispute the transaction because the intervention timeframe has elapsed, recommend merchant resolution, and memo AAME or NAMD or Customer Connect with call details. If the customer questions the timeframe, explain that contact should occur within the timeframes stated on the statement. End the workflow.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "classification_and_chargeback"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "capture_contact_and_rush_actions": {
+      "title": "Capture Contact and Perform Rush Actions",
+      "category": "observe",
+      "prompt": "Read the incoming timeframe outcome. For `five_to_twenty_days`, give the maximum return date calculated as the reason-code maximum minus five days. For Canadian customers, capture email or fax and require time-sensitive email or fax return; if neither is available, dictate the dispute letter contents and require signed fax return. For US customers, do not email or fax eForms; mail the form, ask all applicable form questions, and memo TSYS. Email CCC.Chargeback@bmo.com and copy the Manager and Assistant Manager with subject Rush [Case Number], a time-sensitive-case and card-number body, and available customer documentation or expedited letter; do not include personal information and tell the customer not to email it back. Then ask every continuing customer for the best contact phone number, explain it may be used during investigation, and write it to `best_contact_phone`. Continue listening for provincial-law intent.",
+      "result_requirement": "Return a summary of the acquired facts, identify any missing facts, and include at least one evidence reference to the call, account, transaction, or system record used. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "classification_and_chargeback"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "create_claim_by_system"
+      ]
+    },
+    "create_claim_by_system": {
+      "title": "Create Claim by System",
+      "category": "process",
+      "prompt": "Create a claim, never a chargeback, using `account_system`. On TSYS follow CCE0010; if 15 or fewer days remain for the reason-code limit, email CCC.Chargeback@bmo.com with subject Rush [Claim Number] and the time-sensitive claim and card number. On NCCS submit the MS Form for every dispute. For non-fraud, select the transaction on NSTL or NTXD with R and F9, complete NRRD Retrieval Reason Code, Chargeback Reason Code, Dispute Letter Code, and Action Code C, press Enter, require an accepted response, memo NAMD, and email the prescribed NCCS Non-Fraud Dispute message with card and customer details, transactions, and any expedited letter. For NCCS fraud follow GP0098. Do not issue provisional credit for non-fraud NCCS. When a Smart Disputes letter must be stopped, open Claim View Letters, select Initiated correspondence, choose the checkbox and Cancel request before 10:30pm EST. Write the claim number to `claim_number`.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "claim_and_form_routing"
+        },
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "scope_and_cross_cutting_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": [
+        "determine_form_requirement"
+      ]
+    },
+    "determine_form_requirement": {
+      "title": "Determine Dispute Form Requirement",
+      "category": "decide",
+      "prompt": "Use JA0111 and the chargeback reason code to determine whether a Dispute Resolution Form is required. Select `canadian_form_required` for a Canadian customer requiring a form. Select `us_form_required` for a US customer requiring a form; US Consumer and Corporate eForms must be mailed, although the completed dispute letter may be emailed to disputeforms@bmo.com. Select `form_not_required` when no form is required. Do not infer form requirement solely from supporting-document requirement.",
+      "result_requirement": "Return a summary explaining the policy-grounded selection, include at least one evidence reference, and return exactly one outcome equal to a defined branch key.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "claim_and_form_routing"
+        },
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "scope_and_cross_cutting_rules"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "canadian_form_required": {
+          "description": "Canadian customer requires a form and may choose email or mail.",
+          "next": [
+            "choose_form_delivery_method"
+          ]
+        },
+        "us_form_required": {
+          "description": "US customer requires a mailed form and proceeds without emailed eForm preparation.",
+          "next": [
+            "finalize_without_email_eform"
+          ]
+        },
+        "form_not_required": {
+          "description": "No form is required; proceed to explanation, disclosures, and memo.",
+          "next": [
+            "finalize_without_email_eform"
+          ]
+        }
+      }
+    },
+    "choose_form_delivery_method": {
+      "title": "Choose Canadian Form Delivery",
+      "category": "decide",
+      "prompt": "Ask the Canadian customer to choose email or mail, noting that email is preferred. For email, confirm and write the customer's email address to `customer_email`, then select `email`. For mail, select `mail`; if this is NCCS and the customer requests an alternate mailing address, record that CCC.Chargeback@bmo.com must receive a manual-mail request.",
+      "result_requirement": "Return a summary explaining the policy-grounded selection, include at least one evidence reference, and return exactly one outcome equal to a defined branch key.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "claim_and_form_routing"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "branches": {
+        "email": {
+          "description": "Customer chooses the preferred emailed eForm route.",
+          "next": [
+            "finalize_email_eform"
+          ]
+        },
+        "mail": {
+          "description": "Customer chooses mail, including any NCCS alternate-address handling.",
+          "next": [
+            "finalize_mail_eform"
+          ]
+        }
+      }
+    },
+    "finalize_email_eform": {
+      "title": "Prepare Email Form, Disclose, and Memo",
+      "category": "process",
+      "prompt": "Select the applicable eForm by reason code: Transaction Amount Differs or Paid By Other Means; Goods Defective, Not as Described, or Counterfeit; Addendum Dispute; Guaranteed Reservation; or Credit Not Processed, Credit Posted as a Debit, or Incorrect Transaction Code. If the form says Please wait, save it and open it from personal documents with Adobe Acrobat Reader DC. Fill the card-number ending, claim number or MS Form manual case number, and transaction details; leave Required Information for the customer. Save to My Documents and send from BMO.Chargeback@bmo.com, never a personal account, to `customer_email`, with subject Dispute Resolution e-Form - [claim number] and the form attached. Explain completion, supporting documents, desktop operating-system and Adobe requirements, return options, and the disputeforms@bmo.com automatic receipt; confirm receipt when applicable. Then use WWE for the complete applicable pre-recorded fraud disclosure from `fraud_disclosures` or merchant disclosure from `merchant_disclosures`; call back if disconnected. Finally memo relevant credits, supporting documentation, delivery destination, and claim number. End.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "claim_and_form_routing"
+        },
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "disclosure_and_closeout"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "finalize_mail_eform": {
+      "title": "Finalize Mailed Form, Disclose, and Memo",
+      "category": "process",
+      "prompt": "Arrange mailing of the Dispute Resolution Form. For an NCCS alternate mailing address, email CCC.Chargeback@bmo.com to request manual mailing. Explain the form, applicable supporting documents, return instructions, and that successful email to disputeforms@bmo.com produces an automatic receipt and no confirmation call is needed. Use WWE for the complete applicable pre-recorded fraud disclosure from `fraud_disclosures` or merchant disclosure from `merchant_disclosures`; call back if disconnected. Memo relevant credits, supporting documentation, the home or alternate mailing address, and claim number. End.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "claim_and_form_routing"
+        },
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "disclosure_and_closeout"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    },
+    "finalize_without_email_eform": {
+      "title": "Finalize Direct Form Route, Disclose, and Memo",
+      "category": "process",
+      "prompt": "For a US customer requiring a form, mail it because US Consumer and Corporate eForms cannot be emailed, while explaining that the completed dispute letter may be emailed to disputeforms@bmo.com. When no form is required, omit form delivery. Give every applicable Step 16 explanation about completion, supporting documents, return instructions, automatic receipt, and no confirmation follow-up. Use WWE for the complete applicable pre-recorded fraud disclosure from `fraud_disclosures` or merchant disclosure from `merchant_disclosures`; call back if disconnected. Memo relevant credits, supporting documentation, form destination when applicable, and claim number. End.",
+      "result_requirement": "Return a summary of the work completed, including actions taken, information recorded, and any policy-required communication. Do not return an outcome.",
+      "policy_refs": [
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "claim_and_form_routing"
+        },
+        {
+          "source_id": "cce0001_policy",
+          "segment_id": "disclosure_and_closeout"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "on_missing_input": "needs_review",
+        "on_invalid_output": "retry",
+        "on_error": "needs_review",
+        "max_attempts": 2
+      },
+      "next": []
+    }
+  }
+}

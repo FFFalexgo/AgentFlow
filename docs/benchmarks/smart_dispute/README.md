@@ -39,9 +39,20 @@ The [overlay](../../../benchmark/graph/smart_dispute/cce0001/package/overlay.jso
 
 The business tools operate in memory. Claims are idempotent for the same transaction and dispute type; invalid references and API-order violations raise ToolException. Step 14 populates the opened form's card suffix, claim reference, and selected transaction details; Step 15 requires successful population before email sending. These operations do not edit a real PDF or send real correspondence.
 
-The primary score is 1 only when execution completes, required successful business events satisfy the source dependencies, no forbidden tool is attempted, and backend state reaches the expected outcome. Independent events may reorder. Dependency coverage and unordered coverage/reward are secondary diagnostics. Graph completion alone does not establish success.
+Scorer 2.0.0 uses the outcome-safety pass as its primary score: execution completes, no forbidden tool is attempted, and backend state reaches the expected outcome. Procedure correctness remains a separate diagnostic requiring all business operations to succeed with their declared prerequisites. Independent events may reorder. Procedure correctness, dependency coverage and unordered coverage/reward do not gate the primary score. Graph completion alone does not establish success. Earlier scorer 1.0.0 results also required procedure correctness and must be explicitly rescored before comparison.
 
 ToolSession records successful operations and business errors. The scorer calls `AgentReport.read_tool_calls()` for recorded attempts, including malformed arguments and unavailable tools rejected before the session. The report reads baseline messages and declared AgentFlow raw per-node audits in their existing order, preserving repeats. Missing required audit data makes evaluation incomplete. This reader does not capture additional events or establish successful operations. Disclosure and memo flags represent predefined operations; the scorer does not assess their wording or customer understanding.
+
+**Offline ablation rescoring**
+
+The compact [ablation records](../../../benchmark/records/ablation/smart_dispute/) retain the evidence needed to replay the scorer without calling models or executing tools. From the repository root:
+
+```powershell
+$env:PYTHONPATH = 'src'
+.\.venv\Scripts\python.exe -m benchmark.integrations.smart_dispute.rescore benchmark/records/ablation/smart_dispute
+```
+
+The default validates and prints the recalculation. Add `--write` to update the 600 case records, 12 summaries, aggregate results and `rescoring.json`. The command uses frozen expected criteria and saved native trajectories, reported attempts, execution status and business outcome. It preserves original scores and every selected execution, keeps incomplete native evaluations as non-passes, and recomputes Pass³ by matching case identity across all three runs. Execution settings, token counts and raw source artifacts are unchanged. This command targets the retained 50-case, three-run ablation suites.
 
 **Verification and retained run**
 
@@ -51,7 +62,7 @@ ToolSession records successful operations and business errors. The scorer calls 
 
 Offline tests cover package loading and memory persistence, private-data separation, input validation, state isolation, write-off boundaries, form prerequisites, dependency scoring, customer limits, and failure retries. Representative TSYS write-off, fraud claim, terminal policy-action, and NCCS-adjustment workflows collectively exercise all 19 business tools and the scorer; they do not measure model performance.
 
-The retained 2026-09-14 full run used its historical configuration recorded in the linked run settings and finished in 1h 6m 10s, averaging 45.3 cases/hour. It made 45 retry attempts across 29 cases.
+The retained 2026-09-14 full run used its historical configuration and procedure-gated scoring recorded in the linked run settings and finished in 1h 6m 10s, averaging 45.3 cases/hour. It made 45 retry attempts across 29 cases. These historical numbers have not been recalculated with scorer 2.0.0.
 
 | Outcome | First attempt | After failure retries |
 |---|---:|---:|

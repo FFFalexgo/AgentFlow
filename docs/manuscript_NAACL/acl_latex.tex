@@ -1,0 +1,665 @@
+\documentclass[11pt]{article}
+
+% Change "review" to "final" to generate the final (sometimes called camera-ready) version.
+% Change to "preprint" to generate a non-anonymous version with page numbers.
+\PassOptionsToPackage{hyperfootnotes=false}{hyperref}
+\usepackage[final]{acl}
+
+% Standard package includes
+\usepackage{times}
+\usepackage{latexsym}
+
+% For proper rendering and hyphenation of words containing Latin characters (including in bib files)
+\usepackage[T1]{fontenc}
+% For Vietnamese characters
+% \usepackage[T5]{fontenc}
+% See https://www.latex-project.org/help/documentation/encguide.pdf for other character sets
+
+% This assumes your files are encoded as UTF8
+\usepackage[utf8]{inputenc}
+
+% This is not strictly necessary, and may be commented out,
+% but it will improve the layout of the manuscript,
+% and will typically save some space.
+\usepackage{microtype}
+
+% This is also not strictly necessary, and may be commented out.
+% However, it will improve the aesthetics of text in
+% the typewriter font.
+\usepackage{inconsolata}
+
+%Including images in your LaTeX document requires adding
+%additional package(s)
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+
+% If the title and author information does not fit in the area allocated, uncomment the following
+%
+%\setlength\titlebox{<dim>}
+%
+% and set <dim> to something 5cm or larger.
+
+% Working title. Revisit after the main results are available.
+\title{\textsc{Stage}: Stateful Translation to Agentic Graph Execution with Policy-Scoped Context and Deterministic Control}
+
+\author{
+  Mengxi Luo\thanks{These authors contributed equally.} \quad Changjia Chen\footnotemark[1] \quad An Cao \quad Zirong Huang \quad Wanyi Dai \\
+  \textbf{Shixiong Gao \quad Ruoqi Shu \quad John Chen \quad Bo Wan} \\[0.5em]
+  BMO Financial Group \\
+  \texttt{mengxi.luo@bmo.com, changjia.chen@bmo.com} \\
+  \texttt{an.cao@bmo.com, zirongvera.huang@bmo.com, wanyi.dai@bmo.com}\\
+  \texttt{shixiong.gao@bmo.com, john4.chen@bmo.com, ruoqi.shu@bmo.com, bo.wan@bmo.com}\\
+  \small{
+   \textbf{Correspondence:} \href{mailto:changjia.chen@bmo.com}{changjia.chen@bmo.com}
+  }
+}
+
+%\author{
+%  \textbf{First Author\textsuperscript{1}},
+%  \textbf{Second Author\textsuperscript{1,2}},
+%  \textbf{Third T. Author\textsuperscript{1}},
+%  \textbf{Fourth Author\textsuperscript{1}},
+%\\
+%\\
+%  \textsuperscript{1}Affiliation 1,
+%  \textsuperscript{2}Affiliation 2,
+%  \textsuperscript{3}Affiliation 3,
+%  \textsuperscript{4}Affiliation 4,
+%  \textsuperscript{5}Affiliation 5
+%\\
+%  \small{
+%    \textbf{Correspondence:} \href{mailto:email@domain}{email@domain}
+%  }
+%}
+
+\begin{document}
+\maketitle
+
+% ============================================================================
+% FOUR-PAGE PAPER SKELETON
+% Recommended content budget:
+% Introduction: 0.75 page, Problem: 0.5 page, Framework: 1.25 pages
+% Evaluation: 1.25 pages, Related Work and Conclusion: 0.25 page each.
+% ============================================================================
+
+\begin{abstract}
+
+Enterprise agents are expected to deliver correct and consistent outcomes while executing complex procedures, adhering to governing policies, and operating within practical resource budgets. We present \textsc{Stage}, an integrated execution framework combining typed task nodes, shared execution memory, document tools, and deterministic orchestration. We evaluate \textsc{Stage} on SOP-Bench Referral Abuse, the Retail and Telecom domains of $\tau^2$-bench, and two proprietary banking workflows, Smart Dispute and Paystub Fraud Detection. Using the same underlying model in each comparison, \textsc{Stage} improves single-run success and repeated-run reliability over the baseline in all 18 benchmark--model pairs. Success across all three runs (\(\mathrm{Pass}^{3}\)) increases by 7.5--66.0 percentage points. Fixed-graph ablations demonstrate the contributions of localized policy context and coordinator-owned routing. Further analysis of Smart Dispute shows improved coverage of required operations across procedure lengths. These findings show that integrating local reasoning, persistent state, and procedural control can improve reliable enterprise workflow completion without changing the underlying model.
+
+\end{abstract}
+
+\section{Introduction}
+\label{sec:introduction}
+
+Enterprise deployment places several simultaneous demands on LLM agents: correct and consistent task completion, acceptable operating cost, and procedural compliance with the governing policy. Enterprise workflows connect local judgments through conditional rules and facts established earlier in a procedure \citep{yang2026business,liu2026analyzing}. An LLM agent can therefore make a correct local judgment yet fail to complete the business process that depends on it. The execution system must achieve high accuracy while preserving relevant information across steps and ensuring that required actions follow the conditions and dependencies specified by policy. Meeting these obligations within practical resource budgets makes the organization of the execution system central to effective enterprise deployment.
+
+A monolithic agent must interpret policy and case evidence while retaining relevant facts, tracking procedural progress, and selecting subsequent actions. These responsibilities place competing demands on the same reasoning process as workflow complexity and accumulated context increase \citep{liu2024lost}. Recent work on workflow compilation and graph-based agent systems highlights the value of making data dependencies, execution state, and control flow explicit \citep{xu2026artic,feng2026graphengineering}. Building on this direction, we ask \textit{how an LLM execution system should be designed to reliably carry out complex enterprise workflows at an acceptable cost while maintaining compliance}. Localizing policy reasoning requires the execution system to preserve information and procedural dependencies across task boundaries. We approach this question through the integrated design of bounded reasoning tasks, shared execution state, evidence access, and runtime coordination.
+
+We introduce \textsc{Stage}, an integrated execution framework for enterprise workflows that is being evaluated in an internal banking pilot. It translates authoritative workflow instructions into a reviewed executable graph that connects bounded policy reasoning through persistent case state (Figure~\ref{fig:dispute-comparison}). The runtime controls procedural progression, allowing each agent to focus on its current task. This division of responsibility organizes execution around a simple principle: \textit{the LLM owns local meaning while code owns control}.
+
+Our contributions are threefold. First, we present an integrated execution design for enterprise workflows under policy and resource constraints. Second, we evaluate task success, repeated-run reliability, and inference cost across public benchmarks and proprietary banking workflows using matched underlying models. Third, we isolate policy localization and routing ownership through fixed-graph ablations and analyze procedural coverage across workflow lengths. These comparisons characterize the reliability benefits and inference-cost tradeoffs of the design.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{STAGE.png}
+\caption{\textsc{Stage} illustration: \textsc{Stage} constructs, validates, and freezes an execution graph offline (left), then uses policy-scoped nodes to validate evidence, constrain capabilities, and route decisions online (right). }
+\label{fig:dispute-comparison}
+\end{figure}
+
+\section{\textsc{Stage}}
+\label{sec:framework}
+
+\paragraph{Executable Policy Graph.}
+\label{sec:typed-graph}
+
+\textsc{Stage} represents authoritative workflow instructions as an executable graph. The graph is constructed offline through an LLM-assisted procedure that decomposes the policy into bounded tasks and assigns each node task-relevant context and appropriate tools from the tool registry. The candidate graph and these assignments are validated and reviewed before being frozen for execution and evaluation. This separation makes the procedural structure explicit before individual cases are processed and provides a common basis for controlled comparisons. The construction procedure is detailed in Appendix~\ref{sec:policy2graph-construction}.
+
+\paragraph{Compliance-Carrying Execution Nodes.}
+\label{sec:node-execution}
+
+Each node carries the policy obligations for a bounded task together with explicit conditions for accepting its result. Its prompt specifies the required checks and decision criteria, while the assigned tools constrain the operations available during execution. Typed result contracts specify findings and supporting evidence. Directed edges restrict progression to permitted successors, with decision branches selected only from declared outcomes. Lifecycle hooks support additional policy checks that can be evaluated deterministically. Compliance requirements therefore accompany each task through execution, with encoded constraints enforced by the runtime and semantic judgments delegated to the model.
+
+\paragraph{Shared Execution State and Evidence Access.}
+
+\textsc{Stage} separates persistent task state from transient node context. Shared memory represents reusable facts and intermediate decisions as structured, scoped variables, giving nodes access to case state and relevant enterprise ontology context. The runtime injects a memory snapshot into each node and applies updates through its typed result. Document middleware provides guardrails for enterprise use by gating access to private information through configurable document permissions and limiting repeated retrieval. Together, these mechanisms preserve information across task boundaries and support evidence reuse while allowing individual nodes to reason within a focused context.
+
+\paragraph{Coordinator-Owned Runtime Control.}
+\label{sec:coordination}
+
+The coordinator executes the reviewed workflow graph and owns procedural progression. At each step, it provides the node contract and current case state to the configured executor, validates the returned result against its contract, and applies accepted memory updates and declared transitions. Models and agent types can be selected per node through a common execution interface. This design allows task-specific execution strategies within a shared control structure, separating how a task is solved from how the workflow progresses.
+
+\paragraph{Research Questions.}
+Having defined the \textsc{Stage} execution model, we next examine its empirical consequences through three research questions:
+
+\textbf{RQ1:}
+Does an integrated execution architecture centered on localized policy reasoning improve task success and repeated-run reliability across enterprise workflows and underlying models?
+
+\textbf{RQ2:}
+Holding the reviewed graph fixed, how do policy localization and routing ownership affect execution reliability?
+
+\textbf{RQ3:}
+How do \textsc{Stage}'s performance advantage and error composition vary with execution-chain length?
+
+
+\section{Experimental Settings}
+\label{sec:experimental-settings}
+
+\subsection{Benchmarks and Models}
+\label{sec:setup}
+
+We evaluate \textsc{Stage} on five workflows spanning public benchmarks and proprietary banking procedures with different levels of procedural complexity. SOP-Bench Referral Abuse tests policy-guided investigation and decision-making with executable tools \citep{nandi2025sopbench}. Retail and Telecom from \(\tau^2\)-bench represent shallower and deeper workflows, respectively \citep{barres2025tau2bench}. Smart Dispute and Paystub Fraud Detection are based on proprietary banking policies and provide deep workflows for dispute handling and paystub verification, respectively. The reconstructed workflow graphs are presented in Appendix~\ref{sec:benchmark-graphs}.
+
+Smart Dispute and Paystub Fraud Detection contain 50 and 51 proprietary cases, respectively. Both benchmarks evaluate success through case-level outcomes, which form the basis of the reported \(\mathrm{Pass}^{1}\) and \(\mathrm{Pass}^{3}\) rates. Smart Dispute's outcome-based evaluation criteria and procedural metrics are detailed in Appendix~\ref{sec:smart-dispute-analysis}.
+% Add the dataset construction and outcome-based evaluation details during the planned appendix revision.
+
+We evaluate the public workflows with GPT-5.6 Luna, Claude Haiku 4.5, Amazon Nova 2 Lite, and Gemma 4 26B A4B. Model selection prioritizes affordability and inference efficiency, reflecting practical constraints on enterprise deployment. For each model, we compare \textsc{Stage} with the baseline using the same underlying model. Evaluation on the proprietary banking workflows excludes Gemma 4 26B A4B.
+
+\subsection{Experimental Design}
+
+For each workflow, we generate, validate, approve, and freeze one execution graph together with its node-level policy context and tool assignments before evaluation. All conditions use the same DeepAgent scaffold. Within each comparison, we hold the model, task input, available evidence, environment, and evaluator fixed. Public workflows retain their original tools and success criteria, while Smart Dispute and Paystub Fraud Detection use their respective internal evaluation specifications. All reported results use the frozen graphs without post-evaluation manual adjustment.
+
+We use \textbf{baseline} to denote monolithic execution, in which one agent receives the complete policy and manages both reasoning and procedural progression. RQ1 compares this baseline with the integrated \textsc{Stage} architecture. \textsc{Stage} distributes policy reasoning across bounded tasks connected through shared execution state and coordinator-owned control.
+
+RQ2 evaluates two fixed-graph ablations on Telecom and Smart Dispute. \textbf{Full-policy nodes} replace each node's localized policy context with the complete policy while retaining coordinator-owned routing. \textbf{LLM routing} retains node-scoped context but lets the model select any node in the frozen graph, including non-successors. We hold topology, node objectives, case evidence, permitted capabilities, result interfaces, and attempt budgets fixed. Each ablation therefore changes only policy scope or routing ownership. RQ3 stratifies Smart Dispute outcomes by realized execution-chain length.
+
+We report \(\mathrm{Pass}^{1}\) as the mean case-level success rate across three runs and \(\mathrm{Pass}^{3}\) as the proportion of cases completed successfully in all three runs. We prioritize \(\mathrm{Pass}^{3}\) because it measures correct completion across repeated executions, a key requirement for enterprise workflows. Appendix~\ref{sec:inference-cost} reports agent inference costs. For RQ3, each run is assigned one of three outcomes: task success, chain error, or execution or terminal error. Chain errors are completed runs that skip or misorder a required step. All other failures, including non-completion, tool or process failure, and an incorrect terminal result without a chain error, are classified as execution or terminal errors.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{RQ1: Overall Effectiveness}
+\label{sec:success-results}
+
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}llrrr|rrr@{}}
+\hline
+& & \multicolumn{3}{c|}{\(\mathrm{Pass}^{1}\) (\%)}
+& \multicolumn{3}{c}{\(\mathrm{Pass}^{3}\) (\%)} \\
+\textbf{Benchmark} & \textbf{Model}
+& \textbf{Base} & \textbf{\textsc{Stage}} & \(\mathbf{\Delta}\)
+& \textbf{Base} & \textbf{\textsc{Stage}} & \(\mathbf{\Delta}\) \\
+\hline
+Referral Abuse & GPT-5.6 Luna & 94.3 & \textbf{97.8} & \(+3.5\) & 88.0 & \textbf{95.5} & \(+7.5\) \\
+ & Claude Haiku 4.5 & 90.7 & \textbf{96.0} & \(+5.3\) & 79.0 & \textbf{88.5} & \(+9.5\) \\
+ & Amazon Nova 2 Lite & 84.8 & \textbf{96.3} & \(+11.5\) & 73.0 & \textbf{89.0} & \(+16.0\) \\
+ & Gemma 4 26B A4B & 92.3 & \textbf{98.0} & \(+5.7\) & 84.5 & \textbf{94.5} & \(+10.0\) \\
+\hline
+Retail & GPT-5.6 Luna & 55.8 & \textbf{73.3} & \(+17.5\) & 37.5 & \textbf{65.0} & \(+27.5\) \\
+ & Claude Haiku 4.5 & 51.7 & \textbf{80.8} & \(+29.2\) & 27.5 & \textbf{72.5} & \(+45.0\) \\
+ & Amazon Nova 2 Lite & 48.3 & \textbf{75.8} & \(+27.5\) & 32.5 & \textbf{65.0} & \(+32.5\) \\
+ & Gemma 4 26B A4B & 78.3 & \textbf{80.8} & \(+2.5\) & 60.0 & \textbf{70.0} & \(+10.0\) \\
+\hline
+Telecom & GPT-5.6 Luna & 45.8 & \textbf{95.8} & \(+50.0\) & 32.5 & \textbf{92.5} & \(+60.0\) \\
+ & Claude Haiku 4.5 & 50.0 & \textbf{90.8} & \(+40.8\) & 25.0 & \textbf{72.5} & \(+47.5\) \\
+ & Amazon Nova 2 Lite & 60.8 & \textbf{72.5} & \(+11.7\) & 27.5 & \textbf{57.5} & \(+30.0\) \\
+ & Gemma 4 26B A4B & 47.5 & \textbf{91.7} & \(+44.2\) & 27.5 & \textbf{80.0} & \(+52.5\) \\
+\hline
+Smart Dispute & GPT-5.6 Luna & 70.7 & \textbf{96.0} & \(+25.3\) & 54.0 & \textbf{96.0} & \(+42.0\) \\
+ & Claude Haiku 4.5 & 34.7 & \textbf{95.3} & \(+60.7\) & 24.0 & \textbf{90.0} & \(+66.0\) \\
+ & Amazon Nova 2 Lite & 43.3 & \textbf{81.3} & \(+38.0\) & 24.0 & \textbf{70.0} & \(+46.0\) \\
+\hline
+Paystub Fraud Detection & GPT-5.6 Luna & 28.8 & \textbf{43.8} & \(+15.0\) & 21.6 & \textbf{35.3} & \(+13.7\) \\
+ & Claude Haiku 4.5 & 27.5 & \textbf{90.9} & \(+63.4\) & 17.7 & \textbf{82.4} & \(+64.7\) \\
+ & Amazon Nova 2 Lite & 31.4 & \textbf{81.7} & \(+50.3\) & 27.5 & \textbf{62.8} & \(+35.3\) \\
+\hline
+\end{tabular}
+\caption{Single-run task success and repeated-run reliability. \(\mathrm{Pass}^{1}\) denotes single-run success, while \(\mathrm{Pass}^{3}\) requires successful completion in all three runs. \(\Delta\) is the percentage-point difference between \textsc{Stage} and the baseline.}
+\label{tab:success-reliability}
+\end{table*}
+
+Table~\ref{tab:success-reliability} compares \textsc{Stage} with the baseline using the same underlying model across five workflows. \textsc{Stage} improves both single-run success and repeated-run reliability in all 18 benchmark--model comparisons.
+
+\paragraph{Public benchmarks.}
+
+On Referral Abuse, \textsc{Stage} improves \(\mathrm{Pass}^{3}\) by 7.5--16.0 percentage points despite relatively strong baseline performance. Retail shows gains of 10.0--45.0 points across models. Telecom, which requires deeper routing and coordination between agent and user actions, shows improvements of 30.0--60.0 points.
+
+\paragraph{Banking workflows.}
+\textsc{Stage} also improves repeated-run success across both proprietary banking workflows. On Smart Dispute, \(\mathrm{Pass}^{3}\) increases by 42.0--66.0 percentage points, reaching 70.0--96.0\% across the three models. Paystub Fraud Detection shows gains of 13.7--64.7 points.
+
+Across public and banking workflows, these consistent gains support structured execution as a means of improving the reliable delivery of correct case-level outcomes under each benchmark's evaluation criteria.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{smart_dispute_chain_length.png}
+\caption{Dependency coverage on Smart Dispute by required procedure length. Small points show case means across runs, and large markers show equally weighted case averages with 95\% bootstrap intervals.}
+\label{fig:rq3-chain-length}
+\end{figure*}
+
+\subsection{RQ2: Fixed-Graph Component Ablations}
+\label{sec:fixed-graph-ablation-results}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llccc@{}}
+\toprule
+\textbf{Benchmark}
+& \textbf{Model}
+& \shortstack{\textbf{Full-policy}\\\textbf{nodes}}
+& \shortstack{\textbf{LLM}\\\textbf{routing}}
+& \textbf{\textsc{Stage}} \\
+\midrule
+Telecom & GPT-5.6 Luna & 70.0 & 45.0 & \textbf{92.5} \\
+ & & (-22.5) & (-47.5) & \\
+ & Haiku 4.5 & 25.0 & 20.0 & \textbf{72.5} \\
+ & & (-47.5) & (-52.5) & \\
+\midrule
+Smart Dispute & GPT-5.6 Luna & 64.0 & 84.0 & \textbf{96.0} \\
+ & & (-32.0) & (-12.0) & \\
+ & Haiku 4.5 & 16.0 & 34.0 & \textbf{90.0} \\
+ & & (-74.0) & (-56.0) & \\
+\bottomrule
+\end{tabular*}
+\caption{Fixed-graph ablations for \(\mathrm{Pass}^{3}\) (\%). Values below the scores show differences from \textsc{Stage} in percentage points.}
+\label{tab:fixed_graph_ablation}
+\end{table}
+
+Table~\ref{tab:fixed_graph_ablation} examines the contributions of policy localization and routing ownership using fixed execution graphs. \textsc{Stage} achieves the highest \(\mathrm{Pass}^{3}\) in all four benchmark--model comparisons.
+
+\paragraph{Policy localization.}
+Replacing node-scoped context with the complete policy reduces \(\mathrm{Pass}^{3}\) by 22.5--74.0 percentage points across the four comparisons. These reductions occur with the execution graph and coordinator unchanged, demonstrating the contribution of policy localization to repeated-run success. One possible explanation is that the full policy imposes context demands beyond the effective processing capacity of the comparatively economical models evaluated here, making relevant conditions harder to identify and apply. The ablation does not isolate model capacity as the cause, but supports supplying each node with the policy context relevant to its assigned task.
+
+\paragraph{Routing ownership.}
+Allowing the model to select the next node from the full graph reduces \(\mathrm{Pass}^{3}\) by 12.0--56.0 percentage points across the four comparisons, while retaining node-scoped policy context. This introduces additional decision pressure, as the model must reason about workflow progress and select among graph-wide alternatives alongside completing its local task. The consistent reductions support separating local task reasoning from procedural control, allowing the model to focus on its assigned task while the coordinator determines the next permitted transition.
+
+\subsection{RQ3: Performance by Execution Chain Length}
+\label{sec:rq3-complexity}
+
+Figure~\ref{fig:rq3-chain-length} compares dependency coverage across required procedure lengths in Smart Dispute. \textsc{Stage} achieves higher dependency coverage in all nine model--length comparisons. On long procedures, coverage reaches 88.7--98.3\%, compared with 45.6--70.2\% for the baseline. These results address RQ3 by showing that \textsc{Stage} maintains high procedural coverage across workflow lengths. Explicit graph progression provides a mechanism for preserving required operations, reducing the model's burden of remembering procedural obligations and deciding which step to execute next. Appendix~\ref{sec:smart-dispute-analysis} provides metric definitions, complementary analyses of outcome safety and strict success, and a step-level analysis of required operations matched or missed across runs.
+
+\section{Related Work}
+\label{sec:related-work}
+
+Policy-enforcement systems constrain agent behavior through checks around execution. ToolGuards compiles policy documents into guard code for tool calls \citep{zwerdling2025policyguards}, while AgentSpec expresses runtime rules through triggers, predicates, and enforcement actions \citep{wang2025agentspec}. PolicyGuide uses a compiled policy graph and a proactive verifier to track progress and provide step-specific remediation \citep{kang2026policyguide}. In \textsc{Stage}, the coordinator executes the policy graph by invoking bounded tasks, validating their results, and applying declared transitions.
+
+Workflow compilation is the closest line of work. ARTIC makes data dependencies explicit through artifact reads and writes, constraint checks, and control transfers \citep{xu2026artic}. Compile, Then Page combines compiled SOP programs with active-frame paging \citep{yu2026compilepage}, and COVENANT interprets workflow control-flow graphs with checks before committing state or advancing \citep{wang2026covenant}. \textsc{Stage} builds on these ideas through an integrated runtime with typed task contracts, shared execution memory, controlled evidence access, and deterministic coordination. Our study examines policy localization and routing ownership on fixed graphs, alongside repeated-run reliability and execution-depth analysis across public and banking workflows.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented \textsc{Stage}, an integrated execution framework combining typed task nodes, shared execution memory, document tools, and deterministic orchestration for enterprise workflows. Across three public benchmarks and two proprietary banking workflows, \textsc{Stage} improves task success and repeated-run reliability over the baseline in all 18 benchmark--model comparisons. Fixed-graph ablations demonstrate the contributions of localized policy context and coordinator-owned routing. The Smart Dispute analysis further shows improved coverage of required operations across procedure lengths, including long workflows.
+
+These findings show that execution design can improve reliable workflow completion while keeping the underlying model fixed. \textsc{Stage} bounds local reasoning, preserves information across tasks, and assigns procedural progression to the runtime, reducing the coordination responsibilities placed on the model. The results support an approach to enterprise agent design in which local judgments are connected through shared state and explicit execution rules.
+
+\section*{Limitations}
+\label{sec:limitations}
+
+Our primary evaluation covers five workflows, with four models on the public benchmarks and three on the proprietary banking workflows. The results may not generalize to other policies, domains, models, or distribution shifts. Restricted access to the proprietary policies and case data used for Smart Dispute and Paystub Fraud Detection limits independent reproduction of these evaluations. The three public benchmarks provide externally accessible evaluation settings.
+
+\textsc{Stage} assumes that each frozen graph faithfully represents the governing policy. Construction or validation errors can systematically enforce an incorrect procedure. Procedural conformance also does not guarantee correct semantic judgment, as an execution can follow the permitted transitions while making an incorrect local interpretation.
+
+We do not yet quantify graph-authoring effort, validation cost, or maintenance under policy changes. Cost estimates depend on provider pricing and cache reuse. We do not provide a controlled latency comparison.
+
+\bibliography{custom}
+\clearpage
+
+\appendix
+
+\section{Policy-to-graph Construction}
+\label{sec:policy2graph-construction}
+
+Figure~\ref{fig:policy2graph-construction} summarizes the offline construction workflow. After segmentation, rule and procedure extraction identifies atomic rules, atomic actions, and routing, and establishes links among rules, actions, and terminology. These outputs inform rule contexts, tool requirements matched against the available registry, and a shared memory structure. Node authoring groups rule contexts according to model capability, assigns registered tools, and specifies structured output schemas. Graph reconstruction reorganizes routing and iteratively validates topology. The resulting graph is compiled and validated for schema, policy coverage, and topology before human review, approval, and freezing.
+
+The evaluated graphs were generated with Claude Opus 4.8. The construction prompts, implementation code, and internal state schemas are proprietary artifacts used in the internal policy-to-graph pipeline and cannot be released because of intellectual-property restrictions.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{policy2graph.png}
+\caption{Offline policy-to-graph construction. Extracted rules and procedures inform rule contexts, tool selection, and shared memory. These inputs support node authoring, followed by graph reconstruction, compilation and validation, and human review.}
+\label{fig:policy2graph-construction}
+\end{figure}
+
+
+\section{Agent Inference Cost}
+\label{sec:inference-cost}
+
+Table~\ref{tab:inference-cost} reports mean agent inference cost per case in USD, averaged over three runs, alongside the corresponding gain in \(\mathrm{Pass}^{3}\). Costs cover available agent usage records and exclude simulator and evaluator charges.
+
+Two sources of overhead accompany \textsc{Stage}'s execution structure. First, each node produces structured findings, evidence references, and state updates for compliance checks and review, adding output requirements beyond those of the baseline. Second, coordinator-triggered retries after invalid results repeat prompt processing and generation. Additional turns for tool use or evidence retrieval can further increase cost. Inference cost therefore depends on how readily a model satisfies the task and result contract, as well as the number of executed nodes.
+
+The observed costs vary substantially by model and workflow. Claude Haiku 4.5 has the highest \textsc{Stage} cost in all five evaluated workflows, at 5.3--14.0 times its baseline cost. Gemma 4 26B A4B remains closer to its baseline across the three public workflows, with cost ratios of 0.77--1.34. These patterns are consistent with differences in model capability and suitability for the task, but aggregate costs do not isolate the effects of output requirements, retries, tool use, and pricing. Within the fixed-graph ablations, localized policy context reduces cost by 25.5--82.7\% relative to full-policy nodes, showing how policy scope can moderate the overhead of structured execution.
+
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llccccc@{}}
+\toprule
+\textbf{Benchmark} & \textbf{Model}
+& \textbf{Baseline} & \textbf{\textsc{Stage}} & \shortstack{\(\Delta\mathrm{Pass}^{3}\)\\(pp)} & \textbf{Full-policy} & \textbf{LLM-routing} \\
+\midrule
+Referral Abuse & GPT-5.6 Luna & 0.0017 & 0.0201 & \(+7.5\) & --- & --- \\
+& Claude Haiku 4.5 & 0.0092 & 0.1287 & \(+9.5\) & --- & --- \\
+& Amazon Nova 2 Lite & 0.0190 & 0.0531 & \(+16.0\) & --- & --- \\
+& Gemma 4 26B A4B & 0.0074 & 0.0099 & \(+10.0\) & --- & --- \\
+\midrule
+Retail & GPT-5.6 Luna & 0.0046 & 0.0202 & \(+27.5\) & --- & --- \\
+& Claude Haiku 4.5 & 0.0251 & 0.1320 & \(+45.0\) & --- & --- \\
+& Amazon Nova 2 Lite & 0.0232 & 0.0238 & \(+32.5\) & --- & --- \\
+& Gemma 4 26B A4B & 0.0173 & 0.0134 & \(+10.0\) & --- & --- \\
+\midrule
+Telecom & GPT-5.6 Luna & 0.0089 & 0.0213 & \(+60.0\) & 0.1230 & 0.0528 \\
+& Claude Haiku 4.5 & 0.0449 & 0.3185 & \(+47.5\) & 0.4277 & 0.1930 \\
+& Amazon Nova 2 Lite & 0.0327 & 0.0660 & \(+30.0\) & --- & --- \\
+& Gemma 4 26B A4B & 0.0228 & 0.0229 & \(+52.5\) & --- & --- \\
+\midrule
+Smart Dispute & GPT-5.6 Luna & 0.0067 & 0.0272 & \(+42.0\) & 0.1208 & 0.0833 \\
+& Claude Haiku 4.5 & 0.0362 & 0.2090 & \(+66.0\) & 0.6329 & 0.3984 \\
+& Amazon Nova 2 Lite & 0.0703 & 0.0564 & \(+46.0\) & --- & --- \\
+\midrule
+Paystub Fraud Detection & GPT-5.6 Luna & 0.0094 & 0.0602 & \(+13.7\) & --- & --- \\
+& Claude Haiku 4.5 & 0.0493 & 0.3781 & \(+64.7\) & --- & --- \\
+& Amazon Nova 2 Lite & 0.0172 & 0.1251 & \(+35.3\) & --- & --- \\
+\bottomrule
+\end{tabular*}
+\caption{Mean agent inference cost per case across three runs. Cost columns are in USD; \(\Delta\mathrm{Pass}^{3}\) is the percentage-point gain of \textsc{Stage} over the baseline from Table~\ref{tab:success-reliability}. Full-policy and LLM-routing are the policy-localization and routing-ownership ablations. Dashes indicate settings not evaluated.}
+\label{tab:inference-cost}
+\end{table*}
+
+\section{Reconstructed Benchmark Graphs}
+\label{sec:benchmark-graphs}
+
+Figure~\ref{fig:benchmark-graphs-combined} shows the reviewed execution graphs used in the evaluation. SOP-Bench Referral Abuse contains 6 sequential stages for risk calculation, violation classification, severity assessment, and enforcement. Retail contains 5 nodes and 1 decision, providing a compact routing structure. Telecom contains 13 nodes and 2 decisions, adding wider request routing and a deeper technical-support branch. Smart Dispute contains 26 nodes and 9 decisions, making it the deepest and most highly branched graph. Paystub Fraud Detection contains 25 nodes and 5 decisions, combining pay consistency checks with conditional deduction checks.
+
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.17\textwidth}
+\centering
+\includegraphics[height=0.11\textheight,keepaspectratio]{sop-bench-referral-abuse.png}
+\par\smallskip
+{\fontsize{8.5pt}{10pt}\selectfont\textbf{(a) Referral Abuse}\par}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.30\textwidth}
+\centering
+\includegraphics[height=0.11\textheight,keepaspectratio]{tau-bench-retail.png}
+\par\smallskip
+{\fontsize{8.5pt}{10pt}\selectfont\textbf{(b) Retail}\par}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.51\textwidth}
+\centering
+\includegraphics[height=0.11\textheight,keepaspectratio]{tau-bench-telecom.png}
+\par\smallskip
+{\fontsize{8.5pt}{10pt}\selectfont\textbf{(c) Telecom}\par}
+\end{minipage}
+\par\vspace{1.2em}
+\begin{minipage}[t]{0.44\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{smart_dispute.png}
+\par\smallskip
+{\fontsize{8.5pt}{10pt}\selectfont\textbf{(d) Smart Dispute}\par}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.54\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{paystub.png}
+\par\smallskip
+{\fontsize{8.5pt}{10pt}\selectfont\textbf{(e) Paystub Fraud Detection}\par}
+\end{minipage}
+\caption{Reconstructed benchmark execution graphs. Referral Abuse is sequential, Retail provides the shallowest routing structure, Telecom adds broader request routing and a nested technical-support decision, and Smart Dispute contains the deepest sequence and most conditional structure. Paystub Fraud Detection combines pay consistency checks with conditional deduction checks. The panels include only non-sensitive node titles and outcome labels.}
+\label{fig:benchmark-graphs-combined}
+\end{figure*}
+
+\section{Smart Dispute Metrics and Procedural Analysis}
+\label{sec:smart-dispute-analysis}
+
+Smart Dispute is a proprietary banking benchmark for handling customer disputes over card transactions according to an internal banking policy. The agent interacts with a simulated customer and uses business tools to complete the checks and actions required for each case.
+
+\textbf{Outcome-safety success} requires completed execution, the correct terminal outcome, and no forbidden action attempts. It defines the case-level passes used for Smart Dispute's \(\mathrm{Pass}^{1}\) and \(\mathrm{Pass}^{3}\). \textbf{Strict success} additionally requires every required operation to match under the evaluator's dependency checks. It measures procedural completeness and outcome safety within one run.
+
+\textbf{Dependency coverage} measures the fraction of required operations matched in a run. For case $i$ and run $r$, let $L_i$ be the number of required operations and $M_{i,r}$ the number matched. Then
+\begin{equation}
+C_{i,r}=\frac{M_{i,r}}{L_i}.
+\label{eq:dispute-dependency-coverage}
+\end{equation}
+
+An operation matches when a successful event for it follows a successful event for each direct prerequisite. \textbf{Step coverage} is the fraction of evaluable runs in which an individual required operation matches. Both coverage measures describe final matching.
+
+Figure~\ref{fig:dispute-outcome-strict} shows why outcome success and procedural completeness should be distinguished. On long procedures, baseline outcome-safety success reaches 71.9--77.2\% across models, while strict success is 0\% for every model. \textsc{Stage} achieves 70.2--91.2\% strict success, showing that correct outcomes can be accompanied by complete execution of the required procedure. Figure~\ref{fig:dispute-step-coverage} provides the corresponding step-level view. The baseline repeatedly misses required operations, while \textsc{Stage} matches most requirements consistently.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{smart_dispute_success.png}
+\caption{Outcome-safety success (top) and strict success (bottom) by number of required operations. Points show mean success over cases and runs, with 95\% case-bootstrap intervals. Strict success additionally requires all operations to match. These are per-run success rates, distinct from $\mathrm{Pass}^{3}$.}
+\label{fig:dispute-outcome-strict}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{smart_dispute_step_coverage.png}
+\caption{Step coverage across 50 Smart Dispute cases, ordered by required procedure length. Rows index case-specific required operations. Color shows the fraction of evaluable runs matching each operation. Gray denotes unrequired positions, an asterisk marks fewer than three evaluable runs, and $\times$ denotes no evaluable runs. The heatmap shows final matching, not first-error timing.}
+\label{fig:dispute-step-coverage}
+\end{figure*}
+
+% ============================================================================
+% DISABLED ACL TEMPLATE FORMATTING GUIDANCE
+% The original template body is retained below for reference but excluded from
+% compilation. The repository's formatting.md remains the readable guidance.
+% ============================================================================
+\iffalse
+\begin{abstract}
+This document is a supplement to the general instructions for *ACL authors. It contains instructions for using the \LaTeX{} style files for ACL conferences. The document itself conforms to its own specifications, and is therefore an example of what your manuscript should look like. These instructions should be used both for papers submitted for review and for final versions of accepted papers.
+\end{abstract}
+
+\section{Introduction}
+
+These instructions are for authors submitting papers to *ACL conferences using \LaTeX. They are not self-contained. All authors must follow the general instructions for *ACL proceedings,\footnote{\url{http://acl-org.github.io/ACLPUB/formatting.html}} and this document contains additional instructions for the \LaTeX{} style files.
+
+The templates include the \LaTeX{} source of this document (\texttt{acl\_latex.tex}), the \LaTeX{} style file used to format it (\texttt{acl.sty}), an ACL bibliography style (\texttt{acl\_natbib.bst}), an example bibliography (\texttt{custom.bib}), and the bibliography for the ACL Anthology (\texttt{anthology.bib}).
+
+\section{Engines}
+
+To produce a PDF file, pdf\LaTeX{} is strongly recommended (over original \LaTeX{} plus dvips+ps2pdf or dvipdf). The style file \texttt{acl.sty} can also be used with lua\LaTeX{} and Xe\LaTeX{}, which are especially suitable for text in non-Latin scripts. The file \texttt{acl\_lualatex.tex} in this repository provides an example of how to use \texttt{acl.sty} with either lua\LaTeX{} or Xe\LaTeX{}.
+
+\section{Preamble}
+
+The first line of the file must be
+\begin{quote}
+\begin{verbatim}
+\documentclass[11pt]{article}
+\end{verbatim}
+\end{quote}
+
+To load the style file in the review version:
+\begin{quote}
+\begin{verbatim}
+\usepackage[review]{acl}
+\end{verbatim}
+\end{quote}
+For the final version, omit the \verb|review| option:
+\begin{quote}
+\begin{verbatim}
+\usepackage{acl}
+\end{verbatim}
+\end{quote}
+
+To use Times Roman, put the following in the preamble:
+\begin{quote}
+\begin{verbatim}
+\usepackage{times}
+\end{verbatim}
+\end{quote}
+(Alternatives like txfonts or newtx are also acceptable.)
+
+Please see the \LaTeX{} source of this document for comments on other packages that may be useful.
+
+Set the title and author using \verb|\title| and \verb|\author|. Within the author list, format multiple authors using \verb|\and| and \verb|\And| and \verb|\AND|. Please see the \LaTeX{} source for examples.
+
+By default, the box containing the title and author names is set to the minimum of 5 cm. If you need more space, include the following in the preamble:
+\begin{quote}
+\begin{verbatim}
+\setlength\titlebox{<dim>}
+\end{verbatim}
+\end{quote}
+where \verb|<dim>| is replaced with a length. Do not set this length smaller than 5 cm.
+
+\section{Document Body}
+
+\subsection{Footnotes}
+
+Footnotes are inserted with the \verb|\footnote| command.\footnote{This is a footnote.}
+
+\subsection{Tables and figures}
+
+See Table~\ref{tab:accents} for an example of a table and its caption. \textbf{Do not override the default caption sizes.}
+
+\begin{table}
+  \centering
+  \begin{tabular}{lc}
+    \hline
+    \textbf{Command} & \textbf{Output} \\
+    \hline
+    \verb|{\"a}|     & {\"a}           \\
+    \verb|{\^e}|     & {\^e}           \\
+    \verb|{\`i}|     & {\`i}           \\
+    \verb|{\.I}|     & {\.I}           \\
+    \verb|{\o}|      & {\o}            \\
+    \verb|{\'u}|     & {\'u}           \\
+    \verb|{\aa}|     & {\aa}           \\\hline
+  \end{tabular}
+  \begin{tabular}{lc}
+    \hline
+    \textbf{Command} & \textbf{Output} \\
+    \hline
+    \verb|{\c c}|    & {\c c}          \\
+    \verb|{\u g}|    & {\u g}          \\
+    \verb|{\l}|      & {\l}            \\
+    \verb|{\~n}|     & {\~n}           \\
+    \verb|{\H o}|    & {\H o}          \\
+    \verb|{\v r}|    & {\v r}          \\
+    \verb|{\ss}|     & {\ss}           \\
+    \hline
+  \end{tabular}
+  \caption{Example commands for accented characters, to be used in, \emph{e.g.}, Bib\TeX{} entries.}
+  \label{tab:accents}
+\end{table}
+
+As much as possible, fonts in figures should conform to the document fonts. See Figure~\ref{fig:experiments} for an example of a figure and its caption.
+
+Using the \verb|graphicx| package graphics files can be included within figure environment at an appropriate point within the text. The \verb|graphicx| package supports various optional arguments to control the appearance of the figure. You must include it explicitly in the \LaTeX{} preamble (after the \verb|\documentclass| declaration and before \verb|\begin{document}|) using \verb|\usepackage{graphicx}|.
+
+\begin{figure}[t]
+  \includegraphics[width=\columnwidth]{example-image-golden}
+  \caption{A figure with a caption that runs for more than one line.
+    Example image is usually available through the \texttt{mwe} package
+    without even mentioning it in the preamble.}
+  \label{fig:experiments}
+\end{figure}
+
+\begin{figure*}[t]
+  \includegraphics[width=0.48\linewidth]{example-image-a} \hfill
+  \includegraphics[width=0.48\linewidth]{example-image-b}
+  \caption {A minimal working example to demonstrate how to place
+    two images side-by-side.}
+\end{figure*}
+
+\subsection{Hyperlinks}
+
+Users of older versions of \LaTeX{} may encounter the following error during compilation:
+\begin{quote}
+\verb|\pdfendlink| ended up in different nesting level than \verb|\pdfstartlink|.
+\end{quote}
+This happens when pdf\LaTeX{} is used and a citation splits across a page boundary. The best way to fix this is to upgrade \LaTeX{} to 2018-12-01 or later.
+
+\subsection{Citations}
+
+\begin{table*}
+  \centering
+  \begin{tabular}{lll}
+    \hline
+    \textbf{Output}           & \textbf{natbib command} & \textbf{ACL only command} \\
+    \hline
+    \citep{Gusfield:97}       & \verb|\citep|           &                           \\
+    \citealp{Gusfield:97}     & \verb|\citealp|         &                           \\
+    \citet{Gusfield:97}       & \verb|\citet|           &                           \\
+    \citeyearpar{Gusfield:97} & \verb|\citeyearpar|     &                           \\
+    \citeposs{Gusfield:97}    &                         & \verb|\citeposs|          \\
+    \hline
+  \end{tabular}
+  \caption{\label{citation-guide}
+    Citation commands supported by the style file.
+    The style is based on the natbib package and supports all natbib citation commands.
+    It also supports commands defined in previous ACL style files for compatibility.
+  }
+\end{table*}
+
+Table~\ref{citation-guide} shows the syntax supported by the style files. We encourage you to use the natbib styles. You can use the command \verb|\citet| (cite in text) to get ``author (year)'' citations, like this citation to a paper by \citet{Gusfield:97}. You can use the command \verb|\citep| (cite in parentheses) to get ``(author, year)'' citations \citep{Gusfield:97}. You can use the command \verb|\citealp| (alternative cite without parentheses) to get ``author, year'' citations, which is useful for using citations within parentheses (e.g. \citealp{Gusfield:97}).
+
+A possessive citation can be made with the command \verb|\citeposs|. This is not a standard natbib command, so it is generally not compatible with other style files.
+
+\subsection{References}
+
+\nocite{Ando2005,andrew2007scalable,rasooli-tetrault-2015}
+
+The \LaTeX{} and Bib\TeX{} style files provided roughly follow the American Psychological Association format. If your own bib file is named \texttt{custom.bib}, then placing the following before any appendices in your \LaTeX{} file will generate the references section for you:
+\begin{quote}
+\begin{verbatim}
+\bibliography{custom}
+\end{verbatim}
+\end{quote}
+
+You can obtain the complete ACL Anthology as a Bib\TeX{} file from \url{https://aclweb.org/anthology/anthology.bib.gz}. To include both the Anthology and your own .bib file, use the following instead of the above.
+\begin{quote}
+\begin{verbatim}
+\bibliography{anthology,custom}
+\end{verbatim}
+\end{quote}
+
+Please see Section~\ref{sec:bibtex} for information on preparing Bib\TeX{} files.
+
+\subsection{Equations}
+
+An example equation is shown below:
+\begin{equation}
+  \label{eq:example}
+  A = \pi r^2
+\end{equation}
+
+Labels for equation numbers, sections, subsections, figures and tables are all defined with the \verb|\label{label}| command and cross references to them are made with the \verb|\ref{label}| command.
+
+This an example cross-reference to Equation~\ref{eq:example}.
+
+\subsection{Appendices}
+
+Use \verb|\appendix| before any appendix section to switch the section numbering over to letters. See Appendix~\ref{sec:appendix} for an example.
+
+\section{Bib\TeX{} Files}
+\label{sec:bibtex}
+
+Unicode cannot be used in Bib\TeX{} entries, and some ways of typing special characters can disrupt Bib\TeX's alphabetization. The recommended way of typing special characters is shown in Table~\ref{tab:accents}.
+
+Please ensure that Bib\TeX{} records contain DOIs or URLs when possible, and for all the ACL materials that you reference. Use the \verb|doi| field for DOIs and the \verb|url| field for URLs. If a Bib\TeX{} entry has a URL or DOI field, the paper title in the references section will appear as a hyperlink to the paper, using the hyperref \LaTeX{} package.
+
+\section*{Limitations}
+
+This document does not cover the content requirements for ACL or any other specific venue.  Check the author instructions for information on maximum page lengths, the required ``Limitations'' section, and so on.
+
+\section*{Acknowledgments}
+
+This document has been adapted by Steven Bethard, Ryan Cotterell and Rui Yan from the instructions for earlier ACL and NAACL proceedings, including those for ACL 2019 by Douwe Kiela and Ivan Vuli\'{c}, NAACL 2019 by Stephanie Lukin and Alla Roskovskaya, ACL 2018 by Shay Cohen, Kevin Gimpel, and Wei Lu, NAACL 2018 by Margaret Mitchell and Stephanie Lukin, Bib\TeX{} suggestions for (NA)ACL 2017/2018 from Jason Eisner, ACL 2017 by Dan Gildea and Min-Yen Kan, NAACL 2017 by Margaret Mitchell, ACL 2012 by Maggie Li and Michael White, ACL 2010 by Jing-Shin Chang and Philipp Koehn, ACL 2008 by Johanna D. Moore, Simone Teufel, James Allan, and Sadaoki Furui, ACL 2005 by Hwee Tou Ng and Kemal Oflazer, ACL 2002 by Eugene Charniak and Dekang Lin, and earlier ACL and EACL formats written by several people, including John Chen, Henry S. Thompson and Donald Walker. Additional elements were taken from the formatting instructions of the \emph{International Joint Conference on Artificial Intelligence} and the \emph{Conference on Computer Vision and Pattern Recognition}.
+
+% Bibliography entries for the entire Anthology, followed by custom entries
+%\bibliography{custom,anthology-overleaf-1,anthology-overleaf-2}
+
+% Custom bibliography entries only
+\bibliography{custom}
+
+\appendix
+
+\section{Example Appendix}
+\label{sec:appendix}
+
+This is an appendix.
+
+\fi
+
+\end{document}
