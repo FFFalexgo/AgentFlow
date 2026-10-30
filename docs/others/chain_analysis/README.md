@@ -6,8 +6,8 @@ runs**: 900 final case-run slots, not 900 independent task designs.
 
 ## What to open
 
-- [Dependency coverage](smart_dispute_chain_length.png): main-text figure, with one panel per model. Large points are case-balanced means; vertical lines are 95% case-bootstrap intervals; small points are individual case means.
-- [Outcome-safety and strict success](smart_dispute_success.png): appendix figure, with outcome-safety success above strict success and one column per model. Large points and intervals use the same case-balanced aggregation.
+- [Dependency coverage and strict success](smart_dispute_chain_length.png): main-text Figure 2, with coverage above strict success and one column per model. Large points are case-balanced means; vertical lines are 95% case-bootstrap intervals; small points in the coverage panels are individual case means.
+- [Outcome-safety success](smart_dispute_success.png): appendix Figure 5, with one panel per model. Large points and intervals use the same case-balanced aggregation.
 - [Step coverage](smart_dispute_step_coverage.png): all 50 cases and their
   required step positions, with color showing the fraction of evaluable
   runs matching each step. Gray means a step is not required; an `x` means
@@ -144,12 +144,13 @@ From the repository root:
 .\.venv\Scripts\python.exe -m pip install 'numpy>=2,<3' 'matplotlib>=3.9,<4'
 .\.venv\Scripts\python.exe docs/others/chain_analysis/aggregate_outcomes.py
 .\.venv\Scripts\python.exe docs/others/chain_analysis/plot_chain_length.py
+Copy-Item docs/others/chain_analysis/smart_dispute_chain_length.png, docs/others/chain_analysis/smart_dispute_success.png -Destination docs/manuscript_NAACL/
 .\.venv\Scripts\python.exe -m pytest docs/others/chain_analysis/test_chain_analysis.py -q -p no:cacheprovider --basetemp=.tmp/chain-analysis-pytest
 ```
 
 Only re-export when the source archive containing all 18 runs is available. Pass its result directory to `export_raw_data.py --results-dir`; the exporter validates the full dataset before writing.
 
-The plotting script produces dependency coverage, outcome-safety plus strict success, and the step heatmap, each as a 300-dpi PNG and a vector SVG. Figure-level titles and explanatory prose are omitted; model labels, axes, and legends remain. The compact paired-difference chart is retired. [Presentation notes](presentation_notes.md) contain captions, a heatmap reading guide, a worked case example, and the evidence needed for stronger claims. Scores and aggregation are unchanged, and manuscript files are unchanged.
+The plotting script produces dependency coverage with strict success, outcome-safety success, and the step heatmap, each as a 300-dpi PNG and a vector SVG. Figure-level titles and explanatory prose are omitted; model labels, axes, and legends remain. The compact paired-difference chart is retired. [Presentation notes](presentation_notes.md) contain captions, a heatmap reading guide, a worked case example, and the evidence needed for stronger claims. Scores and aggregation are unchanged. The NAACL manuscript uses the combined coverage/strict-success plot in Figure 2 and the outcome-safety plot in Figure 5; section 3.2 defines both RQ3 metrics before section 4.3 discusses them.
 
 ## Deliberately not collected
 

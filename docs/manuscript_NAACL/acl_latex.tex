@@ -139,7 +139,7 @@ Does an integrated execution architecture centered on localized policy reasoning
 Holding the reviewed graph fixed, how do policy localization and routing ownership affect execution reliability?
 
 \textbf{RQ3:}
-How do \textsc{Stage}'s performance advantage and error composition vary with execution-chain length?
+How well does \textsc{Stage} maintain compliance with governing procedures as procedure length increases, compared with the baseline?
 
 
 \section{Experimental Settings}
@@ -161,9 +161,9 @@ For each workflow, we generate, validate, approve, and freeze one execution grap
 
 We use \textbf{baseline} to denote monolithic execution, in which one agent receives the complete policy and manages both reasoning and procedural progression. RQ1 compares this baseline with the integrated \textsc{Stage} architecture. \textsc{Stage} distributes policy reasoning across bounded tasks connected through shared execution state and coordinator-owned control.
 
-RQ2 evaluates two fixed-graph ablations on Telecom and Smart Dispute. \textbf{Full-policy nodes} replace each node's localized policy context with the complete policy while retaining coordinator-owned routing. \textbf{LLM routing} retains node-scoped context but lets the model select any node in the frozen graph, including non-successors. We hold topology, node objectives, case evidence, permitted capabilities, result interfaces, and attempt budgets fixed. Each ablation therefore changes only policy scope or routing ownership. RQ3 stratifies Smart Dispute outcomes by realized execution-chain length.
+RQ2 evaluates two fixed-graph ablations on Telecom and Smart Dispute. \textbf{Full-policy nodes} replace each node's localized policy context with the complete policy while retaining coordinator-owned routing. \textbf{LLM routing} retains node-scoped context but lets the model select any node in the frozen graph, including non-successors. We hold topology, node objectives, case evidence, permitted capabilities, result interfaces, and attempt budgets fixed. Each ablation therefore changes only policy scope or routing ownership. RQ3 stratifies Smart Dispute results by required procedure length, defined as the number of required operations in each case.
 
-We report \(\mathrm{Pass}^{1}\) as the mean case-level success rate across three runs and \(\mathrm{Pass}^{3}\) as the proportion of cases completed successfully in all three runs. We prioritize \(\mathrm{Pass}^{3}\) because it measures correct completion across repeated executions, a key requirement for enterprise workflows. Appendix~\ref{sec:inference-cost} reports agent inference costs. For RQ3, each run is assigned one of three outcomes: task success, chain error, or execution or terminal error. Chain errors are completed runs that skip or misorder a required step. All other failures, including non-completion, tool or process failure, and an incorrect terminal result without a chain error, are classified as execution or terminal errors.
+We report \(\mathrm{Pass}^{1}\) as the mean case-level success rate across three runs and \(\mathrm{Pass}^{3}\) as the proportion of cases completed successfully in all three runs. We prioritize \(\mathrm{Pass}^{3}\) because it measures correct completion across repeated executions, a key requirement for enterprise workflows. Appendix~\ref{sec:inference-cost} reports agent inference costs. For RQ3, \textbf{dependency coverage} measures the fraction of required operations matched under the evaluator's dependency checks. \textbf{Strict success} requires completed execution with the correct terminal outcome, no forbidden action attempts, and all required operations matched. These metrics distinguish partial procedural progress from successful completion of the full procedure. Appendix~\ref{sec:smart-dispute-analysis} provides the detailed definitions.
 
 \section{Results}
 \label{sec:results}
@@ -226,7 +226,7 @@ Across public and banking workflows, these consistent gains support structured e
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{smart_dispute_chain_length.png}
-\caption{Dependency coverage on Smart Dispute by required procedure length. Small points show case means across runs, and large markers show equally weighted case averages with 95\% bootstrap intervals.}
+\caption{Dependency coverage above and strict success below on Smart Dispute by required procedure length. Small points in the coverage panels show case means over evaluable runs; large markers in both rows show equally weighted case averages with 95\% case-bootstrap intervals. Strict success is a per-run rate, distinct from $\mathrm{Pass}^{3}$.}
 \label{fig:rq3-chain-length}
 \end{figure*}
 
@@ -269,10 +269,14 @@ Replacing node-scoped context with the complete policy reduces \(\mathrm{Pass}^{
 \paragraph{Routing ownership.}
 Allowing the model to select the next node from the full graph reduces \(\mathrm{Pass}^{3}\) by 12.0--56.0 percentage points across the four comparisons, while retaining node-scoped policy context. This introduces additional decision pressure, as the model must reason about workflow progress and select among graph-wide alternatives alongside completing its local task. The consistent reductions support separating local task reasoning from procedural control, allowing the model to focus on its assigned task while the coordinator determines the next permitted transition.
 
-\subsection{RQ3: Performance by Execution Chain Length}
+\subsection{RQ3: Procedural Compliance by Required Procedure Length}
 \label{sec:rq3-complexity}
 
-Figure~\ref{fig:rq3-chain-length} compares dependency coverage across required procedure lengths in Smart Dispute. \textsc{Stage} achieves higher dependency coverage in all nine model--length comparisons. On long procedures, coverage reaches 88.7--98.3\%, compared with 45.6--70.2\% for the baseline. These results address RQ3 by showing that \textsc{Stage} maintains high procedural coverage across workflow lengths. Explicit graph progression provides a mechanism for preserving required operations, reducing the model's burden of remembering procedural obligations and deciding which step to execute next. Appendix~\ref{sec:smart-dispute-analysis} provides metric definitions, complementary analyses of outcome safety and strict success, and a step-level analysis of required operations matched or missed across runs.
+Figure~\ref{fig:rq3-chain-length} compares dependency coverage and strict success across required procedure lengths in Smart Dispute. \textsc{Stage} achieves higher dependency coverage in all nine model--length comparisons. On long procedures, coverage reaches 88.7--98.3\%, compared with 45.6--70.2\% for the baseline. However, baseline strict success is 0\% for all three models in this group, indicating that substantial partial coverage does not translate into successful execution of all procedural requirements. \textsc{Stage} achieves 70.2--91.2\% strict success on the same cases.
+
+Across all three models, \textsc{Stage}'s strict success is lower on long procedures than on short procedures, although the extent of the decline varies. It nevertheless remains substantially higher than the baseline.
+
+These findings are consistent with the intended division of responsibility in \textsc{Stage}: localized policy context supports reasoning within each task, while shared state and coordinator-owned progression preserve procedural obligations across tasks. The fixed-graph ablations provide complementary evidence for these design choices. Appendix~\ref{sec:smart-dispute-analysis} provides detailed metric definitions, the complementary outcome-safety results, and a step-level analysis of required operations matched or missed across runs.
 
 \section{Related Work}
 \label{sec:related-work}
@@ -424,12 +428,12 @@ C_{i,r}=\frac{M_{i,r}}{L_i}.
 
 An operation matches when a successful event for it follows a successful event for each direct prerequisite. \textbf{Step coverage} is the fraction of evaluable runs in which an individual required operation matches. Both coverage measures describe final matching.
 
-Figure~\ref{fig:dispute-outcome-strict} shows why outcome success and procedural completeness should be distinguished. On long procedures, baseline outcome-safety success reaches 71.9--77.2\% across models, while strict success is 0\% for every model. \textsc{Stage} achieves 70.2--91.2\% strict success, showing that correct outcomes can be accompanied by complete execution of the required procedure. Figure~\ref{fig:dispute-step-coverage} provides the corresponding step-level view. The baseline repeatedly misses required operations, while \textsc{Stage} matches most requirements consistently.
+Figure~\ref{fig:dispute-outcome-strict} reports outcome-safety success across required procedure lengths, complementing the dependency coverage and strict success in Figure~\ref{fig:rq3-chain-length}. On long procedures, baseline outcome-safety success reaches 71.9--77.2\% across models, while its strict success in Figure~\ref{fig:rq3-chain-length} is 0\% for every model. \textsc{Stage} achieves 70.2--91.2\% strict success, showing that correct outcomes can be accompanied by complete execution of the required procedure under the evaluator's dependency checks. Figure~\ref{fig:dispute-step-coverage} provides the corresponding step-level view. The baseline repeatedly misses required operations, while \textsc{Stage} matches most requirements consistently.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{smart_dispute_success.png}
-\caption{Outcome-safety success (top) and strict success (bottom) by number of required operations. Points show mean success over cases and runs, with 95\% case-bootstrap intervals. Strict success additionally requires all operations to match. These are per-run success rates, distinct from $\mathrm{Pass}^{3}$.}
+\caption{Outcome-safety success on Smart Dispute by required procedure length. Points show equally weighted case averages over three runs, with 95\% case-bootstrap intervals. Outcome-safety success requires completed execution, the correct terminal outcome, and no forbidden action attempts. These are per-run success rates, distinct from $\mathrm{Pass}^{3}$.}
 \label{fig:dispute-outcome-strict}
 \end{figure*}
 

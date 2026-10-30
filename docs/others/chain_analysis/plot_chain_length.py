@@ -26,10 +26,10 @@ METRICS = {
 
 
 def plot_estimates(data: dict, summaries: list[dict[str, str]]) -> None:
-    """Render main-text coverage separately from appendix success metrics."""
+    """Render main-text coverage and strict success, plus appendix outcome safety."""
     figures = (
-        ("smart_dispute_chain_length", ("dependency_coverage",)),
-        ("smart_dispute_success", ("outcome_safety_pass", "strict_success")),
+        ("smart_dispute_chain_length", ("dependency_coverage", "strict_success")),
+        ("smart_dispute_success", ("outcome_safety_pass",)),
     )
     for filename, metrics in figures:
         height = 3.1 if len(metrics) == 1 else 5.1
@@ -147,7 +147,7 @@ def main() -> None:
         rows = list(csv.DictReader(handle))
     plot_estimates(data, summaries)
     plot_steps(cases, rows)
-    print("Wrote coverage, success, and step-coverage figures as PNG and SVG.")
+    print("Wrote coverage/strict-success, outcome-safety, and step-coverage figures as PNG and SVG.")
 
 
 if __name__ == "__main__":

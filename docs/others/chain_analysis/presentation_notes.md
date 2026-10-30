@@ -2,9 +2,9 @@
 
 This analysis is a substantial improvement for describing procedural completeness. Its strongest result is the separation between reaching the expected business outcome and completing the required procedure. It does not establish that increasing procedure length causes failure or that STAGE improves outcome-safety success at every length.
 
-**What changes relative to the manuscript**
+**Original manuscript and imported analysis**
 
-| Aspect | Existing manuscript figure | Imported analysis |
+| Aspect | Original manuscript figure | Imported analysis |
 |---|---|---|
 | Evidence | The available NAACL plotting script contains fixed counts for 35 cases, with no archive read | 50 cases, three runs per model and method, 900 case-run slots, 898 available final evaluations |
 | Models | Haiku 4.5 and Sonnet 5 | Nova 2 Lite, Haiku 4.5, and GPT-5.6 Luna |
@@ -16,7 +16,7 @@ This analysis is a substantial improvement for describing procedural completenes
 
 The current working-tree scorer 2.0.0 already makes outcome safety the primary score and procedure correctness a diagnostic. This analysis follows that distinction; it does not change the executor or production scorer. Strict success adds procedure correctness back to outcome safety, corresponding to the procedure-gated definition in the committed scorer 1.0.0. Historical results still need consistent rescoring and case selection before numerical comparison.
 
-The NeurIPS text calls the grouping required execution-chain length; the NAACL text calls it realized length. The imported grouping counts required business operations. It is neither the number of operations the agent actually executed nor the dependency graph's longest path. Use “required procedure length” or “number of required operations” consistently.
+The grouping counts required business operations. It is neither the number of operations the agent actually executed nor the dependency graph's longest path. The NAACL manuscript uses “required procedure length,” defined in section 3.2 as the number of required operations in each case.
 
 **Results on the 19 long cases**
 
@@ -61,17 +61,17 @@ Coverage decreases in 180 Baseline case-runs and zero STAGE case-runs. Strict-su
 
 **Figure placement and captions**
 
-Use [dependency coverage](smart_dispute_chain_length.png) in the main text. It retains separate Baseline and STAGE estimates and individual case means so the absolute contrast and variation remain visible. Use [outcome-safety plus strict success](smart_dispute_success.png) in the appendix. Both figures have one column per model, the same method colors and markers, and identical required-length groups. The compact paired-difference chart is retired; paired estimates remain available in chain_outcomes.json.
+Main-text Figure 2 combines [dependency coverage and strict success](smart_dispute_chain_length.png), with coverage above strict success. Individual case means remain visible in the coverage panels. Appendix Figure 5 shows [outcome-safety success](smart_dispute_success.png). Both figures have one column per model, the same method colors and markers, and identical required-length groups. The compact paired-difference chart is retired; paired estimates remain available in chain_outcomes.json.
 
 Figure-level titles and explanatory notes belong in the captions. The rendered PNG and SVG files retain only panel identifiers, axes, and legends. Use the vector SVG exports when preparing final artwork and check readability at the intended manuscript width.
 
 Suggested main-text caption:
 
-> Dependency coverage by required procedure length on Smart Dispute. Columns show Nova 2 Lite, Haiku 4.5, and GPT-5.6 Luna. Coverage is the fraction of required operations matched by scorer 2.0.0. Small points show individual case means over evaluable runs; large points show equally weighted means across cases; vertical lines show 95% percentile intervals from 2,000 case-bootstrap samples. Length groups contain 22, 9, and 19 cases, each evaluated in three runs per model and method. Two unavailable final evaluations are excluded from coverage. No cases have 8–10 required operations. Length groups differ in task-family composition, so the comparison is descriptive.
+> Dependency coverage above and strict success below by required procedure length on Smart Dispute. Columns show Nova 2 Lite, Haiku 4.5, and GPT-5.6 Luna. Small points in the coverage panels show individual case means over evaluable runs; large points in both rows show equally weighted case averages; vertical lines show 95% percentile intervals from 2,000 case-bootstrap samples. Strict success requires outcome-safety success and all required operations to match under scorer 2.0.0. It is a per-run rate, distinct from Pass³. Length groups contain 22, 9, and 19 cases, each evaluated in three runs per model and method. Two unavailable final evaluations are excluded from coverage and count as non-passes for strict success. No cases have 8–10 required operations. Length groups differ in task-family composition, so the comparison is descriptive.
 
 Suggested appendix success caption:
 
-> Outcome-safety success and strict success by required procedure length on Smart Dispute. Outcome-safety success requires completed execution, no forbidden attempt, and the correct terminal outcome. Strict success additionally requires procedure correctness under scorer 2.0.0. Points show equally weighted case means over three runs; vertical lines show 95% percentile case-bootstrap intervals. The length groups contain 22, 9, and 19 cases. Two unavailable final evaluations count as non-passes. No cases have 8–10 required operations. Intervals condition on the observed cases and runs; zero-width intervals at all-zero or all-one observations do not establish population certainty.
+> Outcome-safety success by required procedure length on Smart Dispute. Outcome-safety success requires completed execution, no forbidden attempt, and the correct terminal outcome. Points show equally weighted case means over three runs; vertical lines show 95% percentile case-bootstrap intervals. The length groups contain 22, 9, and 19 cases. Two unavailable final evaluations count as non-passes. No cases have 8–10 required operations. These are per-run success rates, distinct from Pass³. Intervals condition on the observed cases and runs; zero-width intervals at all-zero or all-one observations do not establish population certainty.
 
 **Reading and presenting the heatmap**
 
@@ -99,7 +99,7 @@ For a concrete example, consider Haiku 4.5 on p03_netflix_recurring_full_workflo
 
 This example explains how a baseline can match claim creation and final memo operations while still having a gap in required eligibility checking. It is illustrative, not a representative sample selected to estimate a rate. In a presentation, explain this one column pair first, then reveal the full heatmap as the diagnostic overview.
 
-For the manuscript, place the complete six-panel heatmap in the appendix at a large size. Introduce it with the question “Which required obligations remain unmatched across repeated runs?” Use the aggregate coverage figure for the main quantitative claim. If discussing one named operation, provide its name and denominator from the source data; avoid claiming a mechanism from color patterns alone. For a talk, a named-operation zoom for one model and one case is easier to read than all 50 case labels.
+For the manuscript, place the complete six-panel heatmap in the appendix at a large size. Introduce it with the question “Which required obligations remain unmatched across repeated runs?” Use the combined coverage and strict-success figure for the main quantitative claim. If discussing one named operation, provide its name and denominator from the source data; avoid claiming a mechanism from color patterns alone. For a talk, a named-operation zoom for one model and one case is easier to read than all 50 case labels.
 
 Suggested heatmap caption:
 
@@ -108,6 +108,8 @@ Suggested heatmap caption:
 Suggested result wording:
 
 > On the 19 long-procedure cases, Baseline strict success is 0% for all three models, although dependency coverage ranges from 45.6% to 70.2%. STAGE achieves 70.2%–91.2% strict success and 88.7%–98.3% dependency coverage. Outcome-safety differences are less conclusive: paired gains range from −1.8 to +15.8 percentage points, with all three 95% case-bootstrap intervals including zero. The results support a gain in measured procedural completeness; differences across length groups also reflect task-family composition.
+
+Section 3.2 introduces dependency coverage as partial procedural progress and strict success as successful completion of the full procedure. Section 4.3 notes that STAGE strict success is lower on long procedures than on short procedures for all three models, while remaining substantially higher than the baseline. It does not list individual model decreases or claim that the length comparison proves per-node reliability or causal error accumulation. The localized-context and coordinator explanation is supported by the separate fixed-graph ablations, while length-group comparisons remain descriptive.
 
 **Evidence to add before stronger manuscript claims**
 
@@ -131,8 +133,8 @@ The compact export cannot recover total token or retry cost, semantic argument/s
 
 **Local verification and scope**
 
-The patch's seven missing base files were recovered from its complete old-file hunks and the local case definitions, with exact content identity verified against the patch metadata. It was then applied with git apply using whitespace tolerance for the transferred line endings, and all 11 patched file contents were verified. Local presentation changes split coverage from success metrics, remove figure-level titles and descriptive notes from the artwork, retain SVG exports, and provide captions and a heatmap reading guide.
+The patch's seven missing base files were recovered from its complete old-file hunks and the local case definitions, with exact content identity verified against the patch metadata. It was then applied with git apply using whitespace tolerance for the transferred line endings, and all 11 patched file contents were verified. Local presentation changes group coverage with strict success, retain outcome-safety success in a separate appendix figure, remove figure-level titles and descriptive notes from the artwork, retain SVG exports, and provide captions and a heatmap reading guide.
 
-All 23 supplied offline tests pass. All 50 exported case definitions match the local dataset. Aggregation reproduces the supplied JSON exactly; independent replay of scorer 2.0.0 matches all 898 available final successful-event sequences. All three generated PNG figures were visually inspected. The 18 source run directories are absent locally, so the full archive-to-export step could not be independently repeated. Existing manuscript files and pre-existing local changes were preserved.
+All 23 supplied offline tests pass. All 50 exported case definitions match the local dataset. Aggregation reproduces the supplied JSON exactly; independent replay of scorer 2.0.0 matches all 898 available final successful-event sequences. All three generated PNG figures were visually inspected. The 18 source run directories are absent locally, so the full archive-to-export step could not be independently repeated. The NAACL manuscript presentation and its PNG copies now follow the Figure 2/Figure 5 split above; pre-existing local changes were preserved.
 
-Sources: [analysis definitions and limitations](README.md), [aggregate results](chain_outcomes.json), [case means](case_summary.csv), [run provenance](data/runs.json), [case obligations](data/cases.json), [selected and first-attempt results](data/case_run_results.csv), [current scorer](../../../benchmark/integrations/smart_dispute/scoring.py), [provider thinking fallback](../../../src/provider/aws_service/bedrock.py), [thinking configuration](../../../config/agents.toml), [NAACL plotting script](../../manuscript_NAACL/plot_smart_dispute_chain_length.py), [NAACL manuscript](../../manuscript_NAACL/acl_latex.tex), and [NeurIPS manuscript](../../manuscript_NeurIPS/neurips_2026.tex).
+Sources: [analysis definitions and limitations](README.md), [aggregate results](chain_outcomes.json), [case means](case_summary.csv), [run provenance](data/runs.json), [case obligations](data/cases.json), [selected and first-attempt results](data/case_run_results.csv), [current scorer](../../../benchmark/integrations/smart_dispute/scoring.py), [provider thinking fallback](../../../src/provider/aws_service/bedrock.py), [thinking configuration](../../../config/agents.toml), [plotting script](plot_chain_length.py), [NAACL manuscript](../../manuscript_NAACL/acl_latex.tex), and [NeurIPS manuscript](../../manuscript_NeurIPS/neurips_2026.tex).
