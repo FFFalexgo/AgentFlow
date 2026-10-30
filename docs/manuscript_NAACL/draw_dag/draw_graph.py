@@ -18,6 +18,14 @@ MERMAID_SCRIPT = TOOL_DIRECTORY / "vendor" / "mermaid-11.17.0.min.js"
 CATEGORIES = {"observe", "process", "decide"}
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
 Route = tuple[str, str | None, str | None]
+PAYSTUB_NODE_TITLES = {
+    "current_total_deductions_calc": "Calculation action",
+    "current_total_deductions_skip": "Bypass action, verification and audit",
+    "ytd_total_deductions_calc": "Calculation action",
+    "ytd_total_deductions_skip": "Bypass action, verification and audit",
+    "ytd_net_pay_calc": "Calculation action",
+    "ytd_net_pay_skip": "Bypass action, verification and audit",
+}
 
 
 def _invalid_graph(message: str) -> None:
@@ -182,13 +190,18 @@ def _node_definition(node_id: str, node: dict[str, Any]) -> str:
 
 
 def build_mermaid(graph: dict[str, Any]) -> str:
-    """Convert a validated policy graph into Mermaid flowchart syntax."""
+    """Build Mermaid with publication titles for the six Paystub actions."""
 
     routes = validate_graph(graph)
     lines = ["flowchart TD"]
     used_ids = set(graph["nodes"])
 
     for node_id, node in graph["nodes"].items():
+        if (
+            graph["graph_metadata"]["graph_id"] == "paystub_standard"
+            and node_id in PAYSTUB_NODE_TITLES
+        ):
+            node = {**node, "title": PAYSTUB_NODE_TITLES[node_id]}
         lines.append(_node_definition(node_id, node))
         lines.append(f"  class {node_id} {node['category']}")
 

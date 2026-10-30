@@ -92,7 +92,7 @@ Enterprise agents are expected to deliver correct and consistent outcomes while 
 \section{Introduction}
 \label{sec:introduction}
 
-Enterprise deployment places several simultaneous demands on LLM agents, including correct and consistent task completion, acceptable operating cost, and procedural compliance with the governing policy. Enterprise workflows connect local judgments through conditional rules and facts established earlier in a procedure \citep{yang2026business,liu2026analyzing}. An LLM agent can therefore make a correct local judgment yet fail to complete the business process that depends on it. The execution system must achieve high accuracy while preserving relevant information across steps and ensuring that required actions follow the conditions and dependencies specified by policy. Meeting these obligations within practical resource budgets makes the organization of the execution system central to effective enterprise deployment.
+Enterprise deployment places several simultaneous demands on LLM agents, including correct and consistent task completion, acceptable operating cost, and procedural compliance with the governing policy. Enterprise workflows connect local judgments through conditional rules and facts established earlier in a procedure \citep{yang2026business,liu2026analyzing,singh2026agentops,zhang2026finreporting}. An LLM agent can therefore make a correct local judgment yet fail to complete the business process that depends on it. The execution system must achieve high accuracy while preserving relevant information across steps and ensuring that required actions follow the conditions and dependencies specified by policy. Meeting these obligations within practical resource budgets makes the organization of the execution system central to effective enterprise deployment.
 
 A monolithic agent must interpret policy and case evidence while retaining relevant facts, tracking procedural progress, and selecting subsequent actions. These responsibilities place competing demands on the same reasoning process as workflow complexity and accumulated context increase \citep{liu2024lost}. Recent work on workflow compilation and graph-based agent systems highlights the value of making data dependencies, execution state, and control flow explicit \citep{xu2026artic,feng2026graphengineering}. Building on this direction, we ask \textit{how an LLM execution system should be designed to reliably carry out complex enterprise workflows at an acceptable cost while maintaining compliance}. Localizing policy reasoning requires the execution system to preserve information and procedural dependencies across task boundaries. We approach this question through the integrated design of bounded reasoning tasks, shared execution state, evidence access, and runtime coordination.
 
@@ -100,12 +100,12 @@ We introduce \textsc{Stage}, an integrated execution framework for enterprise wo
 
 Our contributions are threefold. First, we present an integrated execution design for enterprise workflows under policy and resource constraints. Second, we evaluate task success, repeated-run reliability, and inference cost across public benchmarks and proprietary banking workflows using matched underlying models. Third, we isolate policy localization and routing ownership through fixed-graph ablations and analyze procedural coverage across workflow lengths. These comparisons characterize the reliability benefits and inference-cost tradeoffs of the design.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\columnwidth]{STAGE.png}
-\caption{\textsc{Stage} illustration: \textsc{Stage} constructs, validates, and freezes an execution graph offline (left), then uses policy-scoped nodes to validate evidence, constrain capabilities, and route decisions online (right). }
+\includegraphics[width=\textwidth]{stage_diagram/STAGE_Figure1_wide.png}
+\caption{\textsc{Stage} overview. Offline preparation produces reviewed workflow artifacts (left). Online execution combines deterministic coordination with policy-scoped agent reasoning, shared memory, and controlled tools and document access; step results and evidence support audit and compliance review (right).}
 \label{fig:dispute-comparison}
-\end{figure}
+\end{figure*}
 
 \section{\textsc{Stage}}
 \label{sec:framework}
@@ -286,7 +286,7 @@ These findings are consistent with the intended division of responsibility in \t
 
 Policy-enforcement systems constrain agent behavior through checks around execution. ToolGuards compiles policy documents into guard code for tool calls \citep{zwerdling2025policyguards}, while AgentSpec expresses runtime rules through triggers, predicates, and enforcement actions \citep{wang2025agentspec}. PolicyGuide uses a compiled policy graph and a proactive verifier to track progress and provide step-specific remediation \citep{kang2026policyguide}. In \textsc{Stage}, the coordinator executes the policy graph by invoking bounded tasks, validating their results, and applying declared transitions.
 
-Workflow compilation is the closest line of work. ARTIC makes data dependencies explicit through artifact reads and writes, constraint checks, and control transfers \citep{xu2026artic}. Compile, Then Page combines compiled SOP programs with active-frame paging \citep{yu2026compilepage}, and COVENANT interprets workflow control-flow graphs with checks before committing state or advancing \citep{wang2026covenant}. \textsc{Stage} builds on these ideas through an integrated runtime with typed task contracts, shared execution memory, controlled evidence access, and deterministic coordination. Our study examines policy localization and routing ownership on fixed graphs, alongside repeated-run reliability and execution-depth analysis across public and banking workflows.
+Workflow compilation is the closest line of work. ARTIC makes data dependencies explicit through artifact reads and writes, constraint checks, and control transfers \citep{xu2026artic}. Compile, Then Page combines compiled SOP programs with active-frame paging \citep{yu2026compilepage}, and COVENANT interprets workflow control-flow graphs with checks before committing state or advancing \citep{wang2026covenant}. \textsc{Stage} builds on these ideas through an integrated runtime with typed task contracts, shared execution memory, controlled evidence access, and deterministic coordination. Our study examines policy localization and routing ownership on fixed graphs, evaluates repeated-run reliability across public and banking workflows, and analyzes procedural compliance across required procedure lengths in Smart Dispute.
 
 \section{Conclusion}
 \label{sec:conclusion}

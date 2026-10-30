@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STAGE | Execution architecture</title>
+<style>
+:root { color-scheme:light; --paper:white; --ink:rgb(29,39,49); --muted:rgb(85,97,110); --accent:rgb(36,80,114); --rule:rgb(213,219,225); }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.5 Arial,Helvetica,sans-serif; }
+button,input,select { font:inherit; }
+button { padding:8px 14px; border:1px solid var(--rule); border-radius:5px; background:white; color:var(--ink); cursor:pointer; white-space:nowrap; }
+button:hover { border-color:var(--accent); background:rgb(246,249,251); }
+button:active { transform:translateY(1px); }
+button[aria-pressed="true"],button.primary { background:var(--accent); border-color:var(--accent); color:white; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
+::selection { background:rgb(218,233,244); color:var(--ink); }
+.toolbar { display:flex; align-items:center; gap:24px; padding:20px 32px; border-bottom:1px solid var(--rule); }
+.identity { display:flex; align-items:baseline; gap:16px; margin-right:auto; }
+.identity strong { font-size:22px; letter-spacing:.08em; }
+.identity span { color:var(--muted); }
+.controls { display:flex; flex-wrap:wrap; gap:8px; }
+main { padding:24px 24px 0; }
+figure { margin:0; }
+.canvas { overflow-x:auto; width:100%; scrollbar-color:rgb(155,169,181) white; scrollbar-width:thin; }
+.canvas svg { display:block; width:100%; min-width:1440px; height:auto; }
+.canvas.actual svg { width:3080px; }
+.editor { margin:12px 32px 28px; border-top:1px solid var(--rule); padding-top:16px; }
+summary { cursor:pointer; font-weight:600; width:fit-content; }
+.fields { display:grid; grid-template-columns:minmax(180px,1fr) minmax(260px,2fr) auto auto; align-items:end; gap:16px; max-width:1100px; margin-top:20px; }
+label { display:grid; gap:6px; color:var(--muted); font-size:13px; }
+input,select { width:100%; padding:8px 10px; color:var(--ink); background:white; border:1px solid rgb(155,169,181); border-radius:5px; }
+.editor p { color:var(--muted); margin:12px 0 0; font-size:13px; }
+.status { min-height:24px; padding:0 32px 16px; color:var(--accent); font-size:13px; }
+.editing text[data-label] { cursor:text; }
+.editing text[data-label]:hover { fill:rgb(15,96,154); text-decoration:underline; }
+@media(max-width:800px) {
+.toolbar { padding:16px; gap:12px; align-items:flex-start; flex-direction:column; }
+.identity { gap:12px; }
+.identity span { font-size:13px; }
+main { padding:12px 0 0; }
+.editor { margin:16px; }
+.fields { grid-template-columns:1fr; gap:12px; }
+.fields button { justify-self:start; }
+.status { padding-left:16px; }
+}
+@media print {
+.toolbar,.editor,.status { display:none; }
+main { padding:0; }
+.canvas { overflow:visible; }
+.canvas svg,.canvas.actual svg { min-width:0; width:100%; }
+@page { size:landscape; margin:8mm; }
+}
+</style>
+</head>
+<body>
+<!-- White scientific schematic with local reasoning and deterministic control as the focal pair. Self-contained HTML, CSS and JavaScript; no external assets. -->
+<header class="toolbar">
+<div class="identity"><strong>STAGE</strong><span>Execution architecture</span></div>
+<div class="controls" aria-label="Figure controls">
+<button id="size" type="button" aria-pressed="false">Full size</button>
+<button id="gray" type="button" aria-pressed="false">Grayscale</button>
+<button id="save-html" type="button">Save HTML</button>
+<button id="save-svg" type="button" class="primary">Download SVG</button>
+</div>
+</header>
+<main>
+<figure aria-label="STAGE execution architecture">
+<div id="canvas" class="canvas" tabindex="0" aria-label="Architecture figure. Scroll horizontally on smaller screens.">
+<svg id="stage-figure" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3080 1400" width="3080" height="1400" role="img" aria-labelledby="STAGE_Figure1_wide-title STAGE_Figure1_wide-desc">
+<title id="STAGE_Figure1_wide-title">STAGE execution architecture</title>
+<desc id="STAGE_Figure1_wide-desc">Reviewed artifacts define the workflow, node policies, result contracts, tool assignments, and memory schema. A case input, such as a pay stub or user inquiry, enters the STAGE deterministic coordinator. It invokes an executable node, validates the returned result, records step results and evidence for audit and compliance review, and either selects the next task or emits the case outcome. Shared memory middleware, tools, and document middleware connect to the executable node.</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2 2 L10 6 L2 10" fill="none" stroke="rgb(85,97,110)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="arrow-accent" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2 2 L10 6 L2 10" fill="none" stroke="rgb(36,80,114)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs>
+<style>
+svg { --paper:white; --ink:rgb(29,39,49); --muted:rgb(85,97,110); --accent:rgb(36,80,114); --rule:rgb(213,219,225); --border:rgb(143,157,169); --workflow-fill:rgba(36,80,114,.075); --policy-fill:rgba(49,121,105,.095); --memory-fill:rgba(104,83,143,.095); --capability-fill:rgba(157,117,48,.095); --node-title-size:40px; --node-description-size:32px; }
+svg.monochrome { --ink:rgb(29,29,29); --muted:rgb(86,86,86); --accent:rgb(48,48,48); --rule:rgb(213,213,213); --border:rgb(143,143,143); --workflow-fill:rgb(237,237,237); --policy-fill:rgb(239,239,239); --memory-fill:rgb(240,240,240); --capability-fill:rgb(244,244,244); }
+text { font-family:Arial,Helvetica,sans-serif; fill:var(--ink); }
+.phase-title { font-size:48px; font-weight:600; }
+.panel-title { font-size:32px; font-weight:600; }
+.node-title { font-size:var(--node-title-size); font-weight:600; }
+.node-description { font-size:var(--node-description-size); font-weight:400; fill:var(--muted); }
+.connector-label { font-size:28px; font-weight:600; fill:var(--muted); }
+.figure-note { font-size:28px; font-weight:400; fill:var(--muted); }
+.box.workflow-fill { fill:var(--workflow-fill); }
+.box.policy-fill,.focal.policy-fill { fill:var(--policy-fill); }
+.box.memory-fill { fill:var(--memory-fill); }
+.box.capability-fill { fill:var(--capability-fill); }
+.box.artifact-field { stroke:none; }
+.accent { fill:var(--accent); }
+.box { fill:var(--paper); stroke:var(--border); stroke-width:2; }
+.focal { fill:var(--workflow-fill); stroke:var(--accent); stroke-width:2.8; }
+.tinted { fill:var(--paper); stroke:none; }
+.rule { fill:none; stroke:var(--rule); stroke-width:1.5; }
+.flow { fill:none; stroke:var(--muted); stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; marker-end:url(#arrow); }
+.control { stroke-width:3.2; stroke:var(--accent); marker-end:url(#arrow-accent); }
+.access { fill:none; stroke:var(--muted); stroke-width:2.4; stroke-linecap:round; stroke-dasharray:8 7; marker-end:url(#arrow); }
+.monochrome marker path { stroke:var(--muted); }
+</style>
+<rect width="3080" height="1400" fill="white"/>
+<path class="rule" d="M800 44 V1300 M40 1328 H3040"/>
+<text x="40" y="76" data-label="offline" class="phase-title" text-anchor="start">Offline preparation</text>
+<text x="860" y="76" data-label="online" class="phase-title" text-anchor="start">Online execution</text>
+<text x="40" y="132" data-label="prepare" class="panel-title" text-anchor="start">(a) Prepare the workflow</text>
+<text x="860" y="132" data-label="execute" class="panel-title" text-anchor="start">(b) Coordinate each task</text>
+<rect id="coordinator-boundary" class="focal" x="1440" y="164" width="1080" height="608" rx="8"/>
+<rect id="task-selection" class="tinted" x="1468" y="352" width="744" height="376" rx="8"/>
+<rect id="policy-node-boundary" class="focal policy-fill" x="1440" y="840" width="1080" height="448" rx="8"/>
+<path id="prepare-author" class="flow" d="M320 340 V406.667"/>
+<path id="author-review" class="flow" d="M320 582.667 V649.333"/>
+<path id="review-freeze" class="flow" d="M320 825.333 V892"/>
+<path id="load-graph" class="flow control" d="M600 1028 H696 Q704 1028 704 1020 V252 Q704 244 712 244 H1440"/>
+<text x="940" y="225" data-label="load" class="connector-label" text-anchor="middle">LOAD</text>
+<path id="initialize-memory" class="flow" d="M600 1208 H860"/>
+<text x="730" y="1186" data-label="initialize" class="connector-label" text-anchor="middle">INITIALIZE</text>
+<path id="case-to-task" class="flow control" d="M1232 544 H1500"/>
+<path id="authority-to-review" class="flow" d="M1852 520 H1880 Q1888 520 1888 512 V456 Q1888 448 1896 448 H1924" marker-start="url(#arrow)"/>
+<path id="authority-to-document" class="flow" d="M1852 568 H1880 Q1888 568 1888 576 V632 Q1888 640 1896 640 H1924" marker-start="url(#arrow)"/>
+<path id="execute-task" class="flow control" d="M1676 600 V840"/>
+<path id="return-result" class="flow control" d="M2368 840 V600"/>
+<text x="1700" y="810" data-label="invoke" class="connector-label" text-anchor="start">EXECUTE TASK</text>
+<text x="2344" y="810" data-label="return" class="connector-label" text-anchor="end">RETURN RESULT</text>
+<path id="complete-case" class="flow control" d="M2480 544 H2720"/>
+<text x="2620" y="584" data-label="complete" class="connector-label" text-anchor="middle">COMPLETE</text>
+<path id="audit-result" class="flow" d="M2480 512 H2592 Q2600 512 2600 504 V304 Q2600 296 2608 296 H2720"/>
+<text x="2620" y="276" data-label="auditStep" class="connector-label" text-anchor="middle">EACH STEP</text>
+<path id="select-next-task" class="flow control" d="M2368 488 V312 Q2368 304 2360 304 H1684 Q1676 304 1676 312 V488"/>
+<text x="1952" y="284" data-label="nextTask" class="connector-label" text-anchor="middle">NEXT TASK</text>
+<path id="node-memory" class="access" d="M1232 1064 H1440" marker-start="url(#arrow)"/>
+<text x="1336" y="1044" data-label="stateAccess" class="connector-label" text-anchor="middle">STATE</text>
+<path id="agent-tools" class="access" d="M2520 928 H2720" marker-start="url(#arrow)"/>
+<path id="agent-documents" class="access" d="M2520 1168 H2720" marker-start="url(#arrow)"/>
+<rect id="policy-source" class="box" x="40" y="164" width="560" height="176" rx="8"/>
+<text x="320" y="238" data-label="policy" class="node-title" text-anchor="middle">Authoritative policy</text>
+<text x="320" y="290" data-label="sources" class="node-description" text-anchor="middle">Tool registry and ontology</text>
+<rect id="author-tasks" class="box" x="40" y="406.667" width="560" height="176" rx="8"/>
+<text x="320" y="462.667" data-label="authoring" class="node-title" text-anchor="middle">Author policy tasks</text>
+<text x="320" y="514.667" data-label="authoringContext" class="node-description" text-anchor="middle">Local policy + contracts</text>
+<text x="320" y="558.667" data-label="authoringBindings" class="node-description" text-anchor="middle">Tools + memory schema</text>
+<rect id="human-review" class="box" x="40" y="649.333" width="560" height="176" rx="8"/>
+<text x="320" y="721.333" data-label="review" class="node-title" text-anchor="middle">Validate + human review</text>
+<text x="320" y="773.333" data-label="validation" class="node-description" text-anchor="middle">Schema, coverage, topology</text>
+<rect id="reviewed-artifacts" class="box" x="40" y="892" width="560" height="396" rx="8"/>
+<text x="320" y="948" data-label="specification" class="node-title" text-anchor="middle">Reviewed artifacts</text>
+<rect class="box workflow-fill artifact-field" x="64" y="992" width="512" height="56" rx="6"/>
+<rect class="box policy-fill artifact-field" x="64" y="1052" width="512" height="56" rx="6"/>
+<rect class="box capability-fill artifact-field" x="64" y="1112" width="512" height="56" rx="6"/>
+<rect class="box memory-fill artifact-field" x="64" y="1172" width="512" height="56" rx="6"/>
+<text x="320" y="1028" data-label="graph" class="node-description" text-anchor="middle">Graph topology</text>
+<text x="320" y="1088" data-label="contracts" class="node-description" text-anchor="middle">Node policies + result contracts</text>
+<text x="320" y="1148" data-label="bindings" class="node-description" text-anchor="middle">Tool assignments</text>
+<text x="320" y="1208" data-label="schema" class="node-description" text-anchor="middle">Memory schema</text>
+<text x="1472" y="220" data-label="coordinator" class="node-title accent" text-anchor="start">Deterministic coordinator — STAGE</text>
+<text x="1472" y="272" data-label="route" class="node-description" text-anchor="start">Follow declared edges</text>
+<text x="1500" y="392" data-label="selectTask" class="panel-title" text-anchor="start">Select task</text>
+<rect id="case-input" class="box" x="860" y="456" width="372" height="176" rx="8"/>
+<text x="1046" y="512" data-label="case" class="node-title" text-anchor="middle">Case input</text>
+<text x="1046" y="560" data-label="caseExample" class="node-description" text-anchor="middle">e.g., a pay stub</text>
+<text x="1046" y="604" data-label="caseInquiry" class="node-description" text-anchor="middle">or a user inquiry</text>
+<rect id="authority-check" class="focal" x="1500" y="488" width="352" height="112" rx="8"/>
+<text x="1676" y="558" data-label="authority" class="node-title" text-anchor="middle">Authority check</text>
+<rect id="transaction-review" class="box" x="1924" y="392" width="264" height="112" rx="8"/>
+<text x="2056" y="440" data-label="transaction" class="node-title" text-anchor="middle">Transaction</text>
+<text x="2056" y="488" data-label="transactionAction" class="node-title" text-anchor="middle">review</text>
+<rect id="document-check" class="box" x="1924" y="584" width="264" height="112" rx="8"/>
+<text x="2056" y="632" data-label="documentCheck" class="node-title" text-anchor="middle">Document</text>
+<text x="2056" y="680" data-label="documentAction" class="node-title" text-anchor="middle">check</text>
+<rect id="result-validation" class="box" x="2256" y="488" width="224" height="112" rx="8"/>
+<text x="2368" y="536" data-label="validate" class="node-title" text-anchor="middle">Validate</text>
+<text x="2368" y="584" data-label="validateResult" class="node-title" text-anchor="middle">result</text>
+<rect id="case-outcome" class="box" x="2720" y="456" width="320" height="176" rx="8"/>
+<text x="2880" y="512" data-label="outcome" class="node-title" text-anchor="middle">Case outcome</text>
+<text x="2880" y="560" data-label="outcomeExample" class="node-description" text-anchor="middle">e.g., approved</text>
+<text x="2880" y="604" data-label="outcomeDenied" class="node-description" text-anchor="middle">or denied</text>
+<rect id="audit-compliance" class="box workflow-fill" x="2720" y="164" width="320" height="264" rx="8"/>
+<text x="2752" y="220" data-label="audit" class="node-title" text-anchor="start">Audit &amp;</text>
+<text x="2752" y="268" data-label="compliance" class="node-title" text-anchor="start">compliance</text>
+<text x="2752" y="336" data-label="auditResults" class="node-description" text-anchor="start">Step results</text>
+<text x="2752" y="380" data-label="auditEvidence" class="node-description" text-anchor="start">+ evidence</text>
+<rect id="shared-memory" class="box memory-fill" x="860" y="840" width="372" height="448" rx="8"/>
+<text x="892" y="960" data-label="memory" class="node-title" text-anchor="start">Shared memory</text>
+<text x="892" y="1008" data-label="memoryMiddleware" class="node-title" text-anchor="start">middleware</text>
+<text x="892" y="1092" data-label="memoryVariables" class="node-description" text-anchor="start">Variables</text>
+<text x="892" y="1144" data-label="facts" class="node-description" text-anchor="start">Facts + decisions</text>
+<text x="892" y="1196" data-label="ontology" class="node-description" text-anchor="start">Ontology context</text>
+<rect id="tool-registry" class="box capability-fill" x="2720" y="840" width="320" height="176" rx="8"/>
+<text x="2752" y="912" data-label="tools" class="node-title" text-anchor="start">Tool registry</text>
+<text x="2752" y="964" data-label="capabilities" class="node-description" text-anchor="start">Assigned tools</text>
+<rect id="document-service" class="box capability-fill" x="2720" y="1048" width="320" height="240" rx="8"/>
+<text x="2752" y="1112" data-label="documentMiddleware" class="node-title" text-anchor="start">Document</text>
+<text x="2752" y="1160" data-label="documentMiddlewareType" class="node-title" text-anchor="start">middleware</text>
+<text x="2752" y="1208" data-label="permissions" class="node-description" text-anchor="start">Permissions</text>
+<text x="2752" y="1256" data-label="documents" class="node-description" text-anchor="start">Private documents</text>
+<text x="1472" y="896" data-label="node" class="node-title accent" text-anchor="start">Executable node</text>
+<text x="1472" y="948" data-label="nodeReasoning" class="node-description" text-anchor="start">Agent reasoning within the node</text>
+<rect class="tinted" x="1472" y="980" width="1016" height="64" rx="6"/>
+<text x="1980" y="1024" data-label="localPolicy" class="node-title" text-anchor="middle">Local policy + result contract</text>
+<path id="produce-result" class="flow control" d="M1856 1148 H2128"/>
+<rect id="llm-task" class="tinted" x="1472" y="1076" width="384" height="144" rx="6"/>
+<text x="1664" y="1132" data-label="llm" class="node-title" text-anchor="middle">LLM task</text>
+<text x="1664" y="1180" data-label="meaning" class="node-description" text-anchor="middle">Local reasoning</text>
+<rect id="typed-result" class="tinted" x="2128" y="1076" width="360" height="144" rx="6"/>
+<text x="2308" y="1124" data-label="result" class="node-title" text-anchor="middle">Typed result</text>
+<text x="2308" y="1164" data-label="evidence" class="node-description" text-anchor="middle">Findings + evidence</text>
+<text x="2308" y="1204" data-label="updates" class="node-description" text-anchor="middle">Updates + outcome</text>
+<text x="1980" y="1256" data-label="hooks" class="node-description" text-anchor="middle">Lifecycle hooks</text>
+<path id="legend-workflow" class="flow" d="M40 1360 H112"/>
+<text x="132" y="1370" data-label="legendFlow" class="figure-note" text-anchor="start">Workflow / artifacts</text>
+<path id="legend-execution" class="flow control" d="M700 1360 H772"/>
+<text x="792" y="1370" data-label="legendExecution" class="figure-note" text-anchor="start">Execution loop</text>
+<path id="legend-access" class="access" d="M1280 1360 H1352"/>
+<text x="1372" y="1370" data-label="legendAccess" class="figure-note" text-anchor="start">Context / capability access</text>
+</svg>
+</div>
+</figure>
+</main>
+<section class="editor">
+<details id="editor">
+<summary>Edit figure labels</summary>
+<div class="fields">
+<label>Figure label<select id="label"></select></label>
+<label>Replacement wording<input id="wording" type="text" maxlength="80"></label>
+<button id="apply" type="button" class="primary">Apply label</button>
+<button id="reset" type="button">Reset labels</button>
+</div>
+<p>Choose a label or click it in the figure. Keep wording short to preserve the layout. Save HTML keeps your edits.</p>
+</details>
+</section>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+<script>
+const figure = document.getElementById('stage-figure');
+const canvas = document.getElementById('canvas');
+const editor = document.getElementById('editor');
+const select = document.getElementById('label');
+const wording = document.getElementById('wording');
+const status = document.getElementById('status');
+const labels = Array.from(figure.querySelectorAll('[data-label]'));
+select.replaceChildren();
+for (const label of labels) {
+  if (!label.hasAttribute('data-original')) label.dataset.original = label.textContent;
+  const option = document.createElement('option');
+  option.value = label.dataset.label;
+  option.textContent = label.textContent;
+  select.appendChild(option);
+  label.addEventListener('click', () => {
+    editor.open = true;
+    select.value = label.dataset.label;
+    syncEditor();
+    wording.focus();
+  });
+}
+function selectedLabel() {
+  return labels.find(label => label.dataset.label === select.value);
+}
+function syncEditor() {
+  wording.value = selectedLabel().textContent;
+}
+function announce(message) {
+  status.textContent = message;
+}
+function download(name, content, type) {
+  const url = URL.createObjectURL(new Blob([content], {type}));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  announce(name + ' downloaded.');
+}
+select.addEventListener('change', syncEditor);
+editor.addEventListener('toggle', () => canvas.classList.toggle('editing', editor.open));
+document.getElementById('apply').addEventListener('click', () => {
+  const value = wording.value.trim();
+  if (!value) {
+    announce('Enter a label before applying the change.');
+    wording.focus();
+    return;
+  }
+  selectedLabel().textContent = value;
+  select.selectedOptions[0].textContent = value;
+  announce('Label updated. Save HTML to keep your edits.');
+});
+wording.addEventListener('keydown', event => {
+  if (event.key === 'Enter') document.getElementById('apply').click();
+});
+document.getElementById('reset').addEventListener('click', () => {
+  labels.forEach((label, index) => {
+    label.textContent = label.dataset.original;
+    select.options[index].textContent = label.textContent;
+  });
+  syncEditor();
+  announce('Original labels restored.');
+});
+document.getElementById('size').addEventListener('click', event => {
+  const full = canvas.classList.toggle('actual');
+  event.currentTarget.setAttribute('aria-pressed', String(full));
+  event.currentTarget.textContent = full ? 'Fit width' : 'Full size';
+});
+document.getElementById('gray').addEventListener('click', event => {
+  const gray = figure.classList.toggle('monochrome');
+  event.currentTarget.setAttribute('aria-pressed', String(gray));
+});
+document.getElementById('save-svg').addEventListener('click', () => {
+  const clone = figure.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.querySelectorAll('[data-label]').forEach(label => {
+    label.removeAttribute('data-label');
+    label.removeAttribute('data-original');
+  });
+  download('STAGE_Figure1.svg', new XMLSerializer().serializeToString(clone), 'image/svg+xml;charset=utf-8');
+});
+document.getElementById('save-html').addEventListener('click', () => {
+  const clone = document.documentElement.cloneNode(true);
+  clone.querySelector('.status').textContent = '';
+  clone.querySelector('.canvas').classList.remove('editing');
+  clone.querySelector('details').open = false;
+  download('STAGE_Figure1_wide.html', '<!doctype html>' + clone.outerHTML, 'text/html;charset=utf-8');
+});
+canvas.classList.toggle('editing', editor.open);
+syncEditor();
+</script>
+</body>
+</html>
