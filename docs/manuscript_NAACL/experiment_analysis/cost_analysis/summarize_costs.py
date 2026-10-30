@@ -11,8 +11,8 @@ from datetime import datetime
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[3]
-RECORDS = ROOT / "benchmark/records"
+ROOT = Path(__file__).resolve().parents[4]
+RECORDS = ROOT / "docs/manuscript_NAACL/partial_data"
 NS = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 MODELS = {
     "gpt-5.6-luna": "GPT-5.6 Luna",
@@ -97,7 +97,7 @@ def main() -> None:
             ratios[model, method] = (sum(row[0] * row[3] for row in rows) / total_input, sum(row[0] * row[4] for row in rows) / total_input)
 
     timing = defaultdict(list)
-    with (ROOT / "docs/others/chain_analysis/data/case_run_results.csv").open(encoding="utf-8", newline="") as stream:
+    with (ROOT / "docs/manuscript_NAACL/experiment_analysis/dependency_coverage/data/case_run_results.csv").open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             if row["duration_seconds"]:
                 key = (DISPUTE_NAMES[row["model"]], row["method"], int(row["run_index"]))
@@ -130,14 +130,14 @@ def main() -> None:
                 "timed": len(seconds) or None, "source": f"agentflow-v2.xlsx (Full Data row {row['row']}, {in_col}/{out_col})",
             }
 
-    for category in ("full_data", "ablation"):
+    for category in ("gemma4 runs", "ablation"):
         for path in sorted((RECORDS / category).glob("*/*/summary.json")):
             data = json.loads(path.read_text(encoding="utf-8"))
             metrics = data["metrics"]
             usage = metrics["recorded_usage_by_role"]["agent"]
             settings = json.loads(path.with_name("run_settings.json").read_text(encoding="utf-8"))
             progress = json.loads(path.with_name("progress.json").read_text(encoding="utf-8"))
-            model = "Gemma 4 26B A4B" if category == "full_data" else ("Claude Haiku 4.5" if "haiku" in data["model"] else "GPT-5.6 Luna")
+            model = "Gemma 4 26B A4B" if category == "gemma4 runs" else ("Claude Haiku 4.5" if "haiku" in data["model"] else "GPT-5.6 Luna")
             count = metrics["selected_cases"]
             incoming, outgoing = usage["input_tokens"], usage["output_tokens"]
             read = usage.get("cached_input_tokens")
@@ -174,7 +174,7 @@ def main() -> None:
 
     lines = [
         "**Inference costs and available run statistics**", "",
-        "Generated 2026-10-29 from the current workbook, Smart Dispute cache report, and compact Gemma and ablation records. This covers 162 runs in 54 configurations. Sonnet 5 workbook results and LLM-routing ablations are retained here even where they were absent from the old manuscript token table. Costs are USD and include agent inference only.", "",
+        "Updated 2026-10-30 from the corrected Paystub workbook, Smart Dispute cache report, and relocated compact Gemma and ablation records. This covers 162 runs in 54 configurations. Sonnet 5 workbook results and LLM-routing ablations are retained here even where they were absent from the old manuscript token table. Costs are USD and include agent inference only.", "",
         "**Pricing and calculation basis**", "",
         "AWS estimates use the Global cross-Region Standard rates documented on 2026-10-20 in [the Smart Dispute report](smart-dispute-results_2026-10-26.md). These historical rates are preserved rather than replaced with today's lowest advertised provider price. Rates below are USD per million tokens.", "",
         "| Model | Ordinary input | Output | Cache read | Cache write |", "|---|---:|---:|---:|---:|",
@@ -202,7 +202,7 @@ def main() -> None:
                 continue
             tokens = " | ".join("—" if value[field] is None else f"{value[field] / 1000:.3f}" for field in ("input", "output", "read", "write"))
             lines.append(f"| {model} | {method} | {run} | {value['covered']} | {tokens} | {value['cost']:.6f} | {value['cost_case']:.6f} | {value['basis']} |")
-    lines += ["", "**Available timing and request statistics**", "", "Mean seconds/case for Smart Dispute controls comes from selected-final-result durations in [case_run_results.csv](../../docs/others/chain_analysis/data/case_run_results.csv). For compact runs it sums recorded attempt durations within each case, then averages across cases. Span is the first-to-last recorded run timestamp and can include idle gaps or continuations. It is not normalized for concurrency. Unknown timings are left unavailable rather than inferred from token counts. Sonnet's original report gives only aggregate mean seconds/case here, 179.52 for STAGE and 72.53 for baseline.", "", "| Benchmark | Model | Method | Run | Mean s/case | Timed cases | Span min | Workers | Attempts | Requests | Missing usage | Request errors | Execution failures | Reasoning tokens K |", "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    lines += ["", "**Available timing and request statistics**", "", "Mean seconds/case for Smart Dispute controls comes from selected-final-result durations in [case_run_results.csv](../experiment_analysis/dependency_coverage/data/case_run_results.csv). For compact runs it sums recorded attempt durations within each case, then averages across cases. Span is the first-to-last recorded run timestamp and can include idle gaps or continuations. It is not normalized for concurrency. Unknown timings are left unavailable rather than inferred from token counts. Sonnet's original report gives only aggregate mean seconds/case here, 179.52 for STAGE and 72.53 for baseline.", "", "| Benchmark | Model | Method | Run | Mean s/case | Timed cases | Span min | Workers | Attempts | Requests | Missing usage | Request errors | Execution failures | Reasoning tokens K |", "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for key, value in runs.items():
         if value["seconds"] is None and "requests" not in value:
             continue
@@ -214,9 +214,9 @@ def main() -> None:
     lines += ["", "**Source map and reproduction**", "", "The main workbook's Full Data sheet supplies baseline and STAGE aggregates. Its ablation sheet contains inconsistent duplicate control token cells, so those duplicates are not used. All ablation usage comes from the compact JSON summaries. Source data is unchanged. Reasoning tokens, where reported above, are already included in output tokens.", "", "| Benchmark | Model | Method | Run | Usage source |", "|---|---|---|---:|---|"]
     for key, value in runs.items():
         source = value["source"]
-        link = f"[{source}]({source})" if source.endswith(".json") else f"[Workbook](agentflow-v2.xlsx), {source.split('(', 1)[1].rstrip(')')}"
+        link = f"[{source}]({source.replace(' ', '%20')})" if source.endswith(".json") else f"[Workbook](agentflow-v2.xlsx), {source.split('(', 1)[1].rstrip(')')}"
         lines.append("| " + " | ".join(map(str, key)) + f" | {link} |")
-    lines += ["", "Reproduce from the repository root with `.\\.venv\\Scripts\\python.exe docs/others/cost_analysis/summarize_costs.py`. The script reads saved files only and does not call providers or modify the manuscript or workbook.", ""]
+    lines += ["", "Reproduce from the repository root with `.\\.venv\\Scripts\\python.exe docs/manuscript_NAACL/experiment_analysis/cost_analysis/summarize_costs.py`. The script reads saved files only and does not call providers or modify the manuscript or workbook.", ""]
     output = RECORDS / "inference-costs_2026-10-29.md"
     output.write_text("\n".join(lines), encoding="utf-8")
     for (benchmark, model, method), values in groups.items():

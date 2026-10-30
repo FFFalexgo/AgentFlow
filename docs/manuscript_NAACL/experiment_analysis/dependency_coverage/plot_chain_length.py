@@ -13,7 +13,7 @@ import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
-from aggregate_outcomes import METHODS, MODEL_ORDER
+from docs.manuscript_NAACL.experiment_analysis.dependency_coverage.aggregate_outcomes import METHODS, MODEL_ORDER
 
 ROOT = Path(__file__).parent
 COLORS = {"Baseline": "#b65b32", "STAGE": "#24689a"}

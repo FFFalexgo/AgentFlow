@@ -8,10 +8,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from aggregate_outcomes import (
+from docs.manuscript_NAACL.experiment_analysis.dependency_coverage.aggregate_outcomes import (
     BOOTSTRAP_SEED, aggregate, bucket_for_length, estimate, row_metrics, summarize_cases,
 )
-from export_raw_data import CaseInfo, index_records, load_cases, score_evidence
+from docs.manuscript_NAACL.experiment_analysis.dependency_coverage.export_raw_data import CaseInfo, index_records, load_cases, score_evidence
 
 ROOT = Path(__file__).parent
 

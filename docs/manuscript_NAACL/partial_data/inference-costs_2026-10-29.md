@@ -1,6 +1,6 @@
 **Inference costs and available run statistics**
 
-Generated 2026-10-29 from the current workbook, Smart Dispute cache report, and compact Gemma and ablation records. This covers 162 runs in 54 configurations. Sonnet 5 workbook results and LLM-routing ablations are retained here even where they were absent from the old manuscript token table. Costs are USD and include agent inference only.
+Updated 2026-10-30 from the corrected Paystub workbook, Smart Dispute cache report, and relocated compact Gemma and ablation records. This covers 162 runs in 54 configurations. Sonnet 5 workbook results and LLM-routing ablations are retained here even where they were absent from the old manuscript token table. Costs are USD and include agent inference only.
 
 **Pricing and calculation basis**
 
@@ -87,12 +87,12 @@ Shares pool recorded tokens across the three runs, weighted by available case co
 | Smart Dispute | Claude Sonnet 5 | Baseline | 0.097371 | 0.010799 | 14.605700 |
 | Smart Dispute | Claude Sonnet 5 | STAGE | 0.418593 | 0.004911 | 62.789000 |
 | Paystub Fraud Detection | GPT-5.6 Luna | Baseline | 0.009413 | 0.000580 | 1.440261 |
-| Paystub Fraud Detection | GPT-5.6 Luna | STAGE | 0.060204 | 0.003198 | 9.211192 |
+| Paystub Fraud Detection | GPT-5.6 Luna | STAGE | 0.041497 | 0.001020 | 6.349042 |
 | Paystub Fraud Detection | Claude Haiku 4.5 | Baseline | 0.049306 | 0.003692 | 7.543803 |
 | Paystub Fraud Detection | Claude Haiku 4.5 | STAGE | 0.378075 | 0.003650 | 57.845403 |
 | Paystub Fraud Detection | Amazon Nova 2 Lite | Baseline | 0.017158 | 0.002712 | 2.625240 |
 | Paystub Fraud Detection | Amazon Nova 2 Lite | STAGE | 0.125143 | 0.000829 | 19.146864 |
-| Paystub Fraud Detection | Claude Sonnet 5 | Baseline | 0.117233 | 0.000343 | 17.936684 |
+| Paystub Fraud Detection | Claude Sonnet 5 | Baseline | 0.117240 | 0.000341 | 17.937753 |
 | Paystub Fraud Detection | Claude Sonnet 5 | STAGE | 0.550859 | 0.002217 | 84.281353 |
 
 **Per-run usage and cost**
@@ -264,9 +264,9 @@ All token columns below are run totals in thousands, not per-case means. N is th
 | GPT-5.6 Luna | Baseline | 1 | 51 | 1865.580 | 358.020 | 1833.874 | 31.492 | 0.474217 | 0.009298 | Imputed cache |
 | GPT-5.6 Luna | Baseline | 2 | 51 | 1865.580 | 389.640 | 1833.874 | 31.492 | 0.512161 | 0.010042 | Imputed cache |
 | GPT-5.6 Luna | Baseline | 3 | 51 | 1782.960 | 342.720 | 1752.658 | 30.097 | 0.453882 | 0.008900 | Imputed cache |
-| GPT-5.6 Luna | STAGE | 1 | 51 | 20177.130 | 565.590 | 12062.240 | 7372.323 | 2.911547 | 0.057089 | Imputed cache |
-| GPT-5.6 Luna | STAGE | 2 | 51 | 21306.270 | 587.010 | 12737.259 | 7784.889 | 3.062204 | 0.060043 | Imputed cache |
-| GPT-5.6 Luna | STAGE | 3 | 51 | 22463.970 | 626.280 | 13429.352 | 8207.889 | 3.237441 | 0.063479 | Imputed cache |
+| GPT-5.6 Luna | STAGE | 1 | 51 | 13758.780 | 520.710 | 8225.238 | 5027.186 | 2.147424 | 0.042106 | Imputed cache |
+| GPT-5.6 Luna | STAGE | 2 | 51 | 13195.230 | 496.740 | 7888.338 | 4821.276 | 2.056297 | 0.040320 | Imputed cache |
+| GPT-5.6 Luna | STAGE | 3 | 51 | 13800.600 | 515.100 | 8250.239 | 5042.466 | 2.145320 | 0.042065 | Imputed cache |
 | Claude Haiku 4.5 | Baseline | 1 | 51 | 5647.740 | 378.930 | 5525.189 | 0.000 | 2.569720 | 0.050387 | Imputed cache |
 | Claude Haiku 4.5 | Baseline | 2 | 51 | 7034.430 | 365.670 | 6881.789 | 0.000 | 2.669170 | 0.052337 | Imputed cache |
 | Claude Haiku 4.5 | Baseline | 3 | 51 | 5203.020 | 336.600 | 5090.119 | 0.000 | 2.304913 | 0.045194 | Imputed cache |
@@ -279,16 +279,16 @@ All token columns below are run totals in thousands, not per-case means. N is th
 | Amazon Nova 2 Lite | STAGE | 1 | 51 | 15429.030 | 2253.690 | 5680.010 | 8635.869 | 6.394171 | 0.125376 | Imputed cache |
 | Amazon Nova 2 Lite | STAGE | 2 | 51 | 15692.190 | 2257.770 | 5776.890 | 8783.164 | 6.417333 | 0.125830 | Imputed cache |
 | Amazon Nova 2 Lite | STAGE | 3 | 51 | 15917.610 | 2220.540 | 5859.875 | 8909.335 | 6.335361 | 0.124223 | Imputed cache |
-| Claude Sonnet 5 | Baseline | 1 | 51 | 3445.356 | 515.814 | 3366.893 | 0.000 | 5.988444 | 0.117420 | Imputed cache |
-| Claude Sonnet 5 | Baseline | 2 | 51 | 3418.224 | 516.579 | 3340.379 | 0.000 | 5.989555 | 0.117442 | Imputed cache |
-| Claude Sonnet 5 | Baseline | 3 | 51 | 3395.937 | 514.029 | 3318.600 | 0.000 | 5.958684 | 0.116837 | Imputed cache |
+| Claude Sonnet 5 | Baseline | 1 | 51 | 3445.560 | 515.814 | 3367.093 | 0.000 | 5.988493 | 0.117421 | Imputed cache |
+| Claude Sonnet 5 | Baseline | 2 | 51 | 3418.224 | 516.630 | 3340.379 | 0.000 | 5.990065 | 0.117452 | Imputed cache |
+| Claude Sonnet 5 | Baseline | 3 | 51 | 3395.937 | 514.080 | 3318.600 | 0.000 | 5.959194 | 0.116847 | Imputed cache |
 | Claude Sonnet 5 | STAGE | 1 | 51 | 19599.810 | 970.020 | 13237.767 | 6052.195 | 28.097938 | 0.550940 | Imputed cache |
 | Claude Sonnet 5 | STAGE | 2 | 51 | 19581.450 | 959.820 | 13225.366 | 6046.526 | 27.978704 | 0.548602 | Imputed cache |
 | Claude Sonnet 5 | STAGE | 3 | 51 | 19729.860 | 968.490 | 13325.603 | 6092.353 | 28.204711 | 0.553034 | Imputed cache |
 
 **Available timing and request statistics**
 
-Mean seconds/case for Smart Dispute controls comes from selected-final-result durations in [case_run_results.csv](../../docs/others/chain_analysis/data/case_run_results.csv). For compact runs it sums recorded attempt durations within each case, then averages across cases. Span is the first-to-last recorded run timestamp and can include idle gaps or continuations. It is not normalized for concurrency. Unknown timings are left unavailable rather than inferred from token counts. Sonnet's original report gives only aggregate mean seconds/case here, 179.52 for STAGE and 72.53 for baseline.
+Mean seconds/case for Smart Dispute controls comes from selected-final-result durations in [case_run_results.csv](../experiment_analysis/dependency_coverage/data/case_run_results.csv). For compact runs it sums recorded attempt durations within each case, then averages across cases. Span is the first-to-last recorded run timestamp and can include idle gaps or continuations. It is not normalized for concurrency. Unknown timings are left unavailable rather than inferred from token counts. Sonnet's original report gives only aggregate mean seconds/case here, 179.52 for STAGE and 72.53 for baseline.
 
 | Benchmark | Model | Method | Run | Mean s/case | Timed cases | Span min | Workers | Attempts | Requests | Missing usage | Request errors | Execution failures | Reasoning tokens K |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -377,12 +377,12 @@ The main workbook's Full Data sheet supplies baseline and STAGE aggregates. Its 
 | Referral Abuse | Amazon Nova 2 Lite | STAGE | 1 | [Workbook](agentflow-v2.xlsx), Full Data row 9, O/K |
 | Referral Abuse | Amazon Nova 2 Lite | STAGE | 2 | [Workbook](agentflow-v2.xlsx), Full Data row 9, P/L |
 | Referral Abuse | Amazon Nova 2 Lite | STAGE | 3 | [Workbook](agentflow-v2.xlsx), Full Data row 9, Q/M |
-| Referral Abuse | Gemma 4 26B A4B | Baseline | 1 | [full_data/sop_bench/baseline_gemma4_26b_a4b_run1/summary.json](full_data/sop_bench/baseline_gemma4_26b_a4b_run1/summary.json) |
-| Referral Abuse | Gemma 4 26B A4B | Baseline | 2 | [full_data/sop_bench/baseline_gemma4_26b_a4b_run2/summary.json](full_data/sop_bench/baseline_gemma4_26b_a4b_run2/summary.json) |
-| Referral Abuse | Gemma 4 26B A4B | Baseline | 3 | [full_data/sop_bench/baseline_gemma4_26b_a4b_run3/summary.json](full_data/sop_bench/baseline_gemma4_26b_a4b_run3/summary.json) |
-| Referral Abuse | Gemma 4 26B A4B | STAGE | 1 | [full_data/sop_bench/agentflow_gemma4_26b_a4b_run1/summary.json](full_data/sop_bench/agentflow_gemma4_26b_a4b_run1/summary.json) |
-| Referral Abuse | Gemma 4 26B A4B | STAGE | 2 | [full_data/sop_bench/agentflow_gemma4_26b_a4b_run2/summary.json](full_data/sop_bench/agentflow_gemma4_26b_a4b_run2/summary.json) |
-| Referral Abuse | Gemma 4 26B A4B | STAGE | 3 | [full_data/sop_bench/agentflow_gemma4_26b_a4b_run3/summary.json](full_data/sop_bench/agentflow_gemma4_26b_a4b_run3/summary.json) |
+| Referral Abuse | Gemma 4 26B A4B | Baseline | 1 | [gemma4 runs/sop_bench/baseline_gemma4_26b_a4b_run1/summary.json](gemma4%20runs/sop_bench/baseline_gemma4_26b_a4b_run1/summary.json) |
+| Referral Abuse | Gemma 4 26B A4B | Baseline | 2 | [gemma4 runs/sop_bench/baseline_gemma4_26b_a4b_run2/summary.json](gemma4%20runs/sop_bench/baseline_gemma4_26b_a4b_run2/summary.json) |
+| Referral Abuse | Gemma 4 26B A4B | Baseline | 3 | [gemma4 runs/sop_bench/baseline_gemma4_26b_a4b_run3/summary.json](gemma4%20runs/sop_bench/baseline_gemma4_26b_a4b_run3/summary.json) |
+| Referral Abuse | Gemma 4 26B A4B | STAGE | 1 | [gemma4 runs/sop_bench/agentflow_gemma4_26b_a4b_run1/summary.json](gemma4%20runs/sop_bench/agentflow_gemma4_26b_a4b_run1/summary.json) |
+| Referral Abuse | Gemma 4 26B A4B | STAGE | 2 | [gemma4 runs/sop_bench/agentflow_gemma4_26b_a4b_run2/summary.json](gemma4%20runs/sop_bench/agentflow_gemma4_26b_a4b_run2/summary.json) |
+| Referral Abuse | Gemma 4 26B A4B | STAGE | 3 | [gemma4 runs/sop_bench/agentflow_gemma4_26b_a4b_run3/summary.json](gemma4%20runs/sop_bench/agentflow_gemma4_26b_a4b_run3/summary.json) |
 | Referral Abuse | Claude Sonnet 5 | Baseline | 1 | [Workbook](agentflow-v2.xlsx), Full Data row 6, O/K |
 | Referral Abuse | Claude Sonnet 5 | Baseline | 2 | [Workbook](agentflow-v2.xlsx), Full Data row 6, P/L |
 | Referral Abuse | Claude Sonnet 5 | Baseline | 3 | [Workbook](agentflow-v2.xlsx), Full Data row 6, Q/M |
@@ -407,12 +407,12 @@ The main workbook's Full Data sheet supplies baseline and STAGE aggregates. Its 
 | Retail | Amazon Nova 2 Lite | STAGE | 1 | [Workbook](agentflow-v2.xlsx), Full Data row 29, O/K |
 | Retail | Amazon Nova 2 Lite | STAGE | 2 | [Workbook](agentflow-v2.xlsx), Full Data row 29, P/L |
 | Retail | Amazon Nova 2 Lite | STAGE | 3 | [Workbook](agentflow-v2.xlsx), Full Data row 29, Q/M |
-| Retail | Gemma 4 26B A4B | Baseline | 1 | [full_data/tau2_retail/baseline_gemma4_26b_a4b_run1/summary.json](full_data/tau2_retail/baseline_gemma4_26b_a4b_run1/summary.json) |
-| Retail | Gemma 4 26B A4B | Baseline | 2 | [full_data/tau2_retail/baseline_gemma4_26b_a4b_run2/summary.json](full_data/tau2_retail/baseline_gemma4_26b_a4b_run2/summary.json) |
-| Retail | Gemma 4 26B A4B | Baseline | 3 | [full_data/tau2_retail/baseline_gemma4_26b_a4b_run3/summary.json](full_data/tau2_retail/baseline_gemma4_26b_a4b_run3/summary.json) |
-| Retail | Gemma 4 26B A4B | STAGE | 1 | [full_data/tau2_retail/agentflow_gemma4_26b_a4b_run1/summary.json](full_data/tau2_retail/agentflow_gemma4_26b_a4b_run1/summary.json) |
-| Retail | Gemma 4 26B A4B | STAGE | 2 | [full_data/tau2_retail/agentflow_gemma4_26b_a4b_run2/summary.json](full_data/tau2_retail/agentflow_gemma4_26b_a4b_run2/summary.json) |
-| Retail | Gemma 4 26B A4B | STAGE | 3 | [full_data/tau2_retail/agentflow_gemma4_26b_a4b_run3/summary.json](full_data/tau2_retail/agentflow_gemma4_26b_a4b_run3/summary.json) |
+| Retail | Gemma 4 26B A4B | Baseline | 1 | [gemma4 runs/tau2_retail/baseline_gemma4_26b_a4b_run1/summary.json](gemma4%20runs/tau2_retail/baseline_gemma4_26b_a4b_run1/summary.json) |
+| Retail | Gemma 4 26B A4B | Baseline | 2 | [gemma4 runs/tau2_retail/baseline_gemma4_26b_a4b_run2/summary.json](gemma4%20runs/tau2_retail/baseline_gemma4_26b_a4b_run2/summary.json) |
+| Retail | Gemma 4 26B A4B | Baseline | 3 | [gemma4 runs/tau2_retail/baseline_gemma4_26b_a4b_run3/summary.json](gemma4%20runs/tau2_retail/baseline_gemma4_26b_a4b_run3/summary.json) |
+| Retail | Gemma 4 26B A4B | STAGE | 1 | [gemma4 runs/tau2_retail/agentflow_gemma4_26b_a4b_run1/summary.json](gemma4%20runs/tau2_retail/agentflow_gemma4_26b_a4b_run1/summary.json) |
+| Retail | Gemma 4 26B A4B | STAGE | 2 | [gemma4 runs/tau2_retail/agentflow_gemma4_26b_a4b_run2/summary.json](gemma4%20runs/tau2_retail/agentflow_gemma4_26b_a4b_run2/summary.json) |
+| Retail | Gemma 4 26B A4B | STAGE | 3 | [gemma4 runs/tau2_retail/agentflow_gemma4_26b_a4b_run3/summary.json](gemma4%20runs/tau2_retail/agentflow_gemma4_26b_a4b_run3/summary.json) |
 | Retail | Claude Sonnet 5 | Baseline | 1 | [Workbook](agentflow-v2.xlsx), Full Data row 26, O/K |
 | Retail | Claude Sonnet 5 | Baseline | 2 | [Workbook](agentflow-v2.xlsx), Full Data row 26, P/L |
 | Retail | Claude Sonnet 5 | Baseline | 3 | [Workbook](agentflow-v2.xlsx), Full Data row 26, Q/M |
@@ -449,12 +449,12 @@ The main workbook's Full Data sheet supplies baseline and STAGE aggregates. Its 
 | Telecom | Amazon Nova 2 Lite | STAGE | 1 | [Workbook](agentflow-v2.xlsx), Full Data row 19, O/K |
 | Telecom | Amazon Nova 2 Lite | STAGE | 2 | [Workbook](agentflow-v2.xlsx), Full Data row 19, P/L |
 | Telecom | Amazon Nova 2 Lite | STAGE | 3 | [Workbook](agentflow-v2.xlsx), Full Data row 19, Q/M |
-| Telecom | Gemma 4 26B A4B | Baseline | 1 | [full_data/tau2_telecom/baseline_gemma4_26b_a4b_run1/summary.json](full_data/tau2_telecom/baseline_gemma4_26b_a4b_run1/summary.json) |
-| Telecom | Gemma 4 26B A4B | Baseline | 2 | [full_data/tau2_telecom/baseline_gemma4_26b_a4b_run2/summary.json](full_data/tau2_telecom/baseline_gemma4_26b_a4b_run2/summary.json) |
-| Telecom | Gemma 4 26B A4B | Baseline | 3 | [full_data/tau2_telecom/baseline_gemma4_26b_a4b_run3/summary.json](full_data/tau2_telecom/baseline_gemma4_26b_a4b_run3/summary.json) |
-| Telecom | Gemma 4 26B A4B | STAGE | 1 | [full_data/tau2_telecom/agentflow_gemma4_26b_a4b_run1/summary.json](full_data/tau2_telecom/agentflow_gemma4_26b_a4b_run1/summary.json) |
-| Telecom | Gemma 4 26B A4B | STAGE | 2 | [full_data/tau2_telecom/agentflow_gemma4_26b_a4b_run2/summary.json](full_data/tau2_telecom/agentflow_gemma4_26b_a4b_run2/summary.json) |
-| Telecom | Gemma 4 26B A4B | STAGE | 3 | [full_data/tau2_telecom/agentflow_gemma4_26b_a4b_run3/summary.json](full_data/tau2_telecom/agentflow_gemma4_26b_a4b_run3/summary.json) |
+| Telecom | Gemma 4 26B A4B | Baseline | 1 | [gemma4 runs/tau2_telecom/baseline_gemma4_26b_a4b_run1/summary.json](gemma4%20runs/tau2_telecom/baseline_gemma4_26b_a4b_run1/summary.json) |
+| Telecom | Gemma 4 26B A4B | Baseline | 2 | [gemma4 runs/tau2_telecom/baseline_gemma4_26b_a4b_run2/summary.json](gemma4%20runs/tau2_telecom/baseline_gemma4_26b_a4b_run2/summary.json) |
+| Telecom | Gemma 4 26B A4B | Baseline | 3 | [gemma4 runs/tau2_telecom/baseline_gemma4_26b_a4b_run3/summary.json](gemma4%20runs/tau2_telecom/baseline_gemma4_26b_a4b_run3/summary.json) |
+| Telecom | Gemma 4 26B A4B | STAGE | 1 | [gemma4 runs/tau2_telecom/agentflow_gemma4_26b_a4b_run1/summary.json](gemma4%20runs/tau2_telecom/agentflow_gemma4_26b_a4b_run1/summary.json) |
+| Telecom | Gemma 4 26B A4B | STAGE | 2 | [gemma4 runs/tau2_telecom/agentflow_gemma4_26b_a4b_run2/summary.json](gemma4%20runs/tau2_telecom/agentflow_gemma4_26b_a4b_run2/summary.json) |
+| Telecom | Gemma 4 26B A4B | STAGE | 3 | [gemma4 runs/tau2_telecom/agentflow_gemma4_26b_a4b_run3/summary.json](gemma4%20runs/tau2_telecom/agentflow_gemma4_26b_a4b_run3/summary.json) |
 | Telecom | Claude Sonnet 5 | Baseline | 1 | [Workbook](agentflow-v2.xlsx), Full Data row 16, O/K |
 | Telecom | Claude Sonnet 5 | Baseline | 2 | [Workbook](agentflow-v2.xlsx), Full Data row 16, P/L |
 | Telecom | Claude Sonnet 5 | Baseline | 3 | [Workbook](agentflow-v2.xlsx), Full Data row 16, Q/M |
@@ -522,4 +522,4 @@ The main workbook's Full Data sheet supplies baseline and STAGE aggregates. Its 
 | Paystub Fraud Detection | Claude Sonnet 5 | STAGE | 2 | [Workbook](agentflow-v2.xlsx), Full Data row 45, P/L |
 | Paystub Fraud Detection | Claude Sonnet 5 | STAGE | 3 | [Workbook](agentflow-v2.xlsx), Full Data row 45, Q/M |
 
-Reproduce from the repository root with `.\.venv\Scripts\python.exe docs/others/cost_analysis/summarize_costs.py`. The script reads saved files only and does not call providers or modify the manuscript or workbook.
+Reproduce from the repository root with `.\.venv\Scripts\python.exe docs/manuscript_NAACL/experiment_analysis/cost_analysis/summarize_costs.py`. The script reads saved files only and does not call providers or modify the manuscript or workbook.

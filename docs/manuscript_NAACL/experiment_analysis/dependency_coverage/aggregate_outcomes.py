@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from export_raw_data import MODEL_IDS, RUNS, CaseInfo
+from docs.manuscript_NAACL.experiment_analysis.dependency_coverage.export_raw_data import MODEL_IDS, RUNS, CaseInfo
 
 ROOT = Path(__file__).parent
 MODEL_ORDER = list(MODEL_IDS)
