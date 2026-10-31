@@ -1,0 +1,150 @@
+% !TEX program = lualatex
+% Adapted from the supplied Gemini portrait template.
+% Content and results: docs/manuscript_NAACL/acl_latex.tex.
+% Author list and ordering: accepted NeurIPS workshop manuscript.
+\documentclass[final]{beamer}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[size=custom,width=91,height=122,scale=1.0]{beamerposter}
+\usetheme{gemini}
+\usecolortheme{heriotwatt}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{makecell}
+\usepackage{colortbl}
+\SetSymbolFont{largesymbols}{normal}{OMX}{lmex}{m}{n}
+\setbeamerfont{caption}{size*={24pt}{29pt}}
+\AddToHook{cmd/caption/before}{\par\usebeamerfont{caption}}
+
+\newcommand{\stage}{STAGE}
+
+\newlength{\sepwidth}
+\newlength{\colwidth}
+\newlength{\doublecolwidth}
+\setlength{\sepwidth}{0.025\paperwidth}
+\setlength{\colwidth}{0.30\paperwidth}
+\setlength{\doublecolwidth}{0.625\paperwidth}
+\newcommand{\separatorcolumn}{\begin{column}{\sepwidth}\end{column}}
+
+\title{STAGE: Stateful Translation to Agentic Graph Execution with~Policy-Scoped Context and Deterministic Control}
+\author{Mengxi~Luo\inst{*} \and Changjia~Chen\inst{*} \and An~Cao \and Zirong~Huang \and Wanyi~Dai \and Shixiong~Gao \and John~Chen \and Bo~Wan}
+\institute{\begin{tabular}{c}\textsuperscript{*}Equal contribution \qquad Corresponding author\enspace Changjia Chen (\href{mailto:changjia.chen@bmo.com}{changjia.chen@bmo.com}) \\ BMO Financial Group \qquad NeurIPS 2026 AABA4ET Workshop\end{tabular}}
+
+\begin{document}
+\begin{frame}[t]
+\begin{columns}[t]
+\separatorcolumn
+\begin{column}{\colwidth}
+
+\begin{alertblock}{The central idea}
+STAGE combines typed tasks, shared memory, document tools, and deterministic orchestration to carry out complex enterprise procedures.
+
+Each agent reasons within its assigned policy context. The runtime preserves case state, validates results, and enforces permitted transitions.
+
+The goal is reliable policy execution at acceptable cost while maintaining compliance.
+\end{alertblock}
+
+\begin{block}{Why execution design matters}
+A correct local judgment can still lead to a failed business process. A monolithic agent must interpret the full policy, retain facts, track progress, and choose the next action.
+
+Long dependencies and conditional branches make skipped checks, lost state, and incorrect routing consequential.
+
+\textbf{Research question:} How should an LLM execution system be designed to reliably carry out complex enterprise workflows at an acceptable cost while maintaining compliance?
+\end{block}
+
+\begin{block}{Four cooperating components}
+\textbf{1. Reviewed policy graph.} Decompose policy into bounded tasks. Validate policy coverage, schemas, and topology, then review and freeze before evaluation.
+
+\textbf{2. Typed task contracts.} Give each node its local policy, permitted tools, declared outcomes, and evidence requirements.
+
+\textbf{3. Shared execution memory.} Carry structured facts and decisions across tasks. Document middleware controls evidence access and repeated retrieval.
+
+\textbf{4. Deterministic coordination.} Validate results, apply accepted state updates, and follow the graph's declared transitions.
+\end{block}
+
+\begin{block}{Matched-model evaluation}
+\textbf{Five workflows:} SOP-Bench Referral Abuse (\href{https://arxiv.org/abs/2506.08119}{Nandi et al., 2025}), $\tau^2$-bench Retail and Telecom (\href{https://arxiv.org/abs/2506.07982}{Barres et al., 2025}), and proprietary Smart Dispute (50 cases) and Paystub Fraud Detection (51 cases).
+
+\textbf{Four models} on public workflows and three on banking workflows. Gemma is evaluated on public workflows only (see RQ1).
+
+\textbf{Controlled comparison:} Same model, DeepAgent scaffold, case input, evidence, environment, and evaluator within each pair. One reviewed graph is frozen per workflow.
+
+\textbf{Baseline:} One agent receives the complete policy and manages both reasoning and progression.
+
+\textbf{Three runs per condition.} $\mathrm{Pass}^{1}$ is mean case success across runs. $\mathrm{Pass}^{3}$ is the fraction of cases succeeding in all three runs.
+\end{block}
+
+\end{column}
+\separatorcolumn
+\begin{column}[T]{\doublecolwidth}
+
+\begin{figure}
+\centering
+\includegraphics[width=0.96\linewidth]{assets/stage-architecture.png}
+\caption{Offline preparation produces the frozen graph, task contracts, tools, and memory schema. Online execution connects local reasoning to shared state, controlled evidence access, and auditable step results. The example workflow is illustrative.}
+\end{figure}
+
+% A shared shaded row keeps the two RQ panels the same height as their text changes.
+\noindent\begin{tabular}{@{}>{\columncolor{lightgray}[0pt][0pt]}l@{\hspace{\sepwidth}}>{\columncolor{lightgray}[0pt][0pt]}l@{}}
+\begin{minipage}[t]{\colwidth}
+\begin{alertblock}{RQ1\quad Higher reliability\newline across all five workflows}
+\vspace*{0.8ex}
+\begin{table}
+\centering
+\small
+\renewcommand{\arraystretch}{1.10}
+\input{assets/results-table.tex}
+\caption{Success in all three runs ($\mathrm{Pass}^{3}$, \%). Each cell shows baseline $\rightarrow$ \textbf{\stage}, with the gain in percentage points below. Scores and gains are rounded separately. Dashes indicate settings not evaluated.}
+\end{table}
+
+In every matched comparison, \stage{} improved average case success and \textbf{three-run reliability}. It enforced policy-defined transitions at an inference cost we consider acceptable for these enterprise tasks.
+\end{alertblock}
+\end{minipage}
+&
+\begin{minipage}[t]{\colwidth}
+\begin{alertblock}{RQ2\quad Local policy and runtime control~both~contribute}
+\vspace*{0.8ex}
+\begin{table}
+\centering
+\small
+\renewcommand{\arraystretch}{1.32}
+\begin{tabular}{|l|l|ccc|}
+\hline
+\textbf{Workflow} & \textbf{Model} & \makecell{\textbf{Full-policy}\\\textbf{nodes}} & \makecell{\textbf{LLM}\\\textbf{routing}} & \textbf{\stage} \\
+\hline\hline
+\Gape[0.8ex][0pt]{Telecom} & GPT-5.6 Luna & 70.0 & 45.0 & \textbf{92.5} \\
+Telecom & Claude Haiku 4.5 & 25.0 & 20.0 & \textbf{72.5} \\
+Smart Dispute & GPT-5.6 Luna & 64.0 & 84.0 & \textbf{96.0} \\
+Smart Dispute & Claude Haiku 4.5 & 16.0 & 34.0 & \textbf{90.0} \\
+\hline
+\end{tabular}
+\caption{$\mathrm{Pass}^{3}$ (\%) on the same reviewed graphs with the same attempt budgets. \textbf{Full-policy nodes} receive the entire policy at each task while the runtime enforces the graph's transitions. \textbf{LLM routing} keeps the policy local to each task but lets the model choose any node next, even without an edge from the current node.}
+\end{table}
+
+Giving each task only the rules it needed improved reliability and reduced inference cost. Even with those rules, cases succeeded less consistently when the model could choose any node next. \textbf{The model was most reliable when it judged the current task and the runtime enforced the next \mbox{permitted step}.}
+\end{alertblock}
+\end{minipage}
+\end{tabular}\par
+\vspace{0.5\sepwidth}
+
+\begin{alertblock}{RQ3\quad Correct outcomes can hide incomplete procedures}
+\begin{figure}
+\centering
+\includegraphics[width=0.93\linewidth]{assets/long-procedures.pdf}
+\caption{Dependency coverage is the fraction of required operations completed with their prerequisites satisfied. Strict success requires all those operations, completed execution, the correct outcome, and no forbidden action attempts. Values are case-balanced means across three runs on 19 Smart Dispute cases with 11--15 required operations. Error bars show 95\% case-bootstrap intervals. Both measures are per-run metrics, distinct from $\mathrm{Pass}^{3}$.}
+\end{figure}
+
+On long disputes, the baseline often reached a safe, correct outcome while missing required checks. With \stage{}, each model completed the {\Lato\bfseries full procedure} in most runs. The execution record shows which checks ran and in what order.
+\end{alertblock}
+
+\begin{block}{Scope and limitations}
+A frozen graph must faithfully encode the policy. Following valid transitions does not guarantee correct semantic judgments. Graph-authoring and maintenance costs are not quantified. Controlled latency comparisons remain future work.
+\end{block}
+
+\end{column}
+\separatorcolumn
+\end{columns}
+
+\end{frame}
+\end{document}
