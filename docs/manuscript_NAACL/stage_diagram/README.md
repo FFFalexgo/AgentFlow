@@ -19,4 +19,4 @@ Use Edit figure labels or click a diagram label to change wording. Save HTML pre
 
 The inline SVG is the single source of truth. Its coordinates define the layout; the script only edits text, switches view modes, and downloads the current document. Open the HTML directly to preview edits.
 
-The approved figure is exported as `STAGE_Figure1_wide.svg` and a white-background `STAGE_Figure1_wide.png` at 6160 by 2800 pixels. The PNG is rendered from the diagram alone at twice its native resolution. The manuscript uses this PNG as a two-column figure at full text width in `../acl_latex.tex`, replacing the previous STAGE illustration. Re-export after changing the HTML to update the paper asset.
+The approved figure is exported as `STAGE_Figure1_wide.svg` and a white-background `STAGE_Figure1_wide.png` at 6160 by 2800 pixels. The PNG is rendered from the diagram alone at twice its native resolution. Copy the exported PNG to `../STAGE.png`, which `../acl_latex.tex` uses as a two-column figure at full text width. Re-export and copy after changing the HTML to update the paper asset.
