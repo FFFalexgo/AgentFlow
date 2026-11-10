@@ -1,5 +1,6 @@
 """Model-controlled graph execution for benchmark ablations."""
 
+import asyncio
 import json
 from collections.abc import Callable, Sequence
 from typing import Any, Literal
@@ -7,10 +8,9 @@ from typing import Any, Literal
 from deepagents import create_deep_agent
 from langchain.agents.middleware.types import AgentMiddleware, AgentState, ModelCallResult, ModelRequest, hook_config
 from langchain.agents.structured_output import ToolStrategy
-from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage, messages_to_dict
 from langchain_core.tools import BaseTool
-from langgraph.errors import GraphRecursionError
+from langgraph.errors import GraphRecursionError, NodeCancelledError
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.runtime import Runtime
 from langgraph.types import Command
@@ -20,6 +20,7 @@ from evaluator.contracts import Agent, AgentReport, AgentRequest, ConversationTu
 from evaluator.tools import build_base_tools
 from executor.graph import PolicyGraph
 from executor.node.node_executor import load_node_tools
+from provider import ModelHandle, ModelSelection, ProviderSession
 
 
 class LLMRouterStepResult(BaseModel):
@@ -87,12 +88,16 @@ class _RoutingTools(AgentMiddleware):
 class LLMRoutingAgent(Agent):
     """Run one persistent DeepAgent per case, using the original graph as guidance."""
 
-    def __init__(self, graph: PolicyGraph, *, model: BaseChatModel, node_recursion_limit: int) -> None:
+    def __init__(
+        self, graph: PolicyGraph, *,
+        node_recursion_limit: int,
+        provider_session: ProviderSession,
+    ) -> None:
         """Read the node catalogue without editing the source graph or overlay."""
         if node_recursion_limit < 1:
             raise ValueError("node_recursion_limit must be positive.")
         self.graph = graph
-        self.model = model
+        self.provider_session = provider_session
         self.node_recursion_limit = node_recursion_limit
         nodes = json.loads(graph.graph_path.read_text(encoding="utf-8"))["nodes"]
         self.node_ids = tuple(nodes)
@@ -120,16 +125,12 @@ class LLMRoutingAgent(Agent):
         """Execute bounded node steps, preserving history and route on success or failure."""
         if request.documents:
             raise ValueError("LLM routing currently supports text-based benchmark cases only.")
-        references = list(dict.fromkeys(ref for node_id in self.node_ids for ref in self.graph.node_tools(node_id)))
+        local_references = list(dict.fromkeys(ref for node_id in self.node_ids for ref in self.graph.node_local_tools(node_id)))
+        mcp_references = list(dict.fromkeys(ref for node_id in self.node_ids for ref in self.graph.node_mcp_tools(node_id)))
         # Case-owned implementations take precedence over package tools with the same name.
-        all_tools = {tool.name: tool for tool in load_node_tools(self.graph.package_root, references)}
+        all_tools = {tool.name: tool for tool in load_node_tools(self.graph.package_root, local_references, mcp_references)}
         all_tools.update({tool.name: tool for tool in build_base_tools(tools)})
-        agent = create_deep_agent(
-            model=self.model, tools=list(all_tools.values()), system_prompt=self.prompt,
-            middleware=[_RoutingTools(list(all_tools.values()), self.prompt, request.customer_turn)],
-            subagents=[], memory=None, skills=None,
-            response_format=ToolStrategy(LLMRouterStepResult),
-        )
+        handle: ModelHandle | None = None
         messages = []
         steps = []
         seen = 0
@@ -137,6 +138,15 @@ class LLMRoutingAgent(Agent):
         status = "max_steps"
         diagnostics = {"steps": steps, "max_node_steps": self.max_node_steps}
         try:
+            handle = self.provider_session.resolve(ModelSelection("executor"), scope=f"{request.execution_id}/llm-routing")
+            agent = create_deep_agent(
+                model=handle.model, tools=list(all_tools.values()), system_prompt=self.prompt,
+                middleware=[
+                    _RoutingTools(list(all_tools.values()), self.prompt, request.customer_turn),
+                ],
+                subagents=[], memory=None, skills=None,
+                response_format=ToolStrategy(LLMRouterStepResult),
+            )
             for _ in range(self.max_node_steps):
                 node = self.graph.node(current)
                 conversation = request.messages()
@@ -148,7 +158,9 @@ class LLMRoutingAgent(Agent):
                 seen = len(conversation)
                 state = {}
                 for state in agent.stream(
-                    {"messages": messages}, config={"recursion_limit": self.node_recursion_limit}, stream_mode="values",
+                    {"messages": messages},
+                    config={"recursion_limit": self.node_recursion_limit},
+                    stream_mode="values",
                 ):
                     messages = state["messages"]
                 if request.customer_turn is not None:
@@ -176,6 +188,8 @@ class LLMRoutingAgent(Agent):
                     current = result.next_node_id
             else:
                 status = "max_steps"
+        except NodeCancelledError as error:
+            raise asyncio.CancelledError() from error
         except Exception as error:
             status = "max_steps" if isinstance(error, GraphRecursionError) else "failed"
             diagnostics.update(phase="agent", exception_type=type(error).__name__, exception_message=str(error)[:1000])
@@ -189,4 +203,6 @@ class LLMRoutingAgent(Agent):
         return AgentReport(
             execution_id=request.execution_id, status=status,
             history=tuple(messages_to_dict(messages)), diagnostics=diagnostics,
+            agent_record=handle.metadata if handle is not None else None,
+            usage=handle.usage if handle is not None else None,
         )

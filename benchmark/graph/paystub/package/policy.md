@@ -20,7 +20,7 @@ This skill verifies a standard (non-government) Canadian paystub against fraud-d
 | 3 | `YTD_Gross_Pay` | calc | The YTD gross pay should equal the sum of all YTD earnings items. |
 | 4 | `Current_Total_Deductions` | calc | The current total deductions should equal the sum of all current deduction items. |
 | 5 | `YTD_Total_Deductions` | calc | The YTD total deductions should equal the sum of all YTD deduction items. |
-| 6 | `Current_Net_Pay` | calc | The current net pay should equal current gross pay - current total deductions. |
+| 6 | `Current_Net_Pay` | calc | The current net pay should equal current gross pay - all separately printed deduction category totals. |
 | 7 | `YTD_Net_Pay` | calc | The YTD net pay should equal YTD gross pay - YTD total deductions. |
 | 8 | `Expected_Fields` | non-calc | The expected fields must be present in the document. |
 | 9 | `Numerical_Fields` | non-calc | All numerical fields have numerical values, not text. |
@@ -89,15 +89,16 @@ Paystubs may be in English or French. Apply the same logic regardless of languag
 
 ### Normalization rules
 
-1. Identify the **hourly rate** and **hours worked** from the current-period earnings row.
-2. If rate equals the current base pay value, ignore hours and use the rate value alone as the formula.
+1. The **stated** Current Base Pay (or Regular Pay) is the same value used for `Current_Regular_Pay` (§10) — the first matching row in order: Regular, Regular Pay, Regular Earnings, Regular Time, then another explicitly labeled pay type (Salary, Hourly Wage, Gross Salary, Commission, Overtime, Shift Premium, Bank Stat, Maternity Top-Up, Bonus, or similar). If that field is blank → skip the rule (no stated value exists to verify).
+2. Identify the **hourly rate** and **hours worked** from that same earnings row.
+3. Interpret the row's `Rate` column carefully: a value is a genuine hourly rate only when it is consistently repeated across the earnings table's `Rate` column for other rows. Never borrow a rate from a row when other rows show conflicting rates. A row or pay-frequency label merely containing the word "Rate" (e.g. "Monthly Regular Rate") is not a distinct `Rate` column.
+4. If rate equals the stated Current Base Pay value exactly, ignore hours and use the rate value alone as an identity formula (`X = X`) — do not construct `1 * X = X` or derive the rate from the stated value.
 
 ### Validity rules
 
-1. If hours or rate are missing, empty, non-numerical, or zero → skip the rule.
-2. If rate is not unambiguously hourly (e.g. labelled Weekly, Bi-weekly, Semi-monthly, Monthly, Annual) → skip the rule.
-3. Read the **stated** Current Base Pay (or Regular Pay) total from the document's own printed summary line. If absent → skip the rule.
-4. Calculate: `rate * hours`. Compare to stated value.
+1. If a stated value exists (per Normalization rule 1) but hours or rate are missing, empty, non-numerical, or zero → skip the rule.
+2. If rate is not unambiguously hourly (e.g. labelled Weekly, Bi-weekly, Semi-monthly, Monthly, Annual) and no identity match (Normalization rule 4) applies → skip the rule.
+3. Calculate: `rate * hours`, or the identity formula when Normalization rule 4 applies. Compare to stated value.
    - If match → `valid: true`.
    - If mismatch → `valid: false`.
 
@@ -112,12 +113,14 @@ Paystubs may be in English or French. Apply the same logic regardless of languag
 3. **Exclude** non-earnings items (see §2 Deduction exclusion list).
 4. **Sick / Maladie items**: ambiguous — use context to decide whether to include, exclude, or subtract. If truly indeterminate, exclude the row.
 5. Exclude any item with a non-numerical value.
+6. When both `TOTAL EARNINGS` and `TOTAL GROSS` are printed, use `TOTAL GROSS` as the stated value and exclude Taxable Benefits (including `TXB`) from the items summed.
+7. If the only earnings-related row is a single summary line (e.g. "Gross" / "Taxable Gross") with no itemized breakdown of individual earnings, treat that row's own current-period value as the sole earnings item: the calculation is an identity (`value = value`), `valid: true`. **Never** reconstruct gross pay from Net Pay and/or Total Deductions, even when the arithmetic happens to match.
 
 ### Validity rules
 
 1. Read the **stated** Current Gross Pay from the document's own printed summary line. If absent → skip the rule.
-2. If no valid earnings items remain → skip the rule.
-3. Calculate: sum of all included current earnings items. Compare to stated value.
+2. If no valid earnings items remain and Normalization rule 7 does not apply (a rare case where the document prints a Current Gross Pay total but no summable earnings rows) → skip the rule; do not report a false mismatch.
+3. Calculate: sum of all included current earnings items (or the identity formula from Normalization rule 7). Compare to stated value.
    - If match → `valid: true`.
    - If mismatch → `valid: false`.
 
@@ -133,14 +136,15 @@ Same logic as `Current_Gross_Pay` (§4), applied to the YTD column. Read the **s
 
 ### Normalization rules
 
-1. Include all current-period items in the **deductions** section of the paystub.
-2. Exclude non-numerical items.
+1. A **qualifying total** is a current-period figure labeled Total Deductions, Payroll Deductions, Deductions, or Retenues totales. If none of those labels exists, accept a separate unlabeled subtotal row immediately after the final item in a Deductions or Withholdings section, even when its value equals the only item.
+2. A named category subtotal — Taxes, Employee Taxes, Pre-Tax Deductions, Post-Tax Deductions, Benefits, or Adjustments to Net Pay — does **not** qualify as this total, even when it is the only deduction-like figure on the page. Items under Adjustments to Net Pay are outside this check entirely.
+3. Include all current-period items in the **deductions/withholdings** section represented by the qualifying total. Exclude duplicate subtotal rows, non-numerical items, items outside that section, and the named category subtotals listed in rule 2.
 
 ### Validity rules
 
-1. Read the **stated** Current Total Deductions from the document's own printed deductions subtotal line (e.g. "Total Deductions", "Payroll Deductions"). If absent → skip the rule.
-2. If no valid deduction items remain → skip the rule.
-3. Calculate: sum of all included current deduction items. Compare to stated value.
+1. If no qualifying total (per Normalization rules 1–2) exists on the document → skip the rule.
+2. If no valid deduction items remain in that section → skip the rule. Never attempt or report a self-computed total in this case.
+3. Calculate: sum of all included current deduction items. Compare to the qualifying total.
    - If match → `valid: true`.
    - If mismatch → `valid: false`.
 
@@ -148,30 +152,39 @@ Same logic as `Current_Gross_Pay` (§4), applied to the YTD column. Read the **s
 
 ## 7. Rule: YTD_Total_Deductions
 
-Same logic as `Current_Total_Deductions` (§6), applied to the YTD column. Read the **stated** YTD Total Deductions from the document's own printed YTD deductions subtotal line. If absent → skip the rule.
+Same logic as `Current_Total_Deductions` (§6), applied to the YTD column — never the current-period value. Read the qualifying YTD total from the document's own printed YTD deductions subtotal line (or an unlabeled YTD subtotal row immediately after the final item in a Deductions or Withholdings section). If none exists → skip the rule.
 
 ---
 
 ## 8. Rule: Current_Net_Pay
 
+Net pay is **not** simply Gross − one "Total Deductions" figure. Many layouts print several separate deduction (or addition) category totals between the gross line and the net line, and each one must be subtracted (or added) as its own term.
+
 ### Normalization rules
 
-1. Net pay formula: `Current Gross Pay − Current Total Deductions`.
-2. Use the values from the document's own printed summary lines or independently calculated values.
-3. Exclude any operand with a non-numerical value.
+1. Net pay formula: `Current Gross Pay − all separately printed deduction category totals between gross and net` (never `Current Gross Pay − Current Total Deductions` alone).
+2. Read the current-period gross total from the earnings section's own printed total row.
+3. Enumerate the deduction terms: walk from that gross total down to the Net Pay line and list every section that prints its own total row — for example Taxes, Statutory, Employee Taxes, Pre-Tax, After-Tax, Benefits, Deductions, Withholdings, Retenues, or Adjustments to Net Pay. Each printed section total contributes exactly one term.
+   - When a summary row's column headers name those same sections (e.g. EARNINGS | TAXES | AFTER-TAX | NET PAY), that row is the authoritative list: subtract one term per deduction column it names.
+   - Include each section total exactly once; never mix a section total with that same section's individual line items.
+   - Never assume one printed total already contains another — when two totals are printed separately, subtract both, even when one of them is labelled Total Deductions.
+   - A printed amount that increases net pay is added with `+` rather than subtracted.
+   - Exclude employer-paid amounts, taxable-benefit-only rows (TB / TXB), informational balances, memo rows, and every YTD value.
+4. Exclude any operand with a non-numerical value.
 
 ### Validity rules
 
 1. Read the **stated** Current Net Pay from the document's own dedicated printed Net Pay line. If no dedicated Net Pay line exists → skip the rule.
-2. Calculate: `Current Gross Pay − Current Total Deductions`. Compare to stated value.
+2. If the gross total needed in Normalization rule 2 is missing or non-numerical → skip the rule; do not report a false mismatch.
+3. Calculate the gross total adjusted by each enumerated term, in the order the terms are printed, and compare with stated value.
    - If match → `valid: true`.
-   - If mismatch → `valid: false`.
+   - If mismatch → `valid: false`. On a mismatch, re-walk the gross-to-net region once: confirm that the number of terms in the formula equals the number of printed deduction section totals between gross and net before concluding a true mismatch. Never invent a term, and never take the difference between the computed result and stated as an operand.
 
 ---
 
 ## 9. Rule: YTD_Net_Pay
 
-Same logic as `Current_Net_Pay` (§8), applied to the YTD column. Read the **stated** YTD Net Pay from the document's own dedicated printed YTD Net Pay line. If no dedicated YTD Net Pay line exists → skip the rule.
+Same logic as `Current_Net_Pay` (§8), applied to the YTD column — enumerate every YTD section total printed between the YTD gross line and the YTD Net Pay line, and exclude every current-period value. Read the **stated** YTD Net Pay from the document's own dedicated printed YTD Net Pay line. If no dedicated YTD Net Pay line exists → skip the rule.
 
 ---
 
@@ -198,7 +211,7 @@ Read the following fields:
 
 4. **Pay_Date** — May appear as Advice Date, Pay Date, Payment Date, Cheque Date, or Deposit Date. Format as YYYYMMDD.
 
-5. **CPP/QPP fields** — May appear as Government Pension. Use `YTD_CPP_QPP` / `Current_CPP_QPP` as the key regardless of whether the document labels it as CPP-only or QPP-only.
+5. **CPP/QPP fields** — May appear as Government Pension. Use `YTD_CPP_QPP` / `Current_CPP_QPP` as the key regardless of whether the document labels it as CPP-only or QPP-only. These fields capture the **base** CPP/QPP contribution only — exclude any amount from a separate CPP2/QPP2 second-contribution row.
 
 ### Validity rules
 
@@ -258,7 +271,9 @@ Read CPP/QPP values from the document, determine the employee's province and pay
 
 ### 13.1 Determine pension presentation branch
 
-Whether a separate CPP2/QPP2 row exists (Branch B vs. C/D/E) is determined from the
+First, check whether the document has **no** CPP/QPP/CPP2/QPP2/Government Pension deduction row at all. If so, skip the branch table below entirely — see the "No pension row" result under Validity rules.
+
+Otherwise, whether a separate CPP2/QPP2 row exists (Branch B vs. C/D/E) is determined from the
 pre-extracted `CPP2_QPP2_Label` field (non-blank → a separate row exists somewhere in
 the document, searched across every table/section, not only the one containing the
 base CPP/QPP row), not by re-scanning the document directly.
@@ -267,11 +282,19 @@ base CPP/QPP row), not by re-scanning the document directly.
 |--------|-----------|------------|
 | **A** Pre-2024 | `Pay_Date < 20240101` | `CPP` or `QPP` only |
 | **B** Separate post-2024 | `Pay_Date ≥ 20240101` and `CPP2_QPP2_Label` is non-blank | `CPP`+`CPP2` or `QPP`+`QPP2` |
-| **C** Combined Government Pension | `Pay_Date ≥ 20240101` and both are combined under "Government Pension" or similar | `Combined_CPP` |
-| **D** Combined under CPP/QPP (over cap) | `Pay_Date ≥ 20240101` and `CPP2_QPP2_Label` is blank and `YTD_Gross_Pay > pensionable cap` | `Combined_CPP` |
-| **E** CPP only, under pensionable cap | `Pay_Date ≥ 20240101` and `CPP2_QPP2_Label` is blank and `YTD_Gross_Pay ≤ pensionable cap` | `CPP` or `QPP` only — CPP2/QPP2 not yet required |
+| **C** Combined Government Pension | `Pay_Date ≥ 20240101`, `CPP2_QPP2_Label` is blank, and a single row's own label or text explicitly states it covers both components (e.g. literally titled "Government Pension") | `Combined_CPP` / `Combined_QPP` |
+| **D** Combined under CPP/QPP (over cap) | `Pay_Date ≥ 20240101` and `CPP2_QPP2_Label` is blank and `YTD_Gross_Pay > pensionable cap` | `Combined_CPP` / `Combined_QPP` |
+| **E** CPP only, under pensionable cap | `Pay_Date ≥ 20240101` and `CPP2_QPP2_Label` is blank and `YTD_Gross_Pay ≤ pensionable cap` | `CPP` or `QPP` only, plus a `CPP2`/`QPP2` not-required sub-entry |
+
+Check the branches in this order: **C/D first** (when `CPP2_QPP2_Label` is blank, determine whether `YTD_Gross_Pay` exceeds the pensionable cap — branch D if it does, branch E if it does not), **then B** (a separate CPP2/QPP2 row exists, regardless of its amounts), falling back to the explicit-label case in **C** only when a single row's own text states it combines both components.
+
+> A single printed pension row, by itself, is **not** evidence of "combined" — both Branch D (`post_2024_combined`, via the pensionable-cap check) and Branch E normally show only one row on the document. Do not conclude "combined" merely because only one row is visible; only apply Branch C directly when the row's own label explicitly says it combines both components, and when in doubt check the pensionable-cap condition (Branch D/E) first.
+>
+> A generic pension-plan row (e.g. "Defined Cont. Pension", "Registered Pension Plan") that does **not** contain a CPP/QPP keyword is not a CPP/QPP row at all — never let it substitute for the real CPP/QPP or CPP2/QPP2 row.
 
 ### Validity rules
+
+**No pension row:** The document has no CPP/QPP/CPP2/QPP2/Government Pension deduction row at all. This is a finding, not a skip: emit a single entry under `CPP` (or `QPP` for Quebec) with `Current: ""`, `YTD: ""`, `Cap` as determined from the reference table, `valid: false`.
 
 **Branch A — Pre-2024 (CPP or QPP only):**
 
@@ -289,7 +312,7 @@ For CPP2/QPP2 specifically: when both current and YTD are 0 or blank, check `YTD
 - If `YTD_Gross_Pay ≤ pensionable cap` → `valid: true` with `"note": "CPP2/QPP2 not required"`.
 - Otherwise → `valid: false`.
 
-**Branch C & D — Combined under `Combined_CPP`:**
+**Branch C & D — Combined under `Combined_CPP` / `Combined_QPP`:**
 
 Cap = `CPP/QPP cap + CPP2/QPP2 cap` for the pay year derived from `Pay_Date`.
 
@@ -301,6 +324,6 @@ Cap = `CPP/QPP cap + CPP2/QPP2 cap` for the pay year derived from `Pay_Date`.
 
 **Branch E — Post-2024, CPP only, under pensionable cap:**
 
-Apply the same 3-row logic as Branch A to the CPP/QPP row only. Do not add a `CPP2`/`QPP2` sub-entry.
+Apply the same 3-row logic as Branch A to the CPP/QPP row only, then **also** emit a `CPP2`/`QPP2` sub-entry: `Current: "0"`, `YTD: "0"`, `Cap` = the CPP2/QPP2 cap for the pay year (or `""` if unavailable), `valid: true`, with `"note": "CPP2/QPP2 not required"`.
 
-> For Quebec employees, replace `CPP`/`CPP2` keys with `QPP`/`QPP2` throughout. `Combined_CPP` key name is unchanged regardless of province.
+> For Quebec employees, replace `CPP`/`CPP2` keys with `QPP`/`QPP2` throughout, **including** the combined-branch key: use `Combined_QPP` (not `Combined_CPP`) for Quebec.

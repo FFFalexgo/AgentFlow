@@ -14,6 +14,7 @@ from pydantic import (
 )
 
 from executor.middleware.memory import MemoryDocumentUpdate
+from executor.tool.tool_utils import ToolConfig
 from executor.types import ExecutorType
 from executor.utils import json_schema_to_pydantic_type
 from executor.workspace import ExecutionWorkspace
@@ -26,7 +27,7 @@ SummaryText = Annotated[
         max_length=2_500,
     ),
 ]
-OutcomeText = Annotated[
+DecisionText = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True,
@@ -100,6 +101,7 @@ class NodeResult(BaseModel):
         ),
     )
 
+
     @model_validator(mode="after")
     def require_unique_lists(self) -> "NodeResult":
         """Reject duplicate evidence references and reason codes."""
@@ -131,7 +133,7 @@ class ProcessResult(NodeResult):
 
 
 class DecideResult(NodeResult):
-    """Result for a decide-category node: selects the next branch via `outcome`."""
+    """Result for a decide-category node: selects the next branch via `decision`."""
 
     evidence_refs: list[ReferenceText] = Field(
         min_length=1,
@@ -140,12 +142,12 @@ class DecideResult(NodeResult):
             "Concrete locations backing this result, e.g. a request "
             "document path, an agent_memory variable name, or a "
             "/resources file. Cite only what this node itself read. "
-            "A decide outcome always requires at least one citation."
+            "A decide result always requires at least one citation."
         ),
     )
 
-    # outcome field will be overridden into a literal of nodes in the graph at runtime.
-    outcome: OutcomeText = Field(
+    # decision field will be overridden into a literal of nodes in the graph at runtime.
+    decision: DecisionText = Field(
         default=None,
         description="The exact branch name from this node's allowed outcomes.",
     )
@@ -173,7 +175,9 @@ class NodeExecutionSpec:
     output_schema: dict[str, Any] | None = field(init=False)
     agent_type: ExecutorType | None = field(init=False)
     model_profile: str | None = field(init=False)
-    tool_references: tuple[str, ...] = field(init=False)
+    local_tool_references: tuple[str, ...] = field(init=False)
+    mcp_tool_references: tuple[str, ...] = field(init=False)
+    tool_configs: dict[str, ToolConfig] = field(init=False)
     result_model: type[NodeResult] = field(init=False)
 
     def __post_init__(
@@ -200,18 +204,30 @@ class NodeExecutionSpec:
         object.__setattr__(self, "agent_type", workspace.graph.agent_type(self.node_id))
         object.__setattr__(self, "model_profile", workspace.graph.node_model_profile(self.node_id))
         object.__setattr__(
-            self, "tool_references", tuple(workspace.graph.node_tools(self.node_id))
+            self,
+            "local_tool_references",
+            tuple(workspace.graph.node_local_tools(self.node_id)),
+        )
+        object.__setattr__(
+            self,
+            "mcp_tool_references",
+            tuple(workspace.graph.node_mcp_tools(self.node_id)),
+        )
+        object.__setattr__(
+            self,
+            "tool_configs",
+            workspace.graph.node_tool_configs(self.node_id),
         )
 
         base_model = _RESULT_MODEL_BY_CATEGORY[node["category"]]
-        outcome_choices = (
+        decision_choices = (
             tuple(node.get("branches", {})) if node["category"] == "decide" else None
         )
 
         try:
             result_model = build_node_result_model(
                 self.node_id, output_schema, base_model=base_model,
-                outcome_choices=outcome_choices,
+                decision_choices=decision_choices,
             )
         except Exception as error:
             raise NodeExecutionSpecError(
@@ -224,16 +240,16 @@ def build_node_result_model(
     node_id: str,
     output_schema: dict[str, Any] | None = None,
     base_model: type[NodeResult] = NodeResult,
-    outcome_choices: Sequence[str] | None = None,
+    decision_choices: Sequence[str] | None = None,
 ) -> type[NodeResult]:
     """Return a node-specific result model with an optional structured payload.
 
     Inputs: node_id (str), output_schema (JSON Schema object), base_model --
     the category-specific NodeResult subclass to extend (defaults to the
-    bare NodeResult for callers that do not track category); outcome_choices --
+    bare NodeResult for callers that do not track category); decision_choices --
     for decide-category nodes, the graph's declared branch names. When given,
-    `outcome` is constrained to exactly those values via a `Literal` type, so
-    an undeclared outcome fails structured-output validation instead of
+    `decision` is constrained to exactly those values via a `Literal` type, so
+    an undeclared decision fails structured-output validation instead of
     reaching `validate_node_result`.
     Output: a uniquely named base_model subclass, requiring a schema-typed
     structured_result when output_schema is provided.
@@ -243,13 +259,13 @@ def build_node_result_model(
 
     model_name = f"Submit_Result_{node_id}"
     overrides: dict[str, Any] = {}
-    if outcome_choices:
-        overrides["outcome"] = (
-            Literal[tuple(outcome_choices)],
+    if decision_choices:
+        overrides["decision"] = (
+            Literal[tuple(decision_choices)],
             Field(
                 description=(
                     "The exact branch name from this node's allowed outcomes: "
-                    + ", ".join(outcome_choices) + "."
+                    + ", ".join(decision_choices) + "."
                 )
             ),
         )

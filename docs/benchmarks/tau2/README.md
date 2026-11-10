@@ -7,18 +7,21 @@ The integration supplies native retail/account/device functions to AgentFlow and
 ```python
 from benchmark.integrations.tau2 import Tau2Benchmark, Tau2Config
 from evaluator import AgentFlow, save_run_results
+from provider import ModelSelection
 
 benchmark = Tau2Benchmark(
     Tau2Config(domain="retail", task_ids=("0", "1"), task_split="base"),
-    chat_model=customer_model,
-    judge_model=judge_model,
+    provider_session=session,
+    model_selections={"simulator": ModelSelection("others"), "judge": ModelSelection("others", "judge-model")},
 )
-agent = AgentFlow(package, model=agent_model, profile_key=provider_profile)
+agent = AgentFlow(package, provider_session=session)
 run = await benchmark.evaluate(agent)
 save_run_results(run, output_dir, provenance)
 ```
 
-Agent, customer, and judge models are caller-owned LangChain `BaseChatModel` instances. The caller closes their clients. Telecom customer models must support `bind_tools` when the selected task permits customer tools. The judge is required for active, nonempty NL assertions. The integration accepts model objects directly.
+The agent, customer simulator, and judge all run on models from one open provider session (`provider_session=session`), kept open through scoring. The simulator selection is required; the judge selection is required for active, nonempty NL assertions. Telecom customer models must support `bind_tools` when the selected task permits customer tools.
+
+The registered evaluator passes its session and role selections to every factory. Each simulator trial and each scoring judge resolves its model once, in its own scope. Model records and usage are retained separately under simulator/judge benchmark diagnostics. Preflight resolves only the judge and writes a separate attributed `judge_probe.json`, including invalid response usage before propagating failure.
 
 Tau2 always initializes domain state, exposes benchmark tools, and computes native reward. A quick run selects fewer tasks through the same native path. `max_ask_customer` defaults to 40; `max_user_tool_turns` defaults to 20 per customer response; `num_trials` defaults to 1. Task selection preserves source indices and requested ID order. AgentFlow separately allows 80 internal graph steps per node attempt, including model and middleware steps; this is not a budget of 80 domain calls.
 
@@ -28,11 +31,13 @@ Tau2 always initializes domain state, exposes benchmark tools, and computes nati
 
 Tool and data-model code executes directly from `benchmark/dataset/tau2/src/tau2/domains/`. `TAU2_SOURCE_ROOT` can select another source directory containing the `tau2` package; that checkout needs the import changes and standalone telecom synchronization extraction described below. The source root is added to Python's normal import path. For example, retail agent tools resolve to `tau2.domains.retail.tools:RetailTools`. There is no duplicate domain implementation under the integration.
 
-Agent calls and customer device calls execute serially against live state. Telecom synchronization updates account-derived device surroundings and payment requests. Business validation errors are recorded as tool errors; unexpected execution errors make evaluation incomplete. Customer stop tokens prevent further tool writes. Whole-case retries start with fresh databases and conversations. AgentFlow saves internal execution checkpoints, but the integration does not resume a case's native database state from them.
+Agent calls and customer device calls execute serially against live state. Telecom synchronization updates account-derived device surroundings and payment requests. Business validation errors are recorded as tool errors; unexpected execution errors make evaluation incomplete. Customer stop tokens prevent further tool writes. Interrupted attempts start again with fresh databases and conversations; no checkpoint, restoration, or actual-trajectory replay exists.
 
 `Tau2PreparedCase` owns one shared `ToolSession` for live domain calls and the transcript. The session indexes the case-bound tools by role, validates arguments, executes serially, preserves call grouping, and freezes results. Agent wrappers generate IDs; customer calls retain the model's original IDs. Tau2's `_bind_domain_tool` translates native business `ValueError` exceptions into recoverable `ToolException` results and synchronizes telecom in `finally`. `_check_interaction` supplies the session's availability check after customer stops/limits. Customer tools never enter the agent's tool list.
 
 `UserSimulator` subclasses the shared `ModelConversation` from `evaluator.interaction`, supplying native guidelines, scenario text, assistant/user role mapping, stop markers, and the exhaustion message. Model invocation, context management, tool-result messages, and tool-turn limits live in the evaluator. Tool execution, conversation records, and serialization come from `evaluator.tools`. State initialization, reference calculation, scoring, and native completeness rules belong to tau2.
+
+`Tau2PreparedCase.customer_turn` exposes that simulator to continuous agents. Each assistant message produces one customer turn with `active`, `completed`, or `max_turns` status while retaining case-owned customer tool budgets, stop handling, and transcript recording.
 
 `Tau2PreparedCase.text` supplies only a brief domain task description and the `ask_customer` instruction; it does not read or include policy files. Its `conversation()` projects delivered assistant/customer speech from the existing transcript, including initial history, greeting, opening, and later exchanges. Device tool results and intermediate simulator tool-call text remain private. AgentFlow receives task text and public dialogue through an evaluator-owned node executor subclass, using the existing `run_attempt(messages=...)` API. Its `conversation_mode` selects full dialogue or the latest user message at each node attempt. The baseline consumes the full initial dialogue and retains later tool exchanges. Policy rules come from AgentFlow's graph or the baseline's configured system prompt. Scoring retains the complete native trajectory. See [public conversation input](../../evaluator/README.md#public-conversation-input).
 
@@ -93,7 +98,11 @@ from benchmark.integrations.tau2.evaluator import Tau2Evaluator
 
 batch = Tau2Evaluator({
     "benchmark": "tau2",
-    "provider": "codex",
+    "models": {
+        "agent": "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "simulator": "global.anthropic.claude-sonnet-5",
+        "judge": "global.amazon.nova-2-lite-v1:0",
+    },
     "domains": ["retail"],
     "split": "base",
     "agents": ["agentflow", "baseline"],
@@ -105,9 +114,9 @@ batch.validate()  # Reads settings, tasks, and graphs without model calls or wri
 summary = batch.run()
 ```
 
-The typed `Tau2EvaluatorConfig` adds domains, split, and customer limits to shared `EvaluatorConfig`. Supply task IDs or source indices for a subset; explicit selection requires one domain. Model IDs are supplied in `models`, keyed by agent/simulator/judge. Unspecified values use the existing model configuration; AWS requires its own model IDs and credentials.
+The typed `Tau2EvaluatorConfig` adds domains, split, and customer limits to shared `EvaluatorConfig`. Supply task IDs or source indices for a subset; explicit selection requires one domain. Model IDs are supplied in `models`, keyed by the declared roles `agent`, `simulator`, and `judge`. Each value is an entry key in `config/agents.toml`, whose entry sets the provider and inference settings; there is no `provider` option. The agent uses the `executor` profile and the simulator and judge use `others`. A role left out uses its profile's default model, and `model_overrides` adjusts a selected role's settings for one run.
 
-AgentFlow loads `graph_root/<domain>/package`; baseline receives tau2's agent instructions and complete domain policy from `load_baseline_prompt()`. Both use the integration's native domain tools, customer simulator, and adapted tau2 scoring. One worker pool spans all architectures/domains, preserving saved selection order. Every attempt has private models and fresh case state; independent trials remain serial within a task.
+AgentFlow loads `graph_root/<domain>/package`; baseline receives tau2's native agent instructions and complete domain policy from `load_baseline_prompt()`. Telecom combines the main and technical-support policies in distinct policy sections. Both architectures use the integration's native domain tools, customer simulator, and adapted tau2 scoring. One worker pool spans all architectures/domains, preserving saved selection order. Every attempt has private models and fresh case state; independent trials remain serial within a task.
 
 The retail and telecom baseline runs through [`BaselineDeepAgent`](../../../src/evaluator/baseline.py) in one continuous DeepAgent invocation with `tool_choice="auto"`. Only native agent tools are exposed. Assistant speech is delivered automatically to the customer simulator, and its public reply continues the same invocation. Unavailable tool calls return a tool error and allow continuation. Customer-device tools remain private to the simulator.
 
@@ -119,13 +128,13 @@ Required NL assertions trigger one judge probe before scheduling, saved separate
 .\.venv\Scripts\python.exe -m pytest tests/evaluator benchmark/integrations/tau2/tests -q --show-capture=no
 ```
 
-Use the existing development dependencies: `.\.venv\Scripts\python.exe -m pip install --group dev`. Tau2 adds no dependency group or extra runtime requirements. The default suite is offline. [Model service tests](../../../tests/evaluator/test_providers.py) cover Codex/AWS configuration, private scopes, and cleanup on success and failure. [Tau2 evaluator tests](../../../benchmark/integrations/tau2/tests/test_evaluator.py) cover trials, graph loading, native tools, judge preflight, and ordered persistence using scripted models.
+Use the existing development dependencies: `.\.venv\Scripts\python.exe -m pip install --group dev`. Tau2 adds no dependency group or extra runtime requirements. The default suite is offline. [Evaluator tests](../../../tests/evaluator/test_evaluator.py) cover role selection, private provider sessions, and cleanup on success and failure. [Tau2 evaluator tests](../../../benchmark/integrations/tau2/tests/test_evaluator.py) cover trials, graph loading, native tools, judge preflight, and ordered persistence using scripted models.
 
-Live experiments use the CLI or Python API above, with provider/model settings from `config/agents.toml` or the evaluator configuration. Select domains through `Tau2EvaluatorConfig.domains`. Inspect the saved summary for all requested outcomes, including failures; agent success on every task is not required. Report scripted reference tests and live agent outcomes separately.
+Live experiments use the CLI or Python API above, with model entries from `config/agents.toml` selected through `models`. Select domains through `Tau2EvaluatorConfig.domains`. Inspect the saved summary for all requested outcomes, including failures; agent success on every task is not required. Report scripted reference tests and live agent outcomes separately.
 
 [evaluator.py](../../../benchmark/integrations/tau2/evaluator.py) records `SOURCE_REVISION` for provenance. Test case IDs belong in the tests; experiment selections come from the caller.
 
-The [retail](../../../benchmark/graph/tau2/retail/package/graph.json) and [telecom](../../../benchmark/graph/tau2/telecom/package/graph.json) packages are the authoritative domain packages. Retail has one node, `handle_retail_requests`, whose `control.control_action.on_missing_input` is `fail`. Telecom uses the controls and overlay in its package. Experiments load these packages directly and record their paths as `graph_package`.
+The [retail](../../../benchmark/graph/tau2/retail/package/graph.json) and [telecom](../../../benchmark/graph/tau2/telecom/package/graph.json) packages are the authoritative domain packages. Retail `handle_retail_requests.control.on_missing_input` is `fail`: unresolved required input or an agent-reported `missing_input` ends the run as failed. Telecom uses the controls and overlay in its package. Experiments load these packages directly and record their paths as `graph_package`.
 
 ## Source and adaptations
 

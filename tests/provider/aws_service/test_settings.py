@@ -5,10 +5,7 @@ import pytest
 from provider.aws_service.settings import (
     AWSConfigurationError,
     AWSSettings,
-    DEFAULT_AGENT_CONFIG,
     load_aws_settings,
-    load_bedrock_model_ids,
-    load_sagemaker_endpoint_names,
 )
 
 
@@ -30,77 +27,6 @@ def test_checked_in_configuration_has_requested_defaults() -> None:
         max_attempts=3,
         retry_mode="standard",
     )
-
-
-def test_loads_checked_in_bedrock_model_ids() -> None:
-    assert load_bedrock_model_ids() == {
-        "executor": "global.amazon.nova-2-lite-v1:0",
-        "hook": "global.amazon.nova-2-lite-v1:0",
-    }
-    assert DEFAULT_AGENT_CONFIG.name == "agents.toml"
-
-
-def test_loads_bedrock_model_ids_by_agent(tmp_path: Path) -> None:
-    config_path = tmp_path / "agents.toml"
-    config_path.write_text(
-        """
-[agents.executor]
-model_id = "executor-model"
-
-[agents.validator]
-model_id = "validator-model"
-""".lstrip(),
-        encoding="utf-8",
-    )
-
-    assert load_bedrock_model_ids(config_path) == {
-        "executor": "executor-model",
-        "validator": "validator-model",
-    }
-
-
-def test_reports_invalid_bedrock_model_configuration(tmp_path: Path) -> None:
-    config_path = tmp_path / "agents.toml"
-    config_path.write_text("[models]\n", encoding="utf-8")
-
-    with pytest.raises(AWSConfigurationError, match="Cannot load Bedrock"):
-        load_bedrock_model_ids(config_path)
-
-
-def test_loads_checked_in_sagemaker_endpoint_names() -> None:
-    # config/agents.toml currently configures both agents on Bedrock, so
-    # neither declares a SageMaker endpoint_name.
-    endpoints = load_sagemaker_endpoint_names()
-    assert set(endpoints) == {"executor", "hook"}
-    assert endpoints["executor"] is None
-    assert endpoints["hook"] is None
-
-
-def test_loads_sagemaker_endpoint_names_by_agent(tmp_path: Path) -> None:
-    config_path = tmp_path / "agents.toml"
-    config_path.write_text(
-        """
-[agents.qwen_vision]
-endpoint_name = "qwen-endpoint"
-
-[agents.executor]
-model_id = "executor-model"
-""".lstrip(),
-        encoding="utf-8",
-    )
-
-    assert load_sagemaker_endpoint_names(config_path) == {
-        "qwen_vision": "qwen-endpoint",
-        "executor": None,
-    }
-
-
-def test_reports_invalid_sagemaker_endpoint_configuration(tmp_path: Path) -> None:
-    config_path = tmp_path / "agents.toml"
-    config_path.write_text("[models]\n", encoding="utf-8")
-
-    with pytest.raises(AWSConfigurationError, match="Cannot load SageMaker"):
-        load_sagemaker_endpoint_names(config_path)
 
 
 def test_loads_values_without_prevalidating_them(tmp_path: Path) -> None:

@@ -16,6 +16,7 @@ from openai_codex import ImageInput, TextInput
 from pydantic import BaseModel
 
 import provider.codex_provider.model as model_module
+from provider import ProviderError, ProviderUnavailableError
 from provider.codex_provider import CodexAppServerChatModel, CodexProviderError
 
 
@@ -116,7 +117,10 @@ def test_app_server_returns_chat_message_and_usage() -> None:
         "model_name": "gpt-5.6-sol",
         "reasoning_effort": "low",
         "provider_response_id": "turn_123",
-        "metrics": {"latencyMs": 250},
+        "model_usage": {
+            "input_tokens": 10, "output_tokens": 4, "total_tokens": 14,
+            "cache_read_tokens": 3, "cache_write_tokens": 0, "model_latency_ms": 250,
+        },
     }
     client = FakeCodex.instances[0]
     assert client.thread_arguments["ephemeral"] is True
@@ -125,7 +129,7 @@ def test_app_server_returns_chat_message_and_usage() -> None:
     assert "Review the supplied evidence." in client.prompt
 
 
-def test_app_server_exposes_stable_harness_profile_key() -> None:
+def test_app_server_exposes_stable_langchain_provider_identity() -> None:
     model = CodexAppServerChatModel()
 
     assert model._get_ls_params() == {
@@ -156,11 +160,18 @@ def test_rejected_response_preserves_usage_without_retry(response, expected, wit
                 model.invoke("Test response accounting.")
         assert run.call_count == 1
         error = caught.value
+        assert isinstance(error, ProviderError)
         assert error.provider_response_id == "turn_123"
         assert error.usage == ({
             "input_tokens": 10, "output_tokens": 4, "total_tokens": 14,
-            "input_token_details": {"cache_read": 3},
-        } if with_usage else None)
+            "cache_read_tokens": 3, "cache_write_tokens": 0, "model_latency_ms": 250,
+        } if with_usage else {"model_latency_ms": 250})
+        assert error.response_id == "turn_123"
+        assert error.provider == "codex"
+        if with_usage:
+            detached = error.usage
+            detached["total_tokens"] = 0
+            assert error.usage["total_tokens"] == 14
         assert "sensitive-input" not in str(error)
     finally:
         model.close()
@@ -273,7 +284,7 @@ def test_unauthenticated_app_server_reports_login_command() -> None:
     FakeCodex.authenticated = False
     model = CodexAppServerChatModel()
 
-    with pytest.raises(CodexProviderError, match="codex login"):
+    with pytest.raises(ProviderUnavailableError, match="codex login"):
         model.invoke("Hello")
 
     assert FakeCodex.instances[0].closed is True
@@ -307,7 +318,7 @@ def test_request_deadline_closes_transport_and_next_call_uses_fresh_client(monke
     monkeypatch.setattr(FakeThread, "run", stalled_run)
     model = CodexAppServerChatModel()
     try:
-        with pytest.raises(TimeoutError, match="Codex request exceeded"):
+        with pytest.raises(CodexProviderError, match="Codex request exceeded"):
             model.invoke("Test.")
         assert FakeCodex.instances[0].closed
         assert model._client is None
@@ -315,5 +326,57 @@ def test_request_deadline_closes_transport_and_next_call_uses_fresh_client(monke
         monkeypatch.setattr(model_module, "REQUEST_TIMEOUT_SECONDS", 240)
         assert model.invoke("Retry.").text == "Ready."
         assert len(FakeCodex.instances) == 2
+    finally:
+        model.close()
+
+
+@pytest.mark.parametrize("operation", ["invoke", "ainvoke", "stream", "astream"])
+def test_sdk_request_failure_is_normalized_without_exposing_raw_text(monkeypatch, operation):
+    import asyncio
+    from openai_codex import TransportClosedError
+    from provider import ProviderInvocationError
+
+    failure = TransportClosedError("private-prompt fixture-secret")
+
+    def fail(self, prompt, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(FakeThread, "run", fail)
+    model = CodexAppServerChatModel(model="gpt-5.6-sol")
+    try:
+        with pytest.raises(ProviderInvocationError) as caught:
+            if operation == "invoke":
+                model.invoke("Work.")
+            elif operation == "stream":
+                list(model.stream("Work."))
+            else:
+                async def request():
+                    if operation == "ainvoke":
+                        await model.ainvoke("Work.")
+                    else:
+                        return [chunk async for chunk in model.astream("Work.")]
+                asyncio.run(request())
+        assert caught.value.__cause__ is failure
+        assert caught.value.provider == "codex"
+        assert caught.value.model_id == "gpt-5.6-sol"
+        assert caught.value.retryable is True
+        assert "private-prompt" not in str(caught.value)
+        assert "fixture-secret" not in str(caught.value)
+    finally:
+        model.close()
+
+
+def test_unexpected_sdk_boundary_bug_is_not_classified_as_provider_failure(monkeypatch):
+    failure = ValueError("Programming error")
+
+    def fail(self, prompt, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(FakeThread, "run", fail)
+    model = CodexAppServerChatModel()
+    try:
+        with pytest.raises(ValueError) as caught:
+            model.invoke("Work.")
+        assert caught.value is failure
     finally:
         model.close()

@@ -39,7 +39,7 @@ Hook source files are copied into the execution workspace audit snapshot during 
 
 1. Create a Python file inside the policy package, normally under `hooks/`.
 2. Subclass `GraphHook` or `NodeHook` depending on where the hook attaches.
-3. Implement `attempt()` and return `HookResult`.
+3. Implement `attempt()` and return `HookResult`, or `HookResultWithDecision` for a `pre_node` hook that feeds a `no_llm` decide node (see [Decision hooks](#decision-hooks)). A `no_llm` `pre_node` hook supplies its payload through `structured_result` (see [Structured hooks](#structured-hooks)).
 4. Reference the class from `overlay.json` using `<relative-python-file>:<class-name>`.
 5. Validate the policy package before running it.
 
@@ -51,8 +51,9 @@ The supported hook-authoring surface is intentionally small:
 
 | API | Available on | Purpose |
 | --- | --- | --- |
-| `attempt()` | both | Required method containing the hook behavior. It must return `HookResult`. |
-| `invoke_agent(instruction, resource_paths=(), include_request=False, tools=(), skills=())` | both | Optional helper that invokes one bounded Deep Agent and returns `HookResult`. It may be called once per attempt. |
+| `attempt()` | both | Required method containing the hook behavior. It must return `HookResult`, or `HookResultWithDecision` for a decision hook. |
+| `invoke_agent(instruction, resource_paths=(), include_request=False, tools=(), skills=(), model_profile="hook", agent_type=ExecutorType.deepagent)` | both | Optional helper that invokes one bounded agent and returns `HookResult`. It may be called once per attempt. `model_profile` names the provider profile whose model runs the agent; the hook author chooses it. `agent_type` selects the agent runtime; only `deepagent` is implemented, `reactagent` is a placeholder that raises `HookError`, and `no_llm` is rejected. |
+| `invoke_base_model(messages, output_schema, *, model_profile="hook", max_attempts=1, validate=None)` | both | Calls the profile's model directly, without an agent. The model is forced to call one tool named after the Pydantic `output_schema` (its JSON schema is the tool parameters), and the arguments are validated into an instance. A missing tool call, a validation failure, or an exception from `validate(instance, is_last_attempt)` retries with 1s/2s/4s backoff, up to `max_attempts` calls; `validate` returns the final result (default: the instance). Shares the once-per-attempt limit with `invoke_agent()`; every model call is recorded as the hook attempt's attribution and usage. |
 | `self.workspace` | both | Live `ExecutionWorkspace`. Use `list_resources()` and `read_resource()` for graph resources, or `list_request_documents()` and `read_request_document()` for request documents. |
 | `self.phase` | both | `pre_run`, `post_run`, `pre_node`, or `post_node`. |
 | `self.hook_attempt` | both | One-based attempt number for this hook slot. |
@@ -133,6 +134,48 @@ The hook returns a summary and may return a memory delta. `HookExecutor` validat
 
 `memory=None` leaves memory unchanged. A delta sets predefined values, adds or updates working variables, and appends prose; it cannot replace the document, rename or remove a predefined variable, or discard prose another writer recorded. A full replacement used to be accepted and silently deleted every variable it did not render.
 
+## Decision hooks
+
+A `no_llm` decide node has no agent to choose its outcome, so its `pre_node` hook selects the branch. That hook returns `HookResultWithDecision` and sets `decision` to one key of the node's `branches`. The `no_llm` builder reads the latest completed `pre_node` result; a null `decision` leaves the node without a branch and fails its attempt.
+
+```python
+from executor.hook import HookResultWithDecision, NodeHook
+
+
+class RouteByMemory(NodeHook):
+    def attempt(self) -> HookResultWithDecision:
+        memory = self.workspace.memory_path.read_text(encoding="utf-8")
+        branch = "escalate" if "Amount: over" in memory else "approve"
+        return HookResultWithDecision(
+            summary=f"Routed {self.node_id} to {branch}.",
+            decision=branch,
+        )
+```
+
+Only `no_llm` decide nodes accept a `decision`. A hook on any other node, including a `deepagent` or `reactagent` decide node, validates against plain `HookResult`, so a `decision` fails the hook attempt with `HookError`.
+
+## Structured hooks
+
+A `no_llm` node with an `output_schema` has no agent to produce its payload, so its `pre_node` hook supplies it. `HookResult.structured_result` is always null. The hook builds its result class from the node's `output_schema` with `build_hook_result_model()` and returns an instance of it. A decide node's hook also passes its branch names and sets `decision`. The `no_llm` builder copies the payload into the node result and fails the attempt when the hook result has none.
+
+```python
+from executor.hook import NodeHook
+from executor.hook.hook import build_hook_result_model
+from executor.utils import format_hook_id
+
+
+class CountRecords(NodeHook):
+    def attempt(self):
+        model = build_hook_result_model(
+            format_hook_id(self.phase, self.node_id),
+            None,
+            self.workspace.graph.output_schema(self.node_id),
+        )
+        return model(summary="Counted.", structured_result={"count": 2})
+```
+
+A hook that sets `structured_result` on a node without an `output_schema` fails the hook attempt with `HookError`.
+
 ## Deterministic examples
 
 A graph hook:
@@ -192,7 +235,7 @@ Resource paths are exact paths relative to workspace `resources/`. Each path sho
 
 `tools` contains already-created LangChain tools, callables, or supported tool dictionaries. The hook passes them directly to Deep Agent. Tools are trusted hook code and are not resolved or sandboxed by `ExecutionWorkspace`.
 
-The base `Hook` constructs this agent itself. It uses `HookResult` as the structured response and gives the model read-only access to permitted workspace and selected skill paths. Its system prompt opens with the labelled facts returned by `prompt_context()`, which `NodeHook` extends with the target node and node attempt. Any memory replacement is returned to `HookExecutor` rather than written by the agent. Its model is selected by `[agents.hook].model_id` in `config/agents.toml`; when that field is absent or blank, it uses the executor model.
+The base `Hook` constructs this agent itself. It uses `HookResult` as the structured response and gives the model read-only access to permitted workspace and selected skill paths. Its system prompt opens with the labelled facts returned by `prompt_context()`, which `NodeHook` extends with the target node and node attempt. Any memory replacement is returned to `HookExecutor` rather than written by the agent. With a borrowed provider session, it resolves the hook's model profile once, lazily, inside `invoke_agent()`: the `model_profile` the hook author passes (default `hook`); hooks that never call it build no model.
 
 Agent-backed node hooks multiply model cost by the number of nodes they attach to. Prefer deterministic Python for node hooks unless semantic interpretation is genuinely required.
 

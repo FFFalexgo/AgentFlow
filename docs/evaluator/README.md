@@ -11,21 +11,21 @@ The evaluator runs a system under test against benchmark-owned cases, keeps exec
 
 ## Using an agent
 
-The caller supplies `benchmark`, a configured chat `model`, and, for AgentFlow, a policy graph package. AgentFlow defaults to the `"aws"` harness profile. For other providers pass a matching harness key, or explicitly pass `None` to infer the provider from each model.
+The caller supplies `benchmark`, an open provider session, and, for AgentFlow, a policy graph package. Harness profile keys are derived from each resolved model.
 
 ```python
 from evaluator import AgentFlow, BaselineDeepAgent
 
-async with AgentFlow(policy_graph_package, model=model) as agent:
+async with AgentFlow(policy_graph_package, provider_session=session) as agent:
     graph_run = await benchmark.evaluate(agent)
 
-baseline = BaselineDeepAgent(model=baseline_model, system_prompt=policy_text, max_steps=200)
+baseline = BaselineDeepAgent(provider_session=session, system_prompt=policy_text, max_steps=200)
 baseline_run = await benchmark.evaluate(baseline)
 ```
 
 Each integration supplies a stable `task_id` and implements `prepare_case(case)` without execution plumbing. Optional `native_ids(case)` returns additional JSON identifiers that the loop captures before preparation and preserves on every outcome. Prepared cases expose `text`, `documents`, and `tools`; the loop owns the case before calling optional `open()`, then constructs `AgentRequest`. Optional `finalize_result(case, prepared, result)` attaches benchmark diagnostics once before cleanup. Both lifecycle hooks default to no-ops. Evaluation itself creates no files. Configure AgentFlow's `workspace_store_root` to place its artifacts inside a saved run; see [run persistence](#saving-results).
 
-`AgentFlow.aclose()` closes its supplied models, so use separate model instances or finish all consumers before closing a shared model. The baseline leaves model cleanup to its caller.
+AgentFlow, baseline, and routing borrow their provider session. `AgentFlow.aclose()` and async context exit do not close it. The session closes its own models/clients after all execution and scoring consumers finish.
 
 `prepare_case()` returns an unopened case; the shared loop calls `open()` once. Direct users of `prepare_case()` own opening and cleanup themselves.
 
@@ -37,8 +37,6 @@ The shared loop supplies this read-only source on `AgentRequest`. `request.messa
 
 `BaselineDeepAgent` always starts with the complete initial dialogue and retains subsequent messages and tool results in one continuous DeepAgent loop. It has no conversation-mode option. The callback is execution-only and excluded from request serialization; selected messages remain in the agent's ordinary history.
 
-Cases may also supply `customer_turn(text_or_none) -> ConversationTurn` for automatic baseline text delivery. None reads the current public termination status without a model request; text sends one assistant message through the case's existing customer interaction. The baseline then appends the reply and continues the same invocation, or ends on completed/max_turns. In this mode it uses the public dialogue instead of wrapper task text, keeps document attachments, uses tool choice auto, and restricts model-visible tools to the supplied domain tools excluding ask_customer. The case still owns transcript recording and budgets; AgentFlow does not call this callback. See the [tau2 baseline](../benchmarks/tau2/README.md) for its native termination rules.
-
 AgentFlow supplies brief task text followed by current public dialogue before the coordinator's node-start instruction. An evaluator-owned `NodeExecutor` subclass overrides only `run_attempt(messages=...)` and delegates execution to the original implementation. `ExecutionCoordinator` and `HookExecutor` use their existing constructors; no executor callback, source change, new tool, or document is required. Set `AgentFlow(..., conversation_mode="full")` (default) for all public dialogue, or `"latest"` for the most recent user message. Selection is refreshed on every node attempt, including retries. Model/tool exchanges inside an attempt remain intact; later nodes receive public dialogue again and use workspace memory/history for earlier domain-tool evidence.
 
 `AgentRequest.text` is copied into `RunRequest.text` for the workspace record; that storage path does not itself feed the model. If both text and attachments are empty, the bridge records the initial public dialogue as executor request text to satisfy its existing input validation. Model messages still come from the original request, so that record is not injected twice. Both completely empty input and invalid dialogue fail through the existing failure handling.
@@ -49,15 +47,17 @@ The shared `EvaluatorConfig.conversation_mode` setting selects AgentFlow context
 
 A prepared case can own a `ToolSession` to execute and record tools for one or more roles. Supply already-bound `EvaluatorTool` values; the session checks role availability, validates arguments, serializes execution under one lock, and retains a single transcript. Use `wrap_tool(role, name)` for an agent callable with generated IDs, or `process_turn(message)` when the caller already supplies tool-call IDs. A benchmark that records through its native runtime can continue doing so.
 
-`ModelConversation` maintains a supplied model's messages and bounded tool-response loop. It delegates execution and recording to the same session. Callers supply the full prompt and map model/input roles to transcript roles. For example, with caller-owned `agent_tools`, `customer_tools`, `customer_model`, and `customer_prompt`:
+`ModelConversation` maintains a session-resolved model's messages and bounded tool-response loop. It delegates execution and recording to the same session. Callers supply the full prompt and map model/input roles to transcript roles. For example, with caller-owned `agent_tools`, `customer_tools`, an open `provider_session`, and `customer_prompt`:
 
 ```python
 from evaluator import ModelConversation, ToolSession
+from provider import ModelSelection
 
 session = ToolSession({"agent": agent_tools, "customer": customer_tools})
 exposed = [session.wrap_tool("agent", tool.name) for tool in agent_tools]
 conversation = ModelConversation(
-    customer_model, customer_prompt, process_turn=session.process_turn,
+    customer_prompt, process_turn=session.process_turn,
+    provider_session=provider_session, model_selection=ModelSelection("others"), scope="customer",
     tools=customer_tools, speaker="customer", partner="agent", max_tool_turns=20,
 )
 reply = conversation.respond_to("Please describe the issue.")
@@ -68,24 +68,36 @@ Tool functions raise LangChain `ToolException` for expected business failures; t
 
 Override `ModelConversation.is_stop(text)` to recognize native stop rules. Stop text suppresses accompanying tool calls; the benchmark decides whether to prohibit future interaction. Tool-turn exhaustion returns `None` and sets `limit_reached`, without recording synthetic speech. The session and conversation do not own model clients, domain databases, reward logic, or persistence. Existing `Benchmark`, `PreparedCase`, and shared-loop contracts remain unchanged. See the [module reference](module-reference.md#interactionpy) for the optional records and methods.
 
+`provider_session`, a `model_selection`, and a unique conversation `scope` are required. The conversation resolves the model and binds tools once, and exposes `agent_record` and aggregate `current_usage`. Keep the provider session open through the conversation and final scoring.
+
 ## Model setup and graph loading
 
-`ModelProvider` handles Codex, AWS Bedrock, AWS SageMaker, and OpenRouter model setup and client cleanup. Select `"codex"`, `"aws"`, `"sagemaker"`, or `"openrouter"`, or omit the argument to use `provider` in `config/agents.toml`. Models default to `agents.executor.models.<provider>`, and `sagemaker` falls back to `agents.executor.endpoint_name`; Bedrock and SageMaker roles apply `agents.executor.params` as inference settings such as `max_tokens`; Codex/OpenRouter reasoning uses `agents.executor.reasoning.<provider>`. AWS connection settings and authentication come from the `aws` package. OpenRouter uses `OPENROUTER_API_KEY` or `OPEN_ROUTER_APIKEY` from the environment or ignored repository `.env` file.
+`provider.ModelProvider` handles model setup and client cleanup. The `Evaluator`
+owns role mapping: `agent` selects from `agents.executor.models`, `hook` from
+`agents.hook.models`, and every other declared role from `agents.others.models`.
+A role uses its profile's default unless `EvaluatorConfig.models` supplies an
+override. Provider and inference parameters come only from `config/agents.toml`.
+The evaluator's old `ModelProvider` export and `providers.py` module are removed.
+Direct Python callers use the centralized provider:
 
 ```python
 from pathlib import Path
-from evaluator import AgentFlow, ModelProvider, PolicyGraph
+from evaluator import AgentFlow, PolicyGraph
+from provider import ModelProvider, ModelSelection
 
-provider = ModelProvider("codex")  # Also accepts "aws", "sagemaker", or "openrouter".
+provider = ModelProvider(model_params_defaults={"executor": "global.anthropic.claude-sonnet-5"})
 graph = PolicyGraph.load(Path("path/to/policy/package"))
-with provider.open() as models:
-    agent = AgentFlow(graph, model=models["agent"], profile_key=provider.profile_key)
-    # Construct and run your benchmark here using the simulator and judge models.
+with provider.open() as session:
+    agent = AgentFlow(graph, provider_session=session)
+    # Pass `session` and `ModelSelection` values to your benchmark; it resolves its own models.
 ```
 
-The default roles are `agent`, `simulator`, and `judge`; callers may supply other role names through `roles`. Override selected models with `model_ids={"judge": "your-judge-model"}`. The service reads settings at construction and creates private clients on each `open()` call, so worker threads can share the configuration while owning separate models. `provider.provenance` exposes resolved model, reasoning, profile, and region settings without credentials.
+`Evaluator` defaults to the `agent` role; subclasses declare additional
+`model_roles`. `validate()` checks selections without creating clients and saves
+role provenance in its settings. `run()` first builds every selected role model once, so a model that cannot be built stops the run before any job starts. Each task attempt then opens its own provider session and passes it, with `model_selections`, to the benchmark factory, which resolves the models it needs in separate scopes. Sessions remain open through benchmark scoring.
 
-Finish all model consumers inside the scope. The scope owns client cleanup, so use AgentFlow as an ordinary object there and leave closing to `ModelProvider.open()`. A caller that supplies models independently can continue using AgentFlow's async context manager.
+Finish all model consumers inside the session. Session exit owns cleanup;
+AgentFlow borrows supplied models and sessions and does not close them.
 
 `PolicyGraph` is the executor graph class reexported by the evaluator. `PolicyGraph.load(path)` loads and validates a package from its source path. AgentFlow accepts either that object or a package path directly.
 
@@ -120,7 +132,7 @@ For AgentFlow, reserve a directory before evaluation to keep its execution artif
 from evaluator import AgentFlow, create_eval_run_dir, save_run_results
 
 output = create_eval_run_dir(policy_id)
-async with AgentFlow(policy_graph_package, model=model, workspace_store_root=output / "cases") as agent:
+async with AgentFlow(policy_graph_package, provider_session=session, workspace_store_root=output / "cases") as agent:
     run = await benchmark.evaluate(agent)
     provenance = {
         "benchmark": benchmark_name,

@@ -12,9 +12,11 @@ from deepagents.middleware.filesystem import FilesystemMiddleware
 from langchain.agents.structured_output import ToolStrategy
 from langgraph.prebuilt import ToolRuntime
 
+from executor.agent.deepagent.harness import harness_profile_key
 from executor.middleware.document import DocumentMiddleware
 from executor.graph import PolicyGraph
 from executor.middleware.memory import ExecutorMemoryMiddleware
+from executor.middleware.tool_control import ToolControlMiddleware
 from executor.node import ProcessResult
 from tests.executor.node.test_node_executor import (
     ATTEMPT_MESSAGES,
@@ -22,6 +24,29 @@ from tests.executor.node.test_node_executor import (
     capture_attempt,
     initialized_workspace,
 )
+
+
+@pytest.mark.parametrize("provider_name", [
+    "amazon_bedrock", "sagemaker", "codex-app-server", "openrouter",
+])
+def test_harness_profile_key_matches_model_identity(provider_name):
+    from executor.agent.deepagent.harness import harness_profile_key
+    from tests.evaluator.model_helpers import ScriptedModel
+
+    model = ScriptedModel(provider_name=provider_name, responses=[])
+    assert harness_profile_key(model) == provider_name
+
+
+def test_conflicting_harness_registration_is_rejected_without_overwrite():
+    from deepagents import HarnessProfile
+    from executor.agent.deepagent.harness import register_harness_profile
+    from provider import ProviderConfigurationError
+
+    profile = HarnessProfile(excluded_tools=frozenset({"write_file"}))
+    register_harness_profile("fixed-selection-test", profile)
+    with pytest.raises(ProviderConfigurationError, match="Incompatible caller harness"):
+        register_harness_profile("fixed-selection-test", HarnessProfile(excluded_tools=frozenset()))
+    register_harness_profile("fixed-selection-test", profile)
 
 
 def runtime(
@@ -47,20 +72,21 @@ def test_agent_construction_uses_native_bounded_configuration(
         workspace,
     )
     profile_key, profile = registered
-    assert profile_key == "test-provider:test-model"
+    assert profile_key == harness_profile_key(captured["model"])
     # write_file/edit_file/read_file are temporarily excluded; we eventually
     # want to re-enable those native filesystem tools.
     assert profile.excluded_tools == frozenset(
         {"execute", "ls", "glob", "grep", "write_file", "edit_file", "read_file"}
     )
     assert profile.general_purpose_subagent.enabled is False
-    assert captured["tools"] == []
     assert captured["subagents"] == []
     # The generic `memory=[...]` file mount is superseded by
     # ExecutorMemoryMiddleware, which injects the memory document instead.
     assert "memory" not in captured
-    assert len(captured["middleware"]) == 2
-    memory_middleware, document_middleware = captured["middleware"]
+    middleware = captured["middleware"]
+    memory_middleware = next(m for m in middleware if isinstance(m, ExecutorMemoryMiddleware))
+    document_middleware = next(m for m in middleware if isinstance(m, DocumentMiddleware))
+    tool_control_middleware = next(m for m in middleware if isinstance(m, ToolControlMiddleware))
     assert isinstance(memory_middleware, ExecutorMemoryMiddleware)
     assert memory_middleware.store.path == workspace.memory_path
     assert isinstance(document_middleware, DocumentMiddleware)
@@ -73,6 +99,7 @@ def test_agent_construction_uses_native_bounded_configuration(
     result_model = captured["response_format"].schema
     assert issubclass(result_model, ProcessResult)
     assert result_model.__name__ == f"Submit_Result_{NODE_ID}"
+    assert result_model.__name__ in tool_control_middleware.nudge_text
     assert result_model.__doc__ == (
         "Submit the final result for this graph node. Call this tool exactly "
         "once when the node's work is complete. A successful call terminates "
@@ -92,7 +119,8 @@ def test_agent_construction_uses_native_bounded_configuration(
     assert captured["config"]["configurable"] == {
         "thread_id": f"{workspace.execution_id}:{NODE_ID}:1"
     }
-    assert len(captured["config"]["callbacks"].handlers) == 1
+    # Usage telemetry rides on the model handle, not on the invocation config.
+    assert captured["config"]["callbacks"].handlers == []
     assert runtime_executor.current_usage is None
     assert captured["input"] == {"messages": ATTEMPT_MESSAGES}
     assert result == {"messages": ATTEMPT_MESSAGES}

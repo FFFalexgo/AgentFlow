@@ -8,6 +8,7 @@ from executor.types import ExecutorType, MemoryFormat
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_AGENT_CONFIG = PROJECT_ROOT / "config" / "agents.toml"
+DEFAULT_MCP_CONFIG = PROJECT_ROOT / "config" / "mcp.toml"
 DEFAULT_WORKSPACE_STORE_ROOT = PROJECT_ROOT / "runtime"
 DEFAULT_SKILLS_PATH = "/skills"
 NODE_RECURSION_LIMIT = 50
@@ -23,12 +24,32 @@ EXCLUDED_HARNESS_TOOLS = frozenset({
     "read_file",
 })
 
-DEFAULT_EXECUTOR_TYPE: ExecutorType = "deepagent"
+DEFAULT_EXECUTOR_TYPE: ExecutorType = ExecutorType.deepagent
 DEFAULT_MEMORY_FORMAT: MemoryFormat = "json"
 
 
 class ExecutorConfigurationError(ValueError):
     """Raised when executor configuration cannot be loaded."""
+
+
+def load_mcp_servers(config_path: Path = DEFAULT_MCP_CONFIG) -> dict[str, str]:
+    """Return configured MCP server URLs keyed by the server name overlays use."""
+
+    try:
+        document = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise ExecutorConfigurationError(
+            f"Cannot read MCP server config {config_path}: {error}"
+        ) from error
+    servers: dict[str, str] = {}
+    for name, entry in document.get("servers", {}).items():
+        url = entry.get("url") if isinstance(entry, dict) else None
+        if not isinstance(url, str) or not url.strip():
+            raise ExecutorConfigurationError(
+                f"MCP server {name!r} needs a non-empty url in {config_path}"
+            )
+        servers[name] = url.strip()
+    return servers
 
 
 @dataclass(frozen=True)

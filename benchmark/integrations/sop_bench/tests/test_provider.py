@@ -189,6 +189,27 @@ def test_package_terminal_result_scores_with_narrative_summary(prepared_sop_case
     assert prepared_sop_case.evaluate(report).score == 1
 
 
+def test_native_decision_reads_final_node_structured_result(tmp_path):
+    benchmark = SOPBench(task_ids=("0",))
+    prepared = benchmark.prepare_case(next(iter(benchmark.cases())))
+    entries = [{"node_id": "emit_final_decision_xml", "status": "completed", "result": {
+        "summary": "Formatted the decision.",
+        "structured_result": {"final_decision_xml": "<final_decision>Account Closure</final_decision>"},
+    }}]
+    history = tmp_path / "node-history.json"
+    history.write_text(json.dumps({"entries": entries}), encoding="utf-8")
+    prepared.open()
+    try:
+        report = AgentReport(execution_id="graph", status="completed", artifacts={"history": str(history)})
+        assert prepared.evaluate(report).score == 1
+        entries[0]["result"] = {"summary": "<final_decision>Account Closure</final_decision>", "structured_result": {}}
+        history.write_text(json.dumps({"entries": entries}), encoding="utf-8")
+        with pytest.raises(ValueError, match="structured_result.final_decision_xml"):
+            prepared.evaluate(report)
+    finally:
+        prepared.close()
+
+
 def test_agent_failure_preserves_native_evidence_and_closes_case(monkeypatch):
     closed = []
     original = SOPPreparedCase.close

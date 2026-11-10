@@ -20,11 +20,16 @@ class PersistReferralResults(NodeHook):
         if result is None:
             raise HookError("Referral result persistence requires a node result.")
         schema = self.workspace.graph.output_schema(self.node_id)
-        values = dict(result["structured_result"])
-        # Validated required nullable fields disappear in exclude_none dumps.
-        for name in schema["required"]:
-            if "null" in schema["properties"][name].get("type", []):
-                values.setdefault(name, None)
+        required_nullable = {
+            name
+            for name in schema["required"]
+            if "null" in schema["properties"][name].get("type", [])
+        }
+        values = {
+            name: value
+            for name, value in result["structured_result"].items()
+            if value is not None or name in required_nullable
+        }
         Draft202012Validator(schema).validate(values)
         evidence = result["evidence_refs"]
         note = (

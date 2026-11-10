@@ -16,8 +16,10 @@ from evaluator.agentflow import AgentFlow
 from evaluator.contracts import AgentRequest, Benchmark, BenchmarkResult, ConversationMessage, PreparedCase, RequestDocumentSpec
 from evaluator.results import create_eval_run_dir, save_run_results
 from evaluator.tools import EvaluatorTool
+from provider import ModelProvider
 from tests.evaluator.model_helpers import ScriptedModel
 from tests.executor.runtime_helpers import control, create_workspace, node
+from tests.session_helpers import model_session
 
 
 @pytest.fixture
@@ -59,12 +61,16 @@ def scripted_model() -> ScriptedModel:
     ])
 
 
-@pytest.mark.parametrize("profile_key", ["amazon_bedrock", "codex"])
-def test_other_providers_retry_normally_without_openrouter(tmp_path, monkeypatch, profile_key):
+@pytest.mark.parametrize("provider_name", ["amazon_bedrock", "codex"])
+def test_other_providers_retry_normally_without_openrouter(
+    tmp_path, monkeypatch, provider_name,
+):
     original_import = builtins.__import__
 
     def guarded_import(name, *args, **kwargs):
-        if name.startswith(("provider.openrouter_provider", "langchain_openrouter", "openrouter")):
+        if name.startswith(
+            ("provider.openrouter_provider", "langchain_openrouter", "openrouter")
+        ):
             raise AssertionError(f"Unrelated provider imported {name}")
         return original_import(name, *args, **kwargs)
 
@@ -79,19 +85,36 @@ def test_other_providers_retry_normally_without_openrouter(tmp_path, monkeypatch
             return super()._generate(messages, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", guarded_import)
-    _, package = create_workspace(tmp_path, entries=["check"], nodes={
-        "check": node("process", node_control=control(error="retry", max_attempts=2)),
-    })
-    model = RetryingModel(provider_name=profile_key, responses=[AIMessage(
-        content="", tool_calls=[{
-            "name": "Submit_Result_check", "args": {"summary": "Done."}, "id": "result",
-        }],
-    )])
-    agent = AgentFlow(package, model=model, profile_key=profile_key,
-                      workspace_store_root=tmp_path / "runs")
-    report = asyncio.run(agent.run(
-        AgentRequest(task_id="task", execution_id="case", text="Check."), [],
-    ))
+    _, package = create_workspace(
+        tmp_path,
+        entries=["check"],
+        nodes={"check": node(
+            "process",
+            node_control=control(error="retry", max_attempts=2),
+        )},
+    )
+    model = RetryingModel(
+        provider_name=provider_name,
+        responses=[AIMessage(
+            content="",
+            tool_calls=[{
+                "name": "Submit_Result_check",
+                "args": {"summary": "Done."},
+                "id": "result",
+            }],
+        )],
+    )
+    with model_session(monkeypatch, model) as session:
+        agent = AgentFlow(
+            package,
+            provider_session=session,
+            workspace_store_root=tmp_path / "runs",
+        )
+        report = asyncio.run(agent.run(
+            AgentRequest(task_id="task", execution_id="case", text="Check."),
+            [],
+        ))
+
     assert report.status == "completed"
     assert "retryable" not in report.diagnostics
     entries = json.loads(Path(report.artifacts["history"]).read_text())["entries"]
@@ -100,16 +123,16 @@ def test_other_providers_retry_normally_without_openrouter(tmp_path, monkeypatch
     assert entries[0]["errors"][0]["retryable"] is True
 
 
-@pytest.mark.parametrize("profile_options,provider_name,preloaded", [
-    ({}, "aws", False),
-    ({"profile_key": "amazon_bedrock"}, "amazon_bedrock", False),
-    ({"profile_key": "codex"}, "codex", False),
-    ({"profile_key": None}, "codex", True),
-    ({"profile_key": "openrouter"}, "openrouter", True),
+@pytest.mark.parametrize("provider_name,preloaded", [
+    ("aws", False),
+    ("amazon_bedrock", False),
+    ("codex", False),
+    ("codex", True),
+    ("openrouter", True),
 ])
 def test_run_uses_real_tools_isolated_workspaces_and_artifacts(
     policy_package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-    profile_options: dict, provider_name: str, preloaded: bool,
+    provider_name: str, preloaded: bool,
 ) -> None:
     class FrozenClock:
         @classmethod
@@ -146,13 +169,13 @@ def test_run_uses_real_tools_isolated_workspaces_and_artifacts(
     graph = PolicyGraph.load(policy_package) if preloaded else policy_package
 
     async def execute():
-        async with AgentFlow(
-            graph, model=model, workspace_store_root=tmp_path / "runs",
-            **profile_options,
-        ) as agent:
-            reports = [await agent.run(AgentRequest(task_id="task", execution_id=case.case_id, text=case.text), case.tools) for case in cases]
-            assert model._closed == 0
-            return reports
+        with model_session(monkeypatch, model) as session:
+            async with AgentFlow(
+                graph, provider_session=session, workspace_store_root=tmp_path / "runs",
+            ) as agent:
+                reports = [await agent.run(AgentRequest(task_id="task", execution_id=case.case_id, text=case.text), case.tools) for case in cases]
+                assert model._closed == 0
+                return reports
 
     reports = asyncio.run(execute())
     assert [report.status for report in reports] == ["completed", "completed"]
@@ -164,7 +187,7 @@ def test_run_uses_real_tools_isolated_workspaces_and_artifacts(
     assert [case_id for case_id, _ in calls] == expected_ids
     assert "ask_customer" in model._tool_names
     assert not {"execute", "task", "ls", "glob", "grep"} & model._tool_names
-    assert model._closed == 1
+    assert model._closed == 0
     for report, root in zip(reports, roots):
         assert root.parent.parent == tmp_path / "runs" / "task" / report.execution_id
         assert "Customer contacted." in report.read_output()
@@ -188,7 +211,7 @@ def test_run_uses_real_tools_isolated_workspaces_and_artifacts(
 
 @pytest.mark.parametrize("mode", ["full", "latest"])
 @pytest.mark.parametrize("text", ["Help the customer using the supplied tools.", ""])
-def test_live_dialogue_reaches_nodes_and_retries_without_pruning_tool_exchanges(tmp_path, mode, text):
+def test_live_dialogue_reaches_nodes_and_retries_without_pruning_tool_exchanges(tmp_path, monkeypatch, mode, text):
     _, package = create_workspace(tmp_path, nodes={
         "collect": node("process", next_nodes=["finish"]),
         "finish": node("process", node_control=control(error="retry")),
@@ -247,8 +270,9 @@ def test_live_dialogue_reaches_nodes_and_retries_without_pruning_tool_exchanges(
         AIMessage(content="", tool_calls=[{"name": "Submit_Result_collect", "args": {"summary": "Collected."}, "id": "collect"}]),
         AIMessage(content="", tool_calls=[{"name": "Submit_Result_finish", "args": {"summary": "Finished."}, "id": "finish"}]),
     ])
-    agent = AgentFlow(package, model=model, workspace_store_root=tmp_path / "runs", conversation_mode=mode)
-    run = asyncio.run(ConversationBenchmark().evaluate(agent))
+    with model_session(monkeypatch, model) as session:
+        agent = AgentFlow(package, provider_session=session, workspace_store_root=tmp_path / "runs", conversation_mode=mode)
+        run = asyncio.run(ConversationBenchmark().evaluate(agent))
     report = run.agent_reports[0]
     assert report.status == "completed" and run.benchmark_results[0].score == 1 and case.closed
     assert report.diagnostics["conversation_mode"] == mode
@@ -266,11 +290,11 @@ def test_live_dialogue_reaches_nodes_and_retries_without_pruning_tool_exchanges(
 
 
 @pytest.mark.parametrize("task_id", ["simple-case", "../escape", "a\\b", "NUL", "name.", "a%3Ab"])
-def test_case_directory_is_reversible_and_repeated_runs_are_isolated(policy_package, tmp_path, task_id):
+def test_case_directory_is_reversible_and_repeated_runs_are_isolated(policy_package, tmp_path, monkeypatch, task_id):
     store = tmp_path / "runs"
 
-    async def execute():
-        async with AgentFlow(policy_package, model=scripted_model(), workspace_store_root=store) as agent:
+    async def execute(session):
+        async with AgentFlow(policy_package, provider_session=session, workspace_store_root=store) as agent:
             request = AgentRequest(task_id=task_id, execution_id="exec_fixture_0001", text="Run.")
             report = await agent.run(request, [])
             root = Path(report.artifacts["workspace"])
@@ -286,16 +310,12 @@ def test_case_directory_is_reversible_and_repeated_runs_are_isolated(policy_pack
             assert unquote(root.parents[2].name) == task_id
             assert report.execution_id == request.execution_id
 
-    asyncio.run(execute())
+    with model_session(monkeypatch, scripted_model()) as session:
+        asyncio.run(execute(session))
 
 
-def test_real_agentflow_evaluation_persists_in_one_run_directory(
-    policy_package, tmp_path_factory
-):
-    # Leave room for SQLite's journal paths on Windows.
-    output = create_eval_run_dir(
-        "policy", results_root=tmp_path_factory.mktemp("eval"), eval_run_id="fixed"
-    )
+def test_real_agentflow_evaluation_persists_in_one_run_directory(policy_package, tmp_path, monkeypatch):
+    output = create_eval_run_dir("policy", results_root=tmp_path, eval_run_id="fixed")
 
     class Case(PreparedCase):
         def __init__(self, index):
@@ -319,11 +339,12 @@ def test_real_agentflow_evaluation_persists_in_one_run_directory(
         def prepare_case(self, case):
             return Case(case)
 
-    async def execute():
-        async with AgentFlow(policy_package, model=scripted_model(), workspace_store_root=output / "cases") as agent:
+    async def execute(session):
+        async with AgentFlow(policy_package, provider_session=session, workspace_store_root=output / "cases") as agent:
             return await FixtureBenchmark().evaluate(agent)
 
-    run = asyncio.run(execute())
+    with model_session(monkeypatch, scripted_model()) as session:
+        run = asyncio.run(execute(session))
     assert all(report.status == "completed" for report in run.agent_reports)
     assert not (output / "summary.json").exists()
     summary = save_run_results(
@@ -353,7 +374,7 @@ def test_real_agentflow_evaluation_persists_in_one_run_directory(
 @pytest.mark.parametrize("failure,separate_hook_model", [
     ("model", False), ("model", True), ("setup", False),
 ])
-def test_failures_close_models_after_context(policy_package, tmp_path, failure, separate_hook_model):
+def test_failures_leave_caller_models_open_after_context(policy_package, tmp_path, monkeypatch, failure, separate_hook_model):
     class FailingModel(ScriptedModel):
         def _generate(self, messages, **kwargs):
             raise RuntimeError("scripted model failure")
@@ -363,23 +384,142 @@ def test_failures_close_models_after_context(policy_package, tmp_path, failure, 
     duplicate = EvaluatorTool(name="duplicate", description="Duplicate", func=lambda: "ok")
     tools = [duplicate, duplicate] if failure == "setup" else []
 
-    async def execute():
+    async def execute(session):
         async with AgentFlow(
-            policy_package, model=model, hook_model=hook_model,
+            policy_package, provider_session=session,
             workspace_store_root=tmp_path / "runs",
         ) as agent:
             report = await agent.run(AgentRequest(task_id="task", execution_id="failed", text="Run."), tools)
             assert model._closed == 0
             return report
 
-    if failure == "setup":
-        with pytest.raises(ValueError, match="Duplicate case-scoped tool"):
-            asyncio.run(execute())
-    else:
-        report = asyncio.run(execute())
+    with model_session(monkeypatch, model, hook_model=hook_model) as session:
+        if failure == "setup":
+            with pytest.raises(ValueError, match="Duplicate case-scoped tool"):
+                asyncio.run(execute(session))
+        else:
+            report = asyncio.run(execute(session))
+            assert report.status == "failed"
+            assert "scripted model failure" in Path(report.artifacts["history"]).read_text(encoding="utf-8")
+    assert model._closed == hook_model._closed == 0
+
+
+def test_nodes_and_hooks_use_their_caller_supplied_models(tmp_path, monkeypatch):
+    _, package = create_workspace(
+        tmp_path, entries=["check"], nodes={"check": node("process")},
+        hook_classes={"pre_run": "hooks/runtime_hooks.py:Before"},
+        hook_module=(
+            "from executor.hook import GraphHook\n"
+            "class Before(GraphHook):\n"
+            "    def attempt(self):\n"
+            "        return self.invoke_agent('Prepare.')\n"
+        ),
+    )
+    model = ScriptedModel(responses=[AIMessage("", tool_calls=[{
+        "name": "Submit_Result_check", "args": {"summary": "Node completed."}, "id": "node-result",
+    }])])
+    hook_model = ScriptedModel(responses=[AIMessage("", tool_calls=[{
+        "name": "HookResult", "args": {"summary": "Hook prepared."}, "id": "hook-result",
+    }])])
+    with model_session(monkeypatch, model, hook_model=hook_model) as session:
+        agent = AgentFlow(
+            package, provider_session=session,
+            workspace_store_root=tmp_path / "runs",
+        )
+        report = asyncio.run(agent.run(
+            AgentRequest(task_id="task", execution_id="fixed-models", text="Run."), [],
+        ))
+
+    assert report.status == "completed", report.diagnostics
+    history = json.loads(Path(report.artifacts["history"]).read_text())
+    assert history["entries"][0]["result"]["summary"] == "Node completed."
+    assert history["hook_entries"][0]["result"]["summary"] == "Hook prepared."
+    assert model._contexts and hook_model._contexts
+
+
+@pytest.mark.parametrize("unknown_profile", [False, True])
+@pytest.mark.parametrize("hook_model", ["hook-selected", "hook-default"])
+def test_session_defaults_and_node_profiles_reach_execution_history(
+    tmp_path, monkeypatch, scripted_model_provider, unknown_profile, hook_model,
+):
+    _, responses, models = scripted_model_provider
+    provider = ModelProvider(
+        tmp_path / "models.toml", model_params_defaults={"executor": "selected", "hook": hook_model},
+    )
+    _, package = create_workspace(
+        tmp_path, entries=["first"],
+        nodes={"first": node("process", next_nodes=["second"]), "second": node("process")},
+        hook_classes={"pre_run": "hooks/runtime_hooks.py:Before"},
+        hook_module=(
+            "from executor.hook import GraphHook\n"
+            "class Before(GraphHook):\n"
+            "    def attempt(self):\n"
+            "        return self.invoke_agent('Prepare.')\n"
+        ),
+    )
+    monkeypatch.setattr(PolicyGraph, "node_model_profile", lambda self, identity: (
+        ("missing" if unknown_profile else "alternate") if identity == "second" else None
+    ))
+    for profile, tool_name in (
+        ("executor", "Submit_Result_first"), ("alternate", "Submit_Result_second"), ("hook", "HookResult"),
+    ):
+        responses[profile] = [AIMessage(
+            content="", tool_calls=[{
+                "name": tool_name, "args": {"summary": "Done."}, "id": tool_name,
+            }],
+            response_metadata={"model_usage": {"input_tokens": 2, "output_tokens": 1}},
+        )]
+    with provider.open() as session:
+        agent = AgentFlow(
+            package, provider_session=session, workspace_store_root=tmp_path / "runs",
+        )
+        report = asyncio.run(agent.run(
+            AgentRequest(task_id="case", execution_id="run", text="Complete."), [],
+        ))
+        asyncio.run(agent.aclose())
+        assert all(model._closed == 0 for values in models.values() for model in values)
+        session_usage = session.usage
+    history = json.loads(Path(report.artifacts["history"]).read_text())
+    assert history["entries"][0]["agent_record"]["model_id"] == "selected"
+    assert history["entries"][0]["agent_record"]["provider"] == "sagemaker"
+    assert history["hook_entries"][0]["agent_record"]["model_id"] == hook_model
+    assert history["hook_entries"][0]["agent_record"]["profile"] == "hook"
+    entries = history["entries"] + history["hook_entries"]
+    for entry in entries:
+        if entry["agent_record"] is None:
+            continue
+        assert entry["usage"]["input_tokens"] == 2
+        assert entry["trajectory"]["turns"][0]["usage"]["input_tokens"] == 2
+    assert session_usage["input_tokens"] == sum(
+        entry["usage"]["input_tokens"] for entry in entries if entry["agent_record"] is not None
+    ) == (4 if unknown_profile else 6)
+    assert {entry["agent_record"]["provider"] for entry in entries if entry["agent_record"]} == (
+        {"sagemaker", "codex"} if hook_model == "hook-default" else {"sagemaker"}
+    )
+    if unknown_profile:
         assert report.status == "failed"
-        assert "scripted model failure" in Path(report.artifacts["history"]).read_text(encoding="utf-8")
-    assert model._closed == hook_model._closed == 1
+        assert history["entries"][1]["errors"][0]["code"] == "provider_failure"
+        assert history["entries"][1]["agent_record"] is None
+    else:
+        assert report.status == "completed", report.diagnostics
+        assert history["entries"][1]["agent_record"]["model_id"] == "endpoint"
+
+
+def test_framework_cancellation_propagates_without_closing_the_raw_model(policy_package, tmp_path, monkeypatch):
+    class CancelledModel(ScriptedModel):
+        def _generate(self, *args, **kwargs):
+            raise asyncio.CancelledError()
+
+    model = CancelledModel(responses=[])
+    with model_session(monkeypatch, model) as session:
+        agent = AgentFlow(
+            policy_package, provider_session=session, workspace_store_root=tmp_path / "runs",
+        )
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(agent.run(
+                AgentRequest(task_id="case", execution_id="run", text="Complete."), [],
+            ))
+    assert model._closed == 0
 
 
 @pytest.mark.parametrize("with_document", [False, True])
@@ -417,24 +557,25 @@ def test_run_references_path_valued_documents_without_copying(
     monkeypatch.setattr(
         "evaluator.agentflow.ExecutionCoordinator.run", lambda self: "completed",
     )
-    agent = AgentFlow(
-        policy_package,
-        model=ScriptedModel(responses=[]),
-        workspace_store_root=tmp_path / "runs",
-    )
-    report = asyncio.run(agent.run(
-        AgentRequest(
-            task_id="task",
-            execution_id="r0",
-            text="{}",
-            documents=(RequestDocumentSpec(
-                name="page.tsv",
-                media_type="text/tab-separated-values",
-                source_path=source,
-            ),),
-        ),
-        [],
-    ))
+    with model_session(monkeypatch, ScriptedModel(responses=[])) as session:
+        agent = AgentFlow(
+            policy_package,
+            provider_session=session,
+            workspace_store_root=tmp_path / "runs",
+        )
+        report = asyncio.run(agent.run(
+            AgentRequest(
+                task_id="task",
+                execution_id="r0",
+                text="{}",
+                documents=(RequestDocumentSpec(
+                    name="page.tsv",
+                    media_type="text/tab-separated-values",
+                    source_path=source,
+                ),),
+            ),
+            [],
+        ))
 
     root = Path(report.artifacts["workspace"])
     manifest = json.loads((root / "file-manifest.json").read_text(encoding="utf-8"))

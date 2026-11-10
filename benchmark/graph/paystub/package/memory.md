@@ -38,4 +38,24 @@ Scope kind: Document
 
 Value:
 
+### `ei_cap_reference`
+
+Definition: CRA EI annual cap reference for the payment year, preloaded before the EI check nodes. JSON object with keys: Year, Base_Cap, Is_YTD_Base_Within_Cap. Base_Cap is a float, or null when EI.csv has no row for Year. Is_YTD_Base_Within_Cap is true/false, or null when it must be re-derived from document_fields/html_table and compared yourself.
+
+Scope: The paystub under review
+
+Scope kind: Document
+
+Value:
+
+### `cpp_qpp_cap_reference`
+
+Definition: CRA/RQ pension annual cap reference for the payment year and province regime, preloaded before the CPP/QPP check nodes. JSON object keys: Year, Regime (CPP or QPP), Regime_Confirmed (false when Province unresolved), Base_Cap, Additional_Cap, Pensionable_Cap (floats, or null when unavailable), Is_YTD_Gross_Exceed_Pensionable_Cap, Is_YTD_Base_Within_Cap, Is_YTD_Additional_Within_Cap, Is_YTD_Combined_Within_Cap (true/false, or null — re-derive and compare yourself).
+
+Scope: The paystub under review
+
+Scope kind: Document
+
+Value:
+
 ## Agent working memory

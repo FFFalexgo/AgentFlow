@@ -2,7 +2,7 @@
 
 import json
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from functools import wraps
 from pathlib import Path
@@ -11,8 +11,8 @@ from evaluator.contracts import (
     AgentReport, Benchmark, BenchmarkResult, ConversationMessage, ConversationTurn, PreparedCase,
 )
 from evaluator.tools import EvaluatorTool, ToolSession, TrajectoryMessage
-from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import ToolException
+from provider import ModelSelection, ProviderSession
 
 from .dataset import Tau2Task, _DEFAULT_DATASET_ROOT, load_tasks, validate_native_task
 from .scoring import score_task
@@ -84,10 +84,15 @@ class Tau2PreparedCase(PreparedCase):
     """An isolated case with a live tool surface and a private scoring transcript."""
 
     def __init__(
-        self, case: Tau2Case, model: BaseChatModel, config: Tau2Config,
-        judge_model: BaseChatModel | None = None,
+        self, case: Tau2Case, config: Tau2Config, *,
+        provider_session: ProviderSession,
+        model_selections: Mapping[str, ModelSelection],
     ) -> None:
-        self._case, self._config, self._judge = case, config, judge_model
+        self._case, self._config = case, config
+        self._provider_session = provider_session
+        self._model_selections = dict(model_selections)
+        if "simulator" not in self._model_selections:
+            raise ValueError("Tau2 requires a simulator selection.")
         self._root = config.dataset_root or _DEFAULT_DATASET_ROOT
         self._ask_count = 0
         self._stopped = False
@@ -96,12 +101,12 @@ class Tau2PreparedCase(PreparedCase):
         self._tool_types = {}
         self._objects = {}
         domain_tools: dict[str, list[EvaluatorTool]] = {}
-        if not callable(getattr(model, "invoke", None)):
-            raise ValueError("Customer model must implement BaseChatModel.invoke.")
         validate_native_task(case.task)
         criteria = case.task.raw.get("evaluation_criteria") or {}
-        if "NL_ASSERTION" in criteria.get("reward_basis", ["DB", "COMMUNICATE"]) and criteria.get("nl_assertions") and judge_model is None:
-            raise ValueError("This task requires a judge model.")
+        if "NL_ASSERTION" in criteria.get("reward_basis", ["DB", "COMMUNICATE"]) and criteria.get("nl_assertions") and (
+            "judge" not in self._model_selections
+        ):
+            raise ValueError("This task requires a judge selection.")
         self._objects = initialize_state(case.task, self._root)
         for role, instance in self._objects.items():
             discovered = discover_tools(instance)
@@ -124,9 +129,12 @@ class Tau2PreparedCase(PreparedCase):
         )
         guidelines = self._root / "user_simulator" / guidelines_name
         self._user = UserSimulator(
-            model, case.task.instructions, guidelines=load_guidelines(guidelines),
+            case.task.instructions, guidelines=load_guidelines(guidelines),
             process_turn=self._session.process_turn,
             tools=customer_tools, max_tool_turns=config.max_user_tool_turns,
+            provider_session=provider_session,
+            model_selection=self._model_selections["simulator"],
+            scope=f"tau2/{case.task.domain}/{case.task.id}/trial/{case.trial}/simulator",
         )
         self._user.prefill((case.task.raw.get("initial_state") or {}).get("message_history") or [])
         ask_customer = EvaluatorTool(
@@ -142,7 +150,6 @@ class Tau2PreparedCase(PreparedCase):
             ask_customer,
             *(self._session.wrap_tool("assistant", tool.name) for tool in domain_tools["assistant"]),
         ])
-        self.customer_turn = self._customer_turn
 
     def open(self) -> None:
         """Generate the customer opening after the shared loop owns this case."""
@@ -206,7 +213,7 @@ class Tau2PreparedCase(PreparedCase):
             self._stopped = self._user.is_stop(reply)
             return reply
 
-    def _customer_turn(self, message: str | None) -> ConversationTurn:
+    def customer_turn(self, message: str | None) -> ConversationTurn:
         """Deliver baseline speech through the existing customer session, or read its status."""
         with self._session.lock:
             reply = None
@@ -274,7 +281,9 @@ class Tau2PreparedCase(PreparedCase):
         result = score_task(
             task, report, tuple(self.trajectory),
             assertion_results=tuple(assertions), tool_types=self._tool_types,
-            termination=termination, judge_model=self._judge, **dbs,
+            termination=termination, **dbs,
+            provider_session=self._provider_session,
+            judge_selection=self._model_selections.get("judge"),
         )
         if reference_errors:
             result = result.model_copy(update={"diagnostics": {**result.diagnostics, "reference_errors": reference_errors}})
@@ -289,10 +298,14 @@ class Tau2Benchmark(Benchmark):
     """Supply native cases, identity, and diagnostics to the shared lifecycle."""
 
     def __init__(
-        self, config: Tau2Config, chat_model: BaseChatModel, *,
-        judge_model: BaseChatModel | None = None,
+        self, config: Tau2Config, *,
+        provider_session: ProviderSession,
+        model_selections: Mapping[str, ModelSelection],
     ) -> None:
-        self._config, self._chat_model, self._judge_model = config, chat_model, judge_model
+        super().__init__(provider_session=provider_session, model_selections=model_selections)
+        if "simulator" not in self.model_selections:
+            raise ValueError("Tau2 requires a simulator selection.")
+        self._config = config
 
     def cases(self) -> Iterator[Tau2Case]:
         tasks = load_tasks(
@@ -311,7 +324,10 @@ class Tau2Benchmark(Benchmark):
         return {"index": case.task.index, "task_id": case.task.id, "trial": case.trial}
 
     def prepare_case(self, case: Tau2Case) -> PreparedCase:
-        return Tau2PreparedCase(case, self._chat_model, self._config, self._judge_model)
+        return Tau2PreparedCase(
+            case, self._config,
+            provider_session=self.provider_session, model_selections=self.model_selections,
+        )
 
     def finalize_result(
         self, case: Tau2Case, prepared: Tau2PreparedCase | None, result: BenchmarkResult,
@@ -335,4 +351,9 @@ class Tau2Benchmark(Benchmark):
             trajectory=[m.model_dump(mode="json") for m in prepared.trajectory] if prepared else [],
             native_termination=diagnostic.get("native_termination", "user_stop" if prepared and prepared._stopped else "agent_error" if diagnostic.get("phase") == "agent" else None),
         )
+        if prepared is not None:
+            diagnostic["simulator"] = {
+                "agent_record": prepared._user.agent_record.model_dump(mode="json", exclude_none=True),
+                "usage": prepared._user.current_usage,
+            }
         return result.model_copy(update={"diagnostics": diagnostic, "score_components": components})

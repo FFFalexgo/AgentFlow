@@ -20,7 +20,7 @@ from typing import Any, Literal
 from langchain.agents.middleware.types import AgentMiddleware, ModelRequest, ModelResponse
 from langchain_core.tools import BaseTool
 
-from executor.tool.tool import (
+from executor.tool.tool_utils import (
     ToolNonRecoverableException,
     ToolRecoverableException,
     enable_recoverable_arguments,

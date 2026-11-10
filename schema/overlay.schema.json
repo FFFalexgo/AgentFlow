@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:overlay-schema:2.5.0",
+  "$id": "urn:overlay-schema:3.0.0",
   "title": "Policy Workflow Graph Overlay",
   "description": "Human-owned additive instructions and references applied to one exact policy graph.",
   "type": "object",
@@ -109,11 +109,16 @@
           "type": "string",
           "minLength": 1
         },
-        "tools": {
+        "local_tools": {
           "type": "array",
-          "uniqueItems": true,
           "items": {
-            "$ref": "#/$defs/ToolReference"
+            "$ref": "#/$defs/LocalToolConfig"
+          }
+        },
+        "mcp_tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/McpToolConfig"
           }
         }
       }
@@ -185,10 +190,49 @@
       "minLength": 1,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*\\.py:[A-Za-z_][A-Za-z0-9_]*$"
     },
-    "ToolReference": {
+    "LocalToolConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool_reference"
+      ],
+      "properties": {
+        "tool_reference": {
+          "$ref": "#/$defs/LocalToolReference"
+        },
+        "max_call_cnt": {
+          "$ref": "#/$defs/MaxCallCnt"
+        }
+      }
+    },
+    "McpToolConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool_reference"
+      ],
+      "properties": {
+        "tool_reference": {
+          "$ref": "#/$defs/McpToolReference"
+        },
+        "max_call_cnt": {
+          "$ref": "#/$defs/MaxCallCnt"
+        }
+      }
+    },
+    "MaxCallCnt": {
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "LocalToolReference": {
       "type": "string",
       "minLength": 1,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*\\.py:[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "McpToolReference": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*:[A-Za-z_][A-Za-z0-9_]*$"
     }
   }
 }

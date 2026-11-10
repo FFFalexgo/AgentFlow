@@ -1,12 +1,21 @@
 """Lifecycle hooks for the dlmlfraud_124_paystub policy graph."""
 
 import csv
+import inspect
 import io
 import re
 from datetime import datetime, timezone
 
-from executor.hook.hook import GraphHook, HookResult, NodeHook
+from executor.hook.hook import (
+    GraphHook,
+    HookError,
+    HookResult,
+    HookResultWithDecision,
+    NodeHook,
+    build_hook_result_model,
+)
 from executor.middleware.memory import MemoryDocument, MemoryDocumentUpdate, MemoryVariable
+from executor.utils import format_hook_id
 from executor.workspace.workspace import ExecutionWorkspace
 
 INGEST_INSTRUCTION = """\
@@ -93,6 +102,50 @@ class LoadEiCap(NodeHook):
                     )
                 }
             ),
+        )
+
+
+class CheckPayDateRecorded(NodeHook):
+    """Example no_llm pre-node hook: check predefined memory and report a decision."""
+
+    def attempt(self) -> HookResultWithDecision:
+        def check_pay_date_recorded(payment_date: str | None) -> str:
+            """Return "valid" when the paystub payment date was captured."""
+
+            return "valid" if payment_date else "invalid"
+
+        payment_date = self.workspace.get_predefined_var_from_memory("payment_date").value
+
+        verdict = check_pay_date_recorded(
+            payment_date=payment_date
+        )
+
+        is_decide = self.workspace.graph.node(self.node_id)["category"] == "decide"
+
+        return HookResultWithDecision(
+            summary=f"Checked payment_date: {verdict}.",
+            decision=verdict if is_decide else None,
+        )
+
+
+class ResolvePaymentYear(NodeHook):
+    """No_llm pre-node hook: return the payment year as the node's structured result."""
+
+    def attempt(self) -> HookResult:
+        year = _payment_year(self.workspace.memory_store.read())
+        if year is None:
+            raise HookError("payment_date is not a readable YYYY-MM-DD date.")
+        model = build_hook_result_model(
+            format_hook_id(self.phase, self.node_id),
+            None,
+            self.workspace.graph.output_schema(self.node_id),
+        )
+        structured_result = {
+            "payment_year": year
+        }
+        return model(
+            summary=f"Resolved the payment year {year}.",
+            structured_result=structured_result,
         )
 
 

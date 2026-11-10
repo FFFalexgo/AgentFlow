@@ -31,7 +31,7 @@ reads/writes memory
      |
      +--> returns semantic result --> recorded in node history
                                       |
-                                      +--> Decide outcome --> node.branches[outcome].next
+                                      +--> Decide decision --> node.branches[decision].next
 ```
 
 The runtime is assumed to be agentic. The graph does not select a human, service, or model as the executor. Execution model, skills used, tool calls, errors, approvals, and timing are recorded in node history.
@@ -119,8 +119,16 @@ Every node has at least one `policy_refs` entry. A policy reference contains:
 | --- | --- |
 | `source_id` | Resolves to one key in `policy_sources` |
 | `segment_id` | Identifies the SOPStruct source segment governing the node |
+| `block_refs` | Optional ordered list of registered `block_id` values containing the exact policy text implemented by the node |
 
 Policy references connect each node to its authoritative policy artifact and the SOPStruct segment from which the node was adapted. The agent interprets the policy content within that segment; deterministic code does not parse policy headings or manufacture finer-grained locators.
+
+`block_refs` is added by the `node_block_reference` skill after graph
+compilation. Each ID resolves against the authoritative `block-registry.json`;
+the graph stores no block text, section locator, hash, or classification. The
+list is nonempty, unique, and in registry source order when present. It is
+optional for graphs authored before that skill, and required on every policy
+reference in graphs produced by it.
 
 ## Node categories
 
@@ -130,7 +138,7 @@ Every node has one category. The category confines its semantic result and routi
 | --- | --- | --- | --- |
 | `observe` | Acquire facts or evidence from documents, systems, or tools | Requires a summary and at least one evidence reference | Follow the node IDs in `next` |
 | `process` | Calculate, transform, populate, consolidate, or prepare information | Requires a summary; evidence and reason codes are optional | Follow the node IDs in `next` |
-| `decide` | Apply policy criteria and choose one bounded policy outcome | Requires an outcome, summary, and evidence; outcome must equal a key in `branches` | Follow the node IDs in the selected branch’s `next` |
+| `decide` | Apply policy criteria and choose one bounded policy outcome | Requires a decision, summary, and evidence; decision must equal a key in `branches` | Follow the node IDs in the selected branch’s `next` |
 
 The category describes the node’s primary behavior. Incidental calculation inside an Observe node does not change its category when its principal output is still an observation. A Decide node may calculate intermediate values while its defining behavior remains the selection of a policy outcome.
 
@@ -167,7 +175,7 @@ Example:
 
 It is not a memory schema, a declaration of variables to write, or a separate arbitrary response schema. Category rules provide the stable structural envelope; `result_requirement` supplies node-specific meaning.
 
-Every completed semantic result is recorded in node history. For Observe and Process nodes, the requirement normally describes the summary, evidence, or explanation that must be retained. For Decide nodes, it also describes the policy-grounded explanation accompanying the bounded `outcome`; that outcome selects one key in `branches`.
+Every completed semantic result is recorded in node history. For Observe and Process nodes, the requirement normally describes the summary, evidence, or explanation that must be retained. For Decide nodes, it also describes the policy-grounded explanation accompanying the bounded `decision`; that decision selects one key in `branches`.
 
 ### `knowledge_refs`
 
@@ -195,11 +203,11 @@ Common result fields:
 | Key | Meaning and use |
 | --- | --- |
 | `summary` | Free-form explanation of what the node observed, performed, or concluded |
-| `outcome` | Decide-only bounded value used to select one key in `branches` |
+| `decision` | Decide-only bounded value used to select one key in `branches` |
 | `evidence_refs` | References supporting the result |
 | `reason_codes` | Optional normalized explanation codes |
 
-Result fields are bounded consistently with node history: `summary` is at most 10,000 characters, `outcome` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
+Result fields are bounded consistently with node history: `summary` is at most 10,000 characters, `decision` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
 
 The result is stored in the executor-owned node-history file. Durable values or findings needed by later nodes belong in the per-run memory.
 
@@ -249,7 +257,7 @@ Observe and Process nodes declare their successors directly:
 }
 ```
 
-Their successful execution always follows this list. They do not return an `outcome`.
+Their successful execution always follows this list. They do not return a `decision`.
 
 Decide nodes use `branches` instead of a top-level `next`. Each branch key is one allowed semantic outcome. Its `description` defines the meaning of that outcome, while its `next` array contains only successor node IDs:
 
@@ -270,11 +278,11 @@ Decide nodes use `branches` instead of a top-level `next`. Each branch key is on
 }
 ```
 
-The agent returns one branch key as `result.outcome`. The deterministic executor validates that key and obtains the successors as:
+The agent returns one branch key as `result.decision`. The deterministic executor validates that key and obtains the successors as:
 
 ```text
 Observe or Process -> node.next
-Decide             -> node.branches[result.outcome].next
+Decide             -> node.branches[result.decision].next
 ```
 
 The agent never returns or selects a node ID. Arrays support fan-out; an empty branch `next` array terminates that outcome.
@@ -313,7 +321,7 @@ A Decide response additionally contains:
 ```json
 {
   "result": {
-    "outcome": "<one key from node.branches>",
+    "decision": "<one key from node.branches>",
     "summary": "...",
     "evidence_refs": [
       "..."

@@ -1,5 +1,6 @@
-"""Provider-independent DeepAgent baseline for the shared evaluator."""
+"""Executor-independent DeepAgent baseline for the shared evaluator."""
 
+import asyncio
 import base64
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -8,17 +9,33 @@ from deepagents import create_deep_agent
 from langchain.agents.middleware.types import (
     AgentMiddleware, AgentState, ModelCallResult, ModelRequest, hook_config,
 )
-from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage, convert_to_messages, messages_to_dict
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+    convert_to_messages,
+)
 from langchain_core.messages.content import ContentBlock
 from langchain_core.tools import BaseTool
-from langgraph.errors import GraphRecursionError
+from langgraph.errors import GraphRecursionError, NodeCancelledError
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.runtime import Runtime
 from langgraph.types import Command
 
 from evaluator.contracts import Agent, AgentReport, AgentRequest, ConversationTurn, Tool
 from evaluator.tools import build_base_tools
+from provider import ModelHandle, ModelSelection, ProviderSession
+
+
+def _json_message_history(
+    messages: Sequence[BaseMessage],
+) -> tuple[dict[str, object], ...]:
+    return tuple(
+        {"type": message.type, "data": message.model_dump(mode="json")}
+        for message in messages
+    )
 
 
 class InvalidModelResponseError(ValueError):
@@ -115,9 +132,10 @@ class _CustomerDialogue(AgentMiddleware):
 
 
 class BaselineDeepAgent(Agent):
-    """Run a supplied chat model through DeepAgent with case-scoped tools.
+    """Run a provider-resolved chat model through DeepAgent with case-scoped tools.
 
-    The caller owns model configuration and cleanup. Each run starts a fresh
+    Borrows an open provider session; model identity comes from the resolved
+    handle. The caller owns cleanup. Each run starts a fresh
     conversation and returns its history for the benchmark runner to persist.
     Cases may supply text, documents, optional interaction tools, or automatic customer text delivery.
     Streaming retains emitted history if the model/tool loop fails.
@@ -125,21 +143,22 @@ class BaselineDeepAgent(Agent):
 
     def __init__(
         self,
-        model: BaseChatModel,
         *,
         system_prompt: str,
         max_steps: int,
+        provider_session: ProviderSession,
     ) -> None:
-        """Configure one continuous run with the complete initial dialogue."""
+        """Configure a run on models from a borrowed provider session."""
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1.")
-        self.model = model
+        self.provider_session = provider_session
         self.system_prompt = system_prompt
         self.max_steps = max_steps
 
     async def run(
         self, request: AgentRequest, tools: Sequence[Tool],
     ) -> AgentReport:
+        handle: ModelHandle | None = None
         messages = convert_to_messages(request.messages())
         dialogue = None
         base_tools = build_base_tools(tools)
@@ -152,7 +171,7 @@ class BaselineDeepAgent(Agent):
             if dialogue.status != "active":
                 return AgentReport(
                     execution_id=request.execution_id, status=dialogue.status,
-                    history=tuple(messages_to_dict(messages)),
+                    history=_json_message_history(messages),
                 )
         if request.documents:
             blocks: list[ContentBlock] = []
@@ -177,35 +196,39 @@ class BaselineDeepAgent(Agent):
                 messages[0] = message
             else:
                 messages.insert(0, message)
-        agent = create_deep_agent(
-            model=self.model,
-            tools=base_tools,
-            system_prompt=self.system_prompt,
-            subagents=[],
-            middleware=[dialogue] if dialogue is not None else [],
-        )
         messages = messages or [HumanMessage(content="")]
         try:
+            handle = self.provider_session.resolve(ModelSelection("executor"), scope=f"{request.execution_id}/baseline")
+            agent = create_deep_agent(
+                model=handle.model, tools=base_tools, system_prompt=self.system_prompt, subagents=[],
+                middleware=[dialogue] if dialogue is not None else [],
+            )
             for state in agent.stream(
                 {"messages": messages},
                 config={"recursion_limit": self.max_steps},
                 stream_mode="values",
             ):
                 messages = state["messages"]
+        except NodeCancelledError as error:
+            raise asyncio.CancelledError() from error
         except Exception as error:
             return AgentReport(
                 execution_id=request.execution_id,
                 status="max_steps" if dialogue is not None and isinstance(error, GraphRecursionError) else "failed",
-                history=tuple(messages_to_dict(messages)),
+                history=_json_message_history(messages),
                 diagnostics={
                     "phase": "agent", "exception_type": type(error).__name__,
                     **({"retryable": False} if getattr(error, "retryable", True) is False else {}),
                     **(error.diagnostics if isinstance(error, InvalidModelResponseError) else {}),
                 },
+                agent_record=handle.metadata if handle is not None else None,
+                usage=handle.usage if handle is not None else None,
             )
         return AgentReport(
             execution_id=request.execution_id,
             status=dialogue.status if dialogue is not None else "completed",
             output=next((message.text for message in reversed(messages) if isinstance(message, AIMessage)), ""),
-            history=tuple(messages_to_dict(messages)),
+            history=_json_message_history(messages),
+            agent_record=handle.metadata,
+            usage=handle.usage,
         )

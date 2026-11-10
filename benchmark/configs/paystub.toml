@@ -1,11 +1,18 @@
 # Paystub policy-check benchmark. Omit task_ids to run all 51 pages.
 benchmark = "paystub"
-provider = "aws"
 agents = ["agentflow"]
 num_trials = 1
-workers = 15
+workers = 26
 max_retries = 2
 graph_root = "benchmark/graph"
 
 [models]
 agent = "global.amazon.nova-2-lite-v1:0"
+# The extraction hook forces a tool call; Haiku 4.5 (without thinking, see config/agents.toml)
+# extracts the paystub fields reliably, where Nova 2 Lite missed fields on the same page.
+hook = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+
+# Optional per-run overrides of the selected models' settings (layer 3; the hook's no-thinking
+# setting already comes from its profile entry in config/agents.toml). `unset` removes a setting.
+# [model_overrides.hook]
+# max_tokens = 32000

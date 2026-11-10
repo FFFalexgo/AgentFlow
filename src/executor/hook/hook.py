@@ -2,36 +2,38 @@
 
 import base64
 import mimetypes
+import time
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from deepagents import (
-    GeneralPurposeSubagentProfile,
-    HarnessProfile,
     create_deep_agent,
-    register_harness_profile,
 )
 from deepagents.backends import CompositeBackend
 from deepagents.backends.filesystem import FilesystemBackend
 from langchain.agents.structured_output import ToolStrategy
-from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import BaseMessage
 from langchain_core.tools import BaseTool
 from langchain.agents.middleware.types import AgentMiddleware
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_model
+from provider import ModelHandle, ModelSelection, ProviderSession
 
 from executor.middleware.document import DocumentMiddleware
 from executor.middleware.memory import ExecutorMemoryMiddleware, MemoryDocumentUpdate
+from executor.agent.deepagent.harness import (
+    EXECUTOR_HARNESS, harness_profile_key, register_harness_profile,
+)
 from executor.agent.deepagent.permissions import filesystem_permissions
 from executor.agent.deepagent.skills_index import SkillsIndex
 
-from executor.settings import DEFAULT_SKILLS_PATH, EXCLUDED_HARNESS_TOOLS
-from executor.tool.tool import enable_recoverable_arguments
-from executor.telemetry.usage import Usage, UsageCallback
-from executor.types import HookPhase
-from executor.utils import format_hook_id
+from executor.settings import DEFAULT_SKILLS_PATH
+from executor.tool.tool_utils import enable_recoverable_arguments
+from provider.telemetry import UsageTotals
+from executor.types import ExecutorType, HookPhase
+from executor.utils import format_hook_id, json_schema_to_pydantic_type
 from executor.validation import validate_relative_path
 from executor.workspace import ExecutionWorkspace, SAFE_PATH_SEGMENT
 
@@ -72,6 +74,61 @@ class HookResult(BaseModel):
     )
 
 
+class HookResultWithDecision(HookResult):
+    """Hook result that also selects the branch of the decide node it feeds.
+
+    Only a no_llm decide node's pre_node hook may set `decision`; any other hook fails the attempt.
+    """
+
+    decision: Optional[str] = Field(
+        default=None,
+        description=(
+            "Branch name for the decide node this hook feeds, or null when "
+            "the node is not a decide node."
+        ),
+    )
+
+
+def build_hook_result_model(
+    hook_id: str,
+    decision_choices: Sequence[str] | None,
+    output_schema: dict[str, Any] | None = None,
+) -> type[HookResult]:
+    """Return the result model for one hook slot.
+
+    Pass decision_choices only for a no_llm decide node's pre_node hook; its `decision` is limited to those branch names.
+    Pass output_schema only for a no_llm node's pre_node hook; it makes `structured_result` required and typed, as build_node_result_model does for nodes.
+    """
+    if not decision_choices and output_schema is None:
+        return HookResult
+    stem = hook_id.replace(".", "_")
+    overrides: dict[str, Any] = {}
+    if decision_choices:
+        overrides["decision"] = (
+            Literal[tuple(decision_choices)] | None,
+            Field(
+                default=None,
+                description="Branch name of this decide node's branches, or null.",
+            ),
+        )
+    if output_schema is not None:
+        overrides["structured_result"] = (
+            json_schema_to_pydantic_type(output_schema, f"{stem}_structured"),
+            Field(
+                description=(
+                    "Required domain payload matching this hook's output schema. "
+                    "Set it as the top-level structured_result field alongside "
+                    "summary; never encode it inside summary."
+                )
+            ),
+        )
+    return create_model(
+        "Hook_Result_" + stem,
+        __base__=HookResultWithDecision,
+        **overrides,
+    )
+
+
 class Hook(ABC):
     """Shared base for graph-level and node-level lifecycle hooks."""
 
@@ -81,24 +138,16 @@ class Hook(ABC):
         phase: HookPhase,
         workspace: ExecutionWorkspace,
         attempt: int,
-        model: BaseChatModel | None = None,
-        model_id: str | None = None,
-        profile_key: str | None = None,
         checkpointer: BaseCheckpointSaver[Any] | None = None,
+        provider_session: ProviderSession | None = None,
     ) -> None:
         self.phase = phase
         self.workspace = workspace
         self.hook_attempt = attempt
-        self.model = model
-        self.model_id = (
-            model_id.strip()
-            if model_id
-            else (type(model).__name__ if model is not None else None)
-        )
-        self.profile_key = profile_key.strip() if profile_key else None
         self.checkpointer = checkpointer
+        self.provider_session = provider_session
         self._agent_invoked = False
-        self._usage_callback: UsageCallback | None = None
+        self._handle: ModelHandle | None = None
         self._raw_messages: list[Any] = []
 
     @property
@@ -114,12 +163,12 @@ class Hook(ABC):
         return self._agent_invoked
 
     @property
-    def current_usage(self) -> Usage | None:
+    def current_usage(self) -> UsageTotals | None:
         """Return usage collected by this hook's agent invocation."""
 
-        if self._usage_callback is None:
+        if self._handle is None:
             return None
-        return self._usage_callback.snapshot()
+        return self._handle.usage
 
     @property
     def raw_messages(self) -> list[Any]:
@@ -127,9 +176,86 @@ class Hook(ABC):
 
         return self._raw_messages
 
+    @property
+    def agent_record(self) -> dict[str, Any] | None:
+        """Return the resolved model independently of trajectory tracking."""
+
+        if self._handle is None:
+            return None
+        return self._handle.metadata.model_dump(mode="json", exclude_none=True)
+
     @abstractmethod
     def attempt(self) -> HookResult:
         """Execute one hook attempt and return requested state changes."""
+
+    def invoke_base_model(
+        self,
+        messages: Sequence[BaseMessage],
+        output_schema: type[BaseModel],
+        *,
+        model_profile: str = "hook",
+        max_attempts: int = 1,
+        validate: Callable[[Any, bool], Any] | None = None,
+    ) -> Any:
+        """Call the profile's model directly, without an agent, for structured output.
+
+        The model is forced to call one tool named after `output_schema` (a
+        Pydantic model, whose JSON schema defines the tool parameters), and the
+        tool-call arguments are validated into an instance of it. A missing tool
+        call, arguments failing validation, or an exception from `validate`
+        fails the attempt and retries with 1s, 2s, 4s... backoff, up to
+        `max_attempts` calls. `validate(instance, is_last_attempt)` may check or
+        transform the instance and returns the final result; without it the
+        instance is returned. Shares the once-per-attempt limit with
+        `invoke_agent`; every model call is recorded as this hook attempt's
+        attribution and usage.
+        """
+
+        if self._agent_invoked:
+            raise HookError("A hook attempt may use its model only once.")
+        if not isinstance(model_profile, str) or not model_profile.strip():
+            raise HookError("model_profile must be a nonempty profile name.")
+        if not (isinstance(output_schema, type) and issubclass(output_schema, BaseModel)):
+            raise HookError("output_schema must be a Pydantic model class.")
+        if not isinstance(max_attempts, int) or max_attempts < 1:
+            raise HookError("max_attempts must be a positive integer.")
+        if self.provider_session is None:
+            raise HookError("Hook model resources are not configured.")
+        self._handle = self._resolve_handle(model_profile)
+        self._agent_invoked = True
+        tool_name = output_schema.__name__
+        tool_spec = {
+            "type": "function",
+            "function": {
+                "name": tool_name,
+                "description": (output_schema.__doc__ or "").strip(),
+                "parameters": output_schema.model_json_schema(),
+            },
+        }
+        model = self._handle.model.bind_tools([tool_spec], tool_choice=tool_name)
+
+        last_error: Exception | None = None
+        for attempt in range(1, max_attempts + 1):
+            is_last = attempt == max_attempts
+            try:
+                response = model.invoke(list(messages))
+                if not response.tool_calls:
+                    raise ValueError(f"No tool call in response: content={response.content!r}")
+                result = output_schema.model_validate(response.tool_calls[0]["args"])
+                return result if validate is None else validate(result, is_last)
+            except Exception as error:
+                last_error = error
+                if not is_last:
+                    time.sleep(2 ** (attempt - 1))
+        raise HookError(
+            f"Model call failed after {max_attempts} attempts: {last_error}"
+        ) from last_error
+
+    def _resolve_handle(self, model_profile: str) -> ModelHandle:
+        return self.provider_session.resolve(
+            ModelSelection(model_profile),
+            scope=f"{self.workspace.execution_id}/hook/{self.hook_id}/attempt/{self.hook_attempt}",
+        )
 
     def invoke_agent(
         self,
@@ -139,16 +265,25 @@ class Hook(ABC):
         include_request: bool = False,
         tools: Sequence[BaseTool] = (),
         skills: Sequence[str] = (),
+        model_profile: str = "hook",
+        agent_type: ExecutorType = ExecutorType.deepagent,
     ) -> HookResult:
-        """Invoke one bounded Deep Agent for this hook attempt."""
+        """Invoke one bounded agent for this hook attempt.
+
+        `model_profile` names the provider profile whose model runs the agent;
+        the hook author chooses it, defaulting to the `hook` profile.
+        `agent_type` selects the agent runtime; only `deepagent` is implemented.
+        """
 
         if self._agent_invoked:
             raise HookError("A hook attempt may invoke its agent only once.")
-        if (
-            self.model is None
-            or self.profile_key is None
-            or self.checkpointer is None
-        ):
+        if agent_type == ExecutorType.no_llm:
+            raise HookError("A hook agent must use a model; no_llm is not allowed.")
+        if agent_type != ExecutorType.deepagent:
+            raise HookError(f"Hook agent type is not implemented: {agent_type}")
+        if not isinstance(model_profile, str) or not model_profile.strip():
+            raise HookError("model_profile must be a nonempty profile name.")
+        if self.provider_session is None or self.checkpointer is None:
             raise HookError("Hook agent resources are not configured.")
         if not instruction.strip():
             raise HookError("Hook agent instruction must be non-empty.")
@@ -174,14 +309,10 @@ class Hook(ABC):
                 raise HookError(f"Hook skill does not exist: {name!r}")
             selected_skills[name] = directory
 
+        self._handle = self._resolve_handle(model_profile)
         register_harness_profile(
-            self.profile_key,
-            HarnessProfile(
-                excluded_tools=EXCLUDED_HARNESS_TOOLS,
-                general_purpose_subagent=GeneralPurposeSubagentProfile(
-                    enabled=False
-                ),
-            ),
+            harness_profile_key(self._handle.model),
+            EXECUTOR_HARNESS,
         )
         content: list[dict[str, Any]] = [
             {
@@ -200,7 +331,6 @@ class Hook(ABC):
             "a predefined variable.\n\n"
             f"## Hook instruction\n\n{instruction.strip()}\n"
         )
-        self._usage_callback = UsageCallback()
         workspace_backend = FilesystemBackend(
             root_dir=self.workspace.root,
             virtual_mode=True,
@@ -235,7 +365,7 @@ class Hook(ABC):
             middleware.append(document_middleware)
 
         agent = create_deep_agent(
-            model=self.model,
+            model=self._handle.model,
             tools=enable_recoverable_arguments(list(tools)),
             subagents=[],
             system_prompt=system_prompt,
@@ -263,10 +393,7 @@ class Hook(ABC):
                         }
                     ]
                 },
-                config={
-                    "configurable": {"thread_id": thread_id},
-                    "callbacks": [self._usage_callback],
-                },
+                config={"configurable": {"thread_id": thread_id}},
             )
         except Exception:
             # The exception itself rarely carries message history (e.g.

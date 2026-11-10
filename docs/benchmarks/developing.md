@@ -68,11 +68,12 @@ The shared lifecycle is: capture identity → prepare case → open → construc
 This teaching example evaluates exact final text. Its JSON records have `id`, `request`, and private `expected` fields. Use your native task schema and metric in a real integration; this format is not required by the bridge. The example can live in `benchmark/integrations/my_benchmark/provider.py`:
 
 ```python
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict
 
 from evaluator import AgentReport, Benchmark, BenchmarkResult, PreparedCase
+from provider import ModelSelection, ProviderSession
 
 
 class TaskRecord(BaseModel):
@@ -105,7 +106,12 @@ class TextCase(PreparedCase):
 class TextBenchmark(Benchmark):
     """Run selected exact-text records through the shared evaluator."""
 
-    def __init__(self, tasks: Sequence[TaskRecord]) -> None:
+    def __init__(
+        self, tasks: Sequence[TaskRecord], *,
+        provider_session: ProviderSession | None = None,
+        model_selections: Mapping[str, ModelSelection] | None = None,
+    ) -> None:
+        super().__init__(provider_session=provider_session, model_selections=model_selections)
         self.tasks = tuple(tasks)
 
     def cases(self) -> Sequence[TaskRecord]:
@@ -148,7 +154,7 @@ exposed_tools = [session.wrap_tool("agent", tool.name) for tool in native_agent_
 
 Store the session on the prepared case, pass `exposed_tools` to its base constructor, use `session.trajectory` for scoring where needed, and call `session.close()` during case cleanup. Do not execute or record the same call again in a simulator wrapper. Expected business failures should become `langchain_core.tools.ToolException`; unexpected implementation failures must remain failures. Domain synchronization belongs in the native callable or the smallest necessary integration wrapper, not in the shared evaluator.
 
-For a simulated customer or another model-controlled role, reuse `ModelConversation` when appropriate. It accepts a caller-supplied model and prompt, binds permitted tools, and sends turns through the same session. The dataset still owns scenario instructions, role visibility, stop markers, and limits. See the [working conversation example](../evaluator/README.md#optional-tool-execution-and-model-conversations); do not add a simulator to a dataset that has no interactive role.
+For a simulated customer or another model-controlled role, reuse `ModelConversation` when appropriate. It resolves a model from the caller's provider session by selection and scope, binds permitted tools, and sends turns through the same session. The dataset still owns scenario instructions, role visibility, stop markers, and limits. See the [working conversation example](../evaluator/README.md#optional-tool-execution-and-model-conversations); do not add a simulator to a dataset that has no interactive role.
 
 Keep `conversation()` limited to public user/assistant text. AgentFlow reads it at each node attempt using `full` or `latest` selection. Baseline always starts with the full initial dialogue and retains later exchanges in its continuous agent loop; there is no baseline conversation-mode setting.
 
@@ -177,11 +183,9 @@ Create `benchmark/integrations/my_benchmark/evaluator.py` with a subclass of the
 The following continues the exact-text example. It assumes `tasks.json`, `policy.md`, and a graph package at `graph_root/default/package`. These are example inputs, not files supplied by this guide:
 
 ```python
-from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 
-from langchain_core.language_models.chat_models import BaseChatModel
 from pydantic import TypeAdapter
 
 from evaluator import EvaluationGroup, Evaluator, EvaluatorConfig
@@ -192,11 +196,6 @@ class TextEvaluatorConfig(EvaluatorConfig):
     """Require this dataset's source path and accept shared execution settings."""
 
     dataset_root: Path
-
-
-def make_benchmark(task: TaskRecord, models: Mapping[str, BaseChatModel]) -> TextBenchmark:
-    """Construct fresh native state; this benchmark needs no secondary model."""
-    return TextBenchmark((task,))
 
 
 class TextEvaluator(Evaluator):
@@ -219,13 +218,13 @@ class TextEvaluator(Evaluator):
             raise ValueError("This example implements one trial per task.")
         return {"default": EvaluationGroup(
             task_ids=tuple(task.id for task in tasks),
-            factories=[partial(make_benchmark, task) for task in tasks],
+            factories=[partial(TextBenchmark, (task,)) for task in tasks],
             baseline_prompt=(data / "policy.md").read_text(encoding="utf-8"),
             provenance={"dataset_path": str(data)},
         )}
 ```
 
-The base `model_roles` defaults to `("agent",)`. Interactive benchmarks declare additional roles on the subclass and consume the supplied models in their constructors. Concrete provider construction and client cleanup stay in the base. Add native config fields/validators or narrow permitted shared values in the config subclass. Source/graph paths, selection fields, workers, and common limits are already defined centrally.
+The base `model_roles` defaults to `("agent",)`. Interactive benchmarks declare additional roles on the subclass and resolve them in distinct scopes from `self.provider_session` and `self.model_selections`, which the `Benchmark` base constructor stores. Other benchmarks ignore them. Concrete provider construction and client cleanup stay in the base. Add native config fields/validators or narrow permitted shared values in the config subclass. Source/graph paths, selection fields, workers, and common limits are already defined centrally.
 
 `prepare()` must not call models or write artifacts. Override `preflight()` only for an actual native probe, such as Tau2's NL judge check; it runs once after validation and output initialization. Native scoring stays in `PreparedCase.evaluate()`. Each construction function creates fresh state for each architecture/attempt, with one task per function and optional serial trials when retries are disabled.
 

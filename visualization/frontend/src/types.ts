@@ -3,6 +3,7 @@ export type PackageSummary = {
   graph_id: string
   policy_id: string
   version: string
+  review_only: boolean
 }
 
 export type AwsDiagnostics = {
@@ -52,12 +53,18 @@ export type GraphNode = {
   category: string
   prompt: string
   result_requirement: string
-  policy_refs: Array<Record<string, string>>
+  policy_refs: PolicyRef[]
   knowledge_refs: Array<Record<string, string>>
   skills: Array<Record<string, unknown> | string>
   control: NodeControl
   next?: string[]
   branches?: Record<string, { description: string; next: string[] }>
+}
+
+export type PolicyRef = {
+  source_id: string
+  segment_id: string
+  block_refs?: string[]
 }
 
 export type OverlayNode = {
@@ -101,6 +108,7 @@ export type GraphDocument = {
     path: string
     graph_hash: string
     has_overlay: boolean
+    review_only: boolean
     resources: ResourceSummary[]
   }
 }
@@ -119,8 +127,7 @@ export type HistoryEntry = {
   result: Record<string, unknown> | null
   agent_record: {
     provider?: string
-    model?: string
-    reasoning_effort?: string
+    model_id?: string
   } | null
   usage?: Usage | null
   errors: Array<{ code: string; message: string }>
@@ -139,8 +146,7 @@ export type HookHistoryEntry = {
   result: { summary?: string; memory?: string | null } | null
   agent_record: {
     provider?: string
-    model?: string
-    reasoning_effort?: string
+    model_id?: string
   } | null
   usage?: Usage | null
   errors: Array<{ code: string; message: string }>
@@ -228,4 +234,21 @@ export type PolicyDocument = {
   title: string
   source: string
   content: string
+}
+
+export type PolicyBlock = {
+  block_id: string
+  order: number
+  text: string
+  classification?: "info"
+  section_covered: {
+    heading: string
+    line_range: { start: number; end: number }
+  }
+}
+
+export type BlockRegistryDocument = PolicyDocument & {
+  status: string
+  review_reasons: string[]
+  blocks: PolicyBlock[]
 }

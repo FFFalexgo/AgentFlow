@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 from http import HTTPStatus
 from pathlib import Path
@@ -7,8 +8,13 @@ from urllib.request import urlopen
 
 import pytest
 import visualization.server as server_module
+from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langgraph.checkpoint.memory import InMemorySaver
 
+from executor.validation import canonical_graph_hash
+from provider import ModelSelection
+from provider.aws_service import AWSSettings
+from tests.executor.runtime_helpers import graph_document, node, write_package
 from visualization.server import (
     APIError,
     BedrockCredentials,
@@ -16,16 +22,85 @@ from visualization.server import (
     create_server,
 )
 
-PACKAGE_PATH = "fixtures/dlmlfraud_124_paystub_test/package"
+PACKAGE_PATH = "graph/package"
+REVIEW_PATH = "graph/review"
+POLICY_TEXT = "Intro.\n\nRule A.\n\nRule B.\n"
+HOOK_MODULE = '''
+from executor.hook import GraphHook, HookResult
+
+
+class PreRunHook(GraphHook):
+    def attempt(self):
+        return HookResult(summary="ok")
+
+
+class PostRunHook(GraphHook):
+    def attempt(self):
+        return HookResult(summary="ok")
+'''
+
+
+def _write_json(path: Path, value: object) -> None:
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+
+def _write_executable_package(graph_root: Path) -> None:
+    package = write_package(
+        graph_root,
+        entries=["check"],
+        nodes={"check": node("process")},
+        hook_classes={
+            "pre_run": "hooks/runtime_hooks.py:PreRunHook",
+            "post_run": "hooks/runtime_hooks.py:PostRunHook",
+        },
+        hook_module=HOOK_MODULE,
+    )
+    # The server treats a package as executable when memory.md exists.
+    (package / "memory.md").write_text("# Memory\n", encoding="utf-8")
+    (package / "policy.md").write_text(POLICY_TEXT, encoding="utf-8")
+    graph = json.loads((package / "graph.json").read_text(encoding="utf-8"))
+    graph["policy_sources"]["policy"]["uri"] = "policy.md"
+    _write_json(package / "graph.json", graph)
+    overlay = json.loads((package / "overlay.json").read_text(encoding="utf-8"))
+    overlay["overlay_metadata"]["target_graph"]["graph_hash"] = canonical_graph_hash(graph)
+    _write_json(package / "overlay.json", overlay)
+
+
+def _write_review_package(package: Path) -> None:
+    """A graph with a policy and block registry but no executor files."""
+
+    package.mkdir(parents=True)
+    (package / "policy.md").write_text(POLICY_TEXT, encoding="utf-8")
+    graph = graph_document(nodes={"base_check": node("process")}, entries=["base_check"])
+    graph["policy_sources"]["policy"]["uri"] = "policy.md"
+    graph["nodes"]["base_check"]["policy_refs"] = [
+        {"source_id": "policy", "segment_id": "section", "block_refs": ["PB-0003"]}
+    ]
+    _write_json(package / "graph.json", graph)
+    texts = ["Intro.\n\n", "Rule A.\n\n", "Rule B.\n"]
+    _write_json(package / "block-registry.json", {
+        "status": "needs_review",
+        "policy": {
+            "policy_id": "review_policy",
+            "content_hash": f"sha256:{hashlib.sha256(POLICY_TEXT.encode()).hexdigest()}",
+        },
+        "blocks": [
+            {"block_id": f"PB-000{index}", "text": text}
+            for index, text in enumerate(texts, start=1)
+        ],
+    })
 
 
 @pytest.fixture(autouse=True)
-def fixture_package_root(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        server_module,
-        "GRAPH_SEARCH_ROOTS",
-        (server_module.PROJECT_ROOT / "fixtures",),
-    )
+def synthetic_graph_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Serve synthetic packages from tmp_path instead of the repository's graphs."""
+
+    project_root = tmp_path.resolve()
+    graph_root = project_root / "graph"
+    monkeypatch.setattr(server_module, "PROJECT_ROOT", project_root)
+    monkeypatch.setattr(server_module, "GRAPH_SEARCH_ROOTS", (graph_root,))
+    _write_executable_package(graph_root)
+    _write_review_package(graph_root / "review")
 
 
 def run_request(
@@ -68,26 +143,17 @@ def test_load_graph_returns_validated_graph_and_overlay_layers() -> None:
 
     document = state.load_graph(PACKAGE_PATH)
 
-    assert document["graph_metadata"]["graph_id"] == (
-        "dlmlfraud_124_paystub"
-    )
+    assert document["graph_metadata"]["graph_id"] == "runtime_test_graph"
     assert document["package"]["path"] == PACKAGE_PATH
     assert document["package"]["has_overlay"] is True
-    assert [item["path"] for item in document["package"]["resources"]] == [
-        "CPP.csv",
-        "CPP2.csv",
-        "EI.csv",
-        "QPP.csv",
-        "QPP2.csv",
-        "minimum_income_threshold.csv",
-    ]
+    assert [item["path"] for item in document["package"]["resources"]] == ["case.txt"]
     assert document["overlay"]["hooks"] == {
         "pre_run": {
-            "hook_class": "hooks/paystub_hooks.py:IngestPaystub",
+            "hook_class": "hooks/runtime_hooks.py:PreRunHook",
             "max_attempts": 3,
         },
         "post_run": {
-            "hook_class": "hooks/paystub_hooks.py:SummarizeRun",
+            "hook_class": "hooks/runtime_hooks.py:PostRunHook",
             "max_attempts": 3,
         },
     }
@@ -99,10 +165,25 @@ def test_load_policy_returns_original_markdown() -> None:
     policy = state.load_policy(PACKAGE_PATH)
 
     assert policy["source"] == f"{PACKAGE_PATH}/policy.md"
-    assert policy["title"] == "Paystub Checks (Implemented)"
-    assert policy["content"] == Path(PACKAGE_PATH, "policy.md").read_text(
-        encoding="utf-8"
-    )
+    assert policy["title"] == "Test policy"
+    assert policy["content"] == POLICY_TEXT
+
+
+def test_load_labeled_review_graph_without_executor_package_files() -> None:
+    state = VisualizationState()
+
+    document = state.load_graph(REVIEW_PATH)
+    registry = state.load_package_block_registry(REVIEW_PATH)
+
+    assert document["package"]["review_only"] is True
+    assert document["nodes"]["base_check"]["policy_refs"][0]["block_refs"] == ["PB-0003"]
+    assert registry["blocks"][2]["block_id"] == "PB-0003"
+
+
+def test_bootstrap_omits_legacy_input_catalog() -> None:
+    bootstrap = VisualizationState().bootstrap()
+
+    assert "input_packages" not in bootstrap
 
 
 def test_bootstrap_exposes_aws_configuration() -> None:
@@ -111,7 +192,7 @@ def test_bootstrap_exposes_aws_configuration() -> None:
     assert bootstrap["provider"] == "aws"
     assert set(bootstrap["providerAgents"]) == {"aws"}
     assert bootstrap["agents"] == bootstrap["providerAgents"]["aws"]
-    assert set(bootstrap["agents"]) == {"executor", "hook"}
+    assert set(bootstrap["agents"]) == {"executor", "hook", "others"}
 
 
 def test_temporary_credentials_require_access_key_pair() -> None:
@@ -145,6 +226,11 @@ def test_bedrock_check_does_not_return_temporary_credentials(
             client_arguments.update(arguments)
             return FakeClient()
 
+    monkeypatch.setattr(
+        server_module,
+        "load_aws_settings",
+        lambda: AWSSettings(aws_ca_bundle=Path("corp_ca_bundle.pem")),
+    )
     monkeypatch.setattr("visualization.server.boto3.Session", FakeSession)
     credentials = BedrockCredentials.from_payload(
         {
@@ -157,6 +243,7 @@ def test_bedrock_check_does_not_return_temporary_credentials(
     result = VisualizationState().test_bedrock(credentials)
 
     assert captured["aws_access_key_id"] == "test-access"
+    assert str(client_arguments["verify"]).endswith("corp_ca_bundle.pem")
     assert result["status"] == "ready"
     assert "test-secret" not in str(result)
 
@@ -281,7 +368,6 @@ def test_live_execution_uses_session_model_selection(
         def __init__(self, **arguments: object) -> None:
             executor_arguments.append(arguments)
             self.workspace = arguments["workspace"]
-            self.model_id = arguments["model_id"]
 
     def initialize(**arguments: object) -> FakeWorkspace:
         request = arguments["request"]
@@ -301,7 +387,9 @@ def test_live_execution_uses_session_model_selection(
     monkeypatch.setattr(
         server_module,
         "create_bedrock_model",
-        lambda **arguments: arguments,
+        lambda **arguments: FakeMessagesListChatModel(
+            responses=[], name=arguments["model_id"]
+        ),
     )
     monkeypatch.setattr(
         BedrockCredentials,
@@ -310,7 +398,7 @@ def test_live_execution_uses_session_model_selection(
     )
     monkeypatch.setattr(
         server_module,
-        "load_bedrock_model_ids",
+        "_configured_agent_models",
         lambda: {
             "executor": "configured-executor-model",
             "hook": "configured-hook-model",
@@ -333,7 +421,10 @@ def test_live_execution_uses_session_model_selection(
             ],
         ),
         mode="live",
-        agents={"executor": "session-executor-model"},
+        agents={
+            "executor": "session-executor-model",
+            "hook": "session-hook-model",
+        },
         record_model_calls=True,
     )
     assert state.current is not None
@@ -341,18 +432,32 @@ def test_live_execution_uses_session_model_selection(
     state.current.thread.join(timeout=2)
 
     configured = executor_arguments[0]
-    assert configured["model_id"] == "session-executor-model"
+    assert set(configured) == {"workspace", "checkpointer"}
     assert isinstance(configured["checkpointer"], InMemorySaver)
     assert set(coordinator_arguments) == {
         "workspace",
         "node_executor",
         "hook_executor",
+        "provider_session",
     }
     assert coordinator_arguments["workspace"] is configured["workspace"]
     assert isinstance(coordinator_arguments["node_executor"], FakeExecutor)
-    assert coordinator_arguments["hook_executor"].model_id == (
-        "configured-hook-model"
-    )
+    session = coordinator_arguments["provider_session"]
+    hook_executor = coordinator_arguments["hook_executor"]
+    assert hook_executor.provider_session is session
+    assert hook_executor.checkpointer is configured["checkpointer"]
+    handles = {
+        profile: session.resolve(ModelSelection(profile), scope="exec/test")
+        for profile in ("executor", "hook")
+    }
+    assert [handle.model.name for handle in handles.values()] == [
+        "session-executor-model",
+        "session-hook-model",
+    ]
+    assert [handle.metadata.model_id for handle in handles.values()] == [
+        "session-executor-model",
+        "session-hook-model",
+    ]
     assert state.execution_snapshot()["status"] == "completed"
     assert state.current.request_documents[0].value == b"image-bytes"
     assert not (request_directory / "files").exists()

@@ -2,34 +2,186 @@
 
 import asyncio
 import base64
+import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 
 from evaluator import Agent, AgentRequest, BaselineDeepAgent, ConversationMessage, ConversationTurn, EvaluatorTool, RequestDocumentSpec
+from provider import ModelHandle, ModelMetadata, ModelProvider, ProviderSession
 from tests.evaluator.model_helpers import ScriptedModel
+from tests.session_helpers import model_session
+
+
+def test_baseline_records_identity_usage_and_resource_ownership(tmp_path, monkeypatch):
+    model = ScriptedModel(responses=[
+        AIMessage(content="", tool_calls=[{"name": "noop", "args": {}, "id": "domain-call"}]),
+        AIMessage("Done."),
+    ])
+    model.responses = [
+        response.model_copy(update={"response_metadata": {
+            "model_usage": {"input_tokens": 2, "output_tokens": 3},
+        }}) for response in model.responses
+    ]
+
+    def build(session, profile, spec):
+        session._stack.callback(model.close)
+        return ModelHandle(model, ModelMetadata(profile=profile, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
+
+    config = tmp_path / "models.toml"
+    config.write_text("""
+[agents.executor]
+model = "default"
+[agents.executor.models.default]
+provider = "bedrock"
+[agents.executor.models.configured-model]
+provider = "bedrock"
+temperature = 0
+""", encoding="utf-8")
+    monkeypatch.setattr(ProviderSession, "_build", build)
+    with ModelProvider(config, model_params_defaults={"executor": "configured-model"}).open() as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Complete.", max_steps=10)
+        report = asyncio.run(baseline.run(
+            AgentRequest(task_id="task", execution_id="run", text="Complete."),
+            [EvaluatorTool(name="noop", description="Do nothing.", func=lambda: "domain fact")],
+        ))
+        assert report.status == "completed", report.diagnostics
+        assert report.agent_record.model_id == "configured-model"
+        assert report.usage["input_tokens"] == 4 and report.usage["output_tokens"] == 6
+        assert len(model._contexts) == 2
+        assert "domain-call" in str(model._contexts[1])
+        assert "domain fact" in str(model._contexts[1])
+        assert model._closed == 0
+    assert model._closed == 1
+
+
+def test_failed_profile_resolution_reports_no_attribution(tmp_path):
+    config = tmp_path / "models.toml"
+    config.write_text("""
+[agents.other]
+model = "configured"
+[agents.other.models.configured]
+provider = "bedrock"
+""", encoding="utf-8")
+    with ModelProvider(config).open() as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Complete.", max_steps=10)
+        report = asyncio.run(baseline.run(
+            AgentRequest(task_id="case", execution_id="run", text="Complete."), [],
+        ))
+    assert report.status == "failed"
+    assert report.diagnostics["exception_type"] == "ProviderConfigurationError"
+    assert report.agent_record is None and report.usage is None
+
+
+def test_concurrent_runs_in_one_session_keep_separate_model_histories(tmp_path, monkeypatch):
+    barrier = Barrier(2, timeout=5)
+    models = []
+    config = tmp_path / "models.toml"
+    config.write_text("""
+[agents.executor]
+model = "configured"
+[agents.executor.models.configured]
+provider = "bedrock"
+""", encoding="utf-8")
+
+    class ConcurrentModel(ScriptedModel):
+        def _generate(self, *args, **kwargs):
+            barrier.wait()
+            return super()._generate(*args, **kwargs)
+
+    def build(session, profile, spec):
+        model = ConcurrentModel(responses=[
+            AIMessage(content="", tool_calls=[{"name": "noop", "args": {}, "id": "domain-call"}]),
+            AIMessage("Done."),
+        ])
+        models.append(model)
+        session._stack.callback(model.close)
+        return ModelHandle(model, ModelMetadata(profile=profile, model_id=spec.model_id, provider=spec.provider, parameters={}, region=None))
+
+    monkeypatch.setattr(ProviderSession, "_build", build)
+    with ModelProvider(config).open() as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Complete.", max_steps=10)
+
+        def run(identity):
+            return asyncio.run(baseline.run(
+                AgentRequest(task_id=identity, execution_id=identity, text=identity),
+                [EvaluatorTool(name="noop", description="Do nothing.", func=lambda: "fact")],
+            ))
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            reports = list(pool.map(run, ["first-case", "second-case"]))
+        assert all(report.status == "completed" for report in reports)
+        assert all(report.agent_record.model_id == "configured" for report in reports)
+        assert len(models) == 2 and models[0] is not models[1]
+        for model in models:
+            assert len(model._contexts) == 2
+            context = str(model._contexts[1])
+            assert ("first-case" in context) != ("second-case" in context)
+
+
+def test_framework_cancellation_propagates(monkeypatch):
+    class CancelledModel(ScriptedModel):
+        def _generate(self, *args, **kwargs):
+            raise asyncio.CancelledError()
+
+    with model_session(monkeypatch, CancelledModel(responses=[])) as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Complete.", max_steps=10)
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(baseline.run(
+                AgentRequest(task_id="case", execution_id="run", text="Complete."), [],
+            ))
+
+
+def test_baseline_serializes_redacted_reasoning_bytes(monkeypatch):
+    model = ScriptedModel(responses=[AIMessage(content=[
+        {
+            "type": "reasoning_content",
+            "reasoning_content": {
+                "type": "redacted_reasoning_content",
+                "redacted_content": b"rsn_encrypted",
+            },
+        },
+        {"type": "text", "text": "Complete."},
+    ])])
+    with model_session(monkeypatch, model) as session:
+        baseline = BaselineDeepAgent(
+            provider_session=session, system_prompt="Complete the request.", max_steps=200,
+        )
+        report = asyncio.run(baseline.run(
+            AgentRequest(task_id="task", execution_id="reasoning", text="Proceed."),
+            [],
+        ))
+
+    json.dumps(report.history)
+    assert report.history[1]["data"]["content"][0]["reasoning_content"][
+        "redacted_content"
+    ] == "rsn_encrypted"
 
 
 def test_baseline_uses_supplied_model_prompt_and_isolated_cases(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    baseline = BaselineDeepAgent(
-        ScriptedModel(responses=[AIMessage(content="Request approved.")]),
-        system_prompt="Use the supplied review policy.",
-        max_steps=200,
-    )
+    model = ScriptedModel(responses=[AIMessage(content="Request approved.")])
+    with model_session(monkeypatch, model) as session:
+        baseline = BaselineDeepAgent(
+            provider_session=session,
+            system_prompt="Use the supplied review policy.",
+            max_steps=200,
+        )
 
-    async def execute():
-        return [
-            await baseline.run(AgentRequest(task_id="task", execution_id=f"case:{i}", text=f"Review {i}."), [])
-            for i in range(2)
-        ]
+        async def execute():
+            return [
+                await baseline.run(AgentRequest(task_id="task", execution_id=f"case:{i}", text=f"Review {i}."), [])
+                for i in range(2)
+            ]
 
-    reports = asyncio.run(execute())
+        reports = asyncio.run(execute())
     assert list(tmp_path.iterdir()) == []
     assert isinstance(baseline, Agent)
-    assert len(baseline.model._contexts) == 2
-    assert all("Use the supplied review policy." in context[0].text for context in baseline.model._contexts)
-    assert {"read_file", "write_file"} <= baseline.model._tool_names
+    assert len(model._contexts) == 2
+    assert all("Use the supplied review policy." in context[0].text for context in model._contexts)
+    assert {"read_file", "write_file"} <= model._tool_names
     for i, report in enumerate(reports):
         assert report.execution_id == f"case:{i}"
         assert report.status == "completed"
@@ -39,16 +191,17 @@ def test_baseline_uses_supplied_model_prompt_and_isolated_cases(tmp_path, monkey
         assert [message["type"] for message in report.history] == ["human", "ai"]
 
 
-def test_baseline_enforces_configured_step_budget():
+def test_baseline_enforces_configured_step_budget(monkeypatch):
     def lookup() -> str:
         return "Keep checking."
 
     model = ScriptedModel(responses=[AIMessage(content="", tool_calls=[{
         "name": "lookup", "args": {}, "id": "lookup-call", "type": "tool_call",
     }])])
-    baseline = BaselineDeepAgent(model, system_prompt="Check repeatedly.", max_steps=2)
     tool = EvaluatorTool(name="lookup", description="Check again.", func=lookup)
-    report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="bounded", text="Check."), [tool]))
+    with model_session(monkeypatch, model) as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Check repeatedly.", max_steps=2)
+        report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="bounded", text="Check."), [tool]))
     assert report.status == "failed"
     assert report.diagnostics["exception_type"] == "GraphRecursionError"
     assert report.output == ""
@@ -58,7 +211,7 @@ def test_baseline_enforces_configured_step_budget():
 
 
 @pytest.mark.parametrize("failure", ["initial_model", "later_model", "tool"])
-def test_baseline_retains_emitted_history_on_execution_failure(failure):
+def test_baseline_retains_emitted_history_on_execution_failure(monkeypatch, failure):
     class FailingModel(ScriptedModel):
         def _generate(self, messages, **kwargs):
             if failure == "initial_model" or (failure == "later_model" and self.i == 1):
@@ -79,9 +232,10 @@ def test_baseline_retains_emitted_history_on_execution_failure(failure):
         }]) for reference in ["first", "second"]],
         AIMessage(content="Should not complete."),
     ])
-    baseline = BaselineDeepAgent(model, system_prompt="Look up both records.", max_steps=200)
     tool = EvaluatorTool(name="lookup", description="Look up a record.", func=lookup)
-    report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="failure", text="Review records."), [tool]))
+    with model_session(monkeypatch, model) as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Look up both records.", max_steps=200)
+        report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="failure", text="Review records."), [tool]))
 
     assert report.execution_id == "failure"
     assert report.status == "failed"
@@ -104,7 +258,7 @@ def test_baseline_retains_emitted_history_on_execution_failure(failure):
         assert calls == (["first", "second"] if failure == "tool" else ["first"])
 
 
-def test_one_run_supports_multiple_customer_exchanges_with_history():
+def test_one_run_supports_multiple_customer_exchanges_with_history(monkeypatch):
     dialogue = (
         ConversationMessage(role="user", content="I need help with an order."),
         ConversationMessage(role="assistant", content="What would you like to do?"),
@@ -131,9 +285,10 @@ def test_one_run_supports_multiple_customer_exchanges_with_history():
         }]) for index, question in enumerate(questions)],
         AIMessage(content="Cancellation confirmed."),
     ])
-    baseline = BaselineDeepAgent(model, system_prompt="Assist the customer.", max_steps=200)
     tool = EvaluatorTool(name="ask_customer", description="Contact the customer.", func=ask_customer)
-    report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="conversation", text="Assist with the request.", conversation=lambda: dialogue), [tool]))
+    with model_session(monkeypatch, model) as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Assist the customer.", max_steps=200)
+        report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="conversation", text="Assist with the request.", conversation=lambda: dialogue), [tool]))
 
     assert calls == questions
     assert len(model._contexts) == 3
@@ -142,7 +297,7 @@ def test_one_run_supports_multiple_customer_exchanges_with_history():
 
 
 @pytest.mark.parametrize("text", ["Review the attachment.", ""])
-def test_baseline_supplies_documents_with_case_tools_and_isolates_cases(text):
+def test_baseline_supplies_documents_with_case_tools_and_isolates_cases(monkeypatch, text):
     responses = [
         AIMessage(content="", tool_calls=[{
             "name": "lookup", "args": {}, "id": "lookup",
@@ -150,10 +305,9 @@ def test_baseline_supplies_documents_with_case_tools_and_isolates_cases(text):
         AIMessage(content="Reviewed."),
     ]
     model = ScriptedModel(responses=responses)
-    baseline = BaselineDeepAgent(model, system_prompt="Review supplied evidence.", max_steps=200)
     case_tool = EvaluatorTool(name="lookup", description="Look up a case.", func=lambda: "Eligible")
 
-    async def execute():
+    async def execute(baseline):
         return [
             await baseline.run(
                 AgentRequest(task_id="task", execution_id=str(index), text=text, documents=(
@@ -164,7 +318,9 @@ def test_baseline_supplies_documents_with_case_tools_and_isolates_cases(text):
             for index, content in enumerate([b"First policy", b"Second policy"])
         ]
 
-    first, second = asyncio.run(execute())
+    with model_session(monkeypatch, model) as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Review supplied evidence.", max_steps=200)
+        first, second = asyncio.run(execute(baseline))
     for report, expected, excluded in [(first, "First policy", "Second policy"), (second, "Second policy", "First policy")]:
         tool_outputs = [message["data"]["content"] for message in report.history if message["type"] == "tool"]
         assert tool_outputs == ["Eligible"]
@@ -182,13 +338,14 @@ def test_baseline_supplies_documents_with_case_tools_and_isolates_cases(text):
     ("scan.png", "image/png", "image"),
     ("attachment.pdf", "application/pdf", "file"),
 ])
-def test_baseline_preserves_binary_document_content_blocks(name, media_type, block_type):
+def test_baseline_preserves_binary_document_content_blocks(monkeypatch, name, media_type, block_type):
     content = b"binary fixture\x00\xff"
     model = ScriptedModel(responses=[AIMessage(content="Received.")])
-    baseline = BaselineDeepAgent(model, system_prompt="Inspect the attachment.", max_steps=200)
-    report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="binary", documents=(
-        RequestDocumentSpec(name=name, media_type=media_type, content=content),
-    )), []))
+    with model_session(monkeypatch, model) as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Inspect the attachment.", max_steps=200)
+        report = asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="binary", documents=(
+            RequestDocumentSpec(name=name, media_type=media_type, content=content),
+        )), []))
     blocks = report.history[0]["data"]["content"]
     assert [context[1].content for context in model._contexts] == [blocks]
     assert name in blocks[0]["text"]
@@ -198,12 +355,13 @@ def test_baseline_preserves_binary_document_content_blocks(name, media_type, blo
     assert base64.b64decode(blocks[1]["base64"]) == content
 
 
-def test_baseline_rejects_invalid_utf8_text():
+def test_baseline_rejects_invalid_utf8_text(monkeypatch):
     model = ScriptedModel(responses=[AIMessage(content="Unused.")])
-    baseline = BaselineDeepAgent(model, system_prompt="Review.", max_steps=200)
     document = RequestDocumentSpec(name="policy.txt", media_type="text/plain", content=b"\xff")
-    with pytest.raises(UnicodeDecodeError):
-        asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="invalid", documents=(document,)), []))
+    with model_session(monkeypatch, model) as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Review.", max_steps=200)
+        with pytest.raises(UnicodeDecodeError):
+            asyncio.run(baseline.run(AgentRequest(task_id="task", execution_id="invalid", documents=(document,)), []))
     assert model._contexts == []
 
 
@@ -213,7 +371,7 @@ def test_baseline_rejects_invalid_utf8_text():
     (AIMessage(content="I will check.", tool_calls=[dict(name="lookup", args={}, id="mixed")]), "mixed_speech_and_tool_call"),
     (AIMessage(content="", invalid_tool_calls=[dict(name="lookup", args="{", id="invalid", error="Invalid JSON")]), "malformed_tool_call"),
 ])
-def test_automatic_dialogue_rejects_invalid_turns_before_dispatch(response, response_kind):
+def test_automatic_dialogue_rejects_invalid_turns_before_dispatch(monkeypatch, response, response_kind):
     calls = []
 
     def customer_turn(message):
@@ -222,12 +380,13 @@ def test_automatic_dialogue_rejects_invalid_turns_before_dispatch(response, resp
         return ConversationTurn(reply="Continue")
 
     model = ScriptedModel(responses=[response])
-    baseline = BaselineDeepAgent(model, system_prompt="Native policy only.", max_steps=40)
     tools = [EvaluatorTool(name="lookup", description="Look up a record.", func=lambda: calls.append("lookup"))]
-    report = asyncio.run(baseline.run(AgentRequest(
-        task_id="task", execution_id="invalid-turn", customer_turn=customer_turn,
-        conversation=lambda: [ConversationMessage(role="user", content="Help please.")],
-    ), tools))
+    with model_session(monkeypatch, model) as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Native policy only.", max_steps=40)
+        report = asyncio.run(baseline.run(AgentRequest(
+            task_id="task", execution_id="invalid-turn", customer_turn=customer_turn,
+            conversation=lambda: [ConversationMessage(role="user", content="Help please.")],
+        ), tools))
 
     assert report.status == "failed"
     assert report.diagnostics["exception_type"] == "InvalidModelResponseError"
@@ -241,7 +400,7 @@ def test_automatic_dialogue_rejects_invalid_turns_before_dispatch(response, resp
 
 
 @pytest.mark.parametrize("reasoning", [None, "Private reasoning must not be delivered."])
-def test_empty_reply_after_write_retains_diagnostics_without_repeating_tool(reasoning):
+def test_empty_reply_after_write_retains_diagnostics_without_repeating_tool(monkeypatch, reasoning):
     writes, delivered = [], []
 
     def customer_turn(message):
@@ -261,12 +420,13 @@ def test_empty_reply_after_write_retains_diagnostics_without_repeating_tool(reas
         AIMessage(content="", tool_calls=[dict(name="update_address", args={}, id="write")]),
         response,
     ])
-    report = asyncio.run(BaselineDeepAgent(model, system_prompt="Assist.", max_steps=40).run(
-        AgentRequest(task_id="task", execution_id="empty-after-write", customer_turn=customer_turn,
-                     conversation=lambda: [ConversationMessage(role="user", content="Confirmed.")]),
-        [EvaluatorTool(name="update_address", description="Update the address.",
-                       func=lambda: writes.append("updated") or "Address updated.")],
-    ))
+    with model_session(monkeypatch, model) as session:
+        report = asyncio.run(BaselineDeepAgent(provider_session=session, system_prompt="Assist.", max_steps=40).run(
+            AgentRequest(task_id="task", execution_id="empty-after-write", customer_turn=customer_turn,
+                         conversation=lambda: [ConversationMessage(role="user", content="Confirmed.")]),
+            [EvaluatorTool(name="update_address", description="Update the address.",
+                           func=lambda: writes.append("updated") or "Address updated.")],
+        ))
 
     assert report.status == "failed"
     assert writes == ["updated"] and delivered == []
@@ -283,7 +443,7 @@ def test_empty_reply_after_write_retains_diagnostics_without_repeating_tool(reas
     }
 
 
-def test_automatic_dialogue_keeps_one_cumulative_recursion_budget():
+def test_automatic_dialogue_keeps_one_cumulative_recursion_budget(monkeypatch):
     delivered = []
 
     def customer_turn(message):
@@ -292,11 +452,12 @@ def test_automatic_dialogue_keeps_one_cumulative_recursion_budget():
         return ConversationTurn(reply="Continue.")
 
     model = ScriptedModel(responses=[AIMessage(content="Still helping.") for _ in range(6)])
-    baseline = BaselineDeepAgent(model, system_prompt="Assist.", max_steps=6)
-    report = asyncio.run(baseline.run(AgentRequest(
-        task_id="task", execution_id="bounded-dialogue", customer_turn=customer_turn,
-        conversation=lambda: [ConversationMessage(role="user", content="Help please.")],
-    ), []))
+    with model_session(monkeypatch, model) as session:
+        baseline = BaselineDeepAgent(provider_session=session, system_prompt="Assist.", max_steps=6)
+        report = asyncio.run(baseline.run(AgentRequest(
+            task_id="task", execution_id="bounded-dialogue", customer_turn=customer_turn,
+            conversation=lambda: [ConversationMessage(role="user", content="Help please.")],
+        ), []))
 
     assert report.status == "max_steps"
     assert report.diagnostics["exception_type"] == "GraphRecursionError"

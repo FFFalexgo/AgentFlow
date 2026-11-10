@@ -1,9 +1,9 @@
 import json
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any
 
 import pytest
-from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from executor.graph import PolicyGraph
@@ -13,6 +13,7 @@ from executor.runtime import (
 )
 from executor.settings import TrackingSettings
 from executor.workspace import ExecutionWorkspace
+from provider import ProviderError
 from tests.executor.runtime_helpers import (
     ScriptedRunner,
     control,
@@ -20,15 +21,51 @@ from tests.executor.runtime_helpers import (
     create_workspace,
     node,
 )
+from tests.session_helpers import model_session
 
 
 def test_execution_status_has_one_minimal_mutually_exclusive_vocabulary() -> None:
-    assert set(get_args(ExecutionStatus)) == {
+    assert set(ExecutionStatus) == {
         "completed",
         "failed",
         "blocked",
         "needs_review",
     }
+
+
+def test_coordinator_uses_session_defaults_and_node_profile_overrides(
+    tmp_path, monkeypatch, scripted_model_provider,
+):
+    provider, responses, _ = scripted_model_provider
+    workspace, _ = create_workspace(
+        tmp_path, entries=["first"],
+        nodes={"first": node("process", next_nodes=["second"]), "second": node("process")},
+        hook_classes={"pre_run": "hooks/runtime_hooks.py:Before"},
+        hook_module=(
+            "from executor.hook import GraphHook\n"
+            "class Before(GraphHook):\n"
+            "    def attempt(self):\n"
+            "        return self.invoke_agent('Prepare.')\n"
+        ),
+    )
+    monkeypatch.setattr(
+        PolicyGraph, "node_model_profile",
+        lambda self, identity: "alternate" if identity == "second" else None,
+    )
+    for profile, tool_name in (
+        ("executor", "Submit_Result_first"), ("alternate", "Submit_Result_second"), ("hook", "HookResult"),
+    ):
+        responses[profile] = [AIMessage(content="", tool_calls=[{
+            "name": tool_name, "args": {"summary": "Done."}, "id": tool_name,
+        }])]
+    with provider.open() as session:
+        execution = create_coordinator(
+            workspace=workspace, provider_session=session, checkpointer=InMemorySaver(),
+        )
+        assert execution.run() == "completed"
+    assert [entry["agent_record"]["model_id"] for entry in workspace.history.entries] == ["selected", "endpoint"]
+    assert workspace.history.hook_entries[0]["agent_record"]["model_id"] == "hook-selected"
+    assert workspace.history.hook_entries[0]["agent_record"]["profile"] == "hook"
 
 
 def test_coordinator_routes_categories_and_entries_in_declared_order(
@@ -57,7 +94,7 @@ def test_coordinator_routes_categories_and_entries_in_declared_order(
             "decide_a": [
                 {
                     "summary": "Business check failed.",
-                    "outcome": "failed",
+                    "decision": "failed",
                     "evidence_refs": ["/resources/a"],
                 }
             ],
@@ -78,7 +115,7 @@ def test_coordinator_routes_categories_and_entries_in_declared_order(
     ]
     history = workspace.history.entries
     assert [entry["status"] for entry in history] == ["completed"] * 4
-    assert history[2]["result"]["outcome"] == "failed"
+    assert history[2]["result"]["decision"] == "failed"
     assert history[2]["next_nodes"] == []
     assert not (workspace.root / "checkpoint.json").exists()
 
@@ -107,7 +144,7 @@ def test_coordinator_runs_selected_path_through_fan_in(
             "choose": [
                 {
                     "summary": f"Selected {outcome}.",
-                    "outcome": outcome,
+                    "decision": outcome,
                     "evidence_refs": ["input://choice"],
                 }
             ],
@@ -147,7 +184,7 @@ def test_resume_continues_at_fan_in_node(
             "choose": [
                 {
                     "summary": "Selected left.",
-                    "outcome": "left",
+                    "decision": "left",
                     "evidence_refs": ["input://choice"],
                 }
             ],
@@ -505,23 +542,55 @@ def test_invocation_retry_exhaustion_escalates_for_review(
     assert workspace.history.entries[-1]["errors"][0]["retryable"] is False
 
 
-def test_provider_failure_does_not_use_node_retries(tmp_path, monkeypatch):
-    class RequestFailure(RuntimeError):
+@pytest.mark.parametrize("action", ["retry", "needs_review", "fail"])
+def test_provider_failure_is_terminal_even_after_resume(tmp_path, monkeypatch, action):
+    class RequestFailure(ProviderError):
+        pass
+
+    workspace, package = create_workspace(
+        tmp_path, entries=["process"], nodes={
+            "process": node("process", node_control=control(error=action, max_attempts=3)),
+        },
+    )
+    runner = ScriptedRunner({"process": [RequestFailure("Request retries exhausted.")]})
+
+    assert coordinator(workspace, runner, monkeypatch).run() == "failed"
+    assert runner.calls == [("process", 1)]
+    assert len(workspace.history.entries) == 1
+    entry = workspace.history.entries[0]
+    assert entry["status"] == "failed"
+    assert entry["errors"][0]["code"] == "provider_failure"
+    assert entry["errors"][0]["message"] == "Request retries exhausted."
+    assert entry["errors"][0]["retryable"] is False
+
+    reloaded = ExecutionWorkspace.load(
+        workspace.root, graph=PolicyGraph.load(package),
+    )
+    resumed = ScriptedRunner({})
+    assert coordinator(reloaded, resumed, monkeypatch, has_checkpoint=True).resume() == "failed"
+    assert resumed.calls == []
+    assert len(reloaded.history.entries) == 1
+
+
+def test_error_code_attribute_does_not_make_an_exception_a_provider_failure(tmp_path, monkeypatch):
+    class InvocationError(RuntimeError):
         error_code = "provider_failure"
         retryable = False
 
     workspace, _ = create_workspace(
         tmp_path, entries=["process"], nodes={
-            "process": node("process", node_control=control(error="retry", max_attempts=3)),
+            "process": node("process", node_control=control(error="retry", max_attempts=2)),
         },
     )
-    runner = ScriptedRunner({"process": [RequestFailure("Request retries exhausted.")]})
+    runner = ScriptedRunner({"process": [
+        InvocationError("Ordinary invocation failure."), {"summary": "Recovered."},
+    ]})
 
-    assert coordinator(workspace, runner, monkeypatch).run() == "needs_review"
-    assert runner.calls == [("process", 1)]
-    assert workspace.history.entries[-1]["errors"][0]["code"] == "provider_failure"
-    assert workspace.history.entries[-1]["errors"][0]["message"] == "Request retries exhausted."
-    assert workspace.history.entries[-1]["errors"][0]["retryable"] is False
+    assert coordinator(workspace, runner, monkeypatch).run() == "completed"
+    assert runner.calls == [("process", 1), ("process", 2)]
+    error = workspace.history.entries[0]["errors"][0]
+    assert error["code"] == "invocation_error"
+    assert error["retryable"] is True
 
 
 def test_retry_preserves_memory_written_by_failed_attempt(
@@ -633,167 +702,80 @@ def test_invocation_error_persists_recovered_trajectory(
     assert turns[0]["response_message"]["content"] == "Working."
 
 
-def test_create_coordinator_uses_shared_model_and_checkpointer(tmp_path):
+def test_create_coordinator_shares_session_and_checkpointer(tmp_path, monkeypatch):
     workspace, _ = create_workspace(
         tmp_path, nodes={"check": node("process")}, entries=["check"]
     )
-    model = FakeMessagesListChatModel(responses=[])
     checkpointer = InMemorySaver()
-    coord = create_coordinator(
-        workspace=workspace, model=model, checkpointer=checkpointer
-    )
+    with model_session(monkeypatch, object()) as session:
+        coord = create_coordinator(
+            workspace=workspace, provider_session=session, checkpointer=checkpointer
+        )
 
     assert coord.workspace is workspace
-    assert coord.node_executor.model is coord.hook_executor.model is model
+    assert coord.provider_session is coord.hook_executor.provider_session is session
     assert coord.node_executor.checkpointer is coord.hook_executor.checkpointer is checkpointer
-    assert coord.hook_executor.profile_key == "aws"
 
 
-def test_create_coordinator_accepts_separate_hook_configuration(tmp_path):
+def test_create_coordinator_applies_tracking_settings(tmp_path, monkeypatch):
     workspace, _ = create_workspace(
         tmp_path, nodes={"check": node("process")}, entries=["check"]
     )
-    model = FakeMessagesListChatModel(responses=[])
-    hook_model = FakeMessagesListChatModel(responses=[])
     tracking = TrackingSettings(usage=False, trajectory=False)
-    coord = create_coordinator(
-        workspace=workspace,
-        model=model,
-        checkpointer=InMemorySaver(),
-        hook_model=hook_model,
-        hook_model_id="hook-model",
-        hook_profile_key="hook-provider",
-        tracking=tracking,
-    )
+    with model_session(monkeypatch, object()) as session:
+        coord = create_coordinator(
+            workspace=workspace,
+            provider_session=session,
+            checkpointer=InMemorySaver(),
+            tracking=tracking,
+        )
 
-    assert coord.hook_executor.model is hook_model
-    assert coord.hook_executor.model_id == "hook-model"
-    assert coord.hook_executor.profile_key == "hook-provider"
     assert coord.tracking is tracking
     assert coord.hook_executor.track_usage is False
     assert coord.hook_executor.track_trajectory is False
 
 
-def test_resume_records_interrupted_attempt_once_then_retries(
+def test_history_keeps_null_the_agent_returned_in_structured_result(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    workspace, package = create_workspace(
-        tmp_path,
-        entries=["process"],
-        nodes={
-            "process": node(
-                "process",
-                node_control=control(error="retry", max_attempts=2),
-            )
+    """An explicit null the agent returns is recorded, not dropped with other nulls."""
+
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["verification"],
+        "properties": {
+            "verification": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["calculation", "valid"],
+                "properties": {
+                    "calculation": {"type": "string"},
+                    "valid": {"type": ["boolean", "null"]},
+                },
+            }
         },
-    )
-    interrupted = ScriptedRunner({"process": [KeyboardInterrupt()]})
-    execution = coordinator(workspace, interrupted, monkeypatch)
-    with pytest.raises(KeyboardInterrupt):
-        execution.run()
-    assert workspace.history.entries == ()
-
-    graph = PolicyGraph.load(package)
-    reloaded = ExecutionWorkspace.load(
-        workspace.root,
-        graph=graph,
-    )
-    retry = ScriptedRunner({"process": [{"summary": "Recovered."}]})
-    resumed = coordinator(
-        reloaded,
-        retry,
-        monkeypatch,
-        has_checkpoint=True,
-    )
-    state = resumed.resume()
-
-    assert state == "completed"
-    assert retry.calls == [("process", 2)]
-    assert [entry["attempt"] for entry in reloaded.history.entries] == [1, 2]
-    assert reloaded.history.entries[0]["errors"][0]["code"] == "interrupted"
-    assert reloaded.history.entries[1]["status"] == "completed"
-
-    again = ExecutionWorkspace.load(
-        workspace.root,
-        graph=PolicyGraph.load(package),
-    )
-    final_state = coordinator(
-        again,
-        ScriptedRunner({}),
-        monkeypatch,
-    ).resume()
-    assert final_state == "completed"
-    assert len(again.history.entries) == 2
-
-
-def test_resume_reruns_same_attempt_when_no_checkpoint_exists(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    workspace, package = create_workspace(
+    }
+    workspace, _ = create_workspace(
         tmp_path,
         entries=["process"],
         nodes={"process": node("process")},
+        node_output_schemas={"process": schema},
     )
-    interrupted = coordinator(
-        workspace,
-        ScriptedRunner({"process": [KeyboardInterrupt()]}),
-        monkeypatch,
+    runner = ScriptedRunner(
+        {
+            "process": [
+                {
+                    "summary": "Cannot verify the calculation.",
+                    "structured_result": {
+                        "verification": {"calculation": "", "valid": None}
+                    },
+                }
+            ]
+        }
     )
-    with pytest.raises(KeyboardInterrupt):
-        interrupted.run()
 
-    reloaded = ExecutionWorkspace.load(
-        workspace.root,
-        graph=PolicyGraph.load(package),
-    )
-    retry = ScriptedRunner({"process": [{"summary": "Recovered."}]})
-    state = coordinator(reloaded, retry, monkeypatch).resume()
-
-    assert state == "completed"
-    assert retry.calls == [("process", 1)]
-    assert [entry["attempt"] for entry in reloaded.history.entries] == [1]
-
-
-def test_resume_does_not_duplicate_history_finalized_before_checkpoint(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    workspace, package = create_workspace(
-        tmp_path,
-        entries=["process"],
-        nodes={"process": node("process")},
-    )
-    original_append = workspace.history.append
-
-    def append_then_interrupt(entry: dict) -> None:
-        original_append(entry)
-        raise KeyboardInterrupt()
-
-    execution = coordinator(
-        workspace,
-        ScriptedRunner({"process": [{"summary": "Done."}]}),
-        monkeypatch,
-    )
-    with monkeypatch.context() as patch:
-        patch.setattr(
-            type(workspace.history),
-            "append",
-            lambda self, entry: append_then_interrupt(entry),
-        )
-        with pytest.raises(KeyboardInterrupt):
-            execution.run()
-    assert len(workspace.history.entries) == 1
-
-    reloaded = ExecutionWorkspace.load(
-        workspace.root,
-        graph=PolicyGraph.load(package),
-    )
-    state = coordinator(
-        reloaded,
-        ScriptedRunner({}),
-        monkeypatch,
-    ).resume()
-    assert state == "completed"
-    assert len(reloaded.history.entries) == 1
+    assert coordinator(workspace, runner, monkeypatch).run() == "completed"
+    recorded = workspace.history.entries[0]["result"]["structured_result"]
+    assert recorded["verification"] == {"calculation": "", "valid": None}

@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from executor.hook.hook import GraphHook, Hook, HookError, HookResult
+from executor.workspace.workspace import ExecutionWorkspace
 
 logger = logging.getLogger(__name__)
 
@@ -75,31 +76,45 @@ SCHEMA: dict[str, dict] = {
 
 RULE_KEYS = tuple(SCHEMA)
 
+
 # node_id → output key for assembling the final result from node history.
 NODE_RESULT_KEYS: dict[str, str] = {
-    "current_base_pay_check": "Current_Base_Pay",
-    "current_gross_pay_check": "Current_Gross_Pay",
-    "ytd_gross_pay_check": "YTD_Gross_Pay",
+    # Only one of these three mutually-exclusive branch nodes runs per execution.
+    "current_base_pay_calc": "Current_Base_Pay",
+    "current_base_pay_skip_a": "Current_Base_Pay",
+    "current_base_pay_skip_b": "Current_Base_Pay",
+    # Only one of these two mutually-exclusive branch nodes runs per execution.
+    "current_gross_pay_calc": "Current_Gross_Pay",
+    "current_gross_pay_skip": "Current_Gross_Pay",
+    # Only one of these two mutually-exclusive branch nodes runs per execution.
+    "ytd_gross_pay_calc": "YTD_Gross_Pay",
+    "ytd_gross_pay_skip": "YTD_Gross_Pay",
     # Only one of these two mutually-exclusive branch nodes runs per execution.
     "current_total_deductions_calc": "Current_Total_Deductions",
     "current_total_deductions_skip": "Current_Total_Deductions",
     # Only one of these two mutually-exclusive branch nodes runs per execution.
     "ytd_total_deductions_calc": "YTD_Total_Deductions",
     "ytd_total_deductions_skip": "YTD_Total_Deductions",
-    "current_net_pay_check": "Current_Net_Pay",
+    # Only one of these two mutually-exclusive branch nodes runs per execution.
+    "current_net_pay_calc": "Current_Net_Pay",
+    "current_net_pay_skip": "Current_Net_Pay",
     # Only one of these two mutually-exclusive branch nodes runs per execution.
     "ytd_net_pay_calc": "YTD_Net_Pay",
     "ytd_net_pay_skip": "YTD_Net_Pay",
     "expected_fields_check": "Expected_Fields",
     "numerical_fields_check": "Numerical_Fields",
     # Only one of these three mutually-exclusive EI branch nodes runs per execution.
-    "ei_check_current_nonzero": "EI",
-    "ei_check_current_and_ytd_zero": "EI",
-    "ei_check_current_zero_and_ytd_nonzero": "EI",
-    # Each EI branch has its own cpp_check copy; only one runs per execution.
-    "cpp_check_current_nonzero": "CPP",
-    "cpp_check_current_and_ytd_zero": "CPP",
-    "cpp_check_current_zero_and_ytd_nonzero": "CPP",
+    "ei_check_current_nonzero_b1": "EI",
+    "ei_check_current_and_ytd_zero_b2": "EI",
+    "ei_check_current_zero_and_ytd_nonzero_b3": "EI",
+    # Only one of these five mutually-exclusive CPP branch nodes runs per
+    # execution; CPP branches independently of EI, on its own year/regime/
+    # CPP2-label logic, not on the EI verdict.
+    "cpp_check_no_pension_row_b1": "CPP",
+    "cpp_check_pre_2024_b2": "CPP",
+    "cpp_check_post_2024_separate_b3": "CPP",
+    "cpp_check_post_2024_combined_b4": "CPP",
+    "cpp_check_post_2024_cpp2_not_required_b5": "CPP",
 }
 
 
@@ -110,8 +125,6 @@ class PostRunHook(GraphHook):
     """
 
     def attempt(self) -> HookResult:
-        output_dir = _parse_result_dir(self.workspace.request_record)
-
         result_json = _extract_results_from_history(self.workspace.history, self.workspace.graph)
 
         errors = _validate_result_structure(result_json)
@@ -122,7 +135,7 @@ class PostRunHook(GraphHook):
                 ),
             )
 
-        output_path = _save_result(output_dir, self.workspace.request_record, result_json)
+        output_path = _save_result(self.workspace, result_json)
 
         return HookResult(
             summary=(
@@ -132,19 +145,13 @@ class PostRunHook(GraphHook):
         )
 
 
-def _parse_result_dir(request_record: dict) -> Path:
-    """Extract result_dir from request text JSON."""
-    request_text = request_record.get("text", "").strip()
-    if not request_text:
-        raise HookError("Request text is empty; cannot determine result_dir.")
-    try:
-        parsed = json.loads(request_text)
-    except json.JSONDecodeError as e:
-        raise HookError(f"Cannot parse request text as JSON: {e}") from e
-    result_dir = parsed.get("result_dir")
-    if not isinstance(result_dir, str) or not result_dir.strip():
-        raise HookError("result_dir is missing or empty in request text.")
-    return Path(result_dir.strip())
+def _page_map(workspace: ExecutionWorkspace) -> dict:
+    """Return the pre-run hook's page_map value, or {} when absent."""
+
+    document = workspace.memory_store.read()
+    variable = document.predefined_variables.get("page_map")
+    value = variable.value if variable else None
+    return value if isinstance(value, dict) else {}
 
 
 def _extract_results_from_history(history, graph) -> dict:
@@ -188,47 +195,8 @@ def _extract_results_from_history(history, graph) -> dict:
             )
             continue
 
-        _restore_nullable_fields(structured, graph.output_schema(completed_node_id))
-        _restore_skip_verdict(structured, graph.output_schema(completed_node_id))
         result[result_key] = _normalize_sources(structured)
     return result
-
-
-def _restore_nullable_fields(structured: dict, schema: dict | None) -> None:
-    """Re-insert required verification fields dropped by the executor's exclude_none dump.
-
-    A required field whose schema type includes "null" (e.g. `valid` on the
-    calculation-check nodes) disappears entirely when the agent legitimately
-    returns null, because runtime.py serializes results with exclude_none.
-    """
-    if not schema:
-        return
-    verification_schema = schema.get("properties", {}).get("verification")
-    verification = structured.get("verification")
-    if not isinstance(verification_schema, dict) or not isinstance(verification, dict):
-        return
-    props = verification_schema.get("properties", {})
-    for name in verification_schema.get("required", []):
-        prop_type = props.get(name, {}).get("type")
-        if isinstance(prop_type, list) and "null" in prop_type:
-            verification.setdefault(name, None)
-
-
-def _restore_skip_verdict(structured: dict, schema: dict | None) -> None:
-    """Supply the null verdict for a branch node whose schema omits `valid`.
-
-    A skip branch declares no `valid` field precisely so the agent cannot return a
-    verdict there; reaching the branch is itself the decision. The assembled result
-    still carries the field, as `null`.
-    """
-    if not schema:
-        return
-    verification_schema = schema.get("properties", {}).get("verification")
-    verification = structured.get("verification")
-    if not isinstance(verification_schema, dict) or not isinstance(verification, dict):
-        return
-    if "valid" not in verification_schema.get("properties", {}):
-        verification.setdefault("valid", None)
 
 
 def _normalize_sources(entry: dict) -> dict:
@@ -303,7 +271,7 @@ def _validate_numerical_dynamic_fields(verification: dict) -> list[str]:
     Zero dynamic keys is valid. _sources is optional but must be dict if present.
     """
     errors: list[str] = []
-    if "_sources" in verification and not isinstance(verification["_sources"], dict):
+    if verification.get("_sources") is not None and not isinstance(verification["_sources"], dict):
         errors.append("Numerical_Fields.verification._sources must be dict")
     for key in verification:
         if key in _DYNAMIC_RULE_FIXED_KEYS["Numerical_Fields"]:
@@ -316,12 +284,17 @@ def _validate_numerical_dynamic_fields(verification: dict) -> list[str]:
 def _validate_cpp_dynamic_fields(verification: dict) -> list[str]:
     """Validate dynamic pension plan fields in CPP.verification.
 
-    Fields not in the fixed set (Province, Pay_Date, YTD_Gross_Pay, _sources)
-    are pension plan entries (CPP, CPP2, QPP, QPP2, etc.). Each must be a dict
-    with {Current: str, YTD: str, Cap: str, valid: bool}; note: str is optional.
+    Keys outside the fixed set (Province, Pay_Date, YTD_Gross_Pay, _sources)
+    are pension entries (CPP, CPP2, QPP, QPP2, etc.): either a dict with
+    {Current, YTD, Cap, valid, optional note}, or None when that
+    regime/component doesn't apply to this paystub.
     """
     errors: list[str] = []
-    dynamic_keys = [k for k in verification if k not in _DYNAMIC_RULE_FIXED_KEYS["CPP"]]
+    dynamic_keys = [
+        key
+        for key in verification
+        if key not in _DYNAMIC_RULE_FIXED_KEYS["CPP"] and verification[key] is not None
+    ]
 
     if not dynamic_keys:
         errors.append("CPP.verification must have at least one pension plan field")
@@ -338,7 +311,8 @@ def _validate_cpp_dynamic_fields(verification: dict) -> list[str]:
                 errors.append(f"{path} missing key: {req_field}")
             elif not isinstance(val[req_field], req_type):
                 errors.append(f"{path}.{req_field} must be {req_type.__name__}")
-        if "note" in val and not isinstance(val["note"], str):
+        note = val.get("note")
+        if note is not None and not isinstance(note, str):
             errors.append(f"{path}.note must be str")
 
     return errors
@@ -367,14 +341,16 @@ def _check_field(path: str, value: object, spec: dict | type | tuple) -> list[st
     return []
 
 
-def _save_result(output_dir: Path, request: dict, result: dict) -> Path:
-    """Persist validated result to the standard output location."""
-    documents = request.get("documents", [])
-    if not documents:
-        raise ValueError("Cannot save result: no documents in request.")
-    first_name = documents[0]["name"]
-    base_name = re.sub(r"_masked$", "", Path(first_name).stem)
-    output_path = output_dir / f"{base_name}_ver.json"
+def _save_result(workspace: ExecutionWorkspace, result: dict) -> Path:
+    """Persist validated result as a sibling of the first page's masked image."""
+    page_map = _page_map(workspace)
+    first_page = next(iter(page_map.values()), None)
+    img_path = first_page.get("img") if isinstance(first_page, dict) else None
+    if not isinstance(img_path, str) or not img_path.strip():
+        raise HookError("page_map has no img path for its first page; cannot determine output path.")
+    img_path = Path(img_path)
+    base_name = re.sub(r"_masked$", "", img_path.stem)
+    output_path = img_path.with_name(f"{base_name}_ver.json")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(
         json.dumps(result, indent=2, ensure_ascii=False) + "\n",

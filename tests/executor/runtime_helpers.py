@@ -2,6 +2,7 @@ import json
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from executor.graph import PolicyGraph
@@ -87,6 +88,10 @@ def graph_document(
     }
 
 
+def _tool_entry(tool: str | dict[str, Any]) -> dict[str, Any]:
+    return {"tool_reference": tool} if isinstance(tool, str) else tool
+
+
 def write_package(
     tmp_path: Path,
     *,
@@ -95,10 +100,13 @@ def write_package(
     hook_classes: dict[str, str] | None = None,
     node_hook_classes: dict[str, dict[str, str]] | None = None,
     hook_module: str | None = None,
-    node_tools: dict[str, list[str]] | None = None,
+    node_local_tools: dict[str, list[str | dict[str, Any]]] | None = None,
+    node_mcp_tools: dict[str, list[str | dict[str, Any]]] | None = None,
     tools_module: str | None = None,
     skill_names: Sequence[str] = (),
     skill_extra_files: dict[str, dict[str, str]] | None = None,
+    node_agent_types: dict[str, str] | None = None,
+    node_output_schemas: dict[str, dict[str, Any]] | None = None,
 ) -> Path:
     """Write one synthetic policy package to disk without initializing it.
 
@@ -133,7 +141,10 @@ def write_package(
     if (
         hook_classes is not None
         or node_hook_classes is not None
-        or node_tools is not None
+        or node_local_tools is not None
+        or node_mcp_tools is not None
+        or node_agent_types is not None
+        or node_output_schemas is not None
     ):
         hooks_directory = package / "hooks"
         hooks_directory.mkdir()
@@ -141,7 +152,7 @@ def write_package(
             hook_module or "",
             encoding="utf-8",
         )
-        if node_tools is not None:
+        if node_local_tools is not None:
             tools_directory = package / "tools"
             tools_directory.mkdir()
             (tools_directory / "runtime_tools.py").write_text(
@@ -160,8 +171,15 @@ def write_package(
                 phase: {"hook_class": cls_ref, "max_attempts": 3}
                 for phase, cls_ref in phases.items()
             }
-        for node_id, tool_refs in (node_tools or {}).items():
-            nodes_config.setdefault(node_id, {})["tools"] = list(tool_refs)
+        # A bare string is shorthand for an unlimited tool config.
+        for node_id, tool_refs in (node_local_tools or {}).items():
+            nodes_config.setdefault(node_id, {})["local_tools"] = [_tool_entry(ref) for ref in tool_refs]
+        for node_id, tool_refs in (node_mcp_tools or {}).items():
+            nodes_config.setdefault(node_id, {})["mcp_tools"] = [_tool_entry(ref) for ref in tool_refs]
+        for node_id, agent_type in (node_agent_types or {}).items():
+            nodes_config.setdefault(node_id, {})["agent_type"] = agent_type
+        for node_id, schema in (node_output_schemas or {}).items():
+            nodes_config.setdefault(node_id, {})["output_schema"] = schema
         overlay = {
             "overlay_metadata": {
                 "overlay_id": "runtime_test_overlay",
@@ -197,6 +215,45 @@ def write_package(
     return package
 
 
+def write_graph_package(tmp_path: Path, graph: dict[str, Any]) -> Path:
+    """Write a throwaway package on disk whose graph.json matches `graph`."""
+
+    return write_package(
+        tmp_path,
+        entries=graph["entry_nodes"],
+        nodes=graph["nodes"],
+    )
+
+
+def overlay_document(graph: dict[str, Any], node_id: str) -> dict[str, Any]:
+    """Return an additive overlay targeting `graph`."""
+
+    return {
+        "overlay_metadata": {
+            "overlay_id": "reviewed_overlay",
+            "version": "1.0.0",
+            "target_graph": {
+                "graph_id": graph["graph_metadata"]["graph_id"],
+                "graph_hash": canonical_graph_hash(graph),
+            },
+        },
+        "graph_guidance": "Preserve uncertainty.",
+        "nodes": {
+            node_id: {
+                "guidance": "Use only applicable evidence.",
+                "knowledge_refs": [{"ref": "reference://additional@1"}],
+                "skills": ["additional"],
+            }
+        },
+    }
+
+
+def write_overlay(package_root: Path, overlay: dict[str, Any]) -> Path:
+    path = package_root / "overlay.json"
+    path.write_text(json.dumps(overlay), encoding="utf-8")
+    return path
+
+
 def create_workspace(
     tmp_path: Path,
     *,
@@ -205,12 +262,15 @@ def create_workspace(
     hook_classes: dict[str, str] | None = None,
     node_hook_classes: dict[str, dict[str, str]] | None = None,
     hook_module: str | None = None,
-    node_tools: dict[str, list[str]] | None = None,
+    node_local_tools: dict[str, list[str | dict[str, Any]]] | None = None,
+    node_mcp_tools: dict[str, list[str | dict[str, Any]]] | None = None,
     tools_module: str | None = None,
     skill_names: Sequence[str] = (),
     skill_extra_files: dict[str, dict[str, str]] | None = None,
     request: RunRequest | None = None,
     copy_graph_files: bool = True,
+    node_agent_types: dict[str, str] | None = None,
+    node_output_schemas: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[ExecutionWorkspace, Path]:
     package = write_package(
         tmp_path,
@@ -219,10 +279,13 @@ def create_workspace(
         hook_classes=hook_classes,
         node_hook_classes=node_hook_classes,
         hook_module=hook_module,
-        node_tools=node_tools,
+        node_local_tools=node_local_tools,
+        node_mcp_tools=node_mcp_tools,
         tools_module=tools_module,
         skill_names=skill_names,
         skill_extra_files=skill_extra_files,
+        node_agent_types=node_agent_types,
+        node_output_schemas=node_output_schemas,
     )
     graph = PolicyGraph.load(package)
     workspace = ExecutionWorkspace.initialize(
@@ -267,17 +330,20 @@ class ScriptedNodeExecutor:
         self.model_id = "test-model-id"
         self.has_checkpoint = has_checkpoint
         self.current_usage: dict[str, int] | None = None
+        self.current_handle = None
+        self.default_executor_agent_type = "deepagent"
+        self._agent_invoked = False
 
     def run_attempt(self, **arguments: Any) -> Any:
+        self._agent_invoked = True
+        arguments.pop("handle", None)
         return self.runner.run_attempt(**arguments)
 
     @property
-    def current_model_id(self) -> str:
-        return self.model_id
-
-    @property
-    def current_model(self) -> Any:
-        return None
+    def current_agent_record(self) -> dict[str, str] | None:
+        if not self._agent_invoked:
+            return None
+        return {"model_id": self.model_id, "provider": "bedrock", "parameters": {}}
 
     def has_attempt_checkpoint(self, *_: Any) -> bool:
         return self.has_checkpoint
@@ -302,4 +368,5 @@ def coordinator(
         workspace=workspace,
         node_executor=executor,  # type: ignore[arg-type]
         hook_executor=HookExecutor(workspace=workspace),
+        provider_session=SimpleNamespace(resolve=lambda *_, **__: None),  # type: ignore[arg-type]
     )

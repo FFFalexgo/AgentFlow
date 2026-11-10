@@ -26,6 +26,8 @@ type PositionedNode = {
 }
 
 type Edge = { source: string; target: string; outcomes: string[] }
+type Point = { x: number; y: number }
+type Bounds = { left: number; right: number; top: number; bottom: number }
 type TerminalNode = {
   id: string
   sourceId: string
@@ -42,6 +44,11 @@ const TERMINAL_NODE_SIZE = 120
 const TITLE_LINE_HEIGHT = 15
 const GRAPH_TOP_OFFSET = 76
 const GRAPH_CONTROL_GUTTER = 340
+const EDGE_NODE_PADDING = 14
+const EDGE_PORT_OFFSET = 24
+const EDGE_LANE_MARGIN = 22
+const EDGE_LANE_SEPARATION = 10
+const EDGE_CORNER_RADIUS = 10
 
 function terminalNodeId(source: string, outcome: string) {
   return `terminal:${source}:${outcome}`
@@ -168,6 +175,206 @@ function nodePath(category: string, width: number, height: number) {
 
 function displayOutcome(outcome: string) {
   return outcome.replaceAll("_", " ")
+}
+
+function nodeBounds(node: PositionedNode, padding = 0): Bounds {
+  return {
+    left: node.x - node.width / 2 - padding,
+    right: node.x + node.width / 2 + padding,
+    top: node.y - node.height / 2 - padding,
+    bottom: node.y + node.height / 2 + padding,
+  }
+}
+
+function pointInsideBounds(point: Point, bounds: Bounds) {
+  return (
+    point.x >= bounds.left &&
+    point.x <= bounds.right &&
+    point.y >= bounds.top &&
+    point.y <= bounds.bottom
+  )
+}
+
+function segmentIntersectsBounds(start: Point, end: Point, bounds: Bounds) {
+  if (start.x === end.x) {
+    return (
+      start.x >= bounds.left &&
+      start.x <= bounds.right &&
+      Math.max(start.y, end.y) >= bounds.top &&
+      Math.min(start.y, end.y) <= bounds.bottom
+    )
+  }
+  if (start.y === end.y) {
+    return (
+      start.y >= bounds.top &&
+      start.y <= bounds.bottom &&
+      Math.max(start.x, end.x) >= bounds.left &&
+      Math.min(start.x, end.x) <= bounds.right
+    )
+  }
+  return false
+}
+
+function directCurveIntersectsNodes(
+  start: Point,
+  end: Point,
+  obstacles: Bounds[]
+) {
+  const middleY = start.y + (end.y - start.y) / 2
+  for (let step = 0; step <= 40; step += 1) {
+    const time = step / 40
+    const inverse = 1 - time
+    const point = {
+      x:
+        inverse ** 3 * start.x +
+        3 * inverse ** 2 * time * start.x +
+        3 * inverse * time ** 2 * end.x +
+        time ** 3 * end.x,
+      y:
+        inverse ** 3 * start.y +
+        3 * inverse ** 2 * time * middleY +
+        3 * inverse * time ** 2 * middleY +
+        time ** 3 * end.y,
+    }
+    if (obstacles.some((bounds) => pointInsideBounds(point, bounds))) {
+      return true
+    }
+  }
+  return false
+}
+
+function routeIsClear(points: Point[], obstacles: Bounds[]) {
+  return points.slice(1).every((point, index) =>
+    obstacles.every(
+      (bounds) =>
+        !segmentIntersectsBounds(points[index], point, bounds)
+    )
+  )
+}
+
+function compactPoints(points: Point[]) {
+  return points.filter(
+    (point, index) =>
+      index === 0 ||
+      point.x !== points[index - 1].x ||
+      point.y !== points[index - 1].y
+  )
+}
+
+function roundedOrthogonalPath(input: Point[]) {
+  const points = compactPoints(input)
+  if (points.length < 2) return ""
+  let path = `M${points[0].x},${points[0].y}`
+
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const previous = points[index - 1]
+    const corner = points[index]
+    const next = points[index + 1]
+    const incoming = Math.hypot(corner.x - previous.x, corner.y - previous.y)
+    const outgoing = Math.hypot(next.x - corner.x, next.y - corner.y)
+    const radius = Math.min(
+      EDGE_CORNER_RADIUS,
+      incoming / 2,
+      outgoing / 2
+    )
+    const before = {
+      x: corner.x + ((previous.x - corner.x) / incoming) * radius,
+      y: corner.y + ((previous.y - corner.y) / incoming) * radius,
+    }
+    const after = {
+      x: corner.x + ((next.x - corner.x) / outgoing) * radius,
+      y: corner.y + ((next.y - corner.y) / outgoing) * radius,
+    }
+    path += ` L${before.x},${before.y} Q${corner.x},${corner.y} ${after.x},${after.y}`
+  }
+
+  const end = points.at(-1)!
+  return `${path} L${end.x},${end.y}`
+}
+
+function edgePath(
+  edge: Edge,
+  edgeIndex: number,
+  positions: Map<string, PositionedNode>,
+  nodes: PositionedNode[]
+) {
+  const source = positions.get(edge.source)!
+  const target = positions.get(edge.target)!
+  const start = { x: source.x, y: source.y + source.height / 2 }
+  const end = { x: target.x, y: target.y - target.height / 2 }
+  const obstacles = nodes
+    .filter((node) => node.id !== source.id && node.id !== target.id)
+    .map((node) => nodeBounds(node, EDGE_NODE_PADDING))
+  const middleY = start.y + (end.y - start.y) / 2
+
+  if (!directCurveIntersectsNodes(start, end, obstacles)) {
+    return `M${start.x},${start.y} C${start.x},${middleY} ${end.x},${middleY} ${end.x},${end.y}`
+  }
+
+  const availableHeight = end.y - start.y
+  const portOffset = Math.min(
+    EDGE_PORT_OFFSET,
+    Math.max(8, availableHeight / 3)
+  )
+  const exitY = start.y + portOffset
+  const approachY = end.y - portOffset
+  const verticalObstacles = obstacles.filter(
+    (bounds) => bounds.bottom >= exitY && bounds.top <= approachY
+  )
+  const outerLeft = Math.min(
+    start.x,
+    end.x,
+    ...verticalObstacles.map((bounds) => bounds.left)
+  )
+  const outerRight = Math.max(
+    start.x,
+    end.x,
+    ...verticalObstacles.map((bounds) => bounds.right)
+  )
+  const laneBases = [
+    ...verticalObstacles.flatMap((bounds) => [
+      bounds.left - EDGE_LANE_MARGIN,
+      bounds.right + EDGE_LANE_MARGIN,
+    ]),
+    outerLeft - EDGE_LANE_MARGIN,
+    outerRight + EDGE_LANE_MARGIN,
+  ]
+  const laneOffsets = [0, -1, 1, -2, 2].map(
+    (offset) => offset * EDGE_LANE_SEPARATION
+  )
+  const candidates = [...new Set(laneBases.flatMap((lane) =>
+    laneOffsets.map((offset) => lane + offset)
+  ))].sort((left, right) => {
+    const leftScore = Math.abs(left - start.x) + Math.abs(left - end.x)
+    const rightScore = Math.abs(right - start.x) + Math.abs(right - end.x)
+    if (leftScore !== rightScore) return leftScore - rightScore
+    return (edgeIndex % 2 === 0 ? left - right : right - left)
+  })
+
+  for (const laneX of candidates) {
+    const points = [
+      start,
+      { x: start.x, y: exitY },
+      { x: laneX, y: exitY },
+      { x: laneX, y: approachY },
+      { x: end.x, y: approachY },
+      end,
+    ]
+    if (routeIsClear(points, obstacles)) {
+      return roundedOrthogonalPath(points)
+    }
+  }
+
+  const fallbackX =
+    outerRight + EDGE_LANE_MARGIN + (edgeIndex % 5) * EDGE_LANE_SEPARATION
+  return roundedOrthogonalPath([
+    start,
+    { x: start.x, y: exitY },
+    { x: fallbackX, y: exitY },
+    { x: fallbackX, y: approachY },
+    { x: end.x, y: approachY },
+    end,
+  ])
 }
 
 function terminalTitle(outcome: string) {
@@ -311,7 +518,7 @@ export function GraphCanvas({
             ...nodeSize("terminal", 0),
             status:
               sourceEntry?.status === "completed" &&
-              sourceEntry.result?.outcome === terminal.outcome
+              sourceEntry.result?.decision === terminal.outcome
                 ? "completed"
                 : "pending",
             terminalOutcome: terminal.outcome,
@@ -373,16 +580,7 @@ export function GraphCanvas({
         }
         return null
       })
-      .attr("d", (edge) => {
-        const source = positions.get(edge.source)!
-        const target = positions.get(edge.target)!
-        const startX = source.x
-        const startY = source.y + source.height / 2
-        const endX = target.x
-        const endY = target.y - target.height / 2
-        const middleY = startY + (endY - startY) / 2
-        return `M${startX},${startY} C${startX},${middleY} ${endX},${middleY} ${endX},${endY}`
-      })
+      .attr("d", (edge, index) => edgePath(edge, index, positions, nodes))
       .attr("marker-end", "url(#graph-arrow)")
 
     edgePaths

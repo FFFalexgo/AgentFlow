@@ -89,7 +89,7 @@ live in one place and cannot drift.
 
 The pattern: define an output model with per-field descriptions, return
 `model_dump()`, and build the tool with `robust_tool`'s `output_model`
-(`src/executor/tool.py`):
+(`src/executor/tool/tool_utils.py`):
 
 ```python
 from executor.tool import robust_tool
@@ -151,7 +151,7 @@ def read_page(offset: int) -> str:
     ...
 ```
 
-Both live in `src/executor/tool.py`; build every policy-package tool with
+Both live in `src/executor/tool/tool_utils.py`; build every policy-package tool with
 `robust_tool` rather than stacking `@tool(...)` and an error boundary by
 hand.
 
@@ -164,7 +164,7 @@ validates arguments against the tool's input schema and, with its default
 `handle_validation_error=False`, re-raises the `ValidationError` out of
 `agent.invoke()` — killing the attempt over a call the model could simply
 reissue. The executor therefore runs every assembled tool list through
-`enable_recoverable_arguments()` (`src/executor/tool.py`), which turns that
+`enable_recoverable_arguments()` (`src/executor/tool/tool_utils.py`), which turns that
 into the same `ERROR: ...` result. Both tool-list assembly points apply it:
 `NodeExecutor._invoke_agent` and `NodeHook.invoke_agent`, so a new agent entry
 point must apply it too.
@@ -202,17 +202,57 @@ shared implementation and re-exports it alongside that graph's local tools.
 Overlays always reference the graph-level module, for example:
 
 ```json
-"tools": ["tools/paystub_tools.py:values_match"]
+"local_tools": [{"tool_reference": "tools/paystub_tools.py:values_match"}]
 ```
 
 This keeps every overlay source inside its policy package while allowing the
 implementation to be shared. The shared-tools package is not a registry and
 overlays do not use bare shared-tool names. During graph loading,
-`validate_tool_sources` checks the package path and loads each referenced
-symbol to verify that it is a `BaseTool`.
+`validate_tool_sources` checks the package path of each `local_tools` entry and
+loads each referenced symbol to verify that it is a `BaseTool`.
 
 To add a new shared tool, define it in a module under `fixtures/shared_tools/`
 and import/re-export it from each graph-level tool module that needs it.
+
+## Local tools and MCP tools
+
+The runtime dependency group in `pyproject.toml` includes `mcp>=1.28,<2`; the loader and fixture servers use the MCP Python SDK v1 API.
+
+An overlay node lists Python tools under `local_tools` and tools served by an
+external MCP server under `mcp_tools`. They differ in who applies the shared
+failure mechanisms:
+
+| | `local_tools` | `mcp_tools` |
+| --- | --- | --- |
+| Reference | `tools/x.py:name` | `<server>:<tool>`, server defined in `config/mcp.toml` |
+| Built by | the tool author, with `robust_tool` | `load_mcp_tools`, which applies `robust_tool` and, when the server declares an `outputSchema`, `with_output_schema` |
+| Error boundary, output schema | the author's choice per tool | always on |
+| Malformed arguments | `enable_recoverable_arguments` on the assembled list | same |
+| Validated | at graph load (path, symbol is a `BaseTool`) | shape only at graph load; server and tool existence when the node runs |
+| Recorded | source copied to `audit/` (paths under `sources.tools`); references under `sources.local_tools` in `file-manifest.json` | references under `sources.mcp_tools` in `file-manifest.json` |
+
+MCP servers are separate, already-running processes reached over streamable
+HTTP. Register each one under `[servers.<name>]` in `config/mcp.toml` with a
+`url`; any number of servers may be listed. To try it locally, start the
+fixture server before running `fixtures/dlmlfraud_124_paystub_test` (see
+`run_executor_guide.md`).
+
+### Optional parameters and `null`
+
+The loader makes every optional parameter nullable in the schema the model
+sees, and drops every `null` argument before calling the server. So `null`
+means "use the default": omitting an optional parameter and sending `null` are
+the same, and the server applies its own default. The server declares
+`int = 3`, not `int | None = 3`, and the tool function never receives `null`
+from the loader. One rule follows for the server:
+
+- `null` must not carry a meaning of its own (for example "no limit" for a
+  parameter whose default is `3`). When a special meaning is needed, model it
+  as an enum value, e.g. `Literal["unlimited"]` or a `str` enum, so the model
+  sends it explicitly.
+
+The model only sees the tool's input schema, so say so in the parameter
+description, e.g. `"Second number to add; null or omitted means 0."`.
 
 ## Checklist before adding a tool to a node
 
@@ -227,3 +267,5 @@ and import/re-export it from each graph-level tool module that needs it.
 - [ ] Inputs (offsets, sizes, tolerances) are validated with clear bounds.
 - [ ] If the tool is meant to be mandatory for a given node, the node prompt
       says so explicitly — the harness will not force it for you.
+- [ ] MCP tools: `null` must not carry a meaning of its own (use an enum
+      value instead), and the parameter description says what omitting does.

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from executor.settings import DEFAULT_MEMORY_FORMAT
+from executor.tool.tool_utils import ToolConfig
 from executor.types import ExecutorType, HookPhase, MemoryFormat
 from executor.validation import (
     DEFAULT_GRAPH_SCHEMA,
@@ -231,22 +232,65 @@ class PolicyGraph:
         }
         return tuple(sorted(paths, key=str))
 
-    def node_tools(self, node_id: str) -> tuple[str, ...]:
-        """Return overlay tool function references configured for one node."""
+    def node_local_tools(self, node_id: str) -> tuple[str, ...]:
+        """Return one node's overlay `local_tools` references (`<path>.py:<symbol>`)."""
 
-        return tuple(self._overlay_node(node_id).get("tools", []))
+        return tuple(
+            entry["tool_reference"]
+            for entry in self._overlay_node(node_id).get("local_tools", [])
+        )
+
+    def node_mcp_tools(self, node_id: str) -> tuple[str, ...]:
+        """Return one node's overlay `mcp_tools` references (`<server>:<tool>`)."""
+
+        return tuple(
+            entry["tool_reference"]
+            for entry in self._overlay_node(node_id).get("mcp_tools", [])
+        )
+
+    def node_tool_configs(self, node_id: str) -> dict[str, ToolConfig]:
+        """Return one node's local and MCP tool configs keyed by tool reference."""
+
+        overlay_node = self._overlay_node(node_id)
+        return {
+            entry["tool_reference"]: ToolConfig(**entry)
+            for key in ("local_tools", "mcp_tools")
+            for entry in overlay_node.get(key, [])
+        }
 
     def tool_source_paths(self) -> tuple[Path, ...]:
-        """Return every validated package path referenced by a node tool."""
+        """Return package source files of `local_tools` only; MCP tools have no package file."""
 
         if self._overlay is None:
             return ()
         paths = {
-            self._package_root / Path(*reference.rpartition(":")[0].split("/"))
+            self._package_root / Path(*entry["tool_reference"].rpartition(":")[0].split("/"))
             for overlay_node in self._overlay["nodes"].values()
-            for reference in overlay_node.get("tools", [])
+            for entry in overlay_node.get("local_tools", [])
         }
         return tuple(sorted(paths, key=str))
+
+    def mcp_tool_references(self) -> tuple[str, ...]:
+        """Return every distinct `mcp_tools` reference in the overlay, in first-seen order."""
+
+        if self._overlay is None:
+            return ()
+        return tuple(dict.fromkeys(
+            entry["tool_reference"]
+            for overlay_node in self._overlay["nodes"].values()
+            for entry in overlay_node.get("mcp_tools", [])
+        ))
+
+    def local_tool_references(self) -> tuple[str, ...]:
+        """Return every distinct `local_tools` reference in the overlay, in first-seen order."""
+
+        if self._overlay is None:
+            return ()
+        return tuple(dict.fromkeys(
+            entry["tool_reference"]
+            for overlay_node in self._overlay["nodes"].values()
+            for entry in overlay_node.get("local_tools", [])
+        ))
 
     def node(self, node_id: str) -> dict[str, Any]:
         """Return an isolated copy of one graph node."""

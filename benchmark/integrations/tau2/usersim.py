@@ -5,7 +5,7 @@ from pathlib import Path
 
 from evaluator.interaction import ModelConversation
 from evaluator.tools import EvaluatorTool, TrajectoryMessage
-from langchain_core.language_models.chat_models import BaseChatModel
+from provider import ModelSelection, ProviderSession
 
 _DEFAULT_GUIDELINES = (
     Path(__file__).resolve().parents[2]
@@ -26,8 +26,9 @@ class UserSimulator(ModelConversation):
     """Use the shared loop with tau2's user role, private scenario, and termination markers."""
 
     def __init__(
-        self, chat_model: BaseChatModel, instructions: str, *,
+        self, instructions: str, *,
         process_turn: Callable[[TrajectoryMessage], tuple[TrajectoryMessage, ...]],
+        provider_session: ProviderSession, model_selection: ModelSelection, scope: str,
         guidelines: str | None = None,
         tools: Sequence[EvaluatorTool] = (),
         max_tool_turns: int = 20,
@@ -35,18 +36,21 @@ class UserSimulator(ModelConversation):
         """Configure the native customer prompt and shared model conversation.
 
         Args:
-            chat_model: Caller-owned model supporting invoke and, when tools are supplied, bind_tools.
             instructions: Private scenario instructions describing the customer's situation and goal.
             process_turn: Case-owned ToolSession entry point for recording and domain execution.
             guidelines: Customer behavior guidelines; None loads the default dataset text guidelines. The case supplies tool-aware guidelines when needed.
             tools: Already-filtered customer tool definitions. Execution is delegated to process_turn, which enforces availability and validates arguments.
             max_tool_turns: Maximum tool-call batches per response; one batch may contain multiple calls.
+            provider_session: Caller-opened session owning the conversation model.
+            model_selection: Simulator selection resolved in the session.
+            scope: Fixed conversation identity.
         """
         instructions_text = guidelines if guidelines is not None else load_guidelines()
         system_prompt = f"{instructions_text}\n\n<scenario>\n{instructions}\n</scenario>"
         super().__init__(
-            chat_model, system_prompt, process_turn=process_turn, tools=tools,
+            system_prompt, process_turn=process_turn, tools=tools,
             max_tool_turns=max_tool_turns, speaker="user", partner="assistant",
+            provider_session=provider_session, model_selection=model_selection, scope=scope,
         )
 
     @staticmethod

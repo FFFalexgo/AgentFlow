@@ -15,6 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, model
 
 from evaluator.tools import EvaluatorTool as Tool
 from evaluator.tools import index_tools
+from provider import ModelMetadata, ModelSelection, ProviderSession
+from provider.telemetry import UsageTotals
 
 
 class RequestDocumentSpec(BaseModel):
@@ -104,7 +106,7 @@ class AgentReport(BaseModel):
     A chat baseline returns serialized agent-visible messages in ``history``. AgentFlow records its terminal status and references its existing workspace ``memory`` and ``history`` files. Read scoring inputs through the report's methods; other consumers can read the referenced artifacts for usage and per-node errors.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     execution_id: str = Field(min_length=1, pattern=r"\S")
     status: str
@@ -112,6 +114,8 @@ class AgentReport(BaseModel):
     history: tuple[dict[str, Any], ...] = ()
     artifacts: Mapping[str, str] = Field(default_factory=dict)
     diagnostics: Mapping[str, Any] = Field(default_factory=dict)
+    agent_record: ModelMetadata | None = None
+    usage: UsageTotals | None = None
 
     def read_scoring_response(self) -> str:
         """Read explicit output or the last completed summary, without a memory fallback."""
@@ -260,7 +264,19 @@ class Benchmark(ABC):
     A subclass implements ``cases``, ``task_id``, and ``prepare_case``; ``evaluate`` is
     provided and drives the shared serial loop. The `@abstractmethod` gate means
     a subclass that omits a required method cannot be instantiated.
+
+    The evaluator constructs every benchmark with the attempt's ``provider_session`` and
+    ``model_selections`` and keeps them here. Benchmarks that need secondary models resolve
+    them from the session in distinct scopes; others ignore both. Both are optional so a
+    benchmark can still be built only to enumerate its selection.
     """
+
+    def __init__(
+        self, *, provider_session: ProviderSession | None = None,
+        model_selections: Mapping[str, ModelSelection] | None = None,
+    ) -> None:
+        self.provider_session = provider_session
+        self.model_selections = dict(model_selections or {})
 
     @abstractmethod
     def cases(self) -> Iterable[Any]:
@@ -297,4 +313,3 @@ class Benchmark(ABC):
         from evaluator.evaluate import evaluate as _run
 
         return await _run(self, agent)
-

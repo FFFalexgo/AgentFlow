@@ -1,6 +1,7 @@
-"""AgentFlow benchmark evaluator bridge.
+"""Shared benchmark contracts and agents.
 
-Core contracts, the shared serial evaluation loop, graph loading, and optional Codex/AWS model setup. Benchmark integrations live outside this package and are imported explicitly by callers. Concrete model providers are loaded only when selected.
+Package exports use ordinary imports. Benchmark integrations remain explicit
+caller imports; concrete provider adapters load only when selected.
 """
 
 from evaluator.agentflow import AgentFlow
@@ -22,7 +23,6 @@ from evaluator.evaluate import evaluate
 from evaluator.evaluator import EvaluationGroup, Evaluator, EvaluatorConfig
 from evaluator.interaction import ModelConversation
 from evaluator.llm_routing import LLMRoutingAgent
-from evaluator.providers import ModelProvider
 from evaluator.results import (
     create_eval_run_dir,
     save_run_results,
@@ -37,7 +37,9 @@ from evaluator.tools import (
     build_base_tools,
     index_tools,
 )
+
 from executor.graph import PolicyGraph
+
 
 __all__ = [
     "Agent",
@@ -55,7 +57,6 @@ __all__ = [
     "EvaluatorConfig",
     "EvaluationGroup",
     "LLMRoutingAgent",
-    "ModelProvider",
     "ModelConversation",
     "PolicyGraph",
     "PreparedCase",

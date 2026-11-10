@@ -6,7 +6,7 @@ from pydantic import Field
 
 from benchmark.integrations.smart_dispute.tool_context import invoke_case_tool
 from benchmark.integrations.smart_dispute.tools import DisputeType, PolicyAction
-from executor.tool.tool import robust_tool
+from executor.tool.tool_utils import robust_tool
 
 __all__ = [
     "ask_customer",

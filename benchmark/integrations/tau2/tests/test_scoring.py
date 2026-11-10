@@ -4,19 +4,21 @@ import json
 
 import pytest
 from evaluator import AgentReport
-from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage
 
 from ..dataset import Tau2Task
 from evaluator.tools import ToolCallRecord, TrajectoryMessage
 from ..scoring import action_matches, score_task
+from provider import ModelHandle, ModelMetadata, ModelProvider, ModelSelection, ProviderSession, ProviderInvocationError
+from tests.evaluator.model_helpers import ScriptedModel
+from tests.session_helpers import model_session
 
 
-def score(criteria, *, trajectory=(), termination="agent_stop", judge=None, assertions=(), **dbs):
+def score(criteria, *, trajectory=(), termination="agent_stop", assertions=(), provider_session=None, judge_selection=None, **dbs):
     task = Tau2Task(id="fixture", domain="retail", instructions="", index=7, raw={"evaluation_criteria": criteria})
     values = dict(actual_agent_db="actual", reference_agent_db="reference", actual_user_db=None, reference_user_db=None)
     values.update(dbs)
-    return score_task(task, AgentReport(execution_id="exec_fixture", status="completed"), trajectory, assertion_results=assertions, tool_types={}, termination=termination, judge_model=judge, **values)
+    return score_task(task, AgentReport(execution_id="exec_fixture", status="completed"), trajectory, assertion_results=assertions, tool_types={}, termination=termination, provider_session=provider_session, judge_selection=judge_selection, **values)
 
 
 @pytest.mark.parametrize("basis,expected", [("DB", 0), ("ENV_ASSERTION", 1), ("ACTION", 1), ("COMMUNICATE", 1), ("NL_ASSERTION", 1)])
@@ -67,26 +69,31 @@ def test_only_delivered_assistant_text_counts(role, expected):
     '{"results":[{"expectedOutcome":"secret","reasoning":"yes","metExpectation":"true"}]}',
     'not json', RuntimeError("secret provider response"),
 ])
-def test_judge_failure_is_incomplete_with_partial_components(response):
-    class Judge:
-        def invoke(self, messages):
-            if isinstance(response, Exception):
-                raise response
-            return AIMessage(content=response)
+def test_judge_failure_is_incomplete_with_partial_components(response, monkeypatch):
+    if isinstance(response, Exception):
+        def fail(model, messages, **kwargs):
+            raise response
+        monkeypatch.setattr(ScriptedModel, "_generate", fail)
+    judge = ScriptedModel(responses=[AIMessage(content=response if isinstance(response, str) else "")])
 
-    result = score({"reward_basis":["NL_ASSERTION"], "nl_assertions":["secret"]}, judge=Judge())
+    with model_session(monkeypatch, models={"others": judge}) as session:
+        result = score(
+            {"reward_basis":["NL_ASSERTION"], "nl_assertions":["secret"]},
+            provider_session=session, judge_selection=ModelSelection("others"),
+        )
     assert result.score == 0
     assert result.score_components["communicate_reward"] == 1
     assert not result.score_components["native_evaluation_complete"]
     assert "secret" not in result.model_dump_json()
 
 
-def test_judge_duplicates_and_missing_judge():
+def test_judge_duplicates_and_missing_judge(monkeypatch):
     criteria = {"reward_basis":["NL_ASSERTION"], "nl_assertions":["same", "same"]}
     payload = {"results":[dict(expectedOutcome="same", reasoning="okay", metExpectation=True)]*2}
-    model = FakeMessagesListChatModel(responses=[AIMessage(content=json.dumps(payload))])
-    assert score(criteria, judge=model).score == 1
-    assert not score(criteria).score_components["native_evaluation_complete"]
+    model = ScriptedModel(responses=[AIMessage(content=json.dumps(payload))])
+    with model_session(monkeypatch, models={"others": model}) as session:
+        assert score(criteria, provider_session=session, judge_selection=ModelSelection("others")).score == 1
+        assert not score(criteria, provider_session=session).score_components["native_evaluation_complete"]
 
 
 @pytest.mark.parametrize("criteria,termination,expected", [(None,"agent_stop",1), ({"actions":[]},"max_steps",0)])
@@ -95,3 +102,53 @@ def test_native_shortcuts_precede_transcript_validation(criteria, termination, e
     result = score(criteria, termination=termination, trajectory=(TrajectoryMessage(role="assistant", tool_calls=(pending,)),))
     assert result.score == expected
     assert result.score_components["native_evaluation_complete"]
+
+
+@pytest.mark.parametrize("response", ["valid", "invalid", "provider_failure"])
+def test_session_judge_retains_native_scores_attribution_and_failure_usage(
+    tmp_path, monkeypatch, response,
+):
+    config = tmp_path / "models.toml"
+    config.write_text("""
+[agents.others]
+model = "judge"
+[agents.others.models.judge]
+provider = "sagemaker"
+""", encoding="utf-8")
+    provider = ModelProvider(config)
+    content = json.dumps({"results": [{
+        "expectedOutcome": "same", "reasoning": "Observed.", "metExpectation": True,
+    }]}) if response == "valid" else "not JSON"
+    model = ScriptedModel(responses=[AIMessage(
+        content=content, response_metadata={"model_usage": {"input_tokens": 3, "output_tokens": 1}},
+    )])
+
+    def build(session, profile, spec):
+        session._stack.callback(model.close)
+        return ModelHandle(model, ModelMetadata(profile=profile, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
+
+    monkeypatch.setattr(ProviderSession, "_build", build)
+    if response == "provider_failure":
+        def fail(model, messages, **kwargs):
+            raise ProviderInvocationError("Unavailable.", usage={"input_tokens": 3})
+        monkeypatch.setattr(ScriptedModel, "_generate", fail)
+    resolutions = []
+    with provider.open() as session:
+        resolve = session.resolve
+
+        def record(selection, *, scope):
+            resolutions.append((selection, scope))
+            return resolve(selection, scope=scope)
+
+        monkeypatch.setattr(session, "resolve", record)
+        result = score(
+            {"reward_basis": ["NL_ASSERTION"], "nl_assertions": ["same"]},
+            provider_session=session, judge_selection=ModelSelection("others"),
+        )
+        assert result.score == (1 if response == "valid" else 0)
+        assert result.score_components["native_evaluation_complete"] is (response == "valid")
+        assert result.diagnostics["judge"]["agent_record"]["model_id"] == "judge"
+        assert result.diagnostics["judge"]["usage"]["input_tokens"] == 3
+        assert resolutions == [(ModelSelection("others"), "exec_fixture/judge")]
+        assert model._closed == 0
+    assert model._closed == 1

@@ -1,18 +1,16 @@
-"""Load file-based overlay tool references and bound their failures.
+"""Failure handling shared by local and MCP tools.
 
-Callers join the relative path with the relevant root before calling
-`load_tool()`. Build policy-package tools with `robust_tool`, which raises
-`ToolRecoverableException` back to the model as a normal `ERROR: ...` result
-instead of failing the whole node attempt, and optionally enforces an output
-schema; `enable_recoverable_arguments()` extends the same treatment to
-malformed arguments.
+Build tools with `robust_tool`, which raises `ToolRecoverableException` back
+to the model as a normal `ERROR: ...` result instead of failing the whole node
+attempt, and optionally enforces an output schema;
+`enable_recoverable_arguments()` extends the same treatment to malformed
+arguments. Loaders live in `local_tool` and `mcp_tool`.
 """
 
 import functools
-import importlib.util
 import json
 from collections.abc import Callable, Iterable
-from pathlib import Path
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from langchain_core.tools import BaseTool, tool
@@ -21,6 +19,40 @@ from pydantic import BaseModel, ValidationError
 
 class ToolLoadError(ValueError):
     """Raised when an overlay tool reference cannot be loaded."""
+
+
+@dataclass(frozen=True, slots=True)
+class ToolConfig:
+    """One overlay `local_tools` / `mcp_tools` entry; `None` means unlimited.
+
+    `max_call_cnt` caps calls per node attempt and is enforced by
+    `ToolControlMiddleware`.
+    """
+
+    tool_reference: str
+    max_call_cnt: int | None = None
+
+
+_TOOL_CONFIG_KEY = "tool_config"
+
+
+def attach_tool_config(tool_instance: BaseTool, config: ToolConfig) -> BaseTool:
+    """Return a copy of the tool carrying its overlay config in `metadata`.
+
+    Copies because a package tool module may re-export one shared `BaseTool`
+    instance to several nodes, each with its own config.
+    """
+
+    metadata = {**(tool_instance.metadata or {}), _TOOL_CONFIG_KEY: asdict(config)}
+    return tool_instance.model_copy(update={"metadata": metadata})
+
+
+def tool_config_of(tool_instance: BaseTool) -> ToolConfig | None:
+    """Return the config attached by `attach_tool_config`, or None."""
+
+    raw = (tool_instance.metadata or {}).get(_TOOL_CONFIG_KEY)
+    return ToolConfig(**raw) if raw else None
+
 
 class ToolRecoverableException(ValueError):
     """Indicates a recoverable error during request processing."""
@@ -113,6 +145,8 @@ def robust_tool(
     output_model: type[BaseModel] | None = None,
     parse_docstring: bool = False,
     error_boundary: bool = True,
+    args_schema: type[BaseModel] | None = None,
+    description: str | None = None,
 ) -> Callable[[Callable[..., Any]], BaseTool]:
     """Build a `BaseTool` by composing `tool`, `_tool_error_boundary`, and
     `with_output_schema`.
@@ -131,11 +165,19 @@ def robust_tool(
     Passing `output_model` layers `with_output_schema` on top, advertising 
     the tool's output JSON schema and validating every result against it (a 
     tool that already returns a plain string omits it, see `with_output_schema`). 
+
+    `args_schema` and `description` replace what `tool` would infer from the
+    signature and docstring, for tools whose schema comes from elsewhere (MCP).
     """
 
     def decorate(func: Callable[..., Any]) -> BaseTool:
         bound = _tool_error_boundary(func) if error_boundary else func
-        tool_instance = tool(name, parse_docstring=parse_docstring)(bound)
+        tool_instance = tool(
+            name,
+            parse_docstring=parse_docstring,
+            args_schema=args_schema,
+            description=description,
+        )(bound)
         if output_model is not None and parse_docstring:
             tool_instance = with_output_schema(output_model)(tool_instance)
         return tool_instance
@@ -161,26 +203,3 @@ def enable_recoverable_arguments(tools: Iterable[BaseTool]) -> list[BaseTool]:
         # Report malformed arguments with the same convention as tool errors.
         tool_instance.handle_validation_error = lambda error: f"ERROR: {error}"
     return collected
-
-
-def load_tool(reference: str) -> BaseTool:
-    """Load one overlay tool reference into a `BaseTool` instance."""
-
-    path_text, _, symbol = reference.rpartition(":")
-    path = Path(path_text)
-    return _load_tool_from_file(path, symbol)
-
-
-def _load_tool_from_file(path: Path, name: str) -> BaseTool:
-    module_name = f"_executor_tool_{name}"
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    if spec is None or spec.loader is None:
-        raise ToolLoadError(f"Cannot load tool module: {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    candidate = getattr(module, name, None)
-    if not isinstance(candidate, BaseTool):
-        raise ToolLoadError(
-            f"Tool reference must name a BaseTool instance: {path}:{name}"
-        )
-    return candidate

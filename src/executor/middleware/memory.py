@@ -20,7 +20,7 @@ from langchain.agents.middleware.types import AgentMiddleware, ModelRequest, Mod
 from langchain_core.messages import SystemMessage
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from executor.tool.tool import ToolRecoverableException
+from executor.tool.tool_utils import ToolRecoverableException
 from executor.settings import DEFAULT_MEMORY_FORMAT
 from executor.types import MemoryFormat
 from executor.utils import atomic_write_text

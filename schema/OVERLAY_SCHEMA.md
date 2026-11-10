@@ -141,7 +141,8 @@ An overlay node may contain:
 | `output_schema` | JSON Schema describing the structured result this node must return |
 | `agent_type` | Which agent runtime executes this node: `no_llm`, `deepagent`, or `reactagent` |
 | `model_profile` | Which configured model this node uses: an `[agents.<name>]` key from `config/agents.toml` |
-| `tools` | Additional Python tool references made available to this node's agent |
+| `local_tools` | Additional Python tools (config objects) made available to this node's agent |
+| `mcp_tools` | Additional MCP tools (config objects) made available to this node's agent |
 
 An individual node overlay may be empty. An empty node entry makes no change to that node.
 
@@ -164,21 +165,41 @@ The closed `hooks` object inside a node overlay permits at most one class refere
 
 Both fields are optional. Each value uses `<relative-python-path>:<class-name>` and must name a concrete `NodeHook` subclass. `pre_node` runs once before the node's first attempt; `post_node` runs once after the node records a completed attempt and before routing advances. Neither may change routing, attempt counters, or execution status.
 
-## Node tools
+## Node local tools
 
-`tools` is an optional list of Python tool references made available to a node's agent:
+`local_tools` is an optional list of Python tool config objects made available to a node's agent:
 
 ```json
 {
   "nodes": {
     "current_gross_pay_check": {
-      "tools": ["tools/paystub_tools.py:sum_line_items"]
+      "local_tools": [
+        {"tool_reference": "tools/paystub_tools.py:sum_line_items", "max_call_cnt": 3}
+      ]
     }
   }
 }
 ```
 
-Each value uses `<relative-python-path>:<tool-name>` and must name a `BaseTool` instance created with LangChain's `@tool` decorator. The executor validates that the path stays inside the policy package, snapshots the source file into the execution workspace audit directory, and loads the tool object at runtime — once per node attempt, alongside that node's other agent tools. A node with no `tools` entry gets no additional tools.
+Each object has a required `tool_reference` and an optional `max_call_cnt`: a positive integer, where an omitted or `null` limit means unlimited. A tool may be listed at most once per node. `max_call_cnt` caps how many times the agent may call the tool in one node attempt; a call past the cap is not run and the model receives an `ERROR: ...` tool result.
+
+`tool_reference` uses `<relative-python-path>:<tool-name>` and must name a `BaseTool` instance created with LangChain's `@tool` decorator. The executor validates that the path stays inside the policy package, snapshots the source file into the execution workspace audit directory, and loads the tool object at runtime — once per node attempt, alongside that node's other agent tools. A node with no `local_tools` entry gets no additional local tools.
+
+## Node MCP tools
+
+`mcp_tools` is an optional list of MCP tool config objects (same shape and limits as `local_tools`) made available to a node's agent:
+
+```json
+{
+  "nodes": {
+    "current_net_pay_check": {
+      "mcp_tools": [{"tool_reference": "paystub:compute_net_pay"}]
+    }
+  }
+}
+```
+
+Each `tool_reference` uses `<server-name>:<tool-name>`. `<server-name>` is an entry under `[servers.<name>]` in `config/mcp.toml`, which may list any number of servers, each with a streamable-HTTP `url`; `<tool-name>` is a tool that server advertises. The servers are separate, already-running processes, so nothing is copied into the execution workspace and schema validation checks only the reference's shape. At load time, once per node attempt, the executor connects to the server, checks that it lists the tool, and converts it to a LangChain tool whose arguments and structured result are validated against the server's JSON Schemas. An unknown server name or an unreachable server fails the node attempt with a configuration error. Each call opens a fresh session.
 
 ## Node guidance
 
@@ -229,17 +250,24 @@ An overlay-added skill is available to the node agent, which decides whether to 
 
 ## `output_schema`
 
-`output_schema` is an optional JSON Schema object describing the structured result the node must produce. When present, the executor builds a per-node structured-output model from it and requires the node agent to return a matching object in the result's `structured_result` field. It does not replace the graph `result_requirement` or the `outcome` used for Decide routing; it only constrains the additional structured payload.
+`output_schema` is an optional JSON Schema object describing the structured result the node must produce. When present, the executor builds a per-node structured-output model from it and requires the node agent to return a matching object in the result's `structured_result` field. For a `no_llm` node, the node's `pre_node` hook returns that object instead, as its `structured_result`. It does not replace the graph `result_requirement` or the `decision` used for Decide routing; it only constrains the additional structured payload.
 
 An empty or absent `output_schema` leaves the node result unconstrained beyond the standard result envelope.
 
 ## `agent_type`
 
-`agent_type` is an optional switch selecting which agent runtime executes this node: `no_llm` (no LLM invocation), `deepagent` (the Deep Agents runtime), or `reactagent` (a LangChain ReAct agent). An absent `agent_type` uses the executor's default (`deepagent`). It does not change the node's category, prompt, or routing; it only selects which agent implementation runs the node's instructions.
+`agent_type` is an optional switch selecting which agent runtime executes this node: `no_llm` (no LLM invocation), `deepagent` (the Deep Agents runtime), or `reactagent` (a LangChain ReAct agent). An absent `agent_type` uses the executor's default (`deepagent`). It does not change the node's category, prompt, or routing; it only selects which agent implementation runs the node's instructions. A `no_llm` decide node has no agent to choose its outcome, so its `pre_node` hook must return the branch key as `decision`.
 
 ## `model_profile`
 
-`model_profile` is an optional string naming an `[agents.<name>]` entry in `config/agents.toml` (for example `pii`). The executor resolves that entry to a concrete model through `ModelResolver`, so the node runs on the profile's provider (`bedrock` or `sagemaker`), model, and inference parameters. An absent `model_profile` uses the default `executor` profile. The selected model's identifier is recorded per node in `agent_record.model`.
+`model_profile` is an optional string naming an `[agents.<name>]` entry in
+`config/agents.toml` (for example `pii`). With a live `ProviderSession`, the
+executor resolves that profile's configured default in the node attempt's scope,
+including its provider (`bedrock`, `sagemaker`), model,
+and inference parameters. An absent `model_profile` uses the `executor` profile.
+A profile override without a provider session is a configuration error; a raw
+injected model does not resolve profiles. The selected model's identifier is
+recorded per node in `agent_record.model_id`.
 
 ## Permitted changes
 

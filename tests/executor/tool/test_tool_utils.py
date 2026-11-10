@@ -1,72 +1,19 @@
-"""Overlay tool loading from graph-local source files."""
+"""Shared tool failure handling: error boundary, output schema, recoverable arguments."""
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field, ValidationError
 
-from executor.tool.tool import (
-    ToolLoadError,
+from executor.tool.tool_utils import (
     ToolNonRecoverableException,
     ToolRecoverableException,
     enable_recoverable_arguments,
-    load_tool,
     robust_tool,
     with_output_schema,
 )
-
-TOOLS_MODULE = '''
-from langchain_core.tools import tool
-
-
-@tool("double")
-def double(value: float) -> float:
-    """Double a number."""
-
-    return value * 2
-
-
-NOT_A_TOOL = object()
-'''
-
-
-def write_tools_module(tmp_path: Path) -> Path:
-    path = tmp_path / "tools.py"
-    path.write_text(TOOLS_MODULE, encoding="utf-8")
-    return path
-
-
-def test_load_tool_resolves_file_based_tool(tmp_path: Path) -> None:
-    path = write_tools_module(tmp_path)
-
-    loaded = load_tool(f"{path}:double")
-
-    assert loaded.name == "double"
-    assert loaded.invoke({"value": 3}) == 6
-
-
-def test_load_tool_rejects_non_tool_symbol(tmp_path: Path) -> None:
-    path = write_tools_module(tmp_path)
-
-    with pytest.raises(ToolLoadError, match="must name a BaseTool instance"):
-        load_tool(f"{path}:NOT_A_TOOL")
-
-
-def test_load_tool_rejects_missing_symbol(tmp_path: Path) -> None:
-    path = write_tools_module(tmp_path)
-
-    with pytest.raises(ToolLoadError, match="must name a BaseTool instance"):
-        load_tool(f"{path}:missing")
-
-
-def test_load_tool_rejects_missing_file(tmp_path: Path) -> None:
-    path = tmp_path / "missing.py"
-
-    with pytest.raises((ToolLoadError, FileNotFoundError)):
-        load_tool(f"{path}:double")
 
 
 class DoubleResult(BaseModel):

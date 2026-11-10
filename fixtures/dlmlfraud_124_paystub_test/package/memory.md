@@ -10,7 +10,7 @@
 
 ### `payment_date`
 
-Definition: Paystub payment date (also shown as Advice Date), used to select the applicable CRA annual caps and reported in the cap checks.
+Definition: Paystub payment date (also shown as Advice Date), used to select the applicable CRA annual caps and reported in the cap checks. Value: one string in YYYY-MM-DD form, for example 2026-08-14, or null when the document shows no readable date. Never an object or a map keyed by document.
 
 Scope: The paystub under review
 

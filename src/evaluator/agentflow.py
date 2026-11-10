@@ -11,8 +11,8 @@ from pathlib import Path, PureWindowsPath
 from typing import Any, Literal
 from urllib.parse import quote
 
-from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.sqlite import SqliteSaver
+from provider import ModelHandle, ProviderSession
 
 from evaluator.contracts import Agent, AgentReport, AgentRequest, Tool
 from evaluator.tools import build_base_tools
@@ -21,41 +21,41 @@ from executor.hook import HookExecutor
 from executor.node import NodeExecutionSpec, NodeExecutor
 from executor.request import RequestDocument, RunRequest
 from executor.runtime import ExecutionCoordinator
-from executor.settings import DEFAULT_MEMORY_FORMAT, TrackingSettings
+from executor.settings import (
+    DEFAULT_MEMORY_FORMAT,
+    DEFAULT_WORKSPACE_STORE_ROOT,
+    TrackingSettings,
+)
 from executor.types import MemoryFormat
-from executor.workspace import DEFAULT_WORKSPACE_STORE_ROOT, ExecutionWorkspace
+from executor.workspace import ExecutionWorkspace
 
 
 class AgentFlow(Agent):
-    """Run a validated policy graph with isolated workspaces and model profiles.
+    """Run a validated policy graph with isolated workspaces on models from a borrowed provider session.
 
-    The profile defaults to aws for both execution and hooks. Pass another key explicitly, or None to infer each model's provider. Supply a package path to load and validate it, or an already-loaded PolicyGraph to reuse across runs.
+    Supply a package path to load and validate it, or an already-loaded PolicyGraph to reuse across runs.
     """
 
     def __init__(
         self,
         policy_graph_package: str | Path | PolicyGraph,
         *,
-        model: BaseChatModel,
-        model_id: str | None = None,
-        hook_model: BaseChatModel | None = None,
-        profile_key: str | None = "aws",
+        provider_session: ProviderSession,
         tracking: TrackingSettings | None = None,
         workspace_store_root: str | Path | None = None,
         conversation_mode: Literal["latest", "full"] = "full",
         node_recursion_limit: int | None = None,
         memory_format: MemoryFormat = DEFAULT_MEMORY_FORMAT,
     ) -> None:
-        """Configure reusable graph execution with caller-supplied model clients.
+        """Configure reusable graph execution on models from a provider session.
 
-        A package path is loaded and validated immediately; an existing PolicyGraph is reused without reloading. Workspaces and model calls begin only when run() is called. The supplied clients remain open between runs; aclose() or async context exit closes them.
+        A package path is validated immediately; an existing graph is reused.
+        The provider session is borrowed and never closed by AgentFlow.
+        The caller must keep it open through execution and scoring.
 
         Args:
             policy_graph_package: Package directory or an already-loaded policy graph.
-            model: Chat model used to execute graph nodes.
-            model_id: Optional model identifier forwarded to the node executor.
-            hook_model: Model for graph hooks; defaults to model.
-            profile_key: Executor and hook profile key, defaulting to "aws". None or an empty string infers each model's provider independently; this setting does not construct or switch model clients.
+            provider_session: Borrowed session with configured executor/hook defaults; workspace node profiles may override the executor profile.
             tracking: Execution tracking settings; defaults to TrackingSettings().
             workspace_store_root: Parent directory for case and attempt workspaces; defaults to the executor's configured workspace store.
             conversation_mode: Public dialogue supplied at each node attempt: full history or the latest user message. Brief task text is always included; messages produced within the attempt stay in its normal model/tool loop.
@@ -72,13 +72,7 @@ class AgentFlow(Agent):
             if isinstance(policy_graph_package, PolicyGraph)
             else PolicyGraph.load(Path(policy_graph_package))
         )
-        self._model = model
-        self._model_id = model_id
-        self._hook_model = hook_model or model
-        self._profile_key = profile_key or model._get_ls_params()["ls_provider"]
-        self._hook_profile_key = (
-            profile_key or self._hook_model._get_ls_params()["ls_provider"]
-        )
+        self._provider_session = provider_session
         self._tracking = tracking or TrackingSettings()
         self._workspace_store_root = Path(
             workspace_store_root
@@ -171,10 +165,11 @@ class AgentFlow(Agent):
 
             def run_attempt(
                 self, *, node: NodeExecutionSpec, attempt: int,
+                handle: ModelHandle | None,
                 messages: Sequence[Mapping[str, Any]],
             ) -> Any:
                 return super().run_attempt(
-                    node=node, attempt=attempt,
+                    node=node, attempt=attempt, handle=handle,
                     messages=(*request.messages(conversation_mode), *messages),
                 )
 
@@ -184,40 +179,26 @@ class AgentFlow(Agent):
                 node_options["recursion_limit"] = self._node_recursion_limit
             executor = CaseNodeExecutor(
                 workspace=workspace,
-                model=self._model,
                 checkpointer=checkpointer,
-                model_id=self._model_id,
-                profile_key=self._profile_key,
                 additional_tool_list=build_base_tools(tools),
                 **node_options,
             )
             hook = HookExecutor(
                 workspace=workspace,
-                model=self._hook_model,
-                model_id=self._model_id,
-                profile_key=self._hook_profile_key,
                 checkpointer=checkpointer,
                 track_usage=self._tracking.usage,
                 track_trajectory=self._tracking.trajectory,
+                provider_session=self._provider_session,
             )
             coordinator = ExecutionCoordinator(
                 workspace=workspace, node_executor=executor, hook_executor=hook,
-                tracking=self._tracking,
+                provider_session=self._provider_session, tracking=self._tracking,
             )
             status = coordinator.run()
-        diagnostics = {
-            "conversation_mode": conversation_mode,
-            "node_recursion_limit": executor.recursion_limit,
-        }
-        if status != "completed" and workspace.history.entries and any(
-            error["code"] == "provider_failure"
-            for error in workspace.history.entries[-1].get("errors", [])
-        ):
-            diagnostics["retryable"] = False
         return AgentReport(
             execution_id=request.execution_id,
             status=status,
-            diagnostics=diagnostics,
+            diagnostics={"conversation_mode": conversation_mode, "node_recursion_limit": executor.recursion_limit},
             artifacts={
                 "workspace": str(workspace.root),
                 "memory": str(workspace.memory_view_path),
@@ -226,24 +207,12 @@ class AgentFlow(Agent):
         )
 
     async def aclose(self) -> None:
-        """Close the distinct node and hook model clients after all runs finish.
-
-        Calls each available synchronous close() method once per distinct model object within this invocation. Models without a callable close method are skipped. Closure is not tracked across invocations, so call this once after all users of these clients finish, or let async context exit call it. Cleanup errors propagate.
-        """
-
-        models = {id(self._model): self._model, id(self._hook_model): self._hook_model}
-        for model in models.values():
-            close = getattr(model, "close", None)
-            if callable(close):
-                close()
+        """Release no borrowed resources; models and sessions remain caller-owned."""
 
     async def __aenter__(self) -> "AgentFlow":
         """Return this agent without starting execution or creating a workspace."""
         return self
 
     async def __aexit__(self, *exc_info: object) -> None:
-        """Close model clients on context exit, including after a body exception.
-
-        Body exceptions are not suppressed. An error from aclose() propagates and can replace a body exception as the active error.
-        """
+        """Exit without closing caller-owned models or provider sessions."""
         await self.aclose()

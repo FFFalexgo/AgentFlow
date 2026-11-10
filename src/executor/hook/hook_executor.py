@@ -2,18 +2,26 @@
 
 import importlib.util
 import inspect
+import asyncio
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.errors import NodeCancelledError
+from provider import ProviderSession
 
-from executor.hook.hook import GraphHook, Hook, HookError, HookResult, NodeHook
+from executor.hook.hook import (
+    GraphHook,
+    Hook,
+    HookError,
+    NodeHook,
+    build_hook_result_model,
+)
 from executor.telemetry.trajectory import build_trajectory, write_trajectory
-from executor.types import HookPhase
-from executor.utils import format_hook_id, reasoning_effort_label
+from executor.types import ErrorCode, ExecutionStatus, ExecutorType, HookPhase
+from executor.utils import format_hook_id
 from executor.workspace import ExecutionWorkspace
 
 
@@ -59,20 +67,16 @@ class HookExecutor:
         self,
         *,
         workspace: ExecutionWorkspace,
-        model: BaseChatModel | None = None,
-        model_id: str | None = None,
-        profile_key: str | None = None,
         checkpointer: BaseCheckpointSaver[Any] | None = None,
         track_usage: bool = True,
         track_trajectory: bool = True,
+        provider_session: ProviderSession | None = None,
     ) -> None:
         self.workspace = workspace
-        self.model = model
-        self.model_id = model_id
-        self.profile_key = profile_key
         self.checkpointer = checkpointer
         self.track_usage = track_usage
         self.track_trajectory = track_trajectory
+        self.provider_session = provider_session
         self._current_hook_id: str | None = None
 
     @property
@@ -84,22 +88,22 @@ class HookExecutor:
     def pre_run(self) -> None:
         """Run the configured pre-run hook once."""
 
-        self._run("pre_run")
+        self._run(HookPhase.pre_run)
 
     def post_run(self) -> None:
         """Run the configured post-run hook once."""
 
-        self._run("post_run")
+        self._run(HookPhase.post_run)
 
     def pre_node(self, node_id: str) -> None:
         """Run one node's pre-node hook before its first attempt."""
 
-        self._run("pre_node", node_id=node_id)
+        self._run(HookPhase.pre_node, node_id=node_id)
 
     def post_node(self, node_id: str) -> None:
         """Run one node's post-node hook after a completed attempt."""
 
-        self._run("post_node", node_id=node_id)
+        self._run(HookPhase.post_node, node_id=node_id)
 
     def is_pending(self, phase: HookPhase, node_id: str | None = None) -> bool:
         """Return whether this hook slot is configured and not yet completed."""
@@ -107,7 +111,7 @@ class HookExecutor:
         if self.workspace.graph.hook_class(phase, node_id) is None:
             return False
         return not any(
-            entry["status"] == "completed"
+            entry["status"] == ExecutionStatus.completed
             for entry in self.workspace.history.hook_entries
             if entry["phase"] == phase and entry["node_id"] == node_id
         )
@@ -138,10 +142,10 @@ class HookExecutor:
 
         node_attempt: int | None = None
         node_result: Mapping[str, Any] | None = None
-        if phase == "post_node":
+        if phase == HookPhase.post_node:
             node_entry = self.workspace.history.find_entry(
                 str(node_id), 
-                status="completed"
+                status=ExecutionStatus.completed
             )
             if node_entry is None:
                 raise HookError(f"Node {node_id!r} has no completed attempt.")
@@ -174,10 +178,8 @@ class HookExecutor:
                 "phase": phase,
                 "workspace": self.workspace,
                 "attempt": attempt,
-                "model": self.model,
-                "model_id": self.model_id,
-                "profile_key": self.profile_key,
                 "checkpointer": self.checkpointer,
+                "provider_session": self.provider_session,
             }
             if node_id is not None:
                 arguments = {
@@ -187,28 +189,37 @@ class HookExecutor:
                     "node_result": node_result,
                 }
             hook = hook_class(**arguments)
-            result = HookResult.model_validate(hook.attempt())
+            result_model = build_hook_result_model(
+                hook_id,
+                self._decision_choices(phase, node_id),
+                self._no_llm_output_schema(phase, node_id),
+            )
+            result = result_model.model_validate(hook.attempt().model_dump())
             if result.memory is not None and not result.memory.is_empty():
                 memory_store = self.workspace.memory_store
                 memory_store.update(
                     result.memory.apply_to
                 )
-        except Exception as error:
+        except BaseException as error:
             self._current_hook_id = None
-            entry["status"] = "failed"
+            entry["status"] = ExecutionStatus.failed
             entry["completed_at"] = datetime.now(timezone.utc).isoformat()
             self._record_invocation(entry, hook, hook_id, attempt)
             entry["errors"] = [{
-                "code": "hook_error",
+                "code": ErrorCode.hook_error,
                 "message": str(error) or type(error).__name__,
                 "at": entry["completed_at"],
                 "retryable": True,
             }]
             self.workspace.history.append_hook(entry=entry)
+            if isinstance(error, NodeCancelledError):
+                raise asyncio.CancelledError() from error
+            if isinstance(error, (asyncio.CancelledError, KeyboardInterrupt, SystemExit)):
+                raise
             raise HookError(f"Lifecycle hook {hook_id!r} failed: {error}") from error
 
         self._current_hook_id = None
-        entry["status"] = "completed"
+        entry["status"] = ExecutionStatus.completed
         entry["completed_at"] = datetime.now(timezone.utc).isoformat()
         entry["result"] = result.model_dump()
         self._record_invocation(entry, hook, hook_id, attempt)
@@ -221,11 +232,11 @@ class HookExecutor:
     ) -> None:
         """Reject a pre hook whose guarded work has already happened."""
 
-        if phase == "pre_run" and self.workspace.history.entries:
+        if phase == HookPhase.pre_run and self.workspace.history.entries:
             raise HookError(
                 "Cannot run a missing pre_run hook after graph nodes exist."
             )
-        if phase == "pre_node" and any(
+        if phase == HookPhase.pre_node and any(
             entry["node_id"] == node_id
             for entry in self.workspace.history.entries
         ):
@@ -233,6 +244,36 @@ class HookExecutor:
                 f"Cannot run a missing pre_node hook after node {node_id!r} "
                 "has attempts."
             )
+
+    def _decision_choices(self, phase: HookPhase, node_id: str | None) -> tuple[str, ...] | None:
+        """Return a no_llm decide node's branch names for its pre_node hook, or None when no decision is allowed."""
+
+        if phase != HookPhase.pre_node:
+            return None
+        if node_id is None:
+            return None
+        if self._node_executor_type(node_id) != ExecutorType.no_llm:
+            return None
+        node = self.workspace.graph.node(node_id)
+        if node["category"] != "decide":
+            return None
+        return tuple(node.get("branches", {}))
+
+    def _no_llm_output_schema(self, phase: HookPhase, node_id: str | None) -> dict[str, Any] | None:
+        """Return the output schema a no_llm node's pre_node hook must satisfy, or None."""
+
+        if phase != HookPhase.pre_node:
+            return None
+        if node_id is None:
+            return None
+        if self._node_executor_type(node_id) != ExecutorType.no_llm:
+            return None
+        return self.workspace.graph.output_schema(node_id)
+
+    def _node_executor_type(self, node_id: str | None) -> ExecutorType | None:
+        if node_id is None:
+            return None
+        return self.workspace.graph.agent_type(node_id)
 
     def _record_invocation(
         self,
@@ -245,7 +286,7 @@ class HookExecutor:
 
         if hook is None or not hook.agent_invoked:
             return
-        entry["agent_record"] = self._agent_record(hook.model, hook.model_id)
+        entry["agent_record"] = hook.agent_record
         if self.track_usage:
             entry["usage"] = hook.current_usage
         raw_messages = hook.raw_messages
@@ -259,10 +300,3 @@ class HookExecutor:
         )
         if self.track_trajectory:
             entry["trajectory"] = build_trajectory(raw_messages)
-
-    @staticmethod
-    def _agent_record(model: BaseChatModel | None, model_id: str) -> dict[str, str]:
-        return {
-            "model": model_id,
-            "reasoning_effort": reasoning_effort_label(model),
-        }

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from pydantic_core import to_jsonable_python
+from executor.types import ExecutionStatus
 
 TRAJECTORY_DIRECTORY_NAME = "trajectories"
 
@@ -29,10 +29,10 @@ def serialize_messages(messages: list[Any]) -> list[dict[str, Any]]:
     serialized = []
     for message in messages:
         if hasattr(message, "model_dump"):
-            # Preserve opaque bytes until _json_safe can Base64-encode them.
-            value = message.model_dump(mode="python")
-        elif hasattr(message, "dict"):
-            value = message.dict()
+            # "json" mode so provider-native bytes blocks (e.g. an OpenAI
+            # reasoning message's redacted_content on Bedrock) come out
+            # base64-encoded instead of raw bytes, which json.dumps rejects.
+            value = message.model_dump()
         elif isinstance(message, dict):
             value = message
         else:
@@ -40,7 +40,7 @@ def serialize_messages(messages: list[Any]) -> list[dict[str, Any]]:
                 "type": getattr(message, "type", type(message).__name__),
                 "content": getattr(message, "content", str(message)),
             }
-        serialized.append(to_jsonable_python(_json_safe(value)))
+        serialized.append(_json_safe(value))
     return serialized
 
 
@@ -104,7 +104,6 @@ def build_trajectory(messages: list[Any]) -> dict[str, Any] | None:
     turns = _group_into_turns(serialized)
     if not turns:
         return None
-
     return {"turns": turns}
 
 
@@ -123,11 +122,11 @@ def build_execution_summary(
     total_turns = 0
     total_tool_invocations = 0
     tools_used: set[str] = set()
-    nodes_by_status: dict[str, int] = {
-        "completed": 0,
-        "failed": 0,
-        "blocked": 0,
-        "needs_review": 0,
+    nodes_by_status: dict[ExecutionStatus, int] = {
+        ExecutionStatus.completed: 0,
+        ExecutionStatus.failed: 0,
+        ExecutionStatus.blocked: 0,
+        ExecutionStatus.needs_review: 0,
     }
 
     total_input_tokens = 0
@@ -271,7 +270,20 @@ def _group_into_turns(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         ]
 
         tool_invocations = _build_tool_invocations(ai_msg, tool_messages)
-        turn_usage = _extract_turn_usage(ai_msg)
+        usage: dict[str, Any] = (
+            (ai_msg.get("response_metadata") or {}).get("model_usage") or {}
+        )
+        turn_usage = {
+            key: usage.get(key, 0)
+            for key in (
+                "input_tokens",
+                "output_tokens",
+                "total_tokens",
+                "cache_read_tokens",
+                "cache_write_tokens",
+                "model_latency_ms",
+            )
+        }
 
         turns.append(
             {
@@ -323,36 +335,6 @@ def _build_tool_invocations(
             }
         )
     return invocations
-
-
-def _extract_turn_usage(ai_msg: dict[str, Any]) -> dict[str, Any]:
-    """Extract per-turn token usage from an AI message."""
-
-    usage_metadata = ai_msg.get("usage_metadata", {}) or {}
-    response_metadata = ai_msg.get("response_metadata", {}) or {}
-    input_token_details = usage_metadata.get("input_token_details", {}) or {}
-
-    # model_latency_ms may be a list or int
-    metrics = response_metadata.get("metrics", {}) or {}
-    latency = metrics.get("latencyMs", 0)
-    if isinstance(latency, list):
-        model_latency_ms = sum(int(v) for v in latency)
-    elif isinstance(latency, int | float):
-        model_latency_ms = int(latency)
-    else:
-        model_latency_ms = 0
-
-    return {
-        "input_tokens": int(usage_metadata.get("input_tokens", 0)),
-        "output_tokens": int(usage_metadata.get("output_tokens", 0)),
-        "total_tokens": int(usage_metadata.get("total_tokens", 0)),
-        "cache_read_tokens": int(input_token_details.get("cache_read", 0)),
-        "cache_write_tokens": int(
-            input_token_details.get("ephemeral_5m_input_tokens", 0)
-        )
-        + int(input_token_details.get("cache_creation", 0)),
-        "model_latency_ms": model_latency_ms,
-    }
 
 
 def _format_message(msg: dict[str, Any]) -> dict[str, Any]:

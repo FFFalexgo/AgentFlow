@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from typing import Any
+from contextlib import contextmanager
 
 import pytest
 from langchain_core.language_models.fake_chat_models import (
@@ -8,10 +9,32 @@ from langchain_core.language_models.fake_chat_models import (
 )
 
 import executor.cli as cli_module
-from provider.aws_service.settings import AWSSettings
+from provider import ModelHandle, ModelMetadata
 from executor.node import NodeExecutor
 from executor.cli import main
 from tests.executor.runtime_helpers import create_workspace, node, write_package
+
+
+@pytest.fixture(autouse=True)
+def cli_provider(monkeypatch):
+    class Session:
+        provenance = {"profiles": {}}
+
+        def resolve(self, selection, *, scope):
+            return ModelHandle(
+                FakeMessagesListChatModel(responses=[]),
+                ModelMetadata(profile=selection.profile, model_id=f"test-{selection.profile}", provider="bedrock", parameters={}, region=None),
+            )
+
+    class Provider:
+        def validate(self, selections):
+            pass
+
+        @contextmanager
+        def open(self):
+            yield Session()
+
+    monkeypatch.setattr(cli_module, "ModelProvider", Provider)
 
 
 def test_validate_command_reports_package_identity(
@@ -51,21 +74,6 @@ def test_run_resume_and_inspect_commands_are_deterministic(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    class _FakeResolver:
-        def resolve(self, key: str) -> tuple[Any, str]:
-            return FakeMessagesListChatModel(responses=[]), f"test-{key}"
-
-    monkeypatch.setattr(
-        cli_module,
-        "load_agent_models",
-        lambda *_, **__: {"executor": object()},
-    )
-    monkeypatch.setattr(
-        cli_module, "load_aws_settings", lambda *_, **__: AWSSettings()
-    )
-    monkeypatch.setattr(
-        cli_module, "ModelResolver", lambda *_, **__: _FakeResolver()
-    )
     workspace, package = create_workspace(
         tmp_path,
         entries=["process"],
@@ -77,6 +85,7 @@ def test_run_resume_and_inspect_commands_are_deterministic(
         *,
         node: Any,
         attempt: int,
+        handle: ModelHandle,
         messages: Any,
     ) -> dict[str, Any]:
         return {
@@ -144,9 +153,8 @@ def test_run_resume_and_inspect_commands_are_deterministic(
     assert Path(direct_run_outputs[0]["workspace"]).is_dir()
 
 
-def test_init_and_aws_check_commands_emit_deterministic_json(
+def test_init_command_emits_deterministic_json(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     request_file = tmp_path / "case.md"
@@ -157,34 +165,6 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
         entries=["process"],
         nodes={"process": node("process")},
     )
-    monkeypatch.setattr(
-        cli_module,
-        "load_bedrock_model_ids",
-        lambda: {"executor": "test-model"},
-    )
-    monkeypatch.setattr(
-        cli_module,
-        "load_aws_settings",
-        lambda: AWSSettings(bedrock_runtime_region="us-east-1"),
-    )
-
-    class Client:
-        def converse(self, **_: Any) -> dict[str, Any]:
-            return {
-                "usage": {
-                    "inputTokens": 4,
-                    "outputTokens": 1,
-                    "totalTokens": 5,
-                },
-                "ResponseMetadata": {"RequestId": "not-returned"},
-            }
-
-    monkeypatch.setattr(
-        cli_module,
-        "create_bedrock_client",
-        lambda _: Client(),
-    )
-
     assert main(
         [
             "init",
@@ -208,22 +188,6 @@ def test_init_and_aws_check_commands_emit_deterministic_json(
         encoding="utf-8"
     ) == "Evidence.\n"
 
-    assert main(["aws-check"]) == 0
-    diagnostic = json.loads(capsys.readouterr().out)
-    assert diagnostic["client_constructed"] is True
-    assert diagnostic["connectivity"] == "not_checked"
-    assert diagnostic["live"] is False
-
-    assert main(["aws-check", "--live"]) == 0
-    live = json.loads(capsys.readouterr().out)
-    assert live["connectivity"] == "verified_by_converse"
-    assert live["usage"] == {
-        "inputTokens": 4,
-        "outputTokens": 1,
-        "totalTokens": 5,
-    }
-    assert "ResponseMetadata" not in live
-
 
 def test_init_with_no_copy_persists_source_paths(
     tmp_path: Path,
@@ -236,11 +200,6 @@ def test_init_with_no_copy_persists_source_paths(
         tmp_path,
         entries=["process"],
         nodes={"process": node("process")},
-    )
-    monkeypatch.setattr(
-        cli_module,
-        "load_bedrock_model_ids",
-        lambda: {"executor": "test-model"},
     )
 
     exit_code = main(

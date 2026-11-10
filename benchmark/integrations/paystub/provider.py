@@ -23,6 +23,7 @@ from evaluator import (
     PreparedCase,
     RequestDocumentSpec,
 )
+from provider import ModelSelection, ProviderSession
 
 DATASET_ROOT = Path(__file__).resolve().parents[2] / "dataset/paystub"
 DEFAULT_DATASET = DATASET_ROOT / "paystubs.json"
@@ -258,6 +259,31 @@ def node_structured_results(history_path: Path) -> dict[str, dict[str, Any]]:
     return latest
 
 
+def baseline_structured_results(output: str | None) -> dict[str, dict[str, Any]]:
+    """Parse a baseline agent's final text as the 11-check JSON contract.
+
+    The baseline has no graph nodes to key results by, so its prompt (see
+    ``evaluator.py``) asks it to emit one JSON object keyed directly by check name
+    instead of node id. Tolerates a leading/trailing markdown code fence around the
+    object; any other shape (prose, missing keys, invalid JSON) yields an empty
+    mapping, which scores every check as missing rather than crashing the run.
+    """
+    if not output:
+        return {}
+    text = output.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+        text = text.rsplit("```", 1)[0]
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end == -1 or end < start:
+        return {}
+    try:
+        parsed = json.loads(text[start : end + 1])
+    except json.JSONDecodeError:
+        return {}
+    return dict(parsed) if isinstance(parsed, Mapping) else {}
+
+
 class PaystubBenchmark(Benchmark):
     """Select paystub pages; models and execution belong to the caller.
 
@@ -273,7 +299,10 @@ class PaystubBenchmark(Benchmark):
         dataset_path: Path = DEFAULT_DATASET,
         task_ids: Sequence[str] | None = None,
         num_trials: int = 1,
+        provider_session: ProviderSession | None = None,
+        model_selections: Mapping[str, ModelSelection] | None = None,
     ) -> None:
+        super().__init__(provider_session=provider_session, model_selections=model_selections)
         if num_trials < 1:
             raise ValueError("num_trials must be positive.")
         self.dataset_path = Path(dataset_path).resolve()
@@ -334,9 +363,19 @@ class PaystubPreparedCase(PreparedCase):
         # exactly one of the listed candidates executes per task; the others never
         # appear in node-history and must not count as missing.
         check_node_ids: dict[str, tuple[str, ...]] = {
-            "Current_Base_Pay": ("current_base_pay_check",),
-            "Current_Gross_Pay": ("current_gross_pay_check",),
-            "YTD_Gross_Pay": ("ytd_gross_pay_check",),
+            "Current_Base_Pay": (
+                "current_base_pay_calc",
+                "current_base_pay_skip_a",
+                "current_base_pay_skip_b",
+            ),
+            "Current_Gross_Pay": (
+                "current_gross_pay_calc",
+                "current_gross_pay_skip",
+            ),
+            "YTD_Gross_Pay": (
+                "ytd_gross_pay_calc",
+                "ytd_gross_pay_skip",
+            ),
             "Current_Total_Deductions": (
                 "current_total_deductions_calc",
                 "current_total_deductions_skip",
@@ -345,7 +384,10 @@ class PaystubPreparedCase(PreparedCase):
                 "ytd_total_deductions_calc",
                 "ytd_total_deductions_skip",
             ),
-            "Current_Net_Pay": ("current_net_pay_check",),
+            "Current_Net_Pay": (
+                "current_net_pay_calc",
+                "current_net_pay_skip",
+            ),
             "YTD_Net_Pay": (
                 "ytd_net_pay_calc",
                 "ytd_net_pay_skip",
@@ -367,16 +409,34 @@ class PaystubPreparedCase(PreparedCase):
         }
         ground_truth = json.loads(self.task.ground_truth.read_text(encoding="utf-8"))
         history_path = report.artifacts.get("history")
-        produced = node_structured_results(Path(history_path)) if history_path else {}
+        # AgentFlow runs key structured results by graph node id (branch-dependent:
+        # exactly one candidate node executes per check). The baseline has no graph
+        # nodes at all, so it instead emits one JSON object keyed directly by check
+        # name (see evaluator.py's baseline prompt), read straight from its output text.
+        if history_path:
+            produced_by_node = node_structured_results(Path(history_path))
+            produced_by_check = {
+                check: next((produced_by_node[node_id] for node_id in node_ids if node_id in produced_by_node), None)
+                for check, node_ids in check_node_ids.items()
+            }
+        else:
+            produced_by_check = baseline_structured_results(report.output)
 
         per_check: dict[str, bool | None] = {}
         correct = 0
         missing = 0
         total = 0
-        for check, node_ids in check_node_ids.items():
+        # Determinate (true/false) verdicts feed the document-level suspicious/valid flag;
+        # a null verdict (rule not applicable to this page, on either side) is neutral and
+        # contributes to neither list.
+        ground_truth_determinate: list[bool] = []
+        agent_determinate: list[bool] = []
+        for check in check_node_ids:
             section = ground_truth.get(check)
             gt_verification = section.get("verification") if isinstance(section, Mapping) else None
             expected = verification_verdict(check, gt_verification)
+            if expected is not None:
+                ground_truth_determinate.append(expected)
             # Only the calc-type checks have a deliberate `valid: null` skip semantic (policy.md
             # "Skip rules"), marked by a literal `valid` key set to null. A ground-truth section
             # that is entirely absent, or a non-calc check with no field data at all, is not a
@@ -389,15 +449,16 @@ class PaystubPreparedCase(PreparedCase):
             if expected is None and not deliberate_skip:
                 continue
             total += 1
-            # Take whichever candidate node actually executed; the others are branches not taken.
-            structured = next((produced[node_id] for node_id in node_ids if node_id in produced), None)
+            structured = produced_by_check.get(check)
             if structured is None:
-                # No candidate node produced a result at all (e.g. execution stopped before reaching it).
+                # No candidate node (or, for a baseline run, no parseable check entry) produced a result.
                 per_check[check] = None
                 missing += 1
                 continue
             got_verification = structured.get("verification") if isinstance(structured, Mapping) else None
             got = verification_verdict(check, got_verification)
+            if got is not None:
+                agent_determinate.append(got)
             # A check is correct only when its verdict AND its underlying values match ground truth,
             # so a matching verdict resting on a hallucinated stated value does not score as correct.
             # `None` is itself a verdict here (the check was correctly skipped), so a ground-truth
@@ -411,22 +472,42 @@ class PaystubPreparedCase(PreparedCase):
         # deliberate `valid: null` skip: a missing node verdict is wrong, and disagreeing about
         # whether a check should be skipped is also wrong.
         accuracy = correct / total if total else 0.0
+        # Primary score mirrors Smart Dispute's binary case judgement: a case is "correct" only
+        # when the run completed, every one of the 11 checks actually produced a verdict
+        # (procedure_correct), and the document-level conclusion matches ground truth
+        # (outcome_correct). check_accuracy remains a secondary diagnostic -- it no longer
+        # carries the score itself.
+        procedure_correct = total > 0 and missing == 0
+        # A paystub is flagged suspicious when any determinate check is false, and valid only
+        # when every determinate check is true (vacuously valid when none are determinate).
+        # Outcome correctness compares this document-level conclusion, not individual verdicts,
+        # so an agent that reaches the right overall call still passes even if it disagrees with
+        # ground truth on which specific check tripped it (procedure_correct/check_accuracy
+        # already separately penalize missing or wrong individual verdicts).
+        ground_truth_suspicious = any(verdict is False for verdict in ground_truth_determinate)
+        agent_suspicious = any(verdict is False for verdict in agent_determinate)
+        outcome_correct = total > 0 and ground_truth_suspicious == agent_suspicious
+        case_correct = completed and procedure_correct and outcome_correct
         return BenchmarkResult(
             execution_id=report.execution_id,
-            score=accuracy,
+            score=float(case_correct),
             score_components={
                 "native_evaluation_complete": True,
+                "execution_completed": completed,
+                "procedure_correct": procedure_correct,
+                "outcome_correct": outcome_correct,
+                "ground_truth_suspicious": ground_truth_suspicious,
+                "agent_suspicious": agent_suspicious,
                 "check_accuracy": accuracy,
                 "checks_total": total,
                 "checks_correct": correct,
                 "checks_missing": missing,
-                "execution_completed": completed,
                 "per_check": per_check,
             },
             terminal_reason="completed" if completed else report.status,
             diagnostics={
                 "produced_checks": sorted(
-                    check for check, node_ids in check_node_ids.items() if any(node_id in produced for node_id in node_ids)
+                    check for check, structured in produced_by_check.items() if structured is not None
                 )
             },
         )

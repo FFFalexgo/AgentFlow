@@ -1,10 +1,10 @@
 {
   "overlay_metadata": {
     "overlay_id": "dlmlfraud_124_paystub_overlay",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "target_graph": {
       "graph_id": "dlmlfraud_124_paystub",
-      "graph_hash": "sha256:329b7659f2dc7b533f79a5389722a8abb5f41b78c8c885019655c6c5713234f0"
+      "graph_hash": "sha256:0b312eb79ce0a6974dd0f30f350d3805a4f49d898a9bbf47d216150d2e78e3b6"
     }
   },
   "graph_guidance": "",
@@ -18,23 +18,24 @@
     },
     "current_gross_pay_check": {
       "agent_type": "deepagent",
-      "tools": ["tools/paystub_tools.py:sum_line_items"]
+      "local_tools": [{"tool_reference": "tools/paystub_tools.py:sum_line_items"}]
     },
     "ytd_gross_pay_check": {
       "agent_type": "deepagent"
     },
     "current_total_deductions_check": {
       "agent_type": "deepagent",
-      "tools": [
-        "tools/paystub_tools.py:sum_line_items",
-        "tools/paystub_tools.py:values_match"
+      "local_tools": [
+        {"tool_reference": "tools/paystub_tools.py:sum_line_items"},
+        {"tool_reference": "tools/paystub_tools.py:values_match"}
       ]
     },
     "ytd_total_deductions_check": {
       "agent_type": "deepagent"
     },
     "current_net_pay_check": {
-      "agent_type": "deepagent"
+      "agent_type": "deepagent",
+      "mcp_tools": [{"tool_reference": "paystub:compute_net_pay"}]
     },
     "ytd_net_pay_check": {
       "agent_type": "deepagent"
@@ -44,6 +45,26 @@
     },
     "numerical_field_content_check": {
       "agent_type": "deepagent"
+    },
+    "payment_date_check": {
+      "agent_type": "no_llm",
+      "hooks": {
+        "pre_node": {"hook_class": "hooks/paystub_hooks.py:CheckPayDateRecorded", "max_attempts": 3}
+      }
+    },
+    "paystub_payment_year": {
+      "agent_type": "no_llm",
+      "hooks": {
+        "pre_node": {"hook_class": "hooks/paystub_hooks.py:ResolvePaymentYear", "max_attempts": 3}
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "payment_year": {"type": "integer"}
+        },
+        "required": ["payment_year"],
+        "additionalProperties": false
+      }
     },
     "ei_annual_limit_check": {
       "hooks": {

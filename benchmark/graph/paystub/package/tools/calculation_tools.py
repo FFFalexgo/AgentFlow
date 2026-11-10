@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from executor.tool.tool import robust_tool
+from executor.tool.tool_utils import robust_tool
 
 __all__ = ["check_calculation_presence", "compare_calculation", "find_summing_subset"]
 

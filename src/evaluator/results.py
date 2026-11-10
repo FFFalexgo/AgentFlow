@@ -1,5 +1,6 @@
 """Shared result and summary output for any benchmark."""
 
+import base64
 import json
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
@@ -11,6 +12,13 @@ from evaluator.contracts import BenchmarkRun
 
 
 DEFAULT_RESULTS_ROOT = Path("benchmark/results")
+
+
+def _json_default(value: Any) -> str:
+    """Encode raw bytes (e.g. model reasoning signatures in history) as base64; reject other types."""
+    if isinstance(value, bytes):
+        return base64.b64encode(value).decode("ascii")
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 def create_eval_run_dir(
@@ -134,9 +142,14 @@ def save_run_results(
                 "agent": dict(report.diagnostics),
                 "evaluation": dict(score.diagnostics),
             },
+            "agent_record": (
+                report.agent_record.model_dump(mode="json", exclude_none=True)
+                if report.agent_record is not None else None
+            ),
+            "usage": report.usage,
         }
         result_path = case_dir / "result.json"
-        result_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        result_path.write_text(json.dumps(record, indent=2, default=_json_default) + "\n", encoding="utf-8")
         summary.append({
             key: value for key, value in record.items()
             if key not in {"history", "output", "artifacts"}

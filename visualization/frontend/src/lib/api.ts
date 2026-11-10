@@ -1,6 +1,7 @@
 import type {
   AwsCheck,
   Bootstrap,
+  BlockRegistryDocument,
   ExecutionSnapshot,
   GraphDocument,
   PolicyDocument,
@@ -30,6 +31,11 @@ export const api = {
     }),
   policy: (packagePath: string) =>
     request<PolicyDocument>("/api/policy", {
+      method: "POST",
+      body: JSON.stringify({ package: packagePath }),
+    }),
+  blockRegistry: (packagePath: string) =>
+    request<BlockRegistryDocument>("/api/registration", {
       method: "POST",
       body: JSON.stringify({ package: packagePath }),
     }),

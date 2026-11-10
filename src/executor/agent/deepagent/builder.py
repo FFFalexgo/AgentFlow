@@ -5,10 +5,7 @@ from collections.abc import Sequence
 
 from deepagents import (
     FilesystemPermission,
-    GeneralPurposeSubagentProfile,
-    HarnessProfile,
     create_deep_agent,
-    register_harness_profile,
 )
 from deepagents.backends import CompositeBackend
 from deepagents.backends.filesystem import FilesystemBackend
@@ -20,9 +17,11 @@ from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from executor.agent.deepagent.permissions import filesystem_permissions
+from executor.agent.deepagent.harness import EXECUTOR_HARNESS, register_harness_profile
 from executor.agent.deepagent.skills_index import SkillsIndex
 from executor.middleware.memory import ExecutorMemoryMiddleware
-from executor.settings import DEFAULT_SKILLS_PATH, EXCLUDED_HARNESS_TOOLS
+from executor.middleware.tool_control import ToolControlMiddleware
+from executor.settings import DEFAULT_SKILLS_PATH
 from executor.workspace import ExecutionWorkspace
 
 if TYPE_CHECKING:
@@ -43,24 +42,11 @@ def build_deepagent(
 ) -> Any:
     """Construct a Deep Agent for one node attempt.
 
-    Lazily registers the harness profile and workspace-backed resources in
-    `builder_state` on first use, then reuses them (and any per-node skill
-    mounts) across attempts.
+    Registers the harness profile (idempotent per key) and lazily creates the
+    workspace-backed resources in `builder_state`, then reuses them (and any
+    per-node skill mounts) across attempts.
     """
-    registered_profile_keys = builder_state.setdefault(
-        "registered_profile_keys", set()
-    )
-    if profile_key not in registered_profile_keys:
-        register_harness_profile(
-            profile_key,
-            HarnessProfile(
-                excluded_tools=EXCLUDED_HARNESS_TOOLS,
-                general_purpose_subagent=GeneralPurposeSubagentProfile(
-                    enabled=False
-                ),
-            ),
-        )
-        registered_profile_keys.add(profile_key)
+    register_harness_profile(profile_key, EXECUTOR_HARNESS)
 
     if "workspace_backend" not in builder_state:
         builder_state["workspace_backend"] = FilesystemBackend(
@@ -79,6 +65,7 @@ def build_deepagent(
         # Use ExecutorMemoryMiddleware rather than `memory = [memory.md]`
         middleware=[
             ExecutorMemoryMiddleware(builder_state["memory_store"]),
+            ToolControlMiddleware(result_tool=node.result_model),
             *middleware,
         ],
         backend=backend,

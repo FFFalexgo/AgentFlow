@@ -7,10 +7,14 @@ Hook/GraphHook.invoke_agent() behavior itself lives in test_hook.py.
 from pathlib import Path
 
 import pytest
+from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
 
 from executor.graph import PolicyGraph
-from executor.hook import HookError
+from executor.hook import HookError, HookExecutor
 from executor.middleware.memory import MemoryDocument
+from executor.runtime import create_coordinator
+from executor.settings import TrackingSettings
 from executor.workspace import ExecutionWorkspace
 from tests.executor.runtime_helpers import (
     ScriptedRunner,
@@ -19,6 +23,97 @@ from tests.executor.runtime_helpers import (
     create_workspace,
     node,
 )
+
+
+def test_cancelled_hook_records_failed_attempt_and_reraises_cancellation(
+    tmp_path, monkeypatch,
+):
+    import asyncio
+
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    from executor.runtime import create_coordinator
+    from tests.evaluator.model_helpers import ScriptedModel
+    from tests.session_helpers import model_session
+
+    class CancelledModel(ScriptedModel):
+        def _generate(self, *args, **kwargs):
+            raise asyncio.CancelledError()
+
+    workspace, _ = create_workspace(
+        tmp_path, entries=["process"], nodes={"process": node("process")},
+        hook_classes={"pre_run": "hooks/runtime_hooks.py:Before"},
+        hook_module=(
+            "from executor.hook import GraphHook\n"
+            "class Before(GraphHook):\n"
+            "    def attempt(self):\n"
+            "        return self.invoke_agent('Prepare.')\n"
+        ),
+    )
+    with model_session(monkeypatch, CancelledModel(responses=[])) as session:
+        execution = create_coordinator(
+            workspace=workspace, provider_session=session, checkpointer=InMemorySaver(),
+        )
+        with pytest.raises(asyncio.CancelledError):
+            execution.run()
+
+    entry = workspace.history.hook_entries[0]
+    assert entry["status"] == "failed"
+    assert entry["agent_record"]["model_id"] == "fake-model"
+    assert entry["errors"]
+    assert execution.hook_executor.current_hook_id is None
+
+
+@pytest.mark.parametrize("tracking_enabled", [False, True])
+def test_selected_hook_model_survives_tool_and_output_retries(
+    tmp_path, scripted_model_provider, tracking_enabled,
+):
+    provider, responses, models = scripted_model_provider
+    workspace, _ = create_workspace(
+        tmp_path, entries=["check"], nodes={"check": node("process")},
+        hook_classes={"pre_run": "hooks/runtime_hooks.py:Before"},
+        hook_module=(
+            "from executor.hook import GraphHook\n"
+            "from langchain_core.tools import tool\n"
+            "@tool\n"
+            "def noop() -> str:\n"
+            "    '''Do nothing.'''\n"
+            "    return 'hook fact'\n"
+            "class Before(GraphHook):\n"
+            "    def attempt(self):\n"
+            "        return self.invoke_agent('Prepare.', tools=[noop])\n"
+        ),
+    )
+    responses["executor"] = [AIMessage(content="", tool_calls=[{
+        "name": "Submit_Result_check", "args": {"summary": "Done."}, "id": "node-result",
+    }])]
+    responses["hook"] = [
+        response.model_copy(update={"response_metadata": {"model_usage": {
+            "input_tokens": 2, "output_tokens": 1,
+        }}}) for response in [
+            AIMessage(content="", tool_calls=[{"name": "noop", "args": {}, "id": "domain-call"}]),
+            AIMessage(content="", tool_calls=[{"name": "HookResult", "args": {}, "id": "invalid"}]),
+            AIMessage(content="", tool_calls=[{"name": "HookResult", "args": {"summary": "Done."}, "id": "valid"}]),
+        ]
+    ]
+    with provider.open() as session:
+        execution = create_coordinator(
+            workspace=workspace, provider_session=session, checkpointer=InMemorySaver(),
+            tracking=TrackingSettings(usage=tracking_enabled, trajectory=tracking_enabled),
+        )
+        assert execution.run() == "completed"
+    entry = workspace.history.hook_entries[0]
+    assert entry["agent_record"]["model_id"] == "hook-selected"
+    model = models["hook"][0]
+    assert len(model._contexts) == 3
+    assert "domain-call" in str(model._contexts[-1])
+    assert "hook fact" in str(model._contexts[-1])
+    assert "invalid" in str(model._contexts[-1])
+    if tracking_enabled:
+        assert entry["usage"]["input_tokens"] == 6
+        assert len(entry["trajectory"]["turns"]) == 3
+    else:
+        assert "trajectory" not in entry
 
 
 HOOK_MODULE = '''
@@ -70,7 +165,13 @@ def test_hook_memory_update_cannot_drop_predefined_variables(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A hook updates named values while preserving other declared variables."""
+    """A hook records values without replacing the whole document.
+
+    Regression test: HookResult.memory used to be a complete replacement, so a
+    hook that rendered only the variables it cared about silently deleted every
+    other predefined variable the graph had declared, leaving later nodes with
+    no slot to write to.
+    """
 
     workspace, _ = create_workspace(
         tmp_path,
@@ -466,3 +567,264 @@ def test_node_hook_reference_rejects_graph_hook_class(
             },
             hook_module=HOOK_MODULE,
         )
+
+
+DECISION_HOOK_MODULE = '''
+from executor.hook import HookResultWithDecision, NodeHook
+
+
+class UndeclaredDecisionHook(NodeHook):
+    def attempt(self):
+        return HookResultWithDecision(summary="Checked.", decision="maybe")
+
+
+class DecisionOnProcessHook(NodeHook):
+    def attempt(self):
+        return HookResultWithDecision(summary="Checked.", decision="valid")
+
+
+class ValidDecisionHook(NodeHook):
+    def attempt(self):
+        return HookResultWithDecision(summary="Checked.", decision="valid")
+'''
+
+
+def test_undeclared_decision_fails_the_decide_node_hook(tmp_path: Path) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["check"],
+        nodes={"check": node("decide", branches={"valid": [], "invalid": []})},
+        node_hook_classes={
+            "check": {"pre_node": "hooks/runtime_hooks.py:UndeclaredDecisionHook"}
+        },
+        hook_module=DECISION_HOOK_MODULE,
+        node_agent_types={"check": "no_llm"},
+    )
+
+    with pytest.raises(HookError):
+        HookExecutor(workspace=workspace).pre_node("check")
+    assert workspace.history.hook_entries[-1]["status"] == "failed"
+
+
+def test_decision_on_deepagent_decide_node_fails_the_hook(tmp_path: Path) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["check"],
+        nodes={"check": node("decide", branches={"valid": [], "invalid": []})},
+        node_hook_classes={
+            "check": {"pre_node": "hooks/runtime_hooks.py:ValidDecisionHook"}
+        },
+        hook_module=DECISION_HOOK_MODULE,
+    )
+
+    with pytest.raises(HookError):
+        HookExecutor(workspace=workspace).pre_node("check")
+    assert workspace.history.hook_entries[-1]["status"] == "failed"
+
+
+def test_decision_on_non_decide_node_fails_the_hook(tmp_path: Path) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["check"],
+        nodes={"check": node("process")},
+        node_hook_classes={
+            "check": {"pre_node": "hooks/runtime_hooks.py:DecisionOnProcessHook"}
+        },
+        hook_module=DECISION_HOOK_MODULE,
+    )
+
+    with pytest.raises(HookError):
+        HookExecutor(workspace=workspace).pre_node("check")
+
+
+def test_decision_in_post_node_hook_fails_the_hook(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["check"],
+        nodes={"check": node("decide", branches={"valid": [], "invalid": []})},
+        node_hook_classes={
+            "check": {"post_node": "hooks/runtime_hooks.py:ValidDecisionHook"}
+        },
+        hook_module=DECISION_HOOK_MODULE,
+        node_agent_types={"check": "no_llm"},
+    )
+
+    with pytest.raises(HookError, match="decision"):
+        coordinator(
+            workspace,
+            ScriptedRunner(
+                {
+                    "check": [
+                        {
+                            "summary": "Checked.",
+                            "decision": "valid",
+                            "evidence_refs": ["/resources/check"],
+                        }
+                    ]
+                }
+            ),
+            monkeypatch,
+        ).run()
+    assert workspace.history.hook_entries[-1]["status"] == "failed"
+
+
+STRUCTURE_HOOK_MODULE = '''
+from executor.hook import HookResult, NodeHook
+from executor.hook.hook import build_hook_result_model
+from executor.utils import format_hook_id
+
+
+class StructuredHook(NodeHook):
+    def attempt(self):
+        model = build_hook_result_model(
+            format_hook_id(self.phase, self.node_id),
+            None,
+            self.workspace.graph.output_schema(self.node_id),
+        )
+        return model(summary="Counted.", structured_result={"count": 2})
+
+
+class PlainHook(NodeHook):
+    def attempt(self):
+        return HookResult(summary="Counted.")
+
+
+class StructuredDecisionHook(NodeHook):
+    def attempt(self):
+        model = build_hook_result_model(
+            format_hook_id(self.phase, self.node_id),
+            ("valid", "invalid"),
+            self.workspace.graph.output_schema(self.node_id),
+        )
+        return model(
+            summary="Checked.", decision="valid", structured_result={"count": 1}
+        )
+
+
+class UncheckedStructuredHook(NodeHook):
+    def attempt(self):
+        # Build a model as if the node declared an output schema, so the
+        # structured_result survives model_dump() and reaches the executor,
+        # which rebuilds the model from the node's real (absent) schema.
+        model = build_hook_result_model(
+            format_hook_id(self.phase, self.node_id),
+            ("valid", "invalid"),
+            {
+                "type": "object",
+                "properties": {"count": {"type": "integer"}},
+                "required": ["count"],
+                "additionalProperties": False,
+            },
+        )
+        return model(
+            summary="Checked.", decision="valid", structured_result={"count": 1}
+        )
+'''
+
+COUNT_SCHEMA = {
+    "type": "object",
+    "properties": {"count": {"type": "integer"}},
+    "required": ["count"],
+    "additionalProperties": False,
+}
+
+
+def test_no_llm_pre_node_hook_stores_structured_result(tmp_path: Path) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["check"],
+        nodes={"check": node("process")},
+        node_hook_classes={
+            "check": {"pre_node": "hooks/runtime_hooks.py:StructuredHook"}
+        },
+        hook_module=STRUCTURE_HOOK_MODULE,
+        node_agent_types={"check": "no_llm"},
+        node_output_schemas={"check": COUNT_SCHEMA},
+    )
+
+    HookExecutor(workspace=workspace).pre_node("check")
+
+    assert workspace.history.hook_entries[-1]["result"]["structured_result"] == {
+        "count": 2
+    }
+
+
+def test_no_llm_pre_node_hook_without_structured_result_fails(
+    tmp_path: Path,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["check"],
+        nodes={"check": node("process")},
+        node_hook_classes={
+            "check": {"pre_node": "hooks/runtime_hooks.py:PlainHook"}
+        },
+        hook_module=STRUCTURE_HOOK_MODULE,
+        node_agent_types={"check": "no_llm"},
+        node_output_schemas={"check": COUNT_SCHEMA},
+    )
+
+    with pytest.raises(HookError):
+        HookExecutor(workspace=workspace).pre_node("check")
+    assert workspace.history.hook_entries[-1]["status"] == "failed"
+
+
+def test_structured_result_on_agent_node_pre_hook_fails(tmp_path: Path) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["check"],
+        nodes={"check": node("process")},
+        node_hook_classes={
+            "check": {"pre_node": "hooks/runtime_hooks.py:StructuredHook"}
+        },
+        hook_module=STRUCTURE_HOOK_MODULE,
+        node_output_schemas={"check": COUNT_SCHEMA},
+    )
+
+    with pytest.raises(HookError):
+        HookExecutor(workspace=workspace).pre_node("check")
+    assert workspace.history.hook_entries[-1]["status"] == "failed"
+
+
+def test_no_llm_decide_pre_node_hook_stores_decision_and_structured_result(
+    tmp_path: Path,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["check"],
+        nodes={"check": node("decide", branches={"valid": [], "invalid": []})},
+        node_hook_classes={
+            "check": {"pre_node": "hooks/runtime_hooks.py:StructuredDecisionHook"}
+        },
+        hook_module=STRUCTURE_HOOK_MODULE,
+        node_agent_types={"check": "no_llm"},
+        node_output_schemas={"check": COUNT_SCHEMA},
+    )
+
+    HookExecutor(workspace=workspace).pre_node("check")
+
+    result = workspace.history.hook_entries[-1]["result"]
+    assert result["decision"] == "valid"
+    assert result["structured_result"] == {"count": 1}
+
+
+def test_decision_hook_without_output_schema_rejects_structured_result_e2e(
+    tmp_path: Path,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["check"],
+        nodes={"check": node("decide", branches={"valid": [], "invalid": []})},
+        node_hook_classes={
+            "check": {"pre_node": "hooks/runtime_hooks.py:UncheckedStructuredHook"}
+        },
+        hook_module=STRUCTURE_HOOK_MODULE,
+        node_agent_types={"check": "no_llm"},
+    )
+
+    with pytest.raises(HookError):
+        HookExecutor(workspace=workspace).pre_node("check")
+    assert workspace.history.hook_entries[-1]["status"] == "failed"

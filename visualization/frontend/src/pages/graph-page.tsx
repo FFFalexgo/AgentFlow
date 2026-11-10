@@ -68,6 +68,7 @@ import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type {
   Bootstrap,
+  BlockRegistryDocument,
   ExecutionSnapshot,
   GraphDocument,
   HookPhase,
@@ -166,6 +167,11 @@ export function GraphPage({
     policy: PolicyDocument | null
     error: string | null
   }>({ packagePath: "", policy: null, error: null })
+  const [registryResult, setRegistryResult] = useState<{
+    packagePath: string
+    registry: BlockRegistryDocument | null
+  }>({ packagePath: "", registry: null })
+  const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null)
   const [recordModelCalls, setRecordModelCalls] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [visiblePanels, setVisiblePanels] = useState<
@@ -192,6 +198,19 @@ export function GraphPage({
         }
       })
       .catch((error: Error) => toast.error(error.message))
+    return () => {
+      active = false
+    }
+  }, [packagePath])
+
+  useEffect(() => {
+    if (!packagePath) return
+    let active = true
+    api.blockRegistry(packagePath).then((registry) => {
+      if (active) setRegistryResult({ packagePath, registry })
+    }).catch(() => {
+      if (active) setRegistryResult({ packagePath, registry: null })
+    })
     return () => {
       active = false
     }
@@ -249,6 +268,29 @@ export function GraphPage({
     selectedNodeId && selectedOverlay
       ? (selectedOverlay.nodes[selectedNodeId] ?? null)
       : null
+  const selectedBlockRefs = selectedNode?.policy_refs.flatMap(
+    (reference) => reference.block_refs ?? []
+  ) ?? []
+  const referencedBlockIds = useMemo(
+    () =>
+      graph
+        ? Array.from(
+            new Set(
+              Object.values(graph.nodes).flatMap((node) =>
+                node.policy_refs.flatMap((reference) => reference.block_refs ?? [])
+              )
+            )
+          )
+        : [],
+    [graph]
+  )
+  const referencingNodes = graph && selectedBlockId
+    ? Object.entries(graph.nodes).filter(([, node]) =>
+        node.policy_refs.some((reference) =>
+          reference.block_refs?.includes(selectedBlockId)
+        )
+      )
+    : []
   const selectedStatus =
     execution.current_node_id === selectedNodeId
       ? "running"
@@ -270,7 +312,7 @@ export function GraphPage({
       null
     const status =
       history?.status === "completed"
-        ? history.result?.outcome === outcome
+        ? history.result?.decision === outcome
           ? "completed"
           : "not taken"
         : "pending"
@@ -294,6 +336,7 @@ export function GraphPage({
     : "pending"
   const selectedHookUsage = selectedHookEntry?.usage ?? null
   const running = ["starting", "running"].includes(execution.status)
+  const reviewOnly = graph?.package.review_only ?? false
   const policyTitle = graph
     ? (Object.values(graph.policy_sources)[0]?.title ??
       graph.graph_metadata.policy_id)
@@ -604,7 +647,7 @@ export function GraphPage({
             </Card>
           )}
 
-          {visiblePanels.input && (
+          {visiblePanels.input && !reviewOnly && (
             <Card size="sm" className="glass-card run-request-card">
               <CardHeader>
                 <CardTitle>Input</CardTitle>
@@ -768,7 +811,7 @@ export function GraphPage({
             </Card>
           )}
 
-          {visiblePanels.response && (
+          {visiblePanels.response && !reviewOnly && (
             <Card size="sm" className="graph-response glass-card">
               <CardHeader className="pr-4 has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_auto]">
                 <CardTitle className="min-w-0">Live response</CardTitle>
@@ -985,9 +1028,9 @@ export function GraphPage({
                   <TabsContent value="graph" className="min-h-0">
                     <ScrollArea className="h-full">
                       <div className="flex flex-col gap-5 p-4">
-                        {selectedHistory?.agent_record?.model && (
+                        {selectedHistory?.agent_record?.model_id && (
                           <Badge className="self-start" variant="outline">
-                            {selectedHistory.agent_record.model}
+                            {selectedHistory.agent_record.model_id}
                           </Badge>
                         )}
                         <Detail title="Prompt" value={selectedNode.prompt} />
@@ -1001,6 +1044,30 @@ export function GraphPage({
                           }
                         />
                         <SkillTags skills={selectedNode.skills} />
+                        <section>
+                          <p className="mb-2 text-xs font-medium tracking-wider text-muted-foreground uppercase">
+                            Policy blocks
+                          </p>
+                          {selectedBlockRefs.length ? (
+                            <div className="flex flex-wrap gap-2">
+                              {selectedBlockRefs.map((blockId) => (
+                                <Button
+                                  key={blockId}
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={() => {
+                                    setSelectedBlockId(blockId)
+                                    setInspectorTab("policy")
+                                  }}
+                                >
+                                  {blockId}
+                                </Button>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-sm text-muted-foreground">No registered policy blocks.</p>
+                          )}
+                        </section>
                         {selectedNodeUsage && (
                           <UsageMetrics
                             title={
@@ -1063,23 +1130,67 @@ export function GraphPage({
                     </ScrollArea>
                   </TabsContent>
                   <TabsContent value="policy" className="min-h-0">
-                    <ScrollArea className="h-full">
-                      {policyResult.packagePath !== packagePath ? (
+                    {registryResult.packagePath === packagePath &&
+                    registryResult.registry ? (
+                      <div className="flex h-full min-h-0 flex-col">
+                        {selectedBlockId && (
+                          <div className="policy-block-references border-b">
+                            <span>{selectedBlockId} referenced by</span>
+                            {referencingNodes.length ? (
+                              referencingNodes.map(([nodeId, node]) => (
+                                <button
+                                  key={nodeId}
+                                  type="button"
+                                  onClick={() =>
+                                    setSelection({ kind: "node", id: nodeId })
+                                  }
+                                >
+                                  {node.title}
+                                </button>
+                              ))
+                            ) : (
+                              <span>no nodes</span>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => setSelectedBlockId(null)}
+                              aria-label="Clear selected policy block"
+                            >
+                              <XIcon />
+                            </Button>
+                          </div>
+                        )}
+                        <ScrollArea className="h-full min-h-0 flex-1">
+                          <PolicyPreview
+                            policy={registryResult.registry}
+                            blocks={registryResult.registry.blocks}
+                            referencedBlockIds={referencedBlockIds}
+                            highlightedBlockIds={selectedBlockRefs}
+                            selectedBlockId={selectedBlockId}
+                            onSelectBlock={setSelectedBlockId}
+                          />
+                        </ScrollArea>
+                      </div>
+                    ) : policyResult.packagePath !== packagePath ? (
+                      <ScrollArea className="h-full">
                         <div className="graph-policy-status">
                           <LoaderCircleIcon className="animate-spin" />
                           <p>Loading policy</p>
                         </div>
-                      ) : policyResult.error ? (
+                      </ScrollArea>
+                    ) : (
+                      <ScrollArea className="h-full">
                         <div className="graph-policy-status">
                           <p className="font-medium text-foreground">
-                            Policy unavailable
+                            Policy blocks unavailable
                           </p>
-                          <p>{policyResult.error}</p>
+                          {policyResult.error ? (
+                            <p>{policyResult.error}</p>
+                          ) : null}
                         </div>
-                      ) : policyResult.policy ? (
-                        <PolicyPreview policy={policyResult.policy} compact />
-                      ) : null}
-                    </ScrollArea>
+                      </ScrollArea>
+                    )}
                   </TabsContent>
                 </Tabs>
               </CardContent>
@@ -1110,9 +1221,9 @@ export function GraphPage({
               <CardContent className="min-h-0 flex-1 p-0">
                 <ScrollArea className="h-full">
                   <div className="flex flex-col gap-5 p-4">
-                    {selectedHookEntry?.agent_record?.model && (
+                    {selectedHookEntry?.agent_record?.model_id && (
                       <Badge className="self-start" variant="outline">
-                        {selectedHookEntry.agent_record.model}
+                        {selectedHookEntry.agent_record.model_id}
                       </Badge>
                     )}
                     <Detail

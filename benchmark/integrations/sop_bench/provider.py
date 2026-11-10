@@ -4,7 +4,7 @@ import csv
 import importlib.util
 import json
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -15,9 +15,11 @@ from pydantic import Field, create_model
 
 from evaluator import AgentReport, Benchmark, BenchmarkResult, EvaluatorTool, PreparedCase, RequestDocumentSpec
 from evaluator.tools import ToolSession
+from provider import ModelSelection, ProviderSession
 
 DATASET_ROOT = Path(__file__).resolve().parents[2] / "dataset/sop-bench"
 BENCHMARK_NAME = "referral_abuse_detection_v2"
+FINAL_DECISION_NODE = "emit_final_decision_xml"
 
 
 def _load_source(path: Path) -> ModuleType:
@@ -48,7 +50,12 @@ class SOPBench(Benchmark):
         dataset_root: Download root containing src/amazon_sop_bench; defaults to the repository snapshot.
     """
 
-    def __init__(self, *, task_ids: Sequence[str] | None = None, num_trials: int = 1, dataset_root: Path = DATASET_ROOT) -> None:
+    def __init__(
+        self, *, task_ids: Sequence[str] | None = None, num_trials: int = 1, dataset_root: Path = DATASET_ROOT,
+        provider_session: ProviderSession | None = None,
+        model_selections: Mapping[str, ModelSelection] | None = None,
+    ) -> None:
+        super().__init__(provider_session=provider_session, model_selections=model_selections)
         if num_trials < 1:
             raise ValueError("num_trials must be positive.")
         self.dataset_root = Path(dataset_root).resolve()
@@ -179,11 +186,11 @@ def _decision_output(report: AgentReport) -> str:
     history = json.loads(Path(history_path).read_text(encoding="utf-8"))
     terminal = next(
         (entry for entry in reversed(history["entries"])
-         if entry["node_id"] == "emit_final_decision_xml"),
+         if entry["node_id"] == FINAL_DECISION_NODE),
         None,
     )
     if terminal is None or terminal["status"] != "completed":
-        raise ValueError("SOP-Bench requires a completed emit_final_decision_xml result.")
+        raise ValueError(f"SOP-Bench requires a completed {FINAL_DECISION_NODE} result.")
     result = terminal.get("result") or {}
     structured = result.get("structured_result") or {}
     output = structured.get("final_decision_xml")

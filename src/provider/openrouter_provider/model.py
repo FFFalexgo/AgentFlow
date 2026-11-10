@@ -1,12 +1,13 @@
-"""Construct tracked OpenRouter chat models with local credentials."""
+"""Construct OpenRouter chat models with normalized usage and bounded retries."""
 
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
@@ -22,12 +23,15 @@ from langchain_core.callbacks import (
     AsyncCallbackManagerForLLMRun,
     CallbackManagerForLLMRun,
 )
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import BaseMessage
 from langchain_core.outputs import ChatResult
 from langchain_openrouter import ChatOpenRouter
 from langchain_openrouter.chat_models import _strip_internal_kwargs
 from openrouter.chat import Chat
 from pydantic import JsonValue, PrivateAttr
+
+from provider.errors import ProviderInvocationError
+from provider.usage import ModelUsage, model_usage, normalize_token_count, openai_usage_metadata
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ENV_FILE = PROJECT_ROOT / ".env"
@@ -36,10 +40,9 @@ PROVIDER_MAX_RETRIES = 2
 logger = logging.getLogger(__name__)
 
 
-class OpenRouterRequestError(RuntimeError):
+class OpenRouterRequestError(ProviderInvocationError):
     """An OpenRouter request failed permanently or exhausted its retry budget."""
 
-    error_code: ClassVar[str] = "provider_failure"
     retryable: ClassVar[bool] = False
 
 
@@ -57,13 +60,15 @@ class FailureDetails(TypedDict, total=False):
     native_finish_reason: str
     error_type: str
     provider_code: str
-    usage: dict[str, int | float]
+    usage: ModelUsage
 
 
 class _RequestFailure(Exception):
     """An inspected provider response, before applying the retry policy."""
 
     def __init__(self, details: FailureDetails, retryable: bool) -> None:
+        """Retain inspected failure details and the adapter's retry decision."""
+
         super().__init__(details["message"])
         self.details = details
         self.retryable = retryable
@@ -74,61 +79,27 @@ class OpenRouterConfigurationError(ValueError):
 
 
 class BenchmarkChatOpenRouter(ChatOpenRouter):
-    """ChatOpenRouter model with task-scoped SOP-Bench metrics."""
+    """ChatOpenRouter model with safe completions and scoped request retries."""
 
     defer_agent_structured_output: ClassVar[bool] = True
     # Buffer responses so failed completions never reach tool execution.
     disable_streaming: Literal[True] = True
     max_retries: int = 0
 
-    _metrics_lock: threading.Lock = PrivateAttr(default_factory=threading.Lock)
+    _retry_lock: threading.Lock = PrivateAttr(default_factory=threading.Lock)
     _node_retries: dict[str, int] = PrivateAttr(default_factory=dict)
     _node_context: ContextVar[str | None] = PrivateAttr(
         default_factory=lambda: ContextVar("openrouter_node", default=None)
     )
-    _task_context: ContextVar[str | None] = PrivateAttr(
-        default_factory=lambda: ContextVar(
-            "openrouter_benchmark_task",
-            default=None,
-        )
-    )
-    _task_metrics: dict[str, dict[str, int | float]] = PrivateAttr(
-        default_factory=dict
-    )
 
     @contextmanager
-    def node_scope(self, node_key: str) -> Iterator[None]:
+    def node_scope(self, node_key: str) -> Generator[None]:
         """Share one retry budget across a node's calls and ordinary attempts."""
         token = self._node_context.set(node_key)
         try:
             yield
         finally:
             self._node_context.reset(token)
-
-    @contextmanager
-    def track_task(self, task_key: str):
-        """Associate model usage and wall time with one benchmark task."""
-
-        token = self._task_context.set(task_key)
-        started_at = perf_counter()
-        with self._metrics_lock:
-            self._task_metrics.setdefault(task_key, _empty_task_metrics())
-        try:
-            yield
-        finally:
-            elapsed = perf_counter() - started_at
-            with self._metrics_lock:
-                self._task_metrics[task_key]["execution_time_seconds"] += elapsed
-            self._task_context.reset(token)
-
-    def benchmark_task_metrics(self) -> dict[str, dict[str, int | float]]:
-        """Return an isolated snapshot of task-scoped benchmark metrics."""
-
-        with self._metrics_lock:
-            return {
-                task_key: dict(metrics)
-                for task_key, metrics in self._task_metrics.items()
-            }
 
     def _generate(
         self,
@@ -137,6 +108,10 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
         run_manager: CallbackManagerForLLMRun | None = None,
         **kwargs: Any,
     ) -> ChatResult:
+        """Run async generation synchronously while preserving context variables.
+
+        Use a worker thread when the caller already has a running event loop.
+        """
         coroutine = self._agenerate(messages, stop, run_manager, **kwargs)
         try:
             asyncio.get_running_loop()
@@ -156,6 +131,15 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
         ) = None,
         **kwargs: Any,
     ) -> ChatResult:
+        """Generate a buffered completion with deadlines and bounded retries.
+
+        Share the retry budget within an active node scope; otherwise keep it
+        local to this call. Task usage aggregation belongs to the caller.
+
+        Raises:
+            OpenRouterRequestError: A permanent failure occurs or the provider
+                retry budget is exhausted.
+        """
         routing = kwargs.get("provider", self._default_params.get("provider")) or {}
         providers = routing.get("only")
         if not providers and routing.get("allow_fallbacks") is False:
@@ -177,16 +161,25 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
         local_retries = 0
         failures: list[str] = []
         retry_pending = False
-        started_at = perf_counter()
+        last_error: Exception | None = None
+        last_details: FailureDetails = {}
         while True:
             if retry_pending:
-                with self._metrics_lock:
+                with self._retry_lock:
                     used = self._node_retries.get(node_key, 0) if node_key else local_retries
                     if used >= PROVIDER_MAX_RETRIES:
                         raise OpenRouterRequestError(
                             f"OpenRouter request failed. Retries used: {used}/{PROVIDER_MAX_RETRIES}.\n"
-                            + "\n".join(failures)
-                        ) from None
+                            + "\n".join(failures),
+                            provider="openrouter", model_id=self.model_name,
+                            diagnostics={
+                                key: last_details[key]
+                                for key in ("status_code", "request_id")
+                                if key in last_details
+                            },
+                            usage=last_details.get("usage"),
+                            response_id=last_details.get("generation_id"),
+                        ) from last_error
                     # Spend the retry when it starts, not when backoff is scheduled.
                     if node_key:
                         self._node_retries[node_key] = used + 1
@@ -197,8 +190,16 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
                 async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
                     response = await self._send_request(message_dicts, params)
                 result = self._create_chat_result(response)
+                for generation in result.generations:
+                    message = generation.message
+                    usage = model_usage(
+                        message.usage_metadata, cost=message.response_metadata.get("cost"),
+                    )
+                    if usage is not None:
+                        message.response_metadata["model_usage"] = usage
                 break
             except (_RequestFailure, TimeoutError, httpx.TransportError) as error:
+                last_error = error
                 if isinstance(error, _RequestFailure):
                     details, retryable = error.details, error.retryable
                 else:
@@ -208,11 +209,12 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
                         "message": f"OpenRouter request failed: {type(error).__name__}.",
                     }
                     retryable = True
+                last_details = details
                 rate_limited = (
                     details.get("status_code") == 429 or details.get("code") == "429"
                 )
                 retry_delay_seconds = 60 if rate_limited else 1
-                with self._metrics_lock:
+                with self._retry_lock:
                     used = self._node_retries.get(node_key, 0) if node_key else local_retries
                     will_retry = retryable and used < PROVIDER_MAX_RETRIES
                     event = {
@@ -231,14 +233,18 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
                 if not will_retry:
                     raise OpenRouterRequestError(
                         f"OpenRouter request failed. Retries used: {used}/{PROVIDER_MAX_RETRIES}.\n"
-                        + "\n".join(failures)
-                    ) from None
+                        + "\n".join(failures),
+                        provider="openrouter", model_id=self.model_name,
+                        diagnostics={
+                            key: details[key]
+                            for key in ("status_code", "request_id")
+                            if key in details
+                        },
+                        usage=details.get("usage"),
+                        response_id=details.get("generation_id"),
+                    ) from error
                 await asyncio.sleep(retry_delay_seconds)
                 retry_pending = True
-        self._record_benchmark_usage(
-            result,
-            round((perf_counter() - started_at) * 1000),
-        )
         return result
 
     async def _send_request(
@@ -248,6 +254,8 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
         payload: dict[str, Any] = {}
 
         async def inspect_response(response: httpx.Response) -> None:
+            """Read nonredirect response JSON and reject failed completions."""
+
             nonlocal payload
             if response.has_redirect_location:
                 return
@@ -328,11 +336,23 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
                 details[key] = text
         usage = payload.get("usage")
         if isinstance(usage, dict):
-            details["usage"] = {
-                key: usage[key]
-                for key in ("prompt_tokens", "completion_tokens", "total_tokens", "cost")
-                if isinstance(usage.get(key), (int, float))
-            }
+            try:
+                if all(key in usage for key in ("prompt_tokens", "completion_tokens", "total_tokens")):
+                    details["usage"] = model_usage(openai_usage_metadata(usage)) or {}
+                else:
+                    partial: ModelUsage = {}
+                    if "prompt_tokens" in usage:
+                        partial["input_tokens"] = normalize_token_count(usage["prompt_tokens"])
+                    if "completion_tokens" in usage:
+                        partial["output_tokens"] = normalize_token_count(usage["completion_tokens"])
+                    if "total_tokens" in usage:
+                        partial["total_tokens"] = normalize_token_count(usage["total_tokens"])
+                    details["usage"] = partial
+            except ValueError:
+                logger.warning("OpenRouter error response included invalid usage metadata.")
+            cost = usage.get("cost")
+            if isinstance(cost, (int, float)) and not isinstance(cost, bool) and math.isfinite(cost) and cost >= 0:
+                details.setdefault("usage", {})["cost"] = cost
         code = details.get("code", "")
         error_status = int(code) if code.isdecimal() else status
         permanent = any(
@@ -341,44 +361,13 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
         )
         raise _RequestFailure(details, retryable=not permanent)
 
-    def _record_benchmark_usage(
-        self,
-        result: ChatResult,
-        latency_ms: int,
-    ) -> None:
-        task_key = self._task_context.get()
-        if task_key is None:
-            return
-        messages = [
-            generation.message
-            for generation in result.generations
-            if isinstance(generation.message, AIMessage)
-        ]
-        with self._metrics_lock:
-            metrics = self._task_metrics.setdefault(
-                task_key,
-                _empty_task_metrics(),
-            )
-            for message in messages:
-                usage = message.usage_metadata or {}
-                details = usage.get("input_token_details") or {}
-                input_tokens = int(usage.get("input_tokens", 0))
-                output_tokens = int(usage.get("output_tokens", 0))
-                metrics["model_call_count"] += 1
-                metrics["input_tokens"] += input_tokens
-                metrics["output_tokens"] += output_tokens
-                metrics["total_tokens"] += int(
-                    usage.get("total_tokens", input_tokens + output_tokens)
-                )
-                metrics["cache_read_tokens"] += _cache_read_tokens(details)
-            metrics["model_latency_ms"] += latency_ms
-
 
 def create_openrouter_model(
     model_name: str,
     reasoning_effort: str | None = None,
     *,
     provider: Mapping[str, JsonValue] | None = None,
+    api_key: str | None = None,
 ) -> BenchmarkChatOpenRouter:
     """Create an OpenRouter model with model defaults or explicit routing.
 
@@ -389,12 +378,15 @@ def create_openrouter_model(
             allow_fallbacks. Omit to use Google Vertex for Gemma 4 26B A4B
             and OpenRouter's default routing for other models. An explicit
             mapping, including an empty mapping, overrides the model default.
+        api_key: Explicit credential. When omitted, load local environment
+            defaults and read the supported API-key environment variables.
     """
 
-    load_dotenv(DEFAULT_ENV_FILE, override=False)
-    api_key = os.getenv("OPENROUTER_API_KEY") or os.getenv(
-        "OPEN_ROUTER_APIKEY"
-    )
+    if api_key is None:
+        load_dotenv(DEFAULT_ENV_FILE, override=False)
+        api_key = os.getenv("OPENROUTER_API_KEY") or os.getenv(
+            "OPEN_ROUTER_APIKEY"
+        )
     if not api_key:
         raise OpenRouterConfigurationError(
             "OPENROUTER_API_KEY or OPEN_ROUTER_APIKEY is required in the "
@@ -431,22 +423,3 @@ def _safe_text(value: object, secret: str) -> str:
         r"\1=[redacted]", text,
     )
     return text[:1000]
-
-
-def _cache_read_tokens(details: object) -> int:
-    if not isinstance(details, Mapping):
-        return 0
-    value = details.get("cache_read", details.get("cache_read_tokens", 0))
-    return int(value) if isinstance(value, int) else 0
-
-
-def _empty_task_metrics() -> dict[str, int | float]:
-    return {
-        "model_call_count": 0,
-        "input_tokens": 0,
-        "output_tokens": 0,
-        "total_tokens": 0,
-        "cache_read_tokens": 0,
-        "model_latency_ms": 0,
-        "execution_time_seconds": 0.0,
-    }

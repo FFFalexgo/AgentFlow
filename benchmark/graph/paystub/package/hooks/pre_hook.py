@@ -5,19 +5,18 @@ import io
 import json
 import logging
 import re
-import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import pandas as pd
 from langchain_core.messages import HumanMessage
+from pydantic import BaseModel, ConfigDict, create_model
 from PIL import Image
 from textractor import Textractor
 from textractor.data.constants import TextractFeatures
 
 from executor.hook.hook import GraphHook, Hook, HookError, HookResult
 from executor.middleware.memory import MemoryDocumentUpdate, MemoryVariableUpdate
-from executor.telemetry.usage import UsageCallback
 
 logger = logging.getLogger(__name__)
 
@@ -149,6 +148,22 @@ _MONETARY_FIELD_NAMES = frozenset({
     "Current_Net_Pay",
     "YTD_Net_Pay",
 })
+
+
+def _complete_shape(schema: dict) -> None:
+    """Advertise every field as required to the model, while validation stays lenient."""
+    schema["required"] = [field["field_name"] for field in PAYSTUB_FIELDS]
+    schema["additionalProperties"] = False
+
+
+# Tool schema the model is forced to fill. Missing fields default to "" so the last
+# attempt can accept an incomplete reply; `model_fields_set` still reveals what was omitted.
+ExtractionResult = create_model(
+    EXTRACTION_TOOL_NAME,
+    __doc__="Record the extracted paystub field values.",
+    __config__=ConfigDict(json_schema_extra=_complete_shape),
+    **{field["field_name"]: (str, "") for field in PAYSTUB_FIELDS},
+)
 
 
 class PreRunHook(GraphHook):
@@ -313,9 +328,6 @@ class PreRunHook(GraphHook):
 
     def _knowledge_extraction(self, page_map: dict, html_tables: str) -> dict:
         """Call the configured hook model with images + prompt, return the extracted field dict."""
-        if self.model is None:
-            raise HookError("Hook model is not configured.")
-
         # Build the prompt with merged OCR results, HTML tables, and field instructions
         ocr_by_page = self._build_ocr_by_page(page_map)
         field_instructions = self._format_field_instructions(PAYSTUB_FIELDS)
@@ -353,87 +365,30 @@ class PreRunHook(GraphHook):
         # Force the model to call a tool whose schema requires every field, so bound
         # tool-choice enforcement — not just prompt compliance — enforces complete output shape.
         field_names = [field["field_name"] for field in PAYSTUB_FIELDS]
-        tool_spec = {
-            "type": "function",
-            "function": {
-                "name": EXTRACTION_TOOL_NAME,
-                "description": "Record the extracted paystub field values.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {name: {"type": "string"} for name in field_names},
-                    "required": field_names,
-                    "additionalProperties": False,
-                },
-            },
-        }
-        # No max_tokens override here: the configured hook model already carries its
-        # own max_tokens, which must stay above any extended-thinking budget_tokens it
+
+        def validate(result: BaseModel, is_last_attempt: bool) -> dict:
+            knowledge = result.model_dump()
+            missing = [name for name in field_names if name not in result.model_fields_set]
+            if missing and not is_last_attempt:
+                raise ValueError(f"Model omitted required fields: {', '.join(missing)}")
+            if missing:
+                logger.warning(
+                    "Final paystub extraction attempt omitted fields; "
+                    "filling with empty strings: %s",
+                    ", ".join(missing),
+                )
+            knowledge["Province"] = _resolve_province(knowledge, page_map, html_tables)
+            return _normalize_monetary_fields(knowledge)
+
+        # No max_tokens override: the configured hook model already carries its own
+        # max_tokens, which must stay above any extended-thinking budget_tokens it
         # also carries (Bedrock rejects max_tokens <= thinking.budget_tokens).
-        model = self.model.bind_tools([tool_spec], tool_choice=EXTRACTION_TOOL_NAME)
-
-        # Retry when the model fails to call the tool or omits required fields
-        usage = UsageCallback()
-        last_error: Exception | None = None
-        for attempt in range(1, MAX_EXTRACTION_ATTEMPTS + 1):
-            try:
-                logger.info(
-                    "Paystub extraction attempt %d/%d starting",
-                    attempt,
-                    MAX_EXTRACTION_ATTEMPTS,
-                )
-                response = model.invoke(messages, config={"callbacks": [usage]})
-                tool_calls = response.tool_calls
-                if not tool_calls:
-                    raise ValueError(f"No tool call in response: content={response.content!r}")
-                knowledge = tool_calls[0]["args"]
-                if not isinstance(knowledge, dict):
-                    raise ValueError(f"Tool-call arguments are not a JSON object: {knowledge!r}")
-
-                missing = [name for name in field_names if name not in knowledge]
-                if missing and attempt < MAX_EXTRACTION_ATTEMPTS:
-                    raise ValueError(f"Model omitted required fields: {', '.join(missing)}")
-                if missing:
-                    logger.warning(
-                        "Final paystub extraction attempt omitted fields; "
-                        "filling with empty strings: %s",
-                        ", ".join(missing),
-                    )
-                    for name in missing:
-                        knowledge.setdefault(name, "")
-
-                knowledge["Province"] = _resolve_province(
-                    knowledge, page_map, html_tables,
-                )
-                knowledge = _normalize_monetary_fields(knowledge)
-                self._expose_usage(usage)
-                logger.info(
-                    "Paystub extraction attempt %d/%d succeeded",
-                    attempt,
-                    MAX_EXTRACTION_ATTEMPTS,
-                )
-                return knowledge
-            except Exception as exc:
-                last_error = exc
-                logger.info(
-                    "Paystub extraction attempt %d/%d failed: %s",
-                    attempt,
-                    MAX_EXTRACTION_ATTEMPTS,
-                    exc,
-                )
-                if attempt < MAX_EXTRACTION_ATTEMPTS:
-                    delay = 2 ** (attempt - 1)  # 1s, 2s, 4s... backs off instead of hammering retries back-to-back
-                    logger.info("Retrying paystub extraction in %d seconds", delay)
-                    time.sleep(delay)
-
-        self._expose_usage(usage)
-        raise HookError(
-            f"Knowledge extraction failed after {MAX_EXTRACTION_ATTEMPTS} attempts: {last_error}"
+        return self.invoke_base_model(
+            messages,
+            ExtractionResult,
+            max_attempts=MAX_EXTRACTION_ATTEMPTS,
+            validate=validate,
         )
-
-    def _expose_usage(self, usage: UsageCallback) -> None:
-        """Set internal state so the executor persists usage to node-history."""
-        self._usage_callback = usage
-        self._agent_invoked = True
 
     # --- Functions to build _knowledge_extraction's prompt --- #
     def _format_field_instructions(self, fields: list[dict]) -> str:

@@ -1,6 +1,8 @@
 """Offline lifecycle, scoring, and policy-package checks."""
 
+import asyncio
 import json
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
@@ -15,7 +17,7 @@ from benchmark.integrations.smart_dispute.provider import (
     SmartDisputeBenchmark,
 )
 from benchmark.integrations.smart_dispute.scoring import score_case
-from evaluator import AgentReport, AgentRequest, BenchmarkResult
+from evaluator import AgentReport, AgentRequest, BaselineDeepAgent, BenchmarkResult
 from evaluator.tools import ToolCallRecord, ToolSession, TrajectoryMessage
 from executor.graph import PolicyGraph
 from executor.hook import HookResult, NodeHook, load_hook_class
@@ -23,6 +25,8 @@ from executor.request import RunRequest
 from executor.utils import json_schema_to_pydantic_type
 from executor.workspace import ExecutionWorkspace
 from tests.evaluator.model_helpers import ScriptedModel
+from tests.session_helpers import model_session
+from provider import ModelHandle, ModelMetadata, ModelProvider, ModelSelection, ProviderSession
 
 PACKAGE_ROOT = (
     Path(__file__).resolve().parents[3]
@@ -45,6 +49,21 @@ CUSTOMER_CONTEXT_RESULT = {
 @pytest.fixture(scope="module")
 def cases():
     return load_cases()
+
+
+@pytest.fixture
+def benchmark_for(monkeypatch):
+    """Build benchmarks whose simulator resolves to a scripted model."""
+    sessions = ExitStack()
+
+    def make(selected, simulator, **limits):
+        session = sessions.enter_context(model_session(monkeypatch, models={"others": simulator}))
+        return SmartDisputeBenchmark(
+            selected, provider_session=session, model_selections={"simulator": ModelSelection("others")}, **limits,
+        )
+
+    yield make
+    sessions.close()
 
 
 @pytest.fixture
@@ -86,25 +105,26 @@ def test_policy_package_scopes_every_business_tool() -> None:
         (PACKAGE_ROOT / "overlay.json").read_text(encoding="utf-8")
     )
     configured_names = {
-        reference.rpartition(":")[2]
+        entry["tool_reference"].rpartition(":")[2]
         for node in overlay["nodes"].values()
-        for reference in node.get("tools", [])
+        for entry in node.get("local_tools", [])
     }
 
+    def references(node_id: str) -> list[str]:
+        return [entry["tool_reference"] for entry in overlay["nodes"][node_id]["local_tools"]]
+
     assert set(overlay["nodes"]) == set(graph_document["nodes"])
-    assert all(node.get("tools") for node in overlay["nodes"].values())
+    assert all(node.get("local_tools") for node in overlay["nodes"].values())
     assert configured_names == set(PACKAGE_TOOL_NAMES)
-    assert overlay["nodes"]["step_1"]["tools"] == [
+    assert references("step_1") == [
         "tools/dispute_tools.py:get_customer_context",
         "tools/dispute_tools.py:ask_customer",
     ]
-    assert overlay["nodes"]["fraud_step_10"]["tools"] == [
+    assert references("fraud_step_10") == [
         "tools/dispute_tools.py:check_dispute_eligibility",
         "tools/dispute_tools.py:create_dispute_claim",
     ]
-    assert overlay["nodes"]["fraud_step8_timeframe_expired_action"][
-        "tools"
-    ] == [
+    assert references("fraud_step8_timeframe_expired_action") == [
         "tools/dispute_tools.py:end_with_execute_policy_action",
         "tools/dispute_tools.py:ask_customer",
     ]
@@ -156,10 +176,10 @@ def test_policy_package_persists_typed_results(
         )
 
 
-def test_conversation_is_private_bounded_and_fresh_per_trial(cases):
+def test_conversation_is_private_bounded_and_fresh_per_trial(cases, benchmark_for):
     case = cases[0]
     simulator = ScriptedModel(responses=[AIMessage(content="The card ends in 4407.")])
-    benchmark = SmartDisputeBenchmark((case,), simulator, num_trials=2, max_ask_customer=1)
+    benchmark = benchmark_for((case,), simulator, num_trials=2, max_ask_customer=1)
     trials = list(benchmark.cases())
     first, second = [benchmark.prepare_case(trial) for trial in trials]
     first.open()
@@ -190,14 +210,41 @@ def test_conversation_is_private_bounded_and_fresh_per_trial(cases):
     second.close()
 
 
+def test_baseline_receives_case_tools_without_exposing_them_to_agentflow(cases, monkeypatch):
+    simulator = ScriptedModel(responses=[])
+
+    class CapturingBaseline(BaselineDeepAgent):
+        tool_names: set[str] = set()
+
+        async def run(self, request, tools):
+            self.tool_names = {tool.name for tool in tools}
+            return AgentReport(
+                execution_id=request.execution_id,
+                status="failed",
+            )
+
+    with model_session(monkeypatch, ScriptedModel(responses=[]), models={"others": simulator}) as session:
+        benchmark = SmartDisputeBenchmark(
+            (cases[0],), provider_session=session, model_selections={"simulator": ModelSelection("others")},
+        )
+        baseline = CapturingBaseline(
+            provider_session=session,
+            system_prompt="Follow the policy.",
+            max_steps=1,
+        )
+        asyncio.run(benchmark.evaluate(baseline))
+        assert baseline.tool_names == set(PACKAGE_TOOL_NAMES)
+        assert benchmark.prepare_case((cases[0], 0)).tools == ()
+
+
 @pytest.mark.parametrize("failure", ["whitespace", "exception"])
-def test_simulator_failure_preserves_delivered_dialogue(cases, monkeypatch, failure):
+def test_simulator_failure_preserves_delivered_dialogue(cases, monkeypatch, failure, benchmark_for):
     simulator = ScriptedModel(responses=[AIMessage(content=" " if failure == "whitespace" else "")])
     if failure == "exception":
         def fail(*args, **kwargs):
             raise OSError("Simulator unavailable.")
         monkeypatch.setattr(ScriptedModel, "invoke", fail)
-    benchmark = SmartDisputeBenchmark((cases[0],), simulator)
+    benchmark = benchmark_for((cases[0],), simulator)
     case = next(iter(benchmark.cases()))
     prepared = benchmark.prepare_case(case)
     prepared.open()
@@ -273,3 +320,76 @@ def test_default_selection_and_invalid_source_index():
     assert len(group.factories) == len(group.task_ids) == 50
     with pytest.raises(ValueError, match="original source"):
         SmartDisputeEvaluator({"task_indices": [50]}).prepare()
+
+
+def test_session_factory_isolates_customer_trials_and_retains_usage(
+    tmp_path, monkeypatch,
+):
+    from evaluator import evaluator as runtime
+
+    config = tmp_path / "models.toml"
+    config.write_text("""
+[agents.executor]
+model = "agent"
+[agents.executor.models.agent]
+provider = "bedrock"
+[agents.others]
+model = "customer"
+[agents.others.models.customer]
+provider = "sagemaker"
+""", encoding="utf-8")
+    service = ModelProvider(config)
+    built, scopes = [], []
+    resolve = ProviderSession.resolve
+
+    def record(session, selection, *, scope):
+        scopes.append(scope)
+        return resolve(session, selection, scope=scope)
+
+    def build(session, profile, spec):
+        model = ScriptedModel(responses=[AIMessage(
+            content="Customer reply", response_metadata={"model_usage": {"input_tokens": 2, "output_tokens": 1}},
+        )])
+        built.append(model)
+        session._stack.callback(model.close)
+        return ModelHandle(model, ModelMetadata(profile=profile, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
+
+    monkeypatch.setattr(ProviderSession, "resolve", record)
+    monkeypatch.setattr(ProviderSession, "_build", build)
+    monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: service)
+    finalize = SmartDisputeBenchmark.finalize_result
+
+    def finalizer(benchmark, case, prepared, result):
+        # The first two models belong to the already-closed pre-run check session.
+        assert all(model._closed == 0 for model in built[2:])
+        return finalize(benchmark, case, prepared, result)
+
+    monkeypatch.setattr(SmartDisputeBenchmark, "finalize_result", finalizer)
+
+    class Agent(BaselineDeepAgent):
+        def __init__(self, **kwargs):
+            pass
+
+        async def run(self, request, tools):
+            ask = next(tool for tool in tools if tool.name == "ask_customer")
+            assert ask.func("Clarify") == "Customer reply"
+            assert ask.func("Confirm") == "Customer reply"
+            return AgentReport(execution_id=request.execution_id, status="completed")
+
+    monkeypatch.setattr(runtime, "BaselineDeepAgent", Agent)
+    batch = SmartDisputeEvaluator({
+        "task_indices": [0], "agents": ["baseline"], "num_trials": 2,
+        "workers": 1, "output_dir": tmp_path / "output",
+    })
+    rows = batch.run()
+    assert len(rows) == 2 and all(row["status"] == "completed" for row in rows)
+    for row in rows:
+        simulator = row["diagnostics"]["evaluation"]["simulator"]
+        assert simulator["agent_record"]["provider"] == "sagemaker"
+        assert simulator["agent_record"]["model_id"] == "customer"
+        assert simulator["usage"]["input_tokens"] == 4
+        assert simulator["usage"]["output_tokens"] == 2
+    assert [scope for scope in scopes if scope.startswith("smart_dispute/")] == [
+        "smart_dispute/0/trial/0/simulator", "smart_dispute/0/trial/1/simulator",
+    ]
+    assert len(built) == 4 and all(model._closed == 1 for model in built)

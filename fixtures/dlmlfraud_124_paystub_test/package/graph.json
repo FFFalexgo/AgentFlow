@@ -1,7 +1,7 @@
 {
   "graph_metadata": {
     "graph_id": "dlmlfraud_124_paystub",
-    "graph_version": "1.0.0",
+    "graph_version": "1.2.0",
     "schema_version": "2.0.0",
     "policy_id": "dlmlfraud_124_paystub",
     "generated_at": "2026-09-01T00:00:00Z",
@@ -42,7 +42,9 @@
       "title": "Field Extraction & Identification",
       "node_ids": [
         "capture_expected_fields",
-        "numerical_field_content_check"
+        "numerical_field_content_check",
+        "payment_date_check",
+        "paystub_payment_year"
       ]
     },
     {
@@ -243,7 +245,7 @@
     "capture_expected_fields": {
       "title": "Capture expected paystub fields",
       "category": "observe",
-      "prompt": "Inspect the paystub in the case input directory and determine, for each expected field below, whether it is present and, if so, capture its content/value. If a field is absent, record an empty value. Fields may appear in English or French.\n\nExpected fields:\n- Employer (Company) Name \u2014 often found in the logo.\n- Current Regular Pay/Salary Amount \u2014 the current amount for standard, regular pay or salary; may appear as \"Regular Time\"; this is NOT the \"rate\" amount.\n- YTD Regular Pay/Salary Amount \u2014 the YTD amount for standard, regular pay or salary; may appear as \"Regular Time\".\n- Payment Date \u2014 may appear as \"Advice Date\".\n- YTD CPP/QPP \u2014 may appear as Government Pension.\n- Current CPP/QPP \u2014 may appear as Government Pension.\n- YTD EI.\n- Current EI.\n\nWrite the Payment Date to the `payment_date` runtime memory variable, keyed by the document identifier, because both annual-cap checks consume it. Leave the value blank when the field is absent.\n\nThe finding is Invalid if any expected field required by the policy is missing. Cite the evidence (location on the paystub) for each captured field.",
+      "prompt": "Inspect the paystub in the case input directory and determine, for each expected field below, whether it is present and, if so, capture its content/value. If a field is absent, record an empty value. Fields may appear in English or French.\n\nExpected fields:\n- Employer (Company) Name \u2014 often found in the logo.\n- Current Regular Pay/Salary Amount \u2014 the current amount for standard, regular pay or salary; may appear as \"Regular Time\"; this is NOT the \"rate\" amount.\n- YTD Regular Pay/Salary Amount \u2014 the YTD amount for standard, regular pay or salary; may appear as \"Regular Time\".\n- Payment Date \u2014 may appear as \"Advice Date\".\n- YTD CPP/QPP \u2014 may appear as Government Pension.\n- Current CPP/QPP \u2014 may appear as Government Pension.\n- YTD EI.\n- Current EI.\n\nWrite the Payment Date to the `payment_date` runtime memory variable as one strictly formatted **YYYY-MM-DD** string, because both annual-cap checks consume it. Leave the value blank when the field is absent.\n\nThe finding is Invalid if any expected field required by the policy is missing. Cite the evidence (location on the paystub) for each captured field.",
       "result_requirement": "A summary listing each expected field, whether it was present, and the captured value (or empty), with at least one evidence reference identifying where each captured value was found.",
       "policy_refs": [
         {
@@ -285,6 +287,67 @@
             "on_missing_input": "retry",
             "on_invalid_output": "retry",
             "on_error": "needs_review"
+        },
+        "max_attempts": 2
+      },
+      "next": [
+        "payment_date_check"
+      ]
+    },
+    "payment_date_check": {
+      "title": "Payment date check",
+      "category": "decide",
+      "prompt": "Decide whether the payment date needed by the annual EI and CPP/QPP cap checks was captured.\n\nSteps:\n1. Read the `payment_date` runtime memory variable.\n2. If it holds a date, select `valid`.\n3. If it is blank or absent, select `invalid`; the cap checks cannot select a CRA cap year without it.",
+      "result_requirement": "Return exactly one outcome (`valid` or `invalid`) and state the `payment_date` value read, or that it was blank.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_3"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+          "on_broken_workspace": "fail",
+          "on_missing_input": "retry",
+          "on_invalid_output": "retry",
+          "on_error": "needs_review"
+        },
+        "max_attempts": 2
+      },
+      "branches": {
+        "valid": {
+          "description": "The payment date was captured, so the annual cap checks can select the CRA cap year.",
+          "next": [
+            "paystub_payment_year"
+          ]
+        },
+        "invalid": {
+          "description": "The payment date is blank, so the annual cap checks cannot run and the workflow ends here.",
+          "next": []
+        }
+      }
+    },
+    "paystub_payment_year": {
+      "title": "Paystub payment year",
+      "category": "process",
+      "prompt": "Report the calendar year of the `payment_date` runtime memory variable. No agent runs for this node; its pre-node hook computes the result without a model.",
+      "result_requirement": "The payment year as structured_result.payment_year.",
+      "policy_refs": [
+        {
+          "source_id": "policy",
+          "segment_id": "segment_3"
+        }
+      ],
+      "knowledge_refs": [],
+      "skills": [],
+      "control": {
+        "control_action": {
+          "on_broken_workspace": "fail",
+          "on_missing_input": "retry",
+          "on_invalid_output": "retry",
+          "on_error": "needs_review"
         },
         "max_attempts": 2
       },

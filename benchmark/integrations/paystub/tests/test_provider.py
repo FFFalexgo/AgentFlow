@@ -8,6 +8,7 @@ import pytest
 
 from benchmark.integrations.paystub import PaystubBenchmark
 from benchmark.integrations.paystub.provider import (
+    baseline_structured_results,
     node_structured_results,
     values_match,
     verification_verdict,
@@ -15,39 +16,23 @@ from benchmark.integrations.paystub.provider import (
     _values_equal,
 )
 from evaluator import AgentReport
-from executor.tool.tool import load_tool
+from executor.tool.local_tool import load_local_tools
 
 
 def _load_calculation_tool(name: str):
     package = Path(__file__).resolve().parents[3] / "graph/paystub/package"
-    return load_tool(str(package / f"tools/calculation_tools.py:{name}"))
+    return load_local_tools([str(package / f"tools/calculation_tools.py:{name}")])[0]
 
 
-@pytest.mark.parametrize("tool_name", ["compare_calculation", "find_summing_subset"])
-def test_calculation_tool_tolerance_is_not_model_controlled(tool_name: str) -> None:
+@pytest.mark.parametrize("tool_name,payload,flag", [
+    ("compare_calculation", {"formula": "1 + 1", "stated": 100}, "valid"),
+    ("find_summing_subset", {"items": [{"label": "item", "value": 1}], "stated": 100}, "found"),
+])
+def test_calculation_tool_tolerance_is_not_model_controlled(tool_name, payload, flag):
     tool = _load_calculation_tool(tool_name)
 
     assert "tolerance" not in tool.args_schema.model_json_schema()["properties"]
-
-
-def test_compare_calculation_ignores_unadvertised_tolerance() -> None:
-    tool = _load_calculation_tool("compare_calculation")
-
-    result = json.loads(tool.invoke({"formula": "1 + 1", "stated": 100, "tolerance": 1000}))
-
-    assert result["valid"] is False
-
-
-def test_find_summing_subset_ignores_unadvertised_tolerance() -> None:
-    tool = _load_calculation_tool("find_summing_subset")
-
-    result = json.loads(tool.invoke({
-        "items": [{"label": "item", "value": 1}],
-        "stated": 100,
-        "tolerance": 1000,
-    }))
-
-    assert result["found"] is False
+    assert json.loads(tool.invoke({**payload, "tolerance": 1000}))[flag] is False
 
 
 def _calc(valid: bool) -> dict:
@@ -203,12 +188,12 @@ def test_scoring_agreement_and_missing_verdict(tmp_path):
     prepared.open()
     try:
         produced = {
-            "current_base_pay_check": _calc(True),
-            "current_gross_pay_check": _calc(True),
-            "ytd_gross_pay_check": _calc(False),
+            "current_base_pay_calc": _calc(True),
+            "current_gross_pay_calc": _calc(True),
+            "ytd_gross_pay_calc": _calc(False),
             "current_total_deductions_calc": _calc(True),
             "ytd_total_deductions_calc": _calc(True),
-            "current_net_pay_check": _calc(True),
+            "current_net_pay_calc": _calc(True),
             "ytd_net_pay_calc": _calc(True),
             "expected_fields_check": GROUND_TRUTH["Expected_Fields"],
             "numerical_fields_check": {"verification": {"*sources": {}}, "rule": "r"},
@@ -221,7 +206,15 @@ def test_scoring_agreement_and_missing_verdict(tmp_path):
         assert result.score_components["checks_total"] == 11
         assert result.score_components["checks_correct"] == 10
         assert result.score_components["checks_missing"] == 1
-        assert result.score == pytest.approx(10 / 11)
+        assert result.score_components["check_accuracy"] == pytest.approx(10 / 11)
+        # A missing node verdict fails procedure_correct, so the binary case score is 0 even
+        # though 10/11 individual checks agree with ground truth and the document-level
+        # conclusion (suspicious, since YTD_Gross_Pay is false on both sides) matches.
+        assert result.score_components["procedure_correct"] is False
+        assert result.score_components["ground_truth_suspicious"] is True
+        assert result.score_components["agent_suspicious"] is True
+        assert result.score_components["outcome_correct"] is True
+        assert result.score == pytest.approx(0.0)
         assert result.score_components["per_check"]["CPP"] is None
     finally:
         prepared.close()
@@ -251,11 +244,11 @@ def test_ground_truth_skip_requires_agent_to_also_skip(tmp_path):
     prepared.open()
     try:
         produced = {node: GROUND_TRUTH[key] for node, key in {
-            "current_base_pay_check": "Current_Base_Pay",
-            "current_gross_pay_check": "Current_Gross_Pay",
-            "ytd_gross_pay_check": "YTD_Gross_Pay",
+            "current_base_pay_calc": "Current_Base_Pay",
+            "current_gross_pay_calc": "Current_Gross_Pay",
+            "ytd_gross_pay_calc": "YTD_Gross_Pay",
             "ytd_total_deductions_calc": "YTD_Total_Deductions",
-            "current_net_pay_check": "Current_Net_Pay",
+            "current_net_pay_calc": "Current_Net_Pay",
             "ytd_net_pay_calc": "YTD_Net_Pay",
             "expected_fields_check": "Expected_Fields",
             "numerical_fields_check": "Numerical_Fields",
@@ -271,6 +264,18 @@ def test_ground_truth_skip_requires_agent_to_also_skip(tmp_path):
         assert result.score_components["checks_missing"] == 0
         assert result.score_components["per_check"]["Current_Total_Deductions"] is False
         assert result.score_components["checks_correct"] == 10
+        # The agent wrongly computes a value instead of skipping, so check_accuracy and
+        # procedure_correct still reflect that disagreement. But this check's own GT verdict is
+        # null (neutral), so it never entered the document-level suspicious/valid aggregate; the
+        # agent's Current_Total_Deductions=True is likewise excluded on its own side. The
+        # aggregate instead turns on YTD_Gross_Pay (false on both sides), which still agrees, so
+        # outcome_correct -- the overall suspicious/valid call -- is unaffected by this one
+        # wrongly-computed check and the case is still scored correct.
+        assert result.score_components["procedure_correct"] is True
+        assert result.score_components["ground_truth_suspicious"] is True
+        assert result.score_components["agent_suspicious"] is True
+        assert result.score_components["outcome_correct"] is True
+        assert result.score == pytest.approx(1.0)
 
         # Agent also skips with matching blank values -> counted and correct.
         # Only one of the decide node's two mutually-exclusive branches runs per
@@ -285,6 +290,9 @@ def test_ground_truth_skip_requires_agent_to_also_skip(tmp_path):
         assert result.score_components["checks_total"] == 11
         assert result.score_components["per_check"]["Current_Total_Deductions"] is True
         assert result.score_components["checks_correct"] == 11
+        assert result.score_components["procedure_correct"] is True
+        assert result.score_components["outcome_correct"] is True
+        assert result.score == pytest.approx(1.0)
     finally:
         prepared.close()
 
@@ -297,12 +305,12 @@ def test_end_to_end_scoring_through_shared_loop(tmp_path):
             assert {document.name for document in request.documents} == {"page.jpg", "page.tsv"}
             assert json.loads(request.text)["result_dir"]
             produced = {node: GROUND_TRUTH[key] for node, key in {
-                "current_base_pay_check": "Current_Base_Pay",
-                "current_gross_pay_check": "Current_Gross_Pay",
-                "ytd_gross_pay_check": "YTD_Gross_Pay",
+                "current_base_pay_calc": "Current_Base_Pay",
+                "current_gross_pay_calc": "Current_Gross_Pay",
+                "ytd_gross_pay_calc": "YTD_Gross_Pay",
                 "current_total_deductions_calc": "Current_Total_Deductions",
                 "ytd_total_deductions_calc": "YTD_Total_Deductions",
-                "current_net_pay_check": "Current_Net_Pay",
+                "current_net_pay_calc": "Current_Net_Pay",
                 "ytd_net_pay_calc": "YTD_Net_Pay",
                 "expected_fields_check": "Expected_Fields",
                 "numerical_fields_check": "Numerical_Fields",
@@ -320,8 +328,11 @@ def test_end_to_end_scoring_through_shared_loop(tmp_path):
     assert result.native_ids["application_id"] == "app-1"
 
 
-def test_hallucinated_stated_value_is_not_rewarded(tmp_path):
-    """A matching valid verdict built on a wrong stated value must score as incorrect."""
+def test_hallucinated_stated_value_is_not_rewarded_in_check_accuracy(tmp_path):
+    """A matching valid verdict built on a wrong stated value is still caught by the per-check
+    diagnostics (check_accuracy/per_check), even though the coarse document-level
+    outcome_correct -- which only compares the overall suspicious/valid call -- does not see it
+    here, since the hallucinated check's own verdict (valid: true) still matches ground truth."""
     dataset = _dataset(tmp_path)
     benchmark = PaystubBenchmark(dataset_path=dataset, task_ids=("1",))
     prepared = benchmark.prepare_case(next(iter(benchmark.cases())))
@@ -330,25 +341,72 @@ def test_hallucinated_stated_value_is_not_rewarded(tmp_path):
         # Verdict agrees with ground truth (valid=True) but stated is fabricated (1 -> 999).
         hallucinated = {"verification": {"calculation": "1 = 1", "stated": 999, "valid": True, "_sources": {}}, "rule": "r"}
         produced = {node: GROUND_TRUTH[key] for node, key in {
-            "current_base_pay_check": "Current_Base_Pay",
-            "current_gross_pay_check": "Current_Gross_Pay",
-            "ytd_gross_pay_check": "YTD_Gross_Pay",
+            "current_base_pay_calc": "Current_Base_Pay",
+            "current_gross_pay_calc": "Current_Gross_Pay",
+            "ytd_gross_pay_calc": "YTD_Gross_Pay",
             "current_total_deductions_calc": "Current_Total_Deductions",
             "ytd_total_deductions_calc": "YTD_Total_Deductions",
-            "current_net_pay_check": "Current_Net_Pay",
+            "current_net_pay_calc": "Current_Net_Pay",
             "ytd_net_pay_calc": "YTD_Net_Pay",
             "expected_fields_check": "Expected_Fields",
             "numerical_fields_check": "Numerical_Fields",
             "ei_check_current_zero_and_ytd_nonzero_b3": "EI",
             "cpp_check_post_2024_separate_b3": "CPP",
         }.items()}
-        produced["current_base_pay_check"] = hallucinated
+        produced["current_base_pay_calc"] = hallucinated
         history = _history(tmp_path, produced)
         report = AgentReport(execution_id="exec_1", status="completed", artifacts={"history": str(history)})
         result = prepared.evaluate(report)
         assert result.score_components["per_check"]["Current_Base_Pay"] is False
         assert result.score_components["checks_correct"] == 10
         assert result.score_components["checks_total"] == 11
+        # Both sides agree the document is suspicious (YTD_Gross_Pay is false on both sides), and
+        # the hallucinated check's own verdict (valid: true) matches ground truth's valid: true,
+        # so the document-level outcome is still judged correct despite the hidden value mismatch.
+        assert result.score_components["outcome_correct"] is True
+        assert result.score == pytest.approx(1.0)
+    finally:
+        prepared.close()
+
+
+def _dataset_with_ground_truth(tmp_path: Path, ground_truth: dict) -> Path:
+    """Build a one-page dataset around an arbitrary ground-truth mapping."""
+    folder = tmp_path / "case"
+    folder.mkdir()
+    (folder / "page_1_masked.jpg").write_bytes(b"\xff\xd8masked")
+    (folder / "page_1.masked.tsv").write_text("a\tb\n1\t2\n", encoding="utf-8")
+    (folder / "page_1_ground_truth.json").write_text(json.dumps(ground_truth), encoding="utf-8")
+    dataset = tmp_path / "paystub.json"
+    dataset.write_text(json.dumps({"1": {
+        "application_id": "app-1",
+        "masked_jpg": str(folder / "page_1_masked.jpg"),
+        "masked_tsv": str(folder / "page_1.masked.tsv"),
+        "ground_truth": str(folder / "page_1_ground_truth.json"),
+    }}), encoding="utf-8")
+    return dataset
+
+
+@pytest.mark.parametrize("truth,produced,suspicious,expected", [
+    # outcome_correct compares the document-level call, not individual verdicts: flagging the
+    # wrong check still passes when the overall conclusion ("suspicious") matches ground truth.
+    ((True, False), (False, True), (True, True), True),
+    # The agent calls a document with an invalid check clean.
+    ((True, False), (True, True), (True, False), False),
+    ((True, True), (True, True), (False, False), True),
+])
+def test_outcome_correct_compares_the_document_level_call(tmp_path, truth, produced, suspicious, expected):
+    ground_truth = dict(zip(("Current_Base_Pay", "YTD_Gross_Pay"), map(_calc, truth)))
+    dataset = _dataset_with_ground_truth(tmp_path, ground_truth)
+    benchmark = PaystubBenchmark(dataset_path=dataset, task_ids=("1",))
+    prepared = benchmark.prepare_case(next(iter(benchmark.cases())))
+    prepared.open()
+    try:
+        history = _history(tmp_path, dict(zip(("current_base_pay_calc", "ytd_gross_pay_calc"), map(_calc, produced))))
+        report = AgentReport(execution_id="exec_1", status="completed", artifacts={"history": str(history)})
+        result = prepared.evaluate(report)
+        assert (result.score_components["ground_truth_suspicious"], result.score_components["agent_suspicious"]) == suspicious
+        assert result.score_components["outcome_correct"] is expected
+        assert result.score == pytest.approx(float(expected))
     finally:
         prepared.close()
 
@@ -392,4 +450,70 @@ def test_values_equal_ignores_accents():
     assert _values_equal("Ville de Montreal", "Ville de Montréal")
     # A genuinely different name still fails.
     assert not _values_equal("Ville de Quebec", "Ville de Montréal")
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        '{"Current_Base_Pay": {"verification": {"stated": 1}}}',
+        '```json\n{"Current_Base_Pay": {"verification": {"stated": 1}}}\n```',
+        'Here is my answer:\n```\n{"Current_Base_Pay": {"verification": {"stated": 1}}}\n```\nDone.',
+    ],
+)
+def test_baseline_structured_results_parses_bare_and_fenced_json(output):
+    # A baseline agent has no graph nodes to key results by, so its contract is a single
+    # JSON object keyed by check name; this must parse whether fenced or not.
+    assert baseline_structured_results(output) == {"Current_Base_Pay": {"verification": {"stated": 1}}}
+
+
+@pytest.mark.parametrize("output", [None, "", "I could not read the page.", "{not json"])
+def test_baseline_structured_results_returns_empty_on_unparseable_output(output):
+    assert baseline_structured_results(output) == {}
+
+
+def test_evaluate_scores_baseline_output_without_history(tmp_path):
+    """A baseline run (no history artifact) is scored from its JSON output text instead."""
+    dataset = _dataset(tmp_path)
+    benchmark = PaystubBenchmark(dataset_path=dataset, task_ids=("1",))
+    prepared = benchmark.prepare_case(next(iter(benchmark.cases())))
+    prepared.open()
+    try:
+        produced_by_check = {
+            "Current_Base_Pay": GROUND_TRUTH["Current_Base_Pay"],
+            "Current_Gross_Pay": GROUND_TRUTH["Current_Gross_Pay"],
+            "YTD_Gross_Pay": GROUND_TRUTH["YTD_Gross_Pay"],
+            "Current_Total_Deductions": GROUND_TRUTH["Current_Total_Deductions"],
+            "YTD_Total_Deductions": GROUND_TRUTH["YTD_Total_Deductions"],
+            "Current_Net_Pay": GROUND_TRUTH["Current_Net_Pay"],
+            "YTD_Net_Pay": GROUND_TRUTH["YTD_Net_Pay"],
+            "Expected_Fields": GROUND_TRUTH["Expected_Fields"],
+            "Numerical_Fields": GROUND_TRUTH["Numerical_Fields"],
+            "EI": GROUND_TRUTH["EI"],
+            "CPP": GROUND_TRUTH["CPP"],
+        }
+        report = AgentReport(execution_id="exec_1", status="completed", output=json.dumps(produced_by_check))
+        result = prepared.evaluate(report)
+        assert result.score_components["checks_total"] == 11
+        assert result.score_components["checks_correct"] == 11
+        assert result.score_components["checks_missing"] == 0
+        assert result.score_components["procedure_correct"] is True
+        assert result.score_components["outcome_correct"] is True
+        assert result.score == pytest.approx(1.0)
+    finally:
+        prepared.close()
+
+
+def test_evaluate_baseline_missing_output_scores_all_checks_missing(tmp_path):
+    dataset = _dataset(tmp_path)
+    benchmark = PaystubBenchmark(dataset_path=dataset, task_ids=("1",))
+    prepared = benchmark.prepare_case(next(iter(benchmark.cases())))
+    prepared.open()
+    try:
+        report = AgentReport(execution_id="exec_1", status="completed", output="I don't know.")
+        result = prepared.evaluate(report)
+        assert result.score_components["checks_missing"] == 11
+        assert result.score_components["procedure_correct"] is False
+        assert result.score == pytest.approx(0.0)
+    finally:
+        prepared.close()
 

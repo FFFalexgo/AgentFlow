@@ -12,7 +12,7 @@ from typing import Any, ClassVar
 
 from executor.graph import PolicyGraph
 from executor.workspace.history import HistorySession
-from executor.middleware.memory import MemoryDocument, MemoryStore
+from executor.middleware.memory import MemoryDocument, MemoryStore, MemoryVariable
 from executor.request import (
     MAX_DOCUMENT_BYTES,
     RequestDocument,
@@ -108,6 +108,12 @@ class ExecutionWorkspace:
         return self.root / self._memory_filename(self.memory_format)
 
     @property
+    def memory(self) -> MemoryDocument:
+        """Return the authoritative execution memory document."""
+
+        return self.memory_store.read()
+
+    @property
     def memory_store(self) -> MemoryStore:
         """Return a locked store for this workspace's execution memory.
 
@@ -180,6 +186,15 @@ class ExecutionWorkspace:
         if self.copy_graph_files:
             return self.audit_directory
         return self.graph.package_root
+
+    def get_predefined_var_from_memory(self, var_name: str) -> MemoryVariable:
+        """Return a predefined variable's value from the workspace memory."""
+
+        memory = self.memory
+        if var_name not in memory.predefined_variables:
+            raise WorkspaceError(f"Unknown predefined memory variable: {var_name!r}")
+        return memory.predefined_variables[var_name]
+
 
     def list_resources(self) -> list[dict[str, Any]]:
         """List graph resources for deterministic hook code."""
@@ -580,6 +595,8 @@ def _write_manifest(
             ),
             "hooks": [str(path) for path in graph.hook_source_paths()],
             "tools": [str(path) for path in graph.tool_source_paths()],
+            "local_tools": list(graph.local_tool_references()),
+            "mcp_tools": list(graph.mcp_tool_references()),
             "skills": {name: str(path) for name, path in skills.items()},
             "executor_prompt": str(
                 files("executor.prompt").joinpath("executor.md")

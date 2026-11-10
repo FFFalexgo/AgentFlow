@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:node-history-schema:1.3.0",
+  "$id": "urn:node-history-schema:1.4.0",
   "title": "Policy Workflow Execution History",
   "description": "Unified execution record with inlined trajectory data. A single file captures all agent behavior including per-turn messages, tool calls, and token usage.",
   "type": "object",
@@ -57,7 +57,7 @@
       "properties": {
         "schema_version": {
           "type": "string",
-          "const": "1.3.0"
+          "const": "1.4.0"
         },
         "execution_id": {
           "$ref": "#/$defs/NonEmptyString"
@@ -129,12 +129,12 @@
         },
         "agent_record": {
           "oneOf": [
-            { "$ref": "#/$defs/AgentRecord" },
+            { "$ref": "#/$defs/ModelMetadata" },
             { "type": "null" }
           ]
         },
         "usage": {
-          "description": "Aggregate token usage and latency across all turns in this node. Invariant: for each shared field (input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, model_latency_ms), entry.usage.X == sum(trajectory.turns[].usage.X). Both are derived from the same source (AIMessage.usage_metadata / response_metadata) — the UsageCallback accumulates across all LLM calls via on_llm_end, while per-turn usage records each call individually. The only field unique to entry.usage is call_latency_ms (client-side wall-clock time measured around each LLM call, not available per-turn).",
+          "description": "Aggregate token usage and latency across all calls in this node attempt. ModelUsageRecorder and trajectory turns read the provider-owned response_metadata.model_usage record without conversion. For successful calls captured as turns, shared fields (input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, model_latency_ms) sum to the aggregate; available terminal-error usage can additionally contribute without an AI-message turn. call_latency_ms is client-side wall-clock time measured around completed calls, including calls without usage, and has no per-turn counterpart.",
           "oneOf": [
             { "$ref": "#/$defs/Usage" },
             { "type": "null" }
@@ -405,14 +405,15 @@
           "format": "date-time"
         },
         "result": {
-          "oneOf": [
+          "anyOf": [
             { "$ref": "#/$defs/HookResult" },
+            { "$ref": "#/$defs/HookResultWithDecision" },
             { "type": "null" }
           ]
         },
         "agent_record": {
           "oneOf": [
-            { "$ref": "#/$defs/AgentRecord" },
+            { "$ref": "#/$defs/ModelMetadata" },
             { "type": "null" }
           ]
         },
@@ -457,6 +458,40 @@
             { "$ref": "#/$defs/MemoryDocumentUpdate" },
             { "type": "null" }
           ]
+        },
+        "structured_result": {
+          "description": "Structured payload a no_llm node's pre_node hook supplies for its output_schema, or null.",
+          "type": ["object", "null"]
+        }
+      }
+    },
+
+    "HookResultWithDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary"],
+      "properties": {
+        "summary": {
+          "$ref": "#/$defs/NonEmptyString",
+          "maxLength": 10000
+        },
+        "memory": {
+          "description": "Execution-memory changes this hook requested, or null when it left memory unchanged.",
+          "oneOf": [
+            { "$ref": "#/$defs/MemoryDocumentUpdate" },
+            { "type": "null" }
+          ]
+        },
+        "decision": {
+          "description": "Branch key of the decide node this hook feeds, or null when the node is not a decide node.",
+          "oneOf": [
+            { "$ref": "#/$defs/Identifier", "maxLength": 128 },
+            { "type": "null" }
+          ]
+        },
+        "structured_result": {
+          "description": "Structured payload matching the no_llm node's output_schema, or null when the node has none.",
+          "type": ["object", "null"]
         }
       }
     },
@@ -470,12 +505,12 @@
           "$ref": "#/$defs/NonEmptyString",
           "maxLength": 10000
         },
-        "outcome": {
+        "decision": {
           "$ref": "#/$defs/Identifier",
           "maxLength": 128
         },
         "structured_result": {
-          "type": "object"
+          "type": ["object", "null"]
         },
         "evidence_refs": {
           "type": "array",
@@ -590,13 +625,17 @@
       }
     },
 
-    "AgentRecord": {
+    "ModelMetadata": {
+      "description": "Serialized provider ModelMetadata; profile and region are omitted when null.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["model", "reasoning_effort"],
+      "required": ["model_id", "provider", "parameters"],
       "properties": {
-        "model": { "$ref": "#/$defs/NonEmptyString" },
-        "reasoning_effort": { "$ref": "#/$defs/NonEmptyString" }
+        "model_id": { "$ref": "#/$defs/NonEmptyString" },
+        "provider": { "enum": ["bedrock", "sagemaker", "openrouter", "codex"] },
+        "profile": { "$ref": "#/$defs/NonEmptyString" },
+        "parameters": { "type": "object" },
+        "region": { "$ref": "#/$defs/NonEmptyString" }
       }
     },
 

@@ -7,6 +7,7 @@ Run from the repository root:
 from pathlib import Path
 
 from langchain_core.messages import AIMessage
+from provider import ModelHandle, ModelMetadata
 
 import pre_hook as m
 
@@ -16,14 +17,28 @@ class _Workspace:
 
     def __init__(self) -> None:
         self.request_record: dict = {}
+        self.execution_id = "exec"
         self.memory_path = Path("unused")
 
     def require_request_documents(self) -> None:
         return None
 
 
+class _Session:
+    """Stand-in provider session handing out the fake model through a real handle."""
+
+    def __init__(self, model: "_FakeModel") -> None:
+        self.model = model
+        self.scopes: list[str] = []
+
+    def resolve(self, selection, *, scope: str) -> ModelHandle:
+        self.scopes.append(scope)
+        return ModelHandle(self.model, ModelMetadata(profile=selection.profile, model_id="fake", provider="bedrock", parameters={}, region=None))
+
+
 def _hook(model: "_FakeModel | None" = None) -> m.PreRunHook:
-    return m.PreRunHook(phase="pre_run", workspace=_Workspace(), attempt=1, model=model)
+    session = None if model is None else _Session(model)
+    return m.PreRunHook(phase="pre_run", workspace=_Workspace(), attempt=1, provider_session=session)
 
 
 def _full_fields() -> dict:
@@ -36,8 +51,11 @@ class _FakeModel:
     def __init__(self, responses: list[dict]) -> None:
         self._responses = list(responses)
         self.calls = 0
+        self.tool_choice = None
+        self.callbacks = None
 
     def bind_tools(self, tools, *, tool_choice=None, **kwargs):
+        self.tool_choice = tool_choice
         return self
 
     def invoke(self, messages, config=None) -> AIMessage:
@@ -54,7 +72,7 @@ def test_knowledge_extraction_fails_without_configured_model():
         _hook()._knowledge_extraction({}, "")
         assert False, "expected HookError"
     except m.HookError as exc:
-        assert "model is not configured" in str(exc)
+        assert "resources are not configured" in str(exc)
 
 
 def test_knowledge_extraction_succeeds_without_console_noise(capsys):
@@ -69,12 +87,24 @@ def test_knowledge_extraction_succeeds_without_console_noise(capsys):
     assert "Province" in knowledge
 
 
+def test_knowledge_extraction_forces_tool_and_uses_the_hook_handle():
+    model = _FakeModel([_full_fields()])
+    hook = _hook(model)
+
+    hook._knowledge_extraction({}, "")
+
+    assert model.tool_choice == m.EXTRACTION_TOOL_NAME
+    assert hook.provider_session.scopes == ["exec/hook/pre_run/attempt/1"]
+    assert hook.agent_invoked
+    assert hook.agent_record["profile"] == "hook"
+
+
 def test_knowledge_extraction_retries_on_missing_fields(monkeypatch):
     incomplete = _full_fields()
     del incomplete["Pay_Date"]
     del incomplete["Current_EI"]
     model = _FakeModel([incomplete, _full_fields()])
-    monkeypatch.setattr(m.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr("executor.hook.hook.time.sleep", lambda seconds: None)
 
     knowledge = _hook(model)._knowledge_extraction({}, "")
 
@@ -87,7 +117,7 @@ def test_knowledge_extraction_fills_missing_on_final_attempt(monkeypatch):
     incomplete = _full_fields()
     del incomplete["YTD_EI"]
     model = _FakeModel([incomplete] * m.MAX_EXTRACTION_ATTEMPTS)
-    monkeypatch.setattr(m.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr("executor.hook.hook.time.sleep", lambda seconds: None)
 
     knowledge = _hook(model)._knowledge_extraction({}, "")
 

@@ -14,6 +14,8 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import TypeAdapter
 from typing_extensions import TypedDict
+from provider import ModelHandle, ModelSelection, ProviderSession
+from provider.telemetry import ModelUsageRecorder
 
 from .dataset import Tau2Task
 
@@ -84,8 +86,9 @@ def _strip_code_fence(text: str) -> str:
 
 def judge_assertions(
     trajectory: tuple[TrajectoryMessage, ...], assertions: list[str], model: BaseChatModel,
+    *, recorder: ModelUsageRecorder | None = None,
 ) -> list[bool]:
-    """Call the supplied judge with the native prompt and require complete coverage."""
+    """Call a fixed judge with the native prompt and require complete coverage."""
     transcript = "\n".join(f"{message.role}: {message.content}" for message in trajectory)
     user_prompt = f"""
         conversation:
@@ -94,7 +97,8 @@ def judge_assertions(
         expectedOutcomes:
         {assertions}
         """
-    reply = model.invoke([SystemMessage(content=_JUDGE_PROMPT), HumanMessage(content=user_prompt)])
+    messages = [SystemMessage(content=_JUDGE_PROMPT), HumanMessage(content=user_prompt)]
+    reply = model.invoke(messages, config={"callbacks": [recorder]}) if recorder is not None else model.invoke(messages)
     parsed = _JUDGE_RESPONSE.validate_python(
         json.loads(_strip_code_fence(reply.text)), strict=True
     )["results"]
@@ -118,7 +122,8 @@ def score_task(
     assertion_results: tuple[bool, ...],
     tool_types: dict[str, str],
     termination: str,
-    judge_model: BaseChatModel | None,
+    provider_session: ProviderSession,
+    judge_selection: ModelSelection | None,
 ) -> BenchmarkResult:
     """Calculate native rewards and checks, retaining partial results on failure.
 
@@ -132,6 +137,7 @@ def score_task(
     }
     score = 0.0
     phase = "trajectory"
+    judge_handle: ModelHandle | None = None
     try:
         if termination not in {"agent_stop", "user_stop"}:
             score = 0.0
@@ -187,9 +193,11 @@ def score_task(
             phase = "nl"
             if "NL_ASSERTION" in basis:
                 assertions = criteria.get("nl_assertions") or []
-                if assertions and judge_model is None:
-                    raise ValueError("NL assertions require a judge model.")
-                outcomes = judge_assertions(trajectory, assertions, judge_model) if assertions else []
+                if assertions:
+                    if judge_selection is None:
+                        raise ValueError("NL assertions require a judge selection.")
+                    judge_handle = provider_session.resolve(judge_selection, scope=f"{report.execution_id}/judge")
+                outcomes = judge_assertions(trajectory, assertions, judge_handle.model) if assertions else []
                 components["nl_reward"] = float(all(outcomes))
                 checks.extend(
                     dict(kind="NL_ASSERTION", index=i, met=met, reward=float(met))
@@ -206,6 +214,11 @@ def score_task(
         components["native_evaluation_complete"] = False
         diagnostics.update(phase="evaluation", component=phase, exception_type=type(error).__name__)
         termination = "evaluation_error"
+    if judge_handle is not None:
+        diagnostics["judge"] = {
+            "agent_record": judge_handle.metadata.model_dump(mode="json", exclude_none=True),
+            "usage": judge_handle.usage,
+        }
     return BenchmarkResult(
         execution_id=report.execution_id,
         score=score, score_components=components,

@@ -62,8 +62,9 @@ def completed_entry(graph: PolicyGraph) -> dict:
         },
         "next_nodes": list(node["next"]),
         "agent_record": {
-            "model": "example-agent-model",
-            "reasoning_effort": "high",
+            "model_id": "example-agent-model",
+            "provider": "bedrock",
+            "parameters": {"reasoning_effort": "high"},
         },
         "usage": {
             "input_tokens": 1_000,

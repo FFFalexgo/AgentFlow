@@ -59,7 +59,7 @@ The graph identity and hash allow every history entry to be checked against the 
 
 ## Lifecycle hook entries
 
-`hook_entries` stores node-like attempts for the four hook phases `pre_run`, `post_run`, `pre_node`, and `post_node`. Each entry records `phase`, `node_id`, `node_attempt`, the configured `hook_class`, attempt number, status, timestamps, a `HookResult` or null, optional agent and usage records, errors, and a `trajectory` containing the full LLM conversation trace. A `HookResult` carries the same optional `memory` delta a node result does, so a hook cannot replace the memory document or drop a predefined variable.
+`hook_entries` stores node-like attempts for the four hook phases `pre_run`, `post_run`, `pre_node`, and `post_node`. Each entry records `phase`, `node_id`, `node_attempt`, the configured `hook_class`, attempt number, status, timestamps, a `HookResult` or null, optional agent and usage records, errors, and a `trajectory` containing the full LLM conversation trace. A `HookResult` carries the same optional `memory` delta a node result does, so a hook cannot replace the memory document or drop a predefined variable. A hook that feeds a `no_llm` decide node returns a `HookResultWithDecision`, whose `decision` names the branch to take; a hook that feeds a `no_llm` node with an `output_schema` returns an instance of the model `build_hook_result_model()` builds from that schema, and the node loads its `structured_result`; every other hook leaves `structured_result` null.
 
 `node_id` names the target graph node for `pre_node` and `post_node` entries and is null for graph hooks. `node_attempt` binds a `post_node` entry to the completed node attempt it reviewed and is null for graph hooks and `pre_node` entries.
 
@@ -81,12 +81,18 @@ Each entry contains:
 | `completed_at` | Time the attempt was finalized | always |
 | `result` | Valid semantic result, or `null` when no valid result was produced | always |
 | `next_nodes` | Node IDs selected by deterministic routing | always |
-| `agent_record` | Model and prompt/response provenance, or `null` when no agent was invoked | always |
+| `agent_record` | Model attribution (see [Agent record](#agent-record)), or `null` when no model was resolved | always |
 | `errors` | Error records for failed/blocked/needs_review attempts | only on non-completed entries |
 | `usage` | Aggregate token usage and latency across all turns in this node | only when tracking enabled |
 | `trajectory` | Full LLM conversation trace with per-turn messages, tool calls, and token usage | only when tracking enabled |
 
 The pair `(node_id, attempt)` uniquely identifies one attempt within the history file.
+
+`result` is the agent's structured result serialized in full. A field the agent set to `null` stays `null`, and an optional field it omitted appears as `null`; list fields such as `evidence_refs` appear as `[]` when omitted.
+
+## Agent record
+
+Each node or hook attempt that resolved a model has one `agent_record`, independent of usage and trajectory tracking. It is the provider's `ModelMetadata` for the model used: `model_id`, `provider`, and `parameters`, plus `profile` and `region` when known. `profile` is omitted for a model resolved from an explicit `ModelSpec`, and `region` for providers without one. The record is `null` when no model was resolved, such as a `no_llm` node or a hook that never invokes an agent. The model stays fixed through all tool turns and retries of an attempt.
 
 ## Tracking configuration
 
@@ -163,7 +169,7 @@ For the shared fields (`input_tokens`, `output_tokens`, `cache_read_tokens`, `ca
 entry.usage.X == sum(turn.usage.X for turn in entry.trajectory.turns)
 ```
 
-Both are derived from the same source — the `AIMessage.usage_metadata` and `response_metadata` produced by each LLM call. The `UsageCallback` accumulates totals via `on_llm_end`, while per-turn usage records each call individually.
+Both read the provider-owned `response_metadata["model_usage"]` record: the model handle's recorder accumulates the totals, and per-turn usage reads each call's record. Terminal-error usage can add to the aggregate without a turn.
 
 The one exception: `entry.usage.call_latency_ms` is unique to the entry-level aggregate. It measures client-side wall-clock time around each LLM call, which includes network round-trip and queuing. This is not available per-turn because it is measured externally by the callback handler.
 
@@ -217,12 +223,12 @@ The common result fields are:
 | Key | Meaning |
 | --- | --- |
 | `summary` | Explanation of what the node observed, performed, or concluded |
-| `outcome` | Decide-only branch key selected by the agent |
+| `decision` | Decide-only branch key selected by the agent |
 | `evidence_refs` | Evidence supporting the result |
 | `reason_codes` | Optional normalized explanation codes |
 | `memory` | Optional execution-memory delta the executor applied, or null when memory was left unchanged |
 
-Result fields are bounded as part of the persistence contract: `summary` is at most 10,000 characters, `outcome` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
+Result fields are bounded as part of the persistence contract: `summary` is at most 10,000 characters, `decision` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
 
 `memory` carries only the changes this attempt requested, never a copy of the complete memory file. It holds `predefined_values` for existing predefined variables, `working_variables` for new or updated working variables, each with a `definition` of at most 500 characters, an optional `scope` of at most 200 characters, and a `scope_kind` of `Execution`, `Document`, or `Subject`, and `append_notes` for free-form prose that is added to the existing notes rather than replacing them. Variable names use the identifier format `^[a-z][a-z0-9_]*$`. The executor validates and persists the delta against the fixed memory schema, so recording a value costs no additional model call; a rejected delta fails the attempt as `invalid_output`.
 
@@ -230,9 +236,9 @@ Completed category requirements are:
 
 | Category | Result contract |
 | --- | --- |
-| Observe | Requires `summary` and at least one evidence reference; forbids `outcome` |
-| Process | Requires `summary`; forbids `outcome` |
-| Decide | Requires `summary`, `outcome`, and at least one evidence reference |
+| Observe | Requires `summary` and at least one evidence reference; forbids `decision` |
+| Process | Requires `summary`; forbids `decision` |
+| Decide | Requires `summary`, `decision`, and at least one evidence reference |
 
 An invalid candidate response is not stored as a valid `result`. The executor records `result: null` and the validation failure in the trajectory. A separately retained trace or raw response may provide deeper diagnostics without becoming part of this history contract.
 
@@ -242,10 +248,10 @@ An invalid candidate response is not stored as a valid `result`. The executor re
 
 ```text
 Observe or Process -> graph.nodes[node_id].next
-Decide             -> graph.nodes[node_id].branches[result.outcome].next
+Decide             -> graph.nodes[node_id].branches[result.decision].next
 ```
 
-For a completed Decide attempt, `result.outcome` must equal a declared branch key. The executor copies the selected branch's `next` array into `next_nodes`. For a completed Observe or Process attempt, it copies the node's top-level `next` array.
+For a completed Decide attempt, `result.decision` must equal a declared branch key. The executor copies the selected branch's `next` array into `next_nodes`. For a completed Observe or Process attempt, it copies the node's top-level `next` array.
 
 An empty `next_nodes` array means that the completed path terminates. Arrays preserve the graph's fan-out capability.
 
@@ -255,8 +261,11 @@ An empty `next_nodes` array means that the completed path terminates. Arrays pre
 
 | Key | Meaning |
 | --- | --- |
-| `model` | Model used for the attempt |
-| `reasoning_effort` | Reasoning setting used |
+| `model_id` | Model used for the attempt |
+| `provider` | Provider kind that served the model |
+| `profile` | Configured profile; omitted for an explicit `ModelSpec` |
+| `parameters` | Non-secret model settings, including any `reasoning_effort` |
+| `region` | Effective region when the provider has one; otherwise omitted |
 
 `agent_record` may be `null` when an attempt was blocked before an agent was invoked.
 

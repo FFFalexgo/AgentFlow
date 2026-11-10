@@ -62,9 +62,11 @@ flowchart LR
 | Contracts | `NodeExecutionSpec`, `NodeResult`, validation functions | Resolve one node's effective inputs and enforce schema, topology, category, graph identity, and history invariants. | Agent invocation. |
 | Coordination | `ExecutionCoordinator` | Run/resume loop, attempt numbering, error classification, control-policy application, deterministic routing, and terminal status. | Direct file access by the model. |
 | Agent boundary | `NodeExecutor` | Create one fresh Deep Agent for each attempt with structured output, bounded filesystem permissions, skill mounts, and a caller-configured checkpointer. | Retry, routing, finalized history, or checkpoint storage selection. |
-| Hook boundary | `HookExecutor`, `Hook`, `GraphHook`, `NodeHook` | Own all four hook phases, hook model resources, dynamic loading, hook attempts, result application, and hook history. | Graph-node scheduling or routing. |
+| Hook boundary | `HookExecutor`, `Hook`, `GraphHook`, `NodeHook` | Own all four hook phases, lazy hook model resolution, dynamic loading, hook attempts, result application, and hook history. | Graph-node scheduling or routing. |
 
 Checkpoint storage is shared by `NodeExecutor` and `HookExecutor`. The CLI and evaluator both use `executor.runtime.create_coordinator` to assemble these components with a supplied saver. They open SQLite through LangGraph's `SqliteSaver.from_conn_string` context manager, which closes the connection on every context exit, including construction and execution errors. Workspaces, models, and checkpoint lifetime remain caller-owned. Other callers can supply a different saver; the visualization uses an in-memory saver for each execution.
+
+Node models use the `executor` profile unless the workspace node sets `model_profile`; hooks use the `hook` profile unless the hook author passes `model_profile=` to `invoke_agent()` or `invoke_base_model()`. The coordinator resolves each node attempt's handle and hooks resolve theirs lazily, and each handle is kept through tool turns and retries.
 
 ## Policy package lifecycle
 
@@ -184,7 +186,8 @@ sequenceDiagram
     loop Until terminal status or all entry paths finish
         Coordinator->>Spec: resolve current node and effective skill names
         Spec->>Spec: check names against the initialized skill registry
-        Coordinator->>Executor: run_attempt(node, attempt, user message)
+        Coordinator->>Coordinator: resolve model handle (none for no_llm)
+        Coordinator->>Executor: run_attempt(node, attempt, handle, user message)
         Executor->>Agent: create fresh agent and invoke with unique thread ID
         Agent-->>Coordinator: structured_response
         Coordinator->>Validator: parse NodeResult and validate node category
@@ -221,11 +224,11 @@ The coordinator parses `raw["structured_response"]` into `NodeResult`. A result 
 
 For a successful result:
 
-- `observe` requires evidence and prohibits an outcome.
-- `process` allows optional evidence and prohibits an outcome.
+- `observe` requires evidence and prohibits a decision.
+- `process` allows optional evidence and prohibits a decision.
 - `decide` requires evidence and exactly one outcome declared by the node.
 - `observe` and `process` route through the graph node's `next` list.
-- `decide` routes through `branches[result.outcome].next`.
+- `decide` routes through `branches[result.decision].next`.
 - The graph validator guarantees that any successful route contains at most one next node.
 - An empty route finishes the current entry path; the coordinator then starts the next entry node in declared order.
 
@@ -236,10 +239,13 @@ For a successful result:
 | Node specification or selected skill cannot be prepared | `broken_workspace` | `on_broken_workspace` | No |
 | Agent reports `reason_codes` containing `missing_input` | `missing_input` | `on_missing_input` | Yes |
 | Deep Agent invocation raises an ordinary exception | `invocation_error` | `on_error` | Yes |
+| Invocation raises `provider.ProviderError` or a subclass | `provider_failure` | Fixed `fail`, regardless of graph controls | Yes |
 | Structured response is absent, malformed, or invalid for the node category | `invalid_output` | `on_invalid_output` | Yes |
 | Resume finds a raw checkpoint without finalized history | `interrupted` | `on_error` | Yes, in the interrupted attempt |
 
 Each call site resolves its control field from the error code through `FAILURE_CONTROL_FIELDS`, so the two values cannot drift apart. Fields live under `control.control_action`, and all four accept the same action set.
+
+`provider_failure` overrides `on_error` with `fail`: provider recovery is already finished, so the node must not restart it. The attempt and run become `failed`, with `retryable=false`. Resume preserves this terminal state even when attempts remain. Unmarked invocation errors retain their normal control behavior.
 
 `retry` is effective only while `attempt < max_attempts`. An exhausted retry escalates to `needs_review`. Other actions produce `blocked`, `needs_review`, or `failed` on the first failure. Each attempt, including a retryable failure, is finalized in history before the loop proceeds.
 
@@ -302,7 +308,7 @@ Full model trajectories, including tool results such as document contents seen b
 | Package and workspace identity | Read relevant input and prior finalized results. |
 | Node/attempt selection | Use selected skill instructions. |
 | Retry and terminal control | Update working memory. |
-| Route selection from a validated outcome | Produce summary, evidence references, reason codes, and decide outcome. |
+| Route selection from a validated outcome | Produce summary, evidence references, reason codes, and decision. |
 | Atomic finalized-history persistence | Express uncertainty or missing input. |
 
 ## Current implementation boundaries
@@ -313,6 +319,6 @@ These points describe present behavior rather than intended future behavior:
 - Effective `knowledge_refs` are resolved into `NodeExecutionSpec`, but `NodeExecutor` does not independently fetch them. Knowledge must be present in copied graph resources or another bound resource.
 - History fields `skill_calls`, `tool_calls`, and `approvals` are part of the schema, but the coordinator currently writes empty lists. It does not extract detailed call records from the Deep Agent response.
 - Each finalized attempt stores one compact usage aggregate. Session usage is derived from finalized entries plus the running attempt, and wall-clock latency is derived from attempt timestamps.
-- `agent_record.reasoning_effort` defaults to `"unspecified"`. Each node resolves a model through `ModelResolver` from its overlay `model_profile` (falling back to the `executor` profile); hook agents use the `[agents.hook]` profile. `agent_record.model` records the resolved model identifier per node.
+- Nodes resolve provider handles from their overlay `model_profile` (falling back to `executor`); hooks use the `hook` profile. `agent_record` stores the handle's `ModelMetadata` once per attempt; any reasoning effort appears in its `parameters`.
 - Raw LangGraph checkpoints are audit/interruption state, not the scheduling source of truth. Finalized `node-history.json` controls reconstruction.
 - The graph hash covers `graph.json` only. Audit snapshots preserve the original overlay, memory template, and hook sources for inspection without blocking workspace reload when package files change.

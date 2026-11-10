@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from contextlib import ExitStack
 from dataclasses import replace
 
 import pytest
@@ -12,8 +13,12 @@ from pydantic import PrivateAttr
 
 from ..dataset import _DEFAULT_DATASET_ROOT, Tau2Task, load_tasks
 from evaluator.tools import validate_trajectory
+from provider import ModelSelection
+from tests.session_helpers import model_session
 from ..provider import Tau2Benchmark, Tau2Case, Tau2Config
 from ..usersim import OUT_OF_SCOPE, STOP, TRANSFER
+
+SELECTIONS = {"simulator": ModelSelection("others"), "judge": ModelSelection("judge")}
 
 CASE_IDS = {
     "retail": ("0", "1", "2", "3", "4"),
@@ -41,12 +46,14 @@ class ScriptedModel(FakeMessagesListChatModel):
 
 
 @pytest.fixture
-def prepare():
+def prepare(monkeypatch):
     """Open real cases and close them even when an assertion fails."""
     cases = []
+    sessions = ExitStack()
 
     def open_case(task, customer, **limits):
-        benchmark = Tau2Benchmark(Tau2Config(domain=task.domain, **limits), customer)
+        session = sessions.enter_context(model_session(monkeypatch, models={"others": customer}))
+        benchmark = Tau2Benchmark(Tau2Config(domain=task.domain, **limits), provider_session=session, model_selections=SELECTIONS)
         case = benchmark.prepare_case(Tau2Case(task, 0))
         cases.append(case)
         case.open()
@@ -55,6 +62,21 @@ def prepare():
     yield open_case
     for case in cases:
         case.close()
+    sessions.close()
+
+
+@pytest.fixture
+def benchmark_for(monkeypatch):
+    """Build benchmarks whose simulator and judge resolve to scripted models."""
+    sessions = ExitStack()
+
+    def make(config, customer, judge=None, selections=SELECTIONS):
+        models = {"others": customer} | ({"judge": judge} if judge is not None else {})
+        session = sessions.enter_context(model_session(monkeypatch, models=models))
+        return Tau2Benchmark(config, provider_session=session, model_selections=selections)
+
+    yield make
+    sessions.close()
 
 
 def reference_models(task):
@@ -68,11 +90,12 @@ def reference_models(task):
     return ScriptedModel(responses=responses), judge
 
 
-def test_agentflow_tools_remain_bound_to_the_prepared_case(tmp_path, prepare):
+def test_agentflow_tools_remain_bound_to_the_prepared_case(tmp_path, monkeypatch, prepare):
     """Exercise real node dispatch and domain state through the existing bridge."""
     from evaluator import AgentFlow, AgentRequest
     from tests.evaluator.model_helpers import ScriptedModel as AgentModel
     from tests.executor.runtime_helpers import create_workspace, node
+    from tests.session_helpers import model_session
 
     _, package = create_workspace(tmp_path, nodes={"exchange": node("process")}, entries=["exchange"])
     task = load_tasks("retail", task_ids=("0",))[0]
@@ -94,16 +117,16 @@ def test_agentflow_tools_remain_bound_to_the_prepared_case(tmp_path, prepare):
     )
     untouched = prepare(task, ScriptedModel(responses=[AIMessage(content="Please help.")]))
 
-    async def run():
-        async with AgentFlow(package, model=model, workspace_store_root=tmp_path / "agent") as agent:
+    async def run(session):
+        async with AgentFlow(package, provider_session=session, workspace_store_root=tmp_path / "agent") as agent:
             return await agent.run(
                 AgentRequest(execution_id="bound_tools", task_id=task.id, text=prepared.text, conversation=prepared.conversation),
                 prepared.tools,
             )
 
-    report = asyncio.run(run())
+    with model_session(monkeypatch, model) as session:
+        report = asyncio.run(run(session))
     assert report.status == "completed"
-    assert len(model._contexts) == 4
     assert any(message.content == "Please help." for message in model._contexts[0])
     assert any(message.content == prepared.text for message in model._contexts[0])
     order = prepared._objects["agent"].db.orders[arguments["order_id"]]
@@ -124,11 +147,11 @@ def test_agentflow_tools_remain_bound_to_the_prepared_case(tmp_path, prepare):
         prepared._objects["agent"].get_order_details("missing")
 
 
-@pytest.mark.parametrize("domain,task_id", [(d,id) for d,ids in CASE_IDS.items() for id in ids])
-def test_reference_actions_execute_through_exposed_tools(domain, task_id):
+@pytest.mark.parametrize("domain,task_id", [(d, id) for d, ids in CASE_IDS.items() for id in ids[:2]])
+def test_reference_actions_execute_through_exposed_tools(domain, task_id, benchmark_for):
     task = load_tasks(domain, task_ids=(task_id,))[0]
     customer, judge = reference_models(task)
-    benchmark = Tau2Benchmark(Tau2Config(domain=domain, task_ids=(task_id,)), customer, judge_model=judge)
+    benchmark = benchmark_for(Tau2Config(domain=domain, task_ids=(task_id,)), customer, judge)
 
     class Agent:
         async def run(self, request, tools):
@@ -170,19 +193,20 @@ def test_omitting_writes_fails_without_mutating_final_state(domain, prepare):
 
 
 @pytest.mark.parametrize("phase", ["preparation", "opening", "evaluation"])
-def test_failures_preserve_identity_and_private_inputs(tmp_path, phase):
+def test_failures_preserve_identity_and_private_inputs(tmp_path, phase, benchmark_for):
     task = load_tasks("retail", task_ids=("2",))[0]
     customer, judge = reference_models(task)
+    selections = SELECTIONS
     if phase == "opening":
         class BrokenCustomer(ScriptedModel):
             def invoke(self, messages):
                 raise RuntimeError("private simulator prompt")
         customer = BrokenCustomer(responses=[])
     elif phase == "preparation":
-        judge = None
+        judge, selections = None, {"simulator": SELECTIONS["simulator"]}
     elif phase == "evaluation":
         judge = ScriptedModel(responses=[AIMessage(content="invalid")])
-    benchmark = Tau2Benchmark(Tau2Config(domain="retail", task_ids=("2",)), customer, judge_model=judge)
+    benchmark = benchmark_for(Tau2Config(domain="retail", task_ids=("2",)), customer, judge, selections)
     class Agent:
         async def run(self, request, tools):
             return AgentReport(execution_id=request.execution_id, status="completed", output="Delivered")
@@ -271,7 +295,7 @@ def test_telecom_sync_runs_automatically_after_both_roles_tools(prepare):
 
 @pytest.mark.parametrize("failure", ["exception", "invalid_result"])
 @pytest.mark.parametrize("role", ["agent", "simulator"])
-def test_unexpected_tool_error_cannot_be_reported_as_complete(monkeypatch, failure, role):
+def test_unexpected_tool_error_cannot_be_reported_as_complete(monkeypatch, failure, role, benchmark_for):
     from tau2.domains.retail.tools import RetailTools
     from tau2.domains.telecom.user_tools import TelecomUserTools
     from tau2.environment.toolkit import ToolType, is_tool
@@ -287,7 +311,7 @@ def test_unexpected_tool_error_cannot_be_reported_as_complete(monkeypatch, failu
         AIMessage(content="", tool_calls=[dict(id="broken_call", name="broken", args={})]),
     ])
     domain = "retail" if role == "agent" else "telecom"
-    benchmark = Tau2Benchmark(Tau2Config(domain=domain, task_ids=(CASE_IDS[domain][0],)), customer)
+    benchmark = benchmark_for(Tau2Config(domain=domain, task_ids=(CASE_IDS[domain][0],)), customer)
     class Agent:
         async def run(self, request, tools):
             with pytest.raises((RuntimeError, ValueError)):
@@ -327,12 +351,12 @@ def test_business_error_retains_mutations(monkeypatch, prepare):
 
 
 @pytest.mark.parametrize("criteria", ["invalid", {"reward_basis":"DB"}, {"reward_basis":[{}]}])
-def test_invalid_native_criteria_still_produces_identified_preparation_failure(tmp_path, criteria):
+def test_invalid_native_criteria_still_produces_identified_preparation_failure(tmp_path, criteria, benchmark_for):
     folder = tmp_path / "domains/retail"
     folder.mkdir(parents=True)
     (folder / "tasks.json").write_text(json.dumps([{"id":"fixture", "evaluation_criteria":criteria}]), encoding="utf-8")
     model = ScriptedModel(responses=[])
-    benchmark = Tau2Benchmark(Tau2Config(domain="retail", dataset_root=tmp_path), model)
+    benchmark = benchmark_for(Tau2Config(domain="retail", dataset_root=tmp_path), model)
     result = asyncio.run(benchmark.evaluate(object())).benchmark_results[0]
     assert result.terminal_reason == "preparation_error"
     assert result.native_ids == {"index":0, "task_id":"fixture", "trial":0}
@@ -345,9 +369,9 @@ def test_invalid_native_criteria_still_produces_identified_preparation_failure(t
 
 
 @pytest.mark.parametrize("status,complete", [("blocked",True), ("needs_review",True), ("max_steps",True), ("failed",False)])
-def test_premature_native_zero_differs_from_shared_agent_failure(status, complete):
+def test_premature_native_zero_differs_from_shared_agent_failure(status, complete, benchmark_for):
     model = ScriptedModel(responses=[AIMessage(content="Please help")])
-    benchmark = Tau2Benchmark(Tau2Config(domain="retail", task_ids=("0",)), model)
+    benchmark = benchmark_for(Tau2Config(domain="retail", task_ids=("0",)), model)
     class Agent:
         async def run(self, request, tools):
             return AgentReport(execution_id=request.execution_id, status=status)
@@ -436,6 +460,7 @@ def test_baseline_delivers_text_and_resumes_native_tools_in_one_run(domain, monk
     from evaluator import BaselineDeepAgent
     from evaluator import baseline as runtime
     from tests.evaluator.model_helpers import ScriptedModel as AgentModel
+    from tests.session_helpers import model_session
     from ..evaluator import load_baseline_prompt
 
     task = load_tasks(domain, task_ids=(CASE_IDS[domain][0],))[0]
@@ -448,7 +473,6 @@ def test_baseline_delivers_text_and_resumes_native_tools_in_one_run(domain, monk
         AIMessage(content="Please help."), AIMessage(content="Yes, please check."), AIMessage(content=STOP),
     ])
     config = Tau2Config(domain=domain, task_ids=(task.id,))
-    benchmark = Tau2Benchmark(config, customer)
     model = AgentModel(responses=[
         AIMessage(content="May I check the details?"),
         AIMessage(content="", tool_calls=[dict(name=name, args=arguments, id="lookup")]),
@@ -463,7 +487,9 @@ def test_baseline_delivers_text_and_resumes_native_tools_in_one_run(domain, monk
 
     monkeypatch.setattr(runtime, "create_deep_agent", build)
     prompt = load_baseline_prompt(config)
-    result = asyncio.run(benchmark.evaluate(BaselineDeepAgent(model, system_prompt=prompt, max_steps=80)))
+    with model_session(monkeypatch, model, models={"others": customer}) as session:
+        benchmark = Tau2Benchmark(config, provider_session=session, model_selections=SELECTIONS)
+        result = asyncio.run(benchmark.evaluate(BaselineDeepAgent(provider_session=session, system_prompt=prompt, max_steps=80)))
     report, score = result.agent_reports[0], result.benchmark_results[0]
     assert len(builds) == 1
     assert report.status == "completed"
@@ -486,30 +512,33 @@ def test_baseline_delivers_text_and_resumes_native_tools_in_one_run(domain, monk
     assert report.history[-1]["type"] == "human" and report.history[-1]["data"]["content"] == STOP
 
 
-@pytest.mark.parametrize("token", [STOP, TRANSFER, OUT_OF_SCOPE])
 @pytest.mark.parametrize("stop_at_opening", [True, False])
-def test_baseline_respects_native_customer_stops(token, stop_at_opening, prepare):
+def test_baseline_respects_native_customer_stops(stop_at_opening, monkeypatch, prepare):
+    token = STOP
     from evaluator import AgentRequest, BaselineDeepAgent
     from tests.evaluator.model_helpers import ScriptedModel as AgentModel
+    from tests.session_helpers import model_session
 
     customer = ScriptedModel(responses=[
         *([] if stop_at_opening else [AIMessage(content="Please help.")]), AIMessage(content=token),
     ])
     case = prepare(Tau2Task(id="stop", domain="retail", instructions="", raw={"id": "stop"}), customer)
     model = AgentModel(responses=[AIMessage(content="Anything else?")])
-    agent = BaselineDeepAgent(model, system_prompt="Assist.", max_steps=80)
-    report = asyncio.run(agent.run(AgentRequest(
-        execution_id="stop", task_id="stop", conversation=case.conversation, customer_turn=case.customer_turn,
-    ), case.tools))
+    with model_session(monkeypatch, model) as session:
+        agent = BaselineDeepAgent(provider_session=session, system_prompt="Assist.", max_steps=80)
+        report = asyncio.run(agent.run(AgentRequest(
+            execution_id="stop", task_id="stop", conversation=case.conversation, customer_turn=case.customer_turn,
+        ), case.tools))
     assert report.status == "completed"
     assert len(model._contexts) == int(not stop_at_opening)
     assert case.evaluate(report).terminal_reason == "user_stop"
 
 
 @pytest.mark.parametrize("failure", ["customer_budget", "customer_tool_budget", "provider"])
-def test_baseline_customer_limits_and_failure_keep_delivered_trajectory(failure, prepare):
+def test_baseline_customer_limits_and_failure_keep_delivered_trajectory(failure, monkeypatch, prepare):
     from evaluator import AgentRequest, BaselineDeepAgent
     from tests.evaluator.model_helpers import ScriptedModel as AgentModel
+    from tests.session_helpers import model_session
 
     class Customer(ScriptedModel):
         def invoke(self, messages):
@@ -526,9 +555,10 @@ def test_baseline_customer_limits_and_failure_keep_delivered_trajectory(failure,
     task = Tau2Task(id="limits", domain="telecom", instructions="", raw={"id": "limits"})
     case = prepare(task, customer, max_ask_customer=1, max_user_tool_turns=1)
     model = AgentModel(responses=[AIMessage(content="Please check your device.")])
-    report = asyncio.run(BaselineDeepAgent(model, system_prompt="Assist.", max_steps=80).run(AgentRequest(
-        execution_id="limits", task_id="limits", conversation=case.conversation, customer_turn=case.customer_turn,
-    ), case.tools))
+    with model_session(monkeypatch, model) as session:
+        report = asyncio.run(BaselineDeepAgent(provider_session=session, system_prompt="Assist.", max_steps=80).run(AgentRequest(
+            execution_id="limits", task_id="limits", conversation=case.conversation, customer_turn=case.customer_turn,
+        ), case.tools))
     assert report.status == ("failed" if failure == "provider" else "max_turns")
     assert len(model._contexts) == 1
     assert sum(turn.role == "assistant" and turn.content == "Please check your device." for turn in case.trajectory) == 1

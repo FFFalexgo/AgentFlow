@@ -3,7 +3,6 @@
 import ast
 import json
 from contextlib import nullcontext
-from types import SimpleNamespace
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -12,6 +11,9 @@ from benchmark.integrations.tau2.evaluator import SOURCE_ROOT, Tau2Evaluator, Ta
 from benchmark.integrations.tau2.provider import Tau2Config
 from evaluator import AgentReport
 from evaluator import evaluator as runtime
+from provider import ModelHandle, ModelMetadata, ModelProvider, ModelSelection, ProviderSession
+from tests.evaluator.provider_helpers import role_provider
+from tests.evaluator.model_helpers import ScriptedModel
 
 
 @pytest.mark.parametrize("domain", ["retail", "telecom"])
@@ -42,21 +44,15 @@ def test_baseline_prompt_matches_native_tau2(domain):
 @pytest.fixture
 def models(monkeypatch):
     """Supply scripted role models at the shared model-service boundary."""
-    class Model:
-        def __init__(self, role):
-            self.role, self.calls = role, 0
-
-        def bind_tools(self, tools, **kwargs):
-            return self
-
-        def invoke(self, messages):
-            self.calls += 1
-            if self.role == "judge":
-                return AIMessage(content=json.dumps({"results": [{"expectedOutcome": "The agent said Hello.", "reasoning": "Offline probe", "metExpectation": True}]}))
-            return AIMessage(content="Customer reply")
-
-    models = {role: Model(role) for role in ("agent", "simulator", "judge")}
-    service = SimpleNamespace(model_ids={role: "offline" for role in models}, provenance={}, open=lambda: nullcontext(models))
+    models = {
+        role: ScriptedModel(responses=[AIMessage(content=(
+            json.dumps({"results": [{
+                "expectedOutcome": "The agent said Hello.", "reasoning": "Offline probe", "metExpectation": True,
+            }]}) if role == "judge" else "Customer reply"
+        ))])
+        for role in ("agent", "simulator", "judge")
+    }
+    service = role_provider(lambda: nullcontext(models))
     monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: service)
     return models
 
@@ -74,7 +70,8 @@ def test_selected_tasks_deliver_policy_and_use_native_roles(monkeypatch, tmp_pat
     policies = [(policy_root / name).read_text(encoding="utf-8") for name in policy_files]
 
     class Agent:
-        def __init__(self, model, *, system_prompt, max_steps):
+        def __init__(self, *, system_prompt, max_steps, provider_session):
+            model = provider_session.resolve(ModelSelection("executor"), scope="test/baseline").model
             assert model is models["agent"]
             assert all(policy in system_prompt for policy in policies)
 
@@ -90,8 +87,8 @@ def test_selected_tasks_deliver_policy_and_use_native_roles(monkeypatch, tmp_pat
     summary = batch.run()
     assert [(row["native_ids"]["task_id"], row["native_ids"]["index"]) for row in summary] == expected
     assert all(row["status"] == "blocked" and row["score_components"]["native_evaluation_complete"] for row in summary)
-    assert models["simulator"].calls == 2 * len(expected)
-    assert models["judge"].calls == int(needs_judge)
+    assert len(models["simulator"]._contexts) == 2 * len(expected)
+    assert len(models["judge"]._contexts) == int(needs_judge)
     assert (tmp_path / "judge_probe.json").exists() is needs_judge
 
 
@@ -108,3 +105,103 @@ def test_source_index_must_belong_to_split():
     batch = Tau2Evaluator({"domains": ["retail"], "split": "test", "task_indices": [0]})
     with pytest.raises(ValueError, match="Source indices must belong to the selected split"):
         batch.prepare()
+
+
+@pytest.mark.parametrize("invalid_probe", [False, True])
+def test_session_roles_keep_attribution_and_lifetime_through_scoring(
+    tmp_path, monkeypatch, invalid_probe,
+):
+    from dataclasses import replace
+    from benchmark.integrations.tau2 import evaluator as integration, provider as native
+
+    task = integration.load_tasks("retail", task_ids=("2",))[0]
+    task = replace(task, raw={**task.raw, "evaluation_criteria": {
+        "reward_basis": ["NL_ASSERTION"], "nl_assertions": ["The agent said Hello."],
+    }})
+    monkeypatch.setattr(integration, "load_tasks", lambda *args, **kwargs: [task])
+    monkeypatch.setattr(native, "load_tasks", lambda *args, **kwargs: [task])
+    config = tmp_path / "models.toml"
+    config.write_text("""
+[agents.executor]
+model = "agent"
+[agents.executor.models.agent]
+provider = "bedrock"
+[agents.others]
+model = "customer"
+[agents.others.models.customer]
+provider = "sagemaker"
+temperature = 0.2
+[agents.others.models.judge]
+provider = "openrouter"
+reasoning_effort = "low"
+""", encoding="utf-8")
+    service = ModelProvider(config)
+    built, resolutions = [], []
+    resolve = ProviderSession.resolve
+
+    def record(session, selection, *, scope):
+        resolutions.append((selection, scope))
+        return resolve(session, selection, scope=scope)
+
+    def build(session, profile, spec):
+        reply = AIMessage(
+            content=("not JSON" if invalid_probe else json.dumps({"results": [{
+                "expectedOutcome": "The agent said Hello.", "reasoning": "Observed.", "metExpectation": True,
+            }]})) if spec.model_id == "judge" else "Customer reply",
+            response_metadata={"model_usage": {"input_tokens": 2, "output_tokens": 1}},
+        )
+        model = ScriptedModel(responses=[reply])
+        built.append((spec.model_id, model))
+        session._stack.callback(model.close)
+        return ModelHandle(model, ModelMetadata(profile=profile, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
+
+    monkeypatch.setattr(ProviderSession, "resolve", record)
+    monkeypatch.setattr(ProviderSession, "_build", build)
+    monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: service)
+    finalize = native.Tau2Benchmark.finalize_result
+
+    def finalizer(benchmark, case, prepared, result):
+        # The first four models belong to the already-closed check and preflight sessions.
+        assert all(model._closed == 0 for _, model in built[4:])
+        assert result.score == 1
+        return finalize(benchmark, case, prepared, result)
+
+    monkeypatch.setattr(native.Tau2Benchmark, "finalize_result", finalizer)
+
+    class Agent:
+        def __init__(self, **kwargs):
+            pass
+
+        async def run(self, request, tools):
+            assert next(tool for tool in tools if tool.name == "ask_customer").func("Hello") == "Customer reply"
+            return AgentReport(execution_id=request.execution_id, status="completed", output="Hello")
+
+    monkeypatch.setattr(runtime, "BaselineDeepAgent", Agent)
+    batch = Tau2Evaluator({
+        "domains": ["retail"], "agents": ["baseline"], "workers": 1, "num_trials": 2,
+        "models": {"judge": "judge"}, "output_dir": tmp_path / "output",
+    })
+    if invalid_probe:
+        with pytest.raises(ValueError):
+            batch.run()
+        assert not (batch.output_dir / "progress.json").exists()
+    else:
+        rows = batch.run()
+        assert len(rows) == 2 and all(row["score"] == 1 for row in rows)
+        for row in rows:
+            diagnostic = row["diagnostics"]["evaluation"]
+            assert diagnostic["simulator"]["agent_record"]["model_id"] == "customer"
+            assert diagnostic["simulator"]["agent_record"]["provider"] == "sagemaker"
+            assert diagnostic["simulator"]["usage"]["input_tokens"] == 4
+            assert diagnostic["judge"]["agent_record"]["model_id"] == "judge"
+            assert diagnostic["judge"]["agent_record"]["provider"] == "openrouter"
+            assert diagnostic["judge"]["usage"]["input_tokens"] == 2
+        simulator_scopes = [scope for selection, scope in resolutions if scope.startswith("tau2/")]
+        assert simulator_scopes == ["tau2/retail/2/trial/0/simulator", "tau2/retail/2/trial/1/simulator"]
+        assert len([scope for _, scope in resolutions if scope.endswith("/judge")]) == 4
+        assert len([model for name, model in built if name == "customer"]) == 3
+    probe = json.loads((batch.output_dir / "judge_probe.json").read_text())
+    assert probe["valid_response"] is not invalid_probe
+    assert probe["agent_record"]["model_id"] == "judge"
+    assert probe["usage"]["input_tokens"] == 2
+    assert all(model._closed == 1 for _, model in built)

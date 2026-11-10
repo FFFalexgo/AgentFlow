@@ -1,15 +1,15 @@
 """Deterministic execution loop for policy graph node attempts."""
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
-from enum import StrEnum
 from typing import Any, Literal
 
-from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.errors import NodeCancelledError
 
-from provider.aws_service import ModelResolver
+from provider import ModelHandle, ModelSelection, ProviderError, ProviderSession
 from executor.hook import HookExecutor
 from executor.node import (
     DecideResult,
@@ -20,27 +20,12 @@ from executor.node import (
 )
 from executor.settings import TrackingSettings
 from executor.telemetry.trajectory import build_trajectory, write_trajectory
-from executor.utils import reasoning_effort_label
+from executor.types import ErrorCode, ExecutionStatus, ExecutorType, HookPhase
 from executor.validation import validate_node_result
 from executor.workspace import ExecutionWorkspace
 
-ExecutionStatus = Literal[
-    "completed",
-    "failed",
-    "blocked",
-    "needs_review",
-]
-
-class ErrorCode(StrEnum):
-    """Machine-readable codes recorded for a failed node attempt."""
-
-    broken_workspace = "broken_workspace"
-    missing_input = "missing_input"
-    invalid_output = "invalid_output"
-    invocation_error = "invocation_error"
-    provider_failure = "provider_failure"
-    interrupted = "interrupted"
-
+# Model profile used by nodes that do not set their own model_profile.
+DEFAULT_MODEL_PROFILE = "executor"
 
 ControlName = Literal[
     "on_broken_workspace",
@@ -81,6 +66,7 @@ class ExecutionCoordinator:
         workspace: ExecutionWorkspace,
         node_executor: NodeExecutor,
         hook_executor: HookExecutor,
+        provider_session: ProviderSession,
         tracking: TrackingSettings | None = None,
     ) -> None:
         if node_executor.workspace is not workspace:
@@ -94,6 +80,7 @@ class ExecutionCoordinator:
         self.workspace = workspace
         self.node_executor = node_executor
         self.hook_executor = hook_executor
+        self.provider_session = provider_session
         self.tracking = tracking or TrackingSettings()
         self.entry_index = 0
         self.current_node_id: str | None = None
@@ -138,7 +125,7 @@ class ExecutionCoordinator:
         if self.current_node_id is None and not self.workspace.history.entries:
             self.current_node_id = self.workspace.graph.entry_nodes[0]
         if self.current_node_id is None:
-            self.status = "completed"
+            self.status = ExecutionStatus.completed
             return self.status
         self._run_current_node()
         return self.status
@@ -184,7 +171,7 @@ class ExecutionCoordinator:
     def _continue_execution(self) -> ExecutionStatus:
         while self.status is None:
             if self.current_node_id is None:
-                self.status = "completed"
+                self.status = ExecutionStatus.completed
                 break
             self._run_current_node()
         return self.status
@@ -213,10 +200,13 @@ class ExecutionCoordinator:
             return
 
         self._agent_running = True
+        self.node_executor.current_handle = None
         try:
+            handle = self._resolve_handle(spec, node_id, attempt)
             raw = self.node_executor.run_attempt(
                 node=spec,
                 attempt=attempt,
+                handle=handle,
                 messages=(
                     {
                         "role": "user",
@@ -224,6 +214,8 @@ class ExecutionCoordinator:
                     },
                 ),
             )
+        except NodeCancelledError as error:
+            raise asyncio.CancelledError() from error
         except Exception as error:
             # The exception itself rarely carries message history (e.g.
             # GraphRecursionError does not), so recover it from the
@@ -242,7 +234,7 @@ class ExecutionCoordinator:
                 started_at=started_at,
                 error_code=(
                     ErrorCode.provider_failure
-                    if getattr(error, "error_code", None) == ErrorCode.provider_failure
+                    if isinstance(error, ProviderError)
                     else ErrorCode.invocation_error
                 ),
                 error_message=str(error),
@@ -312,12 +304,12 @@ class ExecutionCoordinator:
             "node_id": node_id,
             "attempt": attempt,
             "category": node["category"],
-            "status": "completed",
+            "status": ExecutionStatus.completed,
             "started_at": started_at.isoformat(),
             "completed_at": completed_at.isoformat(),
-            "result": result.model_dump(exclude_none=True),
+            "result": result.model_dump(),
             "next_nodes": next_nodes,
-            "agent_record": self._agent_record(),
+            "agent_record": self.node_executor.current_agent_record,
         }
         if self.tracking.usage:
             entry["usage"] = self.node_executor.current_usage
@@ -327,6 +319,19 @@ class ExecutionCoordinator:
         self.workspace.history.append(entry)
         self.hook_executor.post_node(node_id)
         self._advance(next_nodes)
+
+    def _resolve_handle(
+        self, spec: NodeExecutionSpec, node_id: str, attempt: int,
+    ) -> ModelHandle | None:
+        """Resolve this attempt's model, or None for a model-free node."""
+
+        agent_type = spec.agent_type or self.node_executor.default_executor_agent_type
+        if agent_type == ExecutorType.no_llm:
+            return None
+        return self.provider_session.resolve(
+            ModelSelection(spec.model_profile or DEFAULT_MODEL_PROFILE),
+            scope=f"{self.workspace.execution_id}/node/{node_id}/attempt/{attempt}",
+        )
 
     def _record_failure(
         self,
@@ -347,26 +352,25 @@ class ExecutionCoordinator:
         control_name = FAILURE_CONTROL_FIELDS[error_code]
         action = control["control_action"][control_name]
         if error_code == ErrorCode.provider_failure:
-            # Provider recovery is finished; node retries must not restart it.
-            action = "needs_review"
+            action = "fail"
         attempts_remain = attempt < control["max_attempts"]
         retryable = action == "retry" and attempts_remain
         if action == "retry":
             if attempts_remain:
-                history_status = "failed"
+                history_status = ExecutionStatus.failed
             # An exhausted retry escalates for review instead of failing.
             else:
-                history_status = "needs_review"
-                self.status = "needs_review"
+                history_status = ExecutionStatus.needs_review
+                self.status = ExecutionStatus.needs_review
         elif action == "block":
-            history_status = "blocked"
-            self.status = "blocked"
+            history_status = ExecutionStatus.blocked
+            self.status = ExecutionStatus.blocked
         elif action == "needs_review":
-            history_status = "needs_review"
-            self.status = "needs_review"
+            history_status = ExecutionStatus.needs_review
+            self.status = ExecutionStatus.needs_review
         else:
-            history_status = "failed"
-            self.status = "failed"
+            history_status = ExecutionStatus.failed
+            self.status = ExecutionStatus.failed
 
         # Build trajectory if messages are available and tracking is enabled
         trajectory = (
@@ -385,7 +389,7 @@ class ExecutionCoordinator:
             "result": None,
             "next_nodes": [],
             "agent_record": (
-                self._agent_record() if agent_invoked else None
+                self.node_executor.current_agent_record if agent_invoked else None
             ),
             "errors": [
                 {
@@ -421,34 +425,39 @@ class ExecutionCoordinator:
                     f"{entry['node_id']!r}; expected {node_id!r}."
                 )
             self.attempts[node_id] = entry["attempt"]
-            if entry["status"] == "completed":
+            if entry["status"] == ExecutionStatus.completed:
                 self._advance(list(entry["next_nodes"]))
                 continue
-            if entry["status"] in {"blocked", "needs_review"}:
+            if entry["status"] in {ExecutionStatus.blocked, ExecutionStatus.needs_review}:
                 self.status = entry["status"]
+            elif any(
+                error["code"] == ErrorCode.provider_failure
+                for error in entry.get("errors", [])
+            ):
+                self.status = ExecutionStatus.failed
             else:
                 # "failed" status: if more attempts remain, this was a
                 # retry — continue rebuilding. Otherwise it's terminal.
                 node = self.workspace.graph.node(node_id)
                 if entry["attempt"] < node["control"]["max_attempts"]:
                     continue
-                self.status = "failed"
+                self.status = ExecutionStatus.failed
             if index != len(entries) - 1:
                 raise ExecutionRuntimeError(
                     "Finalized history continues after a terminal attempt."
                 )
 
         if self.status is None and self.current_node_id is None:
-            self.status = "completed"
+            self.status = ExecutionStatus.completed
 
     def _replay_pending_node_hooks(self) -> None:
         """Run post-node hooks that a previous session left unfinished."""
 
         for entry in self.workspace.history.entries:
             if (
-                entry["status"] == "completed" and
+                entry["status"] == ExecutionStatus.completed and
                 self.hook_executor.is_pending(
-                    "post_node", entry["node_id"]
+                    HookPhase.post_node, entry["node_id"]
                 )
             ):
                 self.hook_executor.post_node(entry["node_id"])
@@ -488,58 +497,38 @@ class ExecutionCoordinator:
             raise ExecutionRuntimeError("Execution has no current node.")
         return self.current_node_id
 
-    def _agent_record(self) -> dict[str, str]:
-        return {
-            "model": self.node_executor.current_model_id,
-            "reasoning_effort": reasoning_effort_label(
-                self.node_executor.current_model
-            ),
-        }
-
-
 def create_coordinator(
     *,
     workspace: ExecutionWorkspace,
-    model: BaseChatModel,
     checkpointer: BaseCheckpointSaver[Any],
-    model_id: str | None = None,
-    hook_model: BaseChatModel | None = None,
-    hook_model_id: str | None = None,
-    profile_key: str = "aws",
-    hook_profile_key: str | None = None,
+    provider_session: ProviderSession,
     additional_tools: Sequence[BaseTool] = (),
-    model_resolver: ModelResolver | None = None,
     tracking: TrackingSettings | None = None,
 ) -> ExecutionCoordinator:
-    """Assemble a coordinator using caller-owned models and checkpointer.
+    """Assemble a coordinator whose node and hook models come from a session.
 
-    The caller manages checkpoint lifetime and can run, resume, or step the
-    coordinator while those resources remain available.
+    The caller manages session and checkpoint lifetimes and can run, resume,
+    or step the coordinator while those resources remain available.
     """
 
     tracking = tracking if tracking is not None else TrackingSettings()
     executor = NodeExecutor(
         workspace=workspace,
-        model=model,
-        model_id=model_id,
-        profile_key=profile_key,
         checkpointer=checkpointer,
         additional_tool_list=list(additional_tools),
-        model_resolver=model_resolver,
     )
     hook = HookExecutor(
         workspace=workspace,
-        model=hook_model if hook_model is not None else model,
-        model_id=hook_model_id if hook_model_id is not None else model_id,
-        profile_key=hook_profile_key if hook_profile_key is not None else profile_key,
         checkpointer=checkpointer,
         track_usage=tracking.usage,
         track_trajectory=tracking.trajectory,
+        provider_session=provider_session,
     )
     return ExecutionCoordinator(
         workspace=workspace,
         node_executor=executor,
         hook_executor=hook,
+        provider_session=provider_session,
         tracking=tracking,
     )
 
@@ -549,8 +538,7 @@ def _deterministic_route(
     result: NodeResult,
 ) -> list[str]:
     if node["category"] == "decide":
-        if not isinstance(result, DecideResult) or result.outcome is None:
-            raise ExecutionRuntimeError("Validated Decide result has no outcome.")
-        return list(node["branches"][result.outcome]["next"])
+        if not isinstance(result, DecideResult) or result.decision is None:
+            raise ExecutionRuntimeError("Validated Decide result has no decision.")
+        return list(node["branches"][result.decision]["next"])
     return list(node["next"])
-

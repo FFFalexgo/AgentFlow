@@ -66,8 +66,6 @@ Use `--provider aws`, `--provider codex`, or `--provider openrouter` on `init`, 
 
 Codex returns one JSON-Schema-constrained assistant turn. Tool calls are returned to the existing Deep Agents loop for execution through its bounded tools and filesystem permissions. The app-server does not execute those tools itself.
 
-Rejected responses raise `CodexProviderError` with returned token counts in `usage` and the SDK response ID in `provider_response_id`; either remains `None` when unavailable. JSON parsing errors include the reason and position without the raw response. Request loggers can include this usage in failed-request totals. The LLM-routing evaluator preserves these fields and the exception message in result diagnostics. This does not add retries or change node-history usage accounting.
-
 ## Limitations
 
 - Codex app-server is adapted to a chat-model interface, so a graph node may consume several subscription-backed turns.

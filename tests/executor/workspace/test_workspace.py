@@ -60,7 +60,7 @@ def default_package(tmp_path: Path, **overrides: object) -> Path:
         "nodes": {NODE_ID: synthetic_node("process")},
         "hook_classes": {"pre_run": "hooks/runtime_hooks.py:PreRunHook"},
         "hook_module": HOOK_MODULE,
-        "node_tools": {NODE_ID: ["tools/runtime_tools.py:noop"]},
+        "node_local_tools": {NODE_ID: ["tools/runtime_tools.py:noop"]},
         "tools_module": TOOLS_MODULE,
         **overrides,
     }
@@ -169,6 +169,23 @@ def test_initialize_returns_complete_execution_aggregate(tmp_path: Path) -> None
         "hooks",
         "tools",
     }
+
+
+def test_manifest_records_local_and_mcp_tools_mentioned_in_overlay(tmp_path: Path) -> None:
+    graph = default_graph(
+        tmp_path, node_mcp_tools={NODE_ID: ["paystub:compute_net_pay", "calc:add"]}
+    )
+    workspace = ExecutionWorkspace.initialize(
+        workspace_store_root=tmp_path / "runtime",
+        request=create_request(create_inputs(tmp_path), copy_user_docs=False),
+        graph=graph,
+    )
+
+    sources = json.loads(workspace.manifest_path.read_text(encoding="utf-8"))["sources"]
+    assert sources["local_tools"] == ["tools/runtime_tools.py:noop"]
+    assert sources["mcp_tools"] == ["paystub:compute_net_pay", "calc:add"]
+    # Only local tool sources are copied; an MCP tool has no package file.
+    assert not (workspace.audit_directory / "paystub").exists()
 
 
 def test_initialize_defaults_to_project_runtime_store(

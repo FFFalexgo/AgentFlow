@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from executor.tool.tool import ToolNonRecoverableException
+from executor.tool.tool_utils import ToolNonRecoverableException
 
 from executor.validation import validate_relative_path
 

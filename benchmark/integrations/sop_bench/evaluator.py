@@ -1,10 +1,7 @@
 """SOP-Bench dataset preparation for the shared Evaluator."""
 
-from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
-
-from langchain_core.language_models.chat_models import BaseChatModel
 
 from evaluator import EvaluationGroup, Evaluator, EvaluatorConfig
 
@@ -20,10 +17,6 @@ class SOPBenchEvaluatorConfig(EvaluatorConfig):
     graph_root: Path = Path("benchmark/graph/sop_bench")
 
 
-def _benchmark(task_id: str, config: SOPBenchEvaluatorConfig, models: Mapping[str, BaseChatModel]) -> SOPBench:
-    return SOPBench(task_ids=(task_id,), num_trials=config.num_trials, dataset_root=config.dataset_root)
-
-
 class SOPBenchEvaluator(Evaluator):
     """Prepare native referral-abuse rows; this benchmark needs only the agent model."""
 
@@ -37,7 +30,7 @@ class SOPBenchEvaluator(Evaluator):
         revision = SOURCE_REVISION if selection.dataset_root == DATASET_ROOT.resolve() else None
         return {BENCHMARK_NAME: EvaluationGroup(
             task_ids=selection.task_ids,
-            factories=[partial(_benchmark, task_id, config) for task_id in selection.task_ids],
+            factories=[partial(SOPBench, task_ids=(task_id,), num_trials=config.num_trials, dataset_root=config.dataset_root) for task_id in selection.task_ids],
             baseline_prompt=selection.sop,
             provenance={"benchmark": BENCHMARK_NAME, "task_ids": selection.task_ids,
                         "dataset_root": str(selection.dataset_root), "source_revision": revision,

@@ -25,14 +25,20 @@ flowchart TD
 | User-owned registry | Names of importable Evaluator subclasses | Native benchmark implementation or scheduling |
 | Evaluator base class and command | Shared configuration validation, graph/model setup, registered class loading, worker pool, retries, progress, saved attempts | Native datasets, policy logic, tools, or scoring |
 | Shared evaluation loop | Serial execution order, failure outcomes, prepared-case cleanup, aligned report/result sequences | Benchmark-specific scores, environments, model setup |
-| Optional ModelProvider service | Resolve Codex/Bedrock/SageMaker/OpenRouter settings, open role models, close scope-owned clients | Benchmark tasks, scoring, graph preparation, scheduling |
+| Centralized provider and shared model telemetry | Configuration, model construction, scoped resources, client cleanup, automatic scoped model attribution/usage and session snapshots | Agent loops, evaluator role mapping, tasks, scoring, graph preparation, scheduling |
 | Optional ToolSession, owned by a prepared case | Tool indices, serial execution, call/result identity, frozen transcript, execution errors | Domain state, native synchronization, business-error classification, scoring |
-| Optional ModelConversation | Supplied model context, role mapping, bounded response/tool batches | Tool execution, native prompts/stop rules, client lifetime |
+| Optional ModelConversation | Fixed session-selected model context, one tool binding, role mapping, bounded response/tool batches, session-backed attribution/usage | Tool execution, native prompts/stop rules, client lifetime |
 | AgentFlow | Translation into executor requests, case workspaces, executor/hook construction, artifact references | Benchmark-native answers and scoring |
 | BaselineDeepAgent | Direct model/tool loop, attachment messages, emitted conversation history | Policy graphs, executor document tools, native benchmark scoring |
 | Shared writer | `result.json`, per-group summary, common persistence fields | Model execution and automatic provenance discovery |
 
-The baseline module has no executor imports. AgentFlow is the evaluator's executor boundary. The package's top-level `__init__` eagerly exports AgentFlow, so importing `evaluator` still loads its executor dependencies; baseline execution itself does not use the executor. Tau2 integration code lives in `benchmark/integrations/tau2` and is imported explicitly by callers.
+The baseline implementation and shared evaluator contracts have no direct
+executor imports; model attribution and usage types come from
+`provider.telemetry`. Package exports use ordinary eager imports, so importing
+`evaluator` also loads its graph-backed classes and their executor dependencies.
+Baseline execution does not call executor or AgentFlow; import-time isolation is
+not required. Tau2 integration code lives in `benchmark/integrations/tau2` and is
+imported explicitly by callers.
 
 ## Case lifecycle
 
@@ -66,13 +72,15 @@ Tool names identify existing callables; neither lookup nor conversion imports th
 
 The constructor loads and validates a graph package path or accepts an already-loaded `PolicyGraph`, and stores the workspace location. Each `run` exclusively creates `<workspace_store_root>/<escaped_task_id>/<execution_id>/` and passes it through the executor's existing `workspace_store_root` argument. The executor creates its normal `<policy_id>/<executor_id>/` subtree there. AgentFlow opens its checkpointer through LangGraph's `SqliteSaver.from_conn_string` context manager and assembles the existing `ExecutionCoordinator` and `HookExecutor` with an evaluator-owned `NodeExecutor` subclass. The subclass adds public request messages through `run_attempt(messages=...)` before delegating to the original method. The checkpoint connection closes on context exit, including errors. The returned report preserves the request's attempt ID and points to workspace, memory, and history artifacts rather than copying executor history into chat messages.
 
-`profile_key` defaults to `"aws"` for both node and hook execution. A nonempty explicit key overrides both. Explicit `None` retains inference from each injected model's `ls_provider`, so separate executor and hook models can infer different keys. The existing fallback also treats an empty key as inference. The key must match the profile lookup used for the model; it does not select a model, obtain credentials, or change providers.
+Harness keys are derived from each resolved handle's model, so executor and hook profiles can use different providers.
 
-`AgentFlow.run` leaves shared model clients open. `aclose()` invokes their available `close()` methods, once per distinct model object within that call. Async context-manager exit calls `aclose()`. See the [executor architecture](../executor/architecture.md) for graph routing, hook behavior, and workspace internals.
+AgentFlow borrows its provider session. `run`, `aclose()`, and async context exit leave it open. A provider session closes its models/clients after execution and scoring finish. Each run closes its own checkpoint connection on context exit. See the [executor architecture](../executor/architecture.md) for graph routing, hook behavior, and workspace internals.
 
 ## Optional model setup
 
-Callers can select `ModelProvider("codex")`, `ModelProvider("aws")`, `ModelProvider("sagemaker")`, or `ModelProvider("openrouter")` and open role models through its context manager. The service reads the existing project configuration, imports concrete providers only when selected, and uses their existing client APIs. Every scope owns private models; AWS and SageMaker each share one client between roles within that scope. OpenRouter uses a separate SDK client and its synchronous context manager for each role. Client cleanup belongs to the scope, including when model construction or execution raises. AgentFlow is used as an ordinary object inside it. The shared loop does not construct or close model clients.
+The evaluator imports `ModelProvider` directly from `provider`; there is no evaluator-specific provider class. `Evaluator.validate()` maps declared roles to configured profiles, applies agent/hook model defaults, and records safe role provenance without clients. Before any job, `run()` builds every selected role model once, so a model that cannot be built stops the run early. Each task attempt then opens its own provider session and passes it, with `model_selections`, to the benchmark factory, which resolves its own role-scoped models. The session stays open through scoring and owns cleanup, including partial initialization failures. Direct callers likewise resolve `ModelSelection` values in a provider session; the shared evaluation loop accepts their agents and benchmarks.
+
+Every `Benchmark` accepts `provider_session` and `model_selections` through its base constructor, so a factory is simply `partial(MyBenchmark, native_args...)`; benchmarks that need no secondary model ignore them. Tau2 and Smart Dispute use a separate fixed model scope per simulator trial. Tau2 judges resolve once per scoring call, with preflight in a separate scope. Model records and usage stay under benchmark diagnostics, separate from the agent's own accounting.
 
 ## Public conversation input
 
@@ -80,11 +88,9 @@ Conversational prepared cases expose a read-only public projection through `conv
 
 ## Baseline conversation and documents
 
-The constructor accepts a model, a caller-supplied system prompt, and a positive `max_steps` budget. Each case gets a fresh `create_deep_agent(..., subagents=[])`. By default DeepAgent supplies its normal prompt, middleware, and tools in addition to the case tools. There is no AgentFlow graph or node routing.
+The constructor accepts a model, a caller-supplied system prompt, and a positive `max_steps` budget. Each case gets a fresh `create_deep_agent(..., subagents=[])`. DeepAgent supplies its normal prompt, middleware, and tools in addition to the case tools. There is no AgentFlow graph or node routing.
 
-`stream(..., stream_mode="values")` starts with the request inputs and complete initial public dialogue, then executes the full model/tool loop. An AI message can contain a customer-interaction tool call; the framework executes the callable, appends a tool result linked by its call ID, and invokes the model again with accumulated state. A single `run` can therefore contain many customer exchanges. Without automatic delivery it finishes when the model returns without tool calls.
-
-When a case supplies `customer_turn`, middleware delivers plain assistant text internally and appends the customer reply before jumping back to the model. Native stop/limit decisions remain case-owned and end the same invocation. This mode uses tool choice auto, the configured policy prompt, public dialogue, and native domain tools only; it removes ask_customer and wrapper task instructions from model inputs. It filters out DeepAgent's extra tools and rejects calls outside the supplied domain before execution. No global harness profile is modified. The recursion limit applies cumulatively and produces a max_steps report when exhausted.
+`stream(..., stream_mode="values")` starts with the request inputs and complete initial public dialogue, then executes the full model/tool loop. An AI message can contain a customer-interaction tool call; the framework executes the callable, appends a tool result linked by its call ID, and invokes the model again with accumulated state. A single `run` can therefore contain many customer exchanges. It normally finishes when the model returns without tool calls. The baseline does not enforce benchmark-specific customer stop conditions.
 
 Request text and documents become the initial user message, followed by the complete initial public dialogue. Subsequent model/tool messages remain in the running DeepAgent conversation. Text, JSON, XML, and YAML attachments are decoded as UTF-8; images and other binary files use standard base64 content blocks. Filename labels and binary filename metadata are retained. Attachments are passed in full, not paged through document tools. Provider support and model context limits apply; the baseline does not convert Office documents or PDFs to text.
 

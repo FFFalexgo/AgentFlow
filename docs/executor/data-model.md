@@ -8,11 +8,13 @@ The executor uses three versioned JSON documents plus two runtime models:
 | --- | --- | --- | --- |
 | Policy graph | `2.0.0` | `schema/graph.schema.json` | `PolicyGraph` wrapping a `dict` |
 | Human overlay | `2.2.0` schema ID | `schema/overlay.schema.json` | Optional document inside `PolicyGraph` |
-| Node history | `1.2.0` | `schema/node-history.schema.json` | `HistorySession` wrapping a `dict` |
+| Node history | `1.4.0` | `schema/node-history.schema.json` | `HistorySession` wrapping a `dict` |
 | Effective node execution input | Internal Python contract | `NodeExecutionSpec` dataclass | Immutable resolved node data |
 | Semantic node result | Internal Pydantic contract aligned with history schema | `NodeResult` | Validated structured agent response |
 
 JSON Schema provides structural validation. `executor.validation` adds reference, topology, category, execution-identity, and graph-aware history rules.
+
+Node/hook `agent_record` holds the handle's `ModelMetadata` (`model_id`, provider, parameters, and profile/region when known) once per attempt; see [the history contract](../../schema/NODE_HISTORY_SCHEMA.md#agent-record).
 
 ## Entity and relationship view
 
@@ -106,11 +108,11 @@ The executor treats policy references as provenance. They are not added to the m
 
 ### Node categories and results
 
-| Category | Intended semantic role | Routing field | Result outcome | Evidence requirement |
+| Category | Intended semantic role | Routing field | Result decision | Evidence requirement |
 | --- | --- | --- | --- | --- |
 | `observe` | Extract or inspect facts. | `next` | Prohibited | At least one reference. |
 | `process` | Transform, prepare, or update state. | `next` | Prohibited | Optional. |
-| `decide` | Select one declared policy outcome. | `branches[outcome].next` | Required and must name a branch. | At least one reference. |
+| `decide` | Select one declared policy outcome. | `branches[decision].next` | Required and must name a branch. | At least one reference. |
 
 ### Control policy
 
@@ -139,6 +141,8 @@ Each failure kind allows only the actions that are meaningful for it, because an
 | `max_attempts` | Integer at least 1 | Bounds attempts for the node, shared by every failure kind. |
 
 `retry` repeats the node while attempts remain, then escalates to `needs_review`. The other actions are terminal on the first failure, producing `blocked`, `needs_review`, and `failed` respectively.
+
+`provider.ProviderError` and its subclasses are an exception to configurable controls: they are classified as `provider_failure` and always produce terminal `failed` with `retryable=false`, including after resume, regardless of `on_error` and remaining attempts. Other invocation exceptions are classified as `invocation_error`; an `error_code` attribute alone does not affect classification.
 
 ### Topology rules
 
@@ -214,7 +218,9 @@ Graph items appear first. Overlay knowledge references are appended only when th
 | `node_guidance` | Overlay node | string | Prompt assembly. |
 | `knowledge_refs` | Graph plus overlay | tuple of dictionaries | Resolved contract data; not independently mounted or fetched by current `NodeExecutor`. |
 | `skill_names` | Graph plus overlay | tuple of strings | Workspace-registry lookup and `/skills` backend construction. |
-| `tool_references` | Overlay node `tools` | tuple of strings | Loaded into `BaseTool` objects by `load_node_tools()` and passed to this node's agent. |
+| `local_tool_references` | Overlay node `local_tools` | tuple of strings | Loaded into `BaseTool` objects by `load_node_tools()` and passed to this node's agent. |
+| `mcp_tool_references` | Overlay node `mcp_tools` | tuple of strings | Loaded from MCP servers into `BaseTool` objects by `load_node_tools()` and passed to this node's agent. |
+| `tool_configs` | Overlay node `local_tools` and `mcp_tools` | dict of tool reference to `ToolConfig` | `max_call_cnt` is enforced per node attempt by `ToolControlMiddleware`; `None` means unlimited. |
 
 The constructor accepts an `ExecutionWorkspace` as an `InitVar`; the workspace itself is not retained as a dataclass field.
 
@@ -225,7 +231,7 @@ The model returns a `NodeResult` through the Deep Agent structured response.
 | Field | Type | Default | Bounds |
 | --- | --- | --- | --- |
 | `summary` | string | Required | Whitespace stripped; 1 to 10,000 characters. |
-| `outcome` | identifier or null | `None` | 1 to 128 characters; lowercase identifier syntax. |
+| `decision` | identifier or null | `None` | 1 to 128 characters; lowercase identifier syntax. |
 | `evidence_refs` | list of strings | Empty list | At most 50 unique values; each 1 to 2,048 stripped characters. |
 | `reason_codes` | list of identifiers | Empty list | At most 50 unique values; each 1 to 128 characters. |
 
@@ -247,7 +253,7 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 
 | Field | Constraint | Runtime source |
 | --- | --- | --- |
-| `schema_version` | `1.2.0` for new histories | Constant in `HistorySession.initialize()`. |
+| `schema_version` | `1.4.0`, current format only | Constant in the history schema used by `HistorySession.initialize()`. |
 | `execution_id` | Non-empty string | Workspace execution ID. |
 | `graph_id` | Graph identifier | Loaded graph. |
 | `graph_version` | Non-empty string | Loaded graph. |
@@ -265,7 +271,7 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 | `started_at`, `completed_at` | date-time strings | Captured around the attempt; interrupted synthetic entries use the same current timestamp for both. |
 | `result` | `NodeResult` or null | Present for completed attempts; runtime writes null on failures. |
 | `next_nodes` | unique node ID array | Graph-derived on success; empty on non-completed entries. |
-| `agent_record` | object or null | Model and reasoning effort; null if failure occurred before agent invocation. |
+| `agent_record` | object or null | Model attribution (`ModelMetadata`: `model_id`, `provider`, `parameters`, and `profile`/`region` when known); null when no model was resolved. |
 | `errors` | array | Only present on non-completed entries; contains one error record describing the failure. Always recorded regardless of tracking settings. |
 | `usage` | object or null | Aggregate input, output, cache-read, and cache-write tokens plus Bedrock model latency for model calls completed during the attempt. Omitted entirely when usage tracking is disabled. |
 | `trajectory` | object or null | Full LLM conversation trace with per-turn messages, tool calls, and token usage. Omitted entirely when trajectory tracking is disabled. |
@@ -286,10 +292,10 @@ Usage is recorded at two granularities that share the same invariant:
 
 | Level | Location | Source |
 | --- | --- | --- |
-| Entry-level aggregate | `entry.usage` | `UsageCallback.snapshot()`, summed across all model calls in the attempt |
-| Per-turn | `entry.trajectory.turns[].usage` | Extracted per call from `AIMessage.usage_metadata` |
+| Entry-level aggregate | `entry.usage` | `ModelUsageRecorder.snapshot()`, summed across all model calls in the attempt |
+| Per-turn | `entry.trajectory.turns[].usage` | The provider's `response_metadata["model_usage"]` record |
 
-For the shared fields (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `model_latency_ms`): `entry.usage.X == sum(turn.usage.X for turn in entry.trajectory.turns)`. `entry.usage.call_latency_ms` has no per-turn counterpart; it is measured externally by the callback handler around each call, not reported in message metadata.
+Both surfaces read the provider's `model_usage` record without conversion. For turns captured in the trajectory, the shared fields (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `model_latency_ms`) agree with the aggregate, except that an attempt can also include terminal-error usage that has no turn. `entry.usage.call_latency_ms` has no per-turn counterpart: the recorder measures it around each model call, including failed calls. Saved aggregates omit `total_tokens` and `cost`; turn records include `total_tokens`.
 
 `build_execution_summary()` computes `execution_graph_summary` once at finalize time from all node and hook entries, e.g.:
 
@@ -320,14 +326,14 @@ A raw, unstructured copy of the same messages is always written to `audit/trajec
 
 ### Nested audit records
 
-Lifecycle-hook entries reuse attempt, timing, status, agent, usage, and error concepts. Their `result` is a `HookResult` containing a summary and an optional complete memory replacement. They use `hook_class` for the audited `<path>:<class>` reference and omit graph category and routing fields.
+Lifecycle-hook entries reuse attempt, timing, status, agent, usage, and error concepts. Their `result` is a `HookResult` containing a summary and an optional complete memory replacement, with a `structured_result` that stays null unless a `no_llm` node's `pre_node` hook supplies one; a `pre_node` hook on a `no_llm` decide node instead returns a `HookResultWithDecision`, which also carries the selected `decision`. They use `hook_class` for the audited `<path>:<class>` reference and omit graph category and routing fields.
 
 Every hook-history entry contains `phase`, `node_id`, `node_attempt`, `hook_class`, `attempt`, `status`, `started_at`, `completed_at`, `result`, `agent_record`, `usage`, and `errors`. `phase` is `pre_run`, `post_run`, `pre_node`, or `post_node`. `node_id` names the target graph node for node hooks and is null for graph hooks; `node_attempt` binds a `post_node` entry to the node attempt it reviewed and is null otherwise. Deterministic hooks store null `agent_record` and `usage` values. Agent-backed hooks record the configured hook model and any collected usage. Completed hooks require a result and no errors; failed hooks require a null result and at least one error.
 
 | Record | Required content | Current producer behavior |
 | --- | --- | --- |
-| `AgentRecord` | `model`, `reasoning_effort` | Populated whenever an invoked agent attempt is recorded. |
-| `Usage` | Four token counts and model latency in milliseconds | Aggregated from response metadata across all model calls in one node attempt. Session totals are derived rather than persisted. |
+| `ModelMetadata` | `model_id`, `provider`, `parameters` | Populated whenever an invoked agent attempt is recorded. |
+| `Usage` | Four token counts, provider-reported model latency, and client call latency in milliseconds | `ModelUsageRecorder` sums provider `model_usage` records into a `UsageTotals` across all model calls in one node attempt. Session totals are derived rather than persisted. |
 | `SkillCall` | Skill name, status, timestamps, summary | Defined by schema but not populated by coordinator. |
 | `ToolCall` | Tool, operation, status, timestamps, input/output/error summaries | Defined by schema but not populated by coordinator. |
 | `ErrorRecord` | Identifier code, message, timestamp, retryable flag | One record written for all runtime failure paths. |

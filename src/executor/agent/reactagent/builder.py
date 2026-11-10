@@ -21,15 +21,15 @@ def build_reactagent(
     middleware: Sequence[AgentMiddleware] = (),
     **_: Any,
 ) -> Any:
-    """Construct the simplest ReAct agent for one node attempt.
+    """Construct the minimal ReAct placeholder for one node attempt.
 
-    # TODO: to be implemented — no checkpointer, memory, or workspace/skill
-    # permissions wired yet, unlike `build_deepagent`.
+    TODO: Wire result handling, checkpointer, memory, and workspace/skill
+    permissions when this executor type is implemented.
     """
 
     return create_agent(
         model=model,
         tools=tools,
         middleware=list(middleware),
-        prompt=system_prompt,
+        system_prompt=system_prompt,
     )

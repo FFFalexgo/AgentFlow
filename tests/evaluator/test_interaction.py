@@ -10,6 +10,9 @@ from pydantic import ValidationError
 
 from evaluator import AgentRequest, ConversationMessage, EvaluatorTool, ModelConversation, ToolCallRecord, ToolSession, TrajectoryMessage, build_base_tool
 from evaluator.tools import validate_trajectory
+from provider import ModelSelection, ProviderInvocationError
+from tests.evaluator.model_helpers import ScriptedModel
+from tests.session_helpers import model_session
 
 
 def test_request_reads_validated_live_dialogue_without_serializing_its_source():
@@ -91,17 +94,17 @@ def test_session_error_policy_is_explicit(failure):
 
 
 @pytest.mark.parametrize("exhausted", [False, True])
-def test_conversation_uses_supplied_roles_prompt_and_single_execution_owner(exhausted):
+def test_conversation_uses_supplied_roles_prompt_and_single_execution_owner(exhausted, monkeypatch):
     writes, seen = [], []
     tool = EvaluatorTool("save", "Save a value.", lambda value: writes.append(value) or "saved")
     session = ToolSession({"reviewer": [tool]})
 
-    class Model:
-        def bind_tools(self, tools):
+    class Model(ScriptedModel):
+        def bind_tools(self, tools, **kwargs):
             assert [t.name for t in tools] == ["save"]
             return self
 
-        def invoke(self, messages):
+        def invoke(self, messages, *args, **kwargs):
             seen.append(messages)
             if len(seen) == 1 or exhausted:
                 return AIMessage(content="Working", tool_calls=[dict(id=f"remote_{len(seen)}", name="save", args={"value": 7})])
@@ -109,19 +112,97 @@ def test_conversation_uses_supplied_roles_prompt_and_single_execution_owner(exha
             assert messages[-1].tool_call_id == "remote_1" and messages[-1].content == "saved"
             return AIMessage(content="Finished")
 
-    conversation = ModelConversation(
-        Model(), "Caller-owned instructions", process_turn=session.process_turn,
-        tools=[tool], max_tool_turns=1, speaker="reviewer", partner="operator",
-    )
-    conversation.prefill([TrajectoryMessage(role="reviewer", content="Ready")])
-    assert conversation.respond_to("Proceed") == (None if exhausted else "Finished")
-    assert seen[0][0].content == "Caller-owned instructions"
-    assert isinstance(seen[0][1], AIMessage) and isinstance(seen[0][2], HumanMessage)
-    assert writes == [7] and len(seen) == 2
-    assert conversation.limit_reached is exhausted
-    assert [m.role for m in session.trajectory] == ["reviewer", "operator", "reviewer", "tool"] + ([] if exhausted else ["reviewer"])
-    validate_trajectory(tuple(session.trajectory))
-    if exhausted:
-        before = len(session.trajectory)
-        assert conversation.respond_to("Retry") is None
-        assert len(session.trajectory) == before and len(seen) == 2
+    with model_session(monkeypatch, models={"reviewer": Model(responses=[])}) as provider_session:
+        conversation = ModelConversation(
+            "Caller-owned instructions", process_turn=session.process_turn,
+            provider_session=provider_session, model_selection=ModelSelection("reviewer"), scope="conversation/reviewer",
+            tools=[tool], max_tool_turns=1, speaker="reviewer", partner="operator",
+        )
+        conversation.prefill([TrajectoryMessage(role="reviewer", content="Ready")])
+        assert conversation.respond_to("Proceed") == (None if exhausted else "Finished")
+        assert seen[0][0].content == "Caller-owned instructions"
+        assert isinstance(seen[0][1], AIMessage) and isinstance(seen[0][2], HumanMessage)
+        assert writes == [7] and len(seen) == 2
+        assert conversation.limit_reached is exhausted
+        assert [m.role for m in session.trajectory] == ["reviewer", "operator", "reviewer", "tool"] + ([] if exhausted else ["reviewer"])
+        validate_trajectory(tuple(session.trajectory))
+        if exhausted:
+            before = len(session.trajectory)
+            assert conversation.respond_to("Retry") is None
+            assert len(session.trajectory) == before and len(seen) == 2
+
+
+def test_session_conversation_resolves_and_binds_once_across_tool_turns(
+    scripted_model_provider, monkeypatch,
+):
+    provider, responses, models = scripted_model_provider
+    usage = {"model_usage": {"input_tokens": 2, "output_tokens": 1}}
+    responses["alternate"] = [
+        AIMessage(content="Working", tool_calls=[{"id": "save-1", "name": "save", "args": {"value": 7}}], response_metadata=usage),
+        AIMessage(content="Finished", response_metadata=usage),
+        AIMessage(content="Still finished", response_metadata=usage),
+    ]
+    writes = []
+    tool = EvaluatorTool("save", "Save a value.", lambda value: writes.append(value) or "saved")
+    tools = ToolSession({"reviewer": [tool]})
+    resolutions, bindings = [], []
+    bind_tools = ScriptedModel.bind_tools
+
+    def bind(model, tools, **kwargs):
+        bindings.append(model)
+        return bind_tools(model, tools, **kwargs)
+
+    monkeypatch.setattr(ScriptedModel, "bind_tools", bind)
+    with provider.open() as session:
+        resolve = session.resolve
+
+        def record(selection, *, scope):
+            resolutions.append((selection, scope))
+            return resolve(selection, scope=scope)
+
+        monkeypatch.setattr(session, "resolve", record)
+        selection = ModelSelection("alternate")
+        conversation = ModelConversation(
+            "Review.", process_turn=tools.process_turn, tools=[tool],
+            speaker="reviewer", partner="operator",
+            provider_session=session, model_selection=selection, scope="conversation/reviewer",
+        )
+        assert conversation.current_usage is None
+        assert conversation.respond_to("Proceed") == "Finished"
+        assert conversation.respond_to("Confirm") == "Still finished"
+        selected = models["alternate"][0]
+        assert resolutions == [(selection, "conversation/reviewer")]
+        assert bindings == [selected]
+        assert len(selected._contexts) == 3
+        assert selected._contexts[1][-1].tool_call_id == "save-1"
+        assert selected._contexts[1][-1].content == "saved"
+        assert writes == [7]
+        assert conversation.agent_record.model_dump(exclude_none=True) == {
+            "model_id": "endpoint", "provider": "sagemaker",
+            "profile": "alternate", "parameters": {},
+        }
+        assert conversation.current_usage["input_tokens"] == 6
+        assert conversation.current_usage["output_tokens"] == 3
+        assert selected._closed == 0
+    assert selected._closed == 1
+    validate_trajectory(tuple(tools.trajectory))
+
+
+def test_session_conversation_retains_failure_usage(scripted_model_provider, monkeypatch):
+    provider, responses, models = scripted_model_provider
+    responses["alternate"] = []
+
+    def fail(model, messages, **kwargs):
+        raise ProviderInvocationError("Unavailable.", usage={"input_tokens": 4})
+
+    monkeypatch.setattr(ScriptedModel, "_generate", fail)
+    with provider.open() as session:
+        conversation = ModelConversation(
+            "Review.", process_turn=ToolSession({}).process_turn,
+            provider_session=session, model_selection=ModelSelection("alternate"), scope="failed/conversation",
+        )
+        with pytest.raises(ProviderInvocationError):
+            conversation.respond_to("Proceed")
+        assert conversation.agent_record.model_id == "endpoint"
+        assert conversation.current_usage["input_tokens"] == 4
+    assert models["alternate"][0]._closed == 1

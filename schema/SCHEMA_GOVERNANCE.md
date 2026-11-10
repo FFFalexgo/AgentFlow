@@ -85,7 +85,7 @@ Every node has one category:
 | `process` | Transform information or perform an operation | Direct `next` node-ID array |
 | `decide` | Select one bounded semantic outcome | Outcome-keyed `branches`, each containing its own `next` node-ID array |
 
-The node agent returns a semantic result. For a Decide node, the result’s `outcome` must match one declared branch key. The executor, not the model, copies the corresponding `next` array and schedules those node IDs.
+The node agent returns a semantic result. For a Decide node, the result’s `decision` must match one declared branch key. The executor, not the model, copies the corresponding `next` array and schedules those node IDs.
 
 Graph revisions require a new graph version and graph hash. An execution remains pinned to the exact graph with which it started.
 

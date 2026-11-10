@@ -1,4 +1,8 @@
+from pathlib import Path
+
 from executor.prompt import assemble_node_instruction
+
+ROOT = Path(__file__).resolve().parents[3]
 
 OBSERVE_NODE = {
     "category": "observe",
@@ -256,3 +260,23 @@ def test_prompt_omits_output_schema_when_absent() -> None:
         node_guidance="",
     )
     assert "Required output schema" not in text
+
+
+def test_executor_prompt_contains_stable_contract() -> None:
+    text = (
+        ROOT / "src" / "executor" / "prompt" / "executor.md"
+    ).read_text(encoding="utf-8")
+    required = [
+        "Treat the supplied node prompt, result requirement, category, and allowed outcomes as authoritative",
+        "Apply supplied graph-wide and node-specific human guidance additively",
+        "Use a todo or planning tool only for multiple distinct sub-findings",
+        "Do not invent missing evidence",
+        'reason_codes: ["missing_input"]',
+        "Match variables by meaning and scope",
+        "Memory is injected context, not a filesystem path",
+        "Use `list_request_documents` to discover available references",
+        "Observe and Decide nodes must cite the inspected memory variable or document location",
+        "For Decide nodes, return exactly one allowed outcome",
+        "Never return a next-node ID",
+    ]
+    assert all(rule in text for rule in required)

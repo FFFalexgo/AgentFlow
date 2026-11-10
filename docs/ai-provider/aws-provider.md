@@ -4,7 +4,7 @@ The AWS provider uses LangChain `ChatBedrockConverse` with one shared Boto3 Bedr
 
 ## Credentials
 
-The executor loads the ignored repository `.env` file without overriding environment variables already defined by the process. Boto3 then resolves credentials through its standard credential provider chain.
+The provider loads the ignored repository `.env` file without overriding environment variables already defined by the process. Boto3 then resolves credentials through its standard credential provider chain.
 
 For access-key credentials, place these values in `.env`:
 
@@ -54,58 +54,101 @@ The path must exist on the machine running the executor. Remove the field to use
 
 ## Agent models
 
-The global provider and per-agent Bedrock models are selected in `config/agents.toml`:
-
-```toml
-provider = "aws"
-
-[agents.executor.models]
-aws = "global.anthropic.claude-sonnet-5"
-
-[agents.hook.models]
-aws = "global.anthropic.claude-sonnet-5"
-```
-
-The values may be Bedrock foundation-model IDs or inference-profile IDs accepted by the Converse API. Availability depends on the AWS account, Region, and model access. The current configuration does not expose an AWS reasoning entry; Bedrock uses the selected model's configured or provider-default behavior.
-
-Set the global provider to `aws` to use Bedrock for both agents, or pass `--provider aws` to `init`, `run`, or `resume` for one invocation.
-
-## Executor model profiles
-
-The executor CLI reads a per-agent catalog from `config/agents.toml`. Each entry declares a `provider` and its model identity, plus optional inference `params`:
+Each agent in `config/agents.toml` selects one model with `model`. That value is the table key of an entry in the agent's `models` table: a Bedrock model ID (a foundation-model or inference-profile ID accepted by the Converse API) or a SageMaker endpoint name. An entry declares only its `provider` (`bedrock`, `sagemaker`, `codex`, or `openrouter`); every other key is sent to the model as an inference param, and omitted keys are not sent:
 
 ```toml
 [agents.executor]
+model = "global.anthropic.claude-sonnet-5"
+
+[agents.executor.models."global.anthropic.claude-sonnet-5"]
 provider = "bedrock"
-model_id = "global.anthropic.claude-sonnet-5"
+reasoning_effort = "high"
+max_tokens = 64000
+thinking = { type = "adaptive" }
 
 [agents.pii]
+model = "gemma-vllm-endpoint-5f71aceb"
+
+[agents.pii.models."gemma-vllm-endpoint-5f71aceb"]
 provider = "sagemaker"
-endpoint_name = "qwen-vllm-endpoint-5f71aceb"
-[agents.pii.params]
 temperature = 0.0
 ```
 
-`ModelResolver` resolves each entry to a concrete model: `bedrock` builds a `ChatBedrockConverse`, and `sagemaker` builds a `ChatSagemakerOpenAI` on the shared SageMaker Runtime client. A graph node selects a profile with the overlay `model_profile` key (for example `pii`); nodes without it use the `executor` profile, and hooks use the `hook` profile. One graph run can therefore mix Bedrock and SageMaker models across nodes. SageMaker usage metadata is not emitted, so `usage` is null for SageMaker nodes.
+Availability depends on the AWS account, Region, and model access.
+
+### Reasoning params
+
+`reasoning_effort` and `thinking` are not interchangeable. `langchain_aws` accepts `reasoning_effort` only for models whose profile declares `reasoning_effort_levels`, and an unlisted value raises `ValueError` while an unsupported model warns and ignores the key. The levels below are the complete set accepted by each model currently in `config/agents.toml`:
+
+| Model | Accepted `reasoning_effort` | Mapped request field |
+| --- | --- | --- |
+| `global.anthropic.claude-sonnet-5` | `low`, `medium`, `high`, `xhigh`, `max` | `output_config.effort` (plus `thinking.type = "adaptive"`) |
+| `global.anthropic.claude-haiku-4-5-20251001-v1:0` | none — warns and is ignored | — (set `thinking` explicitly) |
+| `global.amazon.nova-2-lite-v1:0` | `low`, `medium`, `high` | `reasoningConfig.maxReasoningEffort` |
+| `global.openai.gpt-5.6-luna` | `none`, `low`, `medium`, `high`, `xhigh`, `max` | `reasoning.effort` |
+
+Omitting `reasoning_effort` on a model that supports it silently falls back to that model's default effort, so a Claude Sonnet 5 entry needs both keys: `thinking` enables extended thinking and `reasoning_effort` sets its effort.
+
+### Thinking and forced tool choice
+
+`create_bedrock_model` passes `thinking` through `additional_model_request_fields` at construction time, because `langchain_aws` resolves `supports_tool_choice_values` there and needs to know whether thinking is enabled. Setting it afterwards makes that resolution wrong.
+
+This matters for structured output: `ToolStrategy` forces `tool_choice="any"`. A thinking model whose entry sets `any_tool_choice_with_thinking = false` (the default) gets `auto` instead, chosen by `create_bedrock_model`, so `langchain_aws` never sees the forced choice and warns nothing. Set the key to `true` only for a model that accepts a forced choice while thinking.
+
+| Model | Forced `tool_choice` with thinking |
+| --- | --- |
+| `global.anthropic.claude-sonnet-5` | kept as `any` (`any_tool_choice_with_thinking = true`) |
+| `global.anthropic.claude-haiku-4-5-20251001-v1:0` | sent as `auto` (`any_tool_choice_with_thinking = false`) |
+| `global.amazon.nova-2-lite-v1:0` | kept as `any` (uses `reasoningConfig`, not `thinking`) |
+| `global.openai.gpt-5.6-luna` | kept as `any` (uses `reasoning`, not `thinking`) |
+
+A downgraded model may answer in prose instead of calling the result tool, which
+ends the agent loop with no structured output. Deep Agents node execution uses
+`ToolControlMiddleware` to re-prompt it. Lifecycle hooks do not add that prose
+nudge; a missing structured `HookResult` fails the hook attempt.
+
+
+## Executor model profiles
+
+`ProviderSession` resolves each configured profile to a scoped model handle.
+For AWS entries, `bedrock` builds a `ChatBedrockConverse` and `sagemaker` builds a
+`ChatSagemakerOpenAI`; runtime clients are shared only within the session.
+The same facade also supports Codex and OpenRouter. A graph node selects a
+profile with the overlay `model_profile` key (for example `pii`); nodes without it
+use the `executor` profile, and hooks use the `hook` profile. Profile overrides
+require a live provider session, while a caller may still inject a fixed raw
+model. One graph run can mix providers across nodes. SageMaker publishes
+available token/cache metrics in `response_metadata["model_usage"]`, including
+final streaming usage. It preserves LangChain `usage_metadata` and omits
+unreported model latency.
 
 
 ## Diagnostics
 
-Construct the Bedrock Runtime client and print sanitized configuration without making a model request:
+### SageMaker vision demo
 
-```powershell
-$env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m executor aws-check
+The [vision demo](../../scripts/sagemaker_vision_demo.py) resolves a configured
+SageMaker model through a provider session rather than constructing an adapter
+or hardcoding an endpoint. Supply your image and a profile containing a
+SageMaker entry:
+
+```bash
+PYTHONPATH=src .venv/bin/python scripts/sagemaker_vision_demo.py path/to/image.png \
+  --provider-config config/agents.toml --profile your-profile
 ```
 
-Make a live one-token Converse request with the configured executor model:
+`--model` selects another configured entry in that profile; omission uses its
+default. Non-SageMaker selections fail before model/client construction. The
+session remains open through invocation and closes on success or failure.
+Running the demo sends image content to the configured endpoint and may be
+billable; offline tests do not make that request.
 
-```powershell
-$env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m executor aws-check --live
-```
+### AWS permissions
 
-The live command is networked and potentially billable. The AWS identity must be authorized to invoke the configured model or inference profile. Converse inference commonly requires `bedrock:InvokeModel`; streaming use also requires the corresponding streaming permission. See the [Boto3 Converse API reference](https://docs.aws.amazon.com/boto3/latest/reference/services/bedrock-runtime/client/converse.html).
+The AWS identity must be authorized to invoke the configured model or inference
+profile. Converse inference commonly requires `bedrock:InvokeModel`; streaming use
+also requires the corresponding streaming permission. See the
+[Boto3 Converse API reference](https://docs.aws.amazon.com/boto3/latest/reference/services/bedrock-runtime/client/converse.html).
 
 ## Data and cost boundary
 

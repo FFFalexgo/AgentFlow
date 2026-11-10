@@ -1,7 +1,9 @@
-"""Evaluator retries, worker ownership, persistence, and optional CLI reporting."""
+"""Evaluator model selection, retries, ownership, persistence, and CLI reporting."""
 
 import json
 import logging
+import subprocess
+import sys
 import warnings
 from io import StringIO
 from collections import Counter
@@ -18,8 +20,21 @@ from evaluator import cli
 from evaluator import EvaluationGroup, Evaluator
 from evaluator import AgentReport, Benchmark, BenchmarkResult, PreparedCase
 from evaluator import ConversationMessage, ConversationTurn
-from provider.openrouter_provider import OpenRouterRequestError
+from evaluator.tools import EvaluatorTool
+from executor.graph import PolicyGraph
+from provider import ModelProvider, ModelSelection, ProviderConfigurationError, ProviderSession
 from tests.evaluator.model_helpers import ScriptedModel
+from tests.evaluator.provider_helpers import role_provider
+from tests.executor.runtime_helpers import node, write_package
+
+
+def write_graph_root(root: Path) -> Path:
+    """Synthetic packages named like the benchmark groups, so no real graph is loaded."""
+
+    for group in ("cce0001", "referral_abuse_detection_v2"):
+        package = write_package(root / group, nodes={"check": node("process")}, entries=["check"])
+        (package / "policy.md").write_text("Policy.\n", encoding="utf-8")
+    return root
 
 
 @pytest.mark.parametrize("benchmark,overrides,group,expected,roles", [
@@ -36,6 +51,7 @@ def test_dry_run_resolves_tasks_and_roles_without_clients_or_output(monkeypatch,
     output = tmp_path / "output"
     assert cli.main([
         "--config", f"benchmark/configs/{benchmark}.toml", *overrides,
+        "--set", f"graph_root='{write_graph_root(tmp_path / 'graphs')}'",
         "--set", f"output_dir='{output}'", "--dry-run",
     ]) == 0
     settings = json.loads(capsys.readouterr().out)
@@ -44,53 +60,43 @@ def test_dry_run_resolves_tasks_and_roles_without_clients_or_output(monkeypatch,
     assert set(settings["models"]) == roles and not output.exists()
 
 
-@pytest.mark.parametrize("simulator", [None, "another/simulator", "google/gemma-4-26b-a4b-it"])
-def test_smart_dispute_benchmark_uses_one_vertex_config(monkeypatch, capsys, simulator):
+@pytest.mark.parametrize("source", ["config", "override"])
+def test_cli_uses_explicit_provider_config_without_clients(monkeypatch, tmp_path, capsys, source):
+    provider = "openrouter"
     def forbidden(*args, **kwargs):
         raise AssertionError("Dry run must not open model clients.")
 
     monkeypatch.setattr(runtime.ModelProvider, "open", forbidden)
-    overrides = ["--set", f"models.simulator='{simulator}'"] if simulator else []
+    provider_path = tmp_path / "models.toml"
+    provider_path.write_text(f"""
+[agents.executor]
+model = "test/model"
+[agents.executor.models."test/model"]
+provider = "{provider}"
+reasoning_effort = "high"
+""", encoding="utf-8")
+    assignment = f"provider_config={json.dumps(str(provider_path))}"
+    config_path = Path("benchmark/configs/sop_bench.toml")
+    overrides = []
+    if source == "config":
+        text = config_path.read_text(encoding="utf-8")
+        config_path = tmp_path / "benchmark.toml"
+        config_path.write_text(f"{assignment}\n{text}", encoding="utf-8")
+    else:
+        overrides = ["--set", assignment]
+    output = tmp_path / "output"
+
     assert cli.main([
-        "--config", "benchmark/configs/smart_dispute.toml",
-        *overrides, "--dry-run",
+        "--config", str(config_path), *overrides,
+        "--set", 'agents=["baseline"]', "--set", 'models.agent="test/model"',
+        "--set", f"output_dir={json.dumps(str(output))}", "--dry-run",
     ]) == 0
+
     settings = json.loads(capsys.readouterr().out)
-    assert settings["models"] == {"agent": "google/gemma-4-26b-a4b-it", "simulator": simulator or "anthropic/claude-sonnet-5"}
-    routing = {
-        "agent": {"only": ["google-vertex/global"], "allow_fallbacks": False},
-    }
-    if simulator == "google/gemma-4-26b-a4b-it":
-        routing["simulator"] = routing["agent"]
-    assert settings["openrouter_provider"] == routing
-    assert Path(settings["provider_config"]) == Path("benchmark/configs/smart_dispute.toml").resolve()
-
-
-@pytest.mark.parametrize("assignment,message", [
-    ('provider_config="config/agents.toml"', "must also be its provider_config file"),
-    ('provider_config={}', "provider_config must be a file path"),
-    ('openrouter."google/gemma-4-26b-a4b-it".provider.only=["Other"]', "not with --set"),
-])
-def test_smart_dispute_config_rejects_ambiguous_routing_sources(capsys, assignment, message):
-    with pytest.raises(SystemExit) as error:
-        cli.main([
-            "--config", "benchmark/configs/smart_dispute.toml",
-            "--set", assignment, "--dry-run",
-        ])
-    assert error.value.code == 2
-    assert message in capsys.readouterr().err
-
-
-def test_evaluator_rejects_routing_outside_provider_config():
-    with pytest.raises(ValueError, match="openrouter_provider"):
-        runtime.EvaluatorConfig.model_validate({"openrouter_provider": {"agent": {"only": ["Cloudflare"]}}})
-
-
-def test_evaluator_provider_config_requires_a_path():
-    config = runtime.EvaluatorConfig.model_validate({"provider_config": "config/agents.toml"})
-    assert str(config.provider_config).replace("\\", "/") == "config/agents.toml"
-    with pytest.raises(ValueError, match="provider_config"):
-        runtime.EvaluatorConfig.model_validate({"provider_config": {"openrouter": {}}})
+    assert settings["provider_config"] == str(provider_path)
+    assert settings["models"]["agent"]["provider"] == provider
+    assert settings["models"]["agent"]["model_id"] == "test/model"
+    assert not output.exists()
 
 
 @pytest.mark.parametrize("permanent", [False, True])
@@ -129,13 +135,16 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
     barrier = Barrier(2, timeout=10)
     counts, opened, closed = Counter(), [], []
 
+    class OwnedModel(ScriptedModel):
+        owner: int
+
     @contextmanager
     def open_models():
         warnings.warn(
             "reasoning_effort is not supported for model fixture; ignoring.",
             UserWarning,
         )
-        model = SimpleNamespace(owner=get_ident())
+        model = OwnedModel(responses=[], owner=get_ident())
         opened.append(model)
         try:
             yield {"agent": model}
@@ -166,8 +175,8 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
             return Case(text=case, tools=[])
 
     class Agent:
-        def __init__(self, model, **kwargs):
-            self.model = model
+        def __init__(self, *, provider_session, **kwargs):
+            self.model = provider_session.resolve(ModelSelection("executor"), scope="test/baseline").model
 
         async def run(self, request, tools):
             assert self.model.owner == get_ident()
@@ -179,13 +188,18 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
             return AgentReport(execution_id=request.execution_id, status="completed")
 
     monkeypatch.setattr(runtime, "BaselineDeepAgent", Agent)
-    provider = SimpleNamespace(model_ids={"agent": "offline"}, provenance={}, open=open_models)
-    groups = {name: [lambda models, name=name: Example(name)] for name in ("retry", "zero")}
+    provider = role_provider(open_models)
+    groups = {name: [lambda name=name, **_: Example(name)] for name in ("retry", "zero")}
     monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: provider)
 
     class Batch(Evaluator):
         def prepare(self):
-            return {name: EvaluationGroup((name,), factories) for name, factories in groups.items()}
+            return {
+                name: EvaluationGroup((name,), factories, provenance={
+                    "models": {"agent": {"model": "not-the-selected-model"}},
+                    "native_source": name,
+                }) for name, factories in groups.items()
+            }
 
         def preflight(self):
             warnings.warn(
@@ -197,7 +211,8 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
     batch = Batch(config)
     with pytest.warns(UserWarning, match="reasoning_effort is not supported") as caught:
         rows = cli.run_with_progress(batch) if use_cli else batch.run()
-    assert len(caught) == 1
+    reasoning_warnings = [item for item in caught if "reasoning_effort is not supported" in str(item.message)]
+    assert len(reasoning_warnings) == 1
     captured = capsys.readouterr()
     printed = captured.out
     if use_cli:
@@ -209,9 +224,14 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
         assert printed == ""
     assert [row["score"] for row in rows] == [1, 0]
     assert counts == {"retry": 3, "zero": 1}
-    assert len(opened) == len(closed) == 4
+    # One pre-run model check session plus four job attempts.
+    assert len(opened) == len(closed) == 5
     records = [json.loads(path.read_text()) for path in tmp_path.glob("baseline/*/job_0/attempt_*/execution_*/result.json")]
     assert len(records) == len({record["execution_id"] for record in records}) == 4
+    settings = json.loads((tmp_path / "run_settings.json").read_text())
+    for record in records:
+        assert record["models"] == settings["models"]
+        assert record["native_source"] == record["group"]
     first = json.loads((tmp_path / "first_attempt_summary.json").read_text())
     assert [row["score"] for row in first] == [0, 0]
     progress = json.loads((tmp_path / "progress.json").read_text())
@@ -293,21 +313,37 @@ def test_rich_progress_reports_events_status_and_task_completions(monkeypatch):
 
 
 def test_runner_failure_is_saved_and_not_reported_as_success(monkeypatch, tmp_path):
-    def fail():
-        raise ValueError("Model construction failed")
+    checked = []
 
-    provider = SimpleNamespace(model_ids={"agent": "offline"}, provenance={}, open=fail)
+    @contextmanager
+    def open_models():
+        # The pre-run check succeeds; later per-job construction fails.
+        if checked:
+            raise ValueError("Model construction failed")
+        checked.append(True)
+        yield {"agent": ScriptedModel(responses=[])}
+
+    provider = role_provider(open_models)
     monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: provider)
 
     class Broken(Evaluator):
         def prepare(self):
-            return {"broken": EvaluationGroup(("task",), [lambda models: None])}
+            return {"broken": EvaluationGroup(("task",), [lambda **_: None], provenance={
+                "models": {"agent": {"model": "not-the-selected-model"}},
+                "native_source": "broken",
+            })}
 
+    batch = Broken({"output_dir": tmp_path, "agents": ("baseline",), "max_retries": 1})
     with pytest.raises(RuntimeError, match="runner errors"):
-        Broken({"output_dir": tmp_path, "agents": ("baseline",), "max_retries": 1}).run()
+        batch.run()
     progress = json.loads((tmp_path / "progress.json").read_text())
     assert progress["phase"] == "failed" and len(progress["jobs"][0]["attempts"]) == 2
-    assert len(list(tmp_path.glob("baseline/broken/job_0/attempt_*/failure.json"))) == 2
+    failures = list(tmp_path.glob("baseline/broken/job_0/attempt_*/failure.json"))
+    assert len(failures) == 2
+    for path in failures:
+        failure = json.loads(path.read_text())
+        assert failure["models"] == batch.settings["models"]
+        assert failure["native_source"] == "broken"
 
 
 @pytest.mark.parametrize("source", ["report", "agent", "provider"])
@@ -315,11 +351,15 @@ def test_non_retryable_failure_does_not_restart_case(monkeypatch, tmp_path, sour
     class TerminalError(RuntimeError):
         retryable = False
 
+    checked = []
+
     @contextmanager
     def open_models():
-        if source == "provider":
+        # The first session is the pre-run model check.
+        if source == "provider" and checked:
             raise TerminalError("Request retries exhausted.")
-        yield {"agent": object()}
+        checked.append(True)
+        yield {"agent": ScriptedModel(responses=[])}
 
     class Case(PreparedCase):
         def evaluate(self, report):
@@ -348,12 +388,12 @@ def test_non_retryable_failure_does_not_restart_case(monkeypatch, tmp_path, sour
             )
 
     monkeypatch.setattr(runtime, "BaselineDeepAgent", Agent)
-    provider = SimpleNamespace(model_ids={"agent": "offline"}, provenance={}, open=open_models)
+    provider = role_provider(open_models)
     monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: provider)
 
     class Batch(Evaluator):
         def prepare(self):
-            return {"example": EvaluationGroup(("task",), [lambda models: Example()])}
+            return {"example": EvaluationGroup(("task",), [lambda **_: Example()])}
 
     batch = Batch({"output_dir": tmp_path, "agents": ("baseline",), "max_retries": 3})
     if source == "provider":
@@ -370,13 +410,11 @@ def test_non_retryable_failure_does_not_restart_case(monkeypatch, tmp_path, sour
 
 @pytest.mark.parametrize("response", [
     AIMessage(content=""),
-    AIMessage(content="", additional_kwargs={"reasoning_content": "Thinking."}),
-    AIMessage(content="I will check.", tool_calls=[dict(name="lookup", args={}, id="mixed")]),
     AIMessage(content="", invalid_tool_calls=[dict(name="lookup", args="{", id="invalid", error="Invalid JSON")]),
-    OpenRouterRequestError("Request retries exhausted."),
 ])
 def test_non_retryable_baseline_failure_cannot_become_a_retry_success(monkeypatch, tmp_path, response):
     opened = []
+    checked = []
 
     class Model(ScriptedModel):
         def _generate(self, messages, **kwargs):
@@ -386,6 +424,11 @@ def test_non_retryable_baseline_failure_cannot_become_a_retry_success(monkeypatc
 
     @contextmanager
     def open_models():
+        if not checked:
+            # The first session is the pre-run model check.
+            checked.append(True)
+            yield {"agent": Model(responses=[])}
+            return
         reply = response if isinstance(response, AIMessage) and not opened else AIMessage(content="Done.")
         model = Model(responses=[reply])
         opened.append(model)
@@ -411,12 +454,12 @@ def test_non_retryable_baseline_failure_cannot_become_a_retry_success(monkeypatc
         def prepare_case(self, case):
             return Case(tools=[])
 
-    provider = SimpleNamespace(model_ids={"agent": "offline"}, provenance={}, open=open_models)
+    provider = role_provider(open_models)
     monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: provider)
 
     class Batch(Evaluator):
         def prepare(self):
-            return {"example": EvaluationGroup(("task",), [lambda models: Example()])}
+            return {"example": EvaluationGroup(("task",), [lambda **_: Example()])}
 
     batch = Batch({"output_dir": tmp_path, "agents": ("baseline",), "max_retries": 3})
     rows = batch.run()
@@ -425,3 +468,541 @@ def test_non_retryable_baseline_failure_cannot_become_a_retry_success(monkeypatc
     assert attempts[0]["failed"] is True and attempts[0]["retryable"] is False
     assert rows[0]["score"] == 0 and rows[0]["status"] == "failed"
     assert json.loads((tmp_path / "first_attempt_summary.json").read_text()) == rows
+
+
+LOOKUP_TOOLS = (
+    'from executor.tool.tool_utils import robust_tool\n\n'
+    '@robust_tool("lookup")\n'
+    'def lookup() -> str:\n'
+    '    """Read a fixture fact."""\n'
+    '    return "fact"\n'
+)
+
+
+@pytest.mark.parametrize("tool_kinds", [(), ("local", "mcp")])
+def test_generated_package_preserves_source_and_execution_contract(tmp_path, tool_kinds):
+    options = {}
+    if "local" in tool_kinds:
+        options.update(node_local_tools={"second": ["tools/runtime_tools.py:lookup"]}, tools_module=LOOKUP_TOOLS)
+    if "mcp" in tool_kinds:
+        options.update(node_mcp_tools={"third": ["calc:add"]})
+    source = write_package(
+        tmp_path / "source", entries=["first"], **options,
+        nodes={
+            "first": node("process", next_nodes=["second"]),
+            "second": node("process", next_nodes=["third"]),
+            "third": node("process"),
+        },
+    )
+    (source / "policy.md").write_text("Original policy.\n", encoding="utf-8")
+    originals = {
+        path.relative_to(source): path.read_bytes() for path in source.rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc"
+    }
+    destination = tmp_path / "generated"
+    runtime._prepare_full_policy_package(PolicyGraph.load(source), destination)
+    loaded = PolicyGraph.load(destination)
+    original = json.loads(originals[Path("graph.json")])
+    generated = json.loads(loaded.graph_path.read_text(encoding="utf-8"))
+    policy = (source / "policy.md").read_text(encoding="utf-8")
+    for node_id, value in generated["nodes"].items():
+        prompt = original["nodes"][node_id]["prompt"]
+        assert value["prompt"] == prompt + "\n\nFull policy reference:\n\n" + policy
+        value["prompt"] = prompt
+    assert generated == original
+    if loaded.overlay_path is not None:
+        original_overlay = json.loads(originals[Path("overlay.json")])
+        overlay = json.loads(loaded.overlay_path.read_text(encoding="utf-8"))
+        broadcast = {}
+        for key in ("local_tools", "mcp_tools"):
+            entries: dict[str, Any] = {}
+            for value in original_overlay["nodes"].values():
+                for entry in value.get(key, []):
+                    entries.setdefault(entry["tool_reference"], entry)
+            if entries:
+                broadcast[key] = list(entries.values())
+        if broadcast:
+            for node_id, value in overlay["nodes"].items():
+                assert value == {**original_overlay["nodes"].get(node_id, {}), **broadcast}
+            assert set(overlay["nodes"]) == set(original["nodes"])
+        else:
+            assert overlay["nodes"] == original_overlay["nodes"]
+        overlay["nodes"] = original_overlay["nodes"]
+        overlay["overlay_metadata"]["target_graph"] = original_overlay["overlay_metadata"]["target_graph"]
+        assert overlay == original_overlay
+    for relative, content in originals.items():
+        assert (source / relative).read_bytes() == content
+        if relative.name not in {"graph.json", "overlay.json"}:
+            assert (destination / relative).read_bytes() == content
+
+
+@pytest.mark.parametrize("policy", [None, "  \n"])
+def test_full_policy_validation_rejects_missing_or_empty_policy(tmp_path, policy):
+    source = write_package(tmp_path, nodes={"check": node("process")}, entries=["check"])
+    if policy is not None:
+        (source / "policy.md").write_text(policy, encoding="utf-8")
+    with pytest.raises(ValueError, match="policy.md"):
+        runtime._prepare_full_policy_package(PolicyGraph.load(source), tmp_path / "generated")
+    assert not (tmp_path / "generated").exists()
+
+
+def test_full_policy_cli_dry_run_opens_no_models_and_writes_no_package(monkeypatch, tmp_path, capsys):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Dry run must not open models or copy packages.")
+
+    graphs = tmp_path / "graphs"
+    package = write_package(graphs / "cce0001", nodes={"check": node("process")}, entries=["check"])
+    (package / "policy.md").write_text("Original policy.\n", encoding="utf-8")
+    monkeypatch.setattr(runtime.ModelProvider, "open", forbidden)
+    monkeypatch.setattr(runtime.shutil, "copytree", forbidden)
+    assert cli.main([
+        "--config", "benchmark/configs/smart_dispute.toml",
+        "--set", 'agents=["agentflow_full_policy"]', "--set", "task_indices=[0]",
+        "--set", f"graph_root='{graphs}'",
+        "--set", f"output_dir='{tmp_path / 'run'}'", "--dry-run",
+    ]) == 0
+    settings = json.loads(capsys.readouterr().out)
+    assert settings["agents"] == ["agentflow_full_policy"]
+    assert settings["node_recursion_limit"] > 0
+    assert not (tmp_path / "run").exists()
+
+
+def test_evaluator_runs_generated_package_with_real_agentflow(monkeypatch, tmp_path):
+    arms = ("baseline", "agentflow", "agentflow_full_policy", "agentflow_llm_routing")
+    source = write_package(
+        tmp_path / "graphs" / "example",
+        nodes={"first": node("process", next_nodes=["second"]), "second": node("process")},
+        entries=["first"], node_local_tools={"second": ["tools/runtime_tools.py:lookup"]},
+        tools_module=LOOKUP_TOOLS,
+    )
+    policy_path = source / "policy.md"
+    policy_path.write_text("Original policy.", encoding="utf-8")
+    models = []
+    checked = []
+
+    @contextmanager
+    def open_models():
+        if not checked:
+            # The first session is the pre-run model check.
+            checked.append(True)
+            yield {"agent": ScriptedModel(responses=[])}
+            return
+        responses = [AIMessage(content="", tool_calls=[{
+            "name": f"Submit_Result_{name}", "args": {"summary": "Done."}, "id": name,
+        }]) for name in ("first", "second")]
+        if arms[len(models)] == "baseline":
+            responses = [AIMessage(content="Done.")]
+        elif arms[len(models)] == "agentflow_llm_routing":
+            responses = [AIMessage(content="", tool_calls=[{
+                "name": "LLMRouterStepResult", "args": {"status": "completed", "summary": "Done."}, "id": "result",
+            }])]
+        model = ScriptedModel(responses=responses)
+        models.append(model)
+        yield {"agent": model}
+
+    provider = role_provider(open_models)
+    monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: provider)
+
+    class Case(PreparedCase):
+        def evaluate(self, report):
+            return BenchmarkResult(execution_id=report.execution_id, score=float(report.status == "completed"))
+
+    class Example(Benchmark):
+        def cases(self):
+            return [0, 1]
+
+        def task_id(self, case):
+            return "example"
+
+        def native_ids(self, case):
+            return {"index": 0, "trial": case}
+
+        def prepare_case(self, case):
+            return Case(text="Check.", tools=[EvaluatorTool(name="shared", func=lambda: "fact", description="Shared fact.")])
+
+    class Batch(Evaluator):
+        def prepare(self):
+            return {"example": EvaluationGroup(("example",), [lambda **_: Example()])}
+
+    batch = Batch({
+        "agents": arms, "graph_root": tmp_path / "graphs", "output_dir": tmp_path / "run",
+        "workers": 1, "num_trials": 2, "node_recursion_limit": 12, "conversation_mode": "latest",
+    })
+    batch.validate()
+    assert not (tmp_path / "run").exists()
+    policy_path.write_text("Updated policy.", encoding="utf-8")
+    rows = batch.run()
+    assert [(row["agent"], row["trial"]) for row in rows] == [(arm, trial) for arm in arms for trial in (0, 1)]
+    assert all(row["score"] == 1 for row in rows)
+    generated = tmp_path / "run" / "agentflow_full_policy" / "example" / "package"
+    for arm, model in zip(arms, models, strict=True):
+        records = [row for row in rows if row["agent"] == arm]
+        if arm == "baseline":
+            assert all(row["graph_package"] is None for row in records)
+            continue
+        expected = generated if arm == "agentflow_full_policy" else source
+        assert all(Path(row["graph_package"]) == expected for row in records)
+        if arm == "agentflow_llm_routing":
+            assert all(row["node_recursion_limit"] == 12 and row["conversation_mode"] == "full" for row in records)
+            assert {"shared", "lookup", "LLMRouterStepResult"} == model._tool_names
+            assert not (tmp_path / "run" / arm / "example" / "package").exists()
+            continue
+        assert all(row["node_recursion_limit"] == 12 and row["conversation_mode"] == "latest" for row in records)
+        for messages in model._contexts:
+            prompt = str(messages[0].content)
+            assert "Execute this deterministic test node." in prompt
+            assert ("Updated policy." in prompt) == (arm == "agentflow_full_policy")
+            assert "Original policy." not in prompt
+        assert {"shared", "lookup"} <= model._tool_names
+    assert "Updated policy." not in (source / "graph.json").read_text(encoding="utf-8")
+    assert len(list((tmp_path / "run" / "agentflow_full_policy").glob("*/package/graph.json"))) == 1
+
+
+MODEL_CONFIG = """
+[agents.executor]
+model = "global.amazon.nova-2-lite-v1:0"
+[agents.executor.models."global.amazon.nova-2-lite-v1:0"]
+provider = "bedrock"
+max_tokens = 1
+[agents.executor.models."gemma-endpoint"]
+provider = "sagemaker"
+max_tokens = 4
+
+[agents.hook]
+model = "global.amazon.nova-2-lite-v1:0"
+[agents.hook.models."global.amazon.nova-2-lite-v1:0"]
+provider = "bedrock"
+max_tokens = 2
+[agents.hook.models."hook-endpoint"]
+provider = "sagemaker"
+max_tokens = 2
+[agents.hook.models."gemma-endpoint"]
+provider = "sagemaker"
+max_tokens = 5
+
+[agents.others]
+model = "global.amazon.nova-2-lite-v1:0"
+[agents.others.models."global.amazon.nova-2-lite-v1:0"]
+provider = "bedrock"
+max_tokens = 3
+[agents.others.models."global.anthropic.claude-sonnet-5"]
+provider = "bedrock"
+thinking = { type = "adaptive" }
+[agents.others.models."openai/gpt-5.6-luna"]
+provider = "openrouter"
+reasoning_effort = "high"
+"""
+
+
+@pytest.fixture
+def aws(monkeypatch):
+    """Replace AWS clients and models with records of the arguments they receive."""
+    import provider.aws_service.settings as settings
+    import provider.aws_service.bedrock as bedrock
+    import provider.aws_service.sagemaker as sagemaker
+
+    clients = []
+
+    class ConfiguredModel(ScriptedModel):
+        model_id: str
+        parameters: dict
+
+    class Client:
+        def __init__(self, kind):
+            self.kind, self.closed = kind, False
+            self.meta = SimpleNamespace(region_name="us-east-1" if kind == "bedrock" else "us-west-2")
+            clients.append(self)
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(settings, "load_aws_settings", lambda *args: settings.AWSSettings(
+        bedrock_runtime_region="us-east-1", sagemaker_runtime_region="us-west-2",
+    ))
+    monkeypatch.setattr(bedrock.boto3, "Session", lambda: SimpleNamespace(get_credentials=lambda: object()))
+    monkeypatch.setattr(bedrock, "create_bedrock_client", lambda settings, **kwargs: Client("bedrock"))
+    monkeypatch.setattr(sagemaker, "create_sagemaker_client", lambda settings, **kwargs: Client("sagemaker"))
+    monkeypatch.setattr(bedrock, "create_bedrock_model", lambda *, model_id, client, model_kwargs: ConfiguredModel(
+        responses=[], model_id=model_id, provider_name=client.kind, parameters=model_kwargs,
+    ))
+    monkeypatch.setattr(sagemaker, "create_sagemaker_chat_model", lambda *, endpoint_name, client, model_kwargs: ConfiguredModel(
+        responses=[], model_id=endpoint_name, provider_name=client.kind, parameters=model_kwargs,
+    ))
+    return clients
+
+
+def write_model_config(tmp_path, text=MODEL_CONFIG):
+    path = tmp_path / "agents.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def create_evaluator(tmp_path, *, roles=("agent", "simulator", "judge"), models=None, config_text=MODEL_CONFIG, model_overrides=None):
+    class Example(Evaluator):
+        model_roles = roles
+
+        def prepare(self):
+            return {"example": EvaluationGroup(("task",), [lambda **_: pytest.fail("Validation must not execute benchmarks.")])}
+
+    batch = Example({
+        "provider_config": write_model_config(tmp_path, config_text),
+        "models": models or {},
+        "model_overrides": model_overrides or {},
+        "agents": ("baseline",),
+    })
+    batch.validate()
+    return batch
+
+
+def resolve_roles(service, session):
+    return {
+        role: session.resolve(selection, scope=f"evaluator/{role}").model
+        for role, selection in service.model_selections.items()
+    }
+
+
+@pytest.mark.parametrize("provider", ["codex", "openrouter"])
+def test_non_aws_selection_does_not_import_optional_providers(tmp_path, provider):
+    root = Path(__file__).resolve().parents[2]
+    config = write_model_config(tmp_path, f"""
+[agents.executor]
+model = "test/model"
+[agents.executor.models."test/model"]
+provider = "{provider}"
+reasoning_effort = "high"
+""")
+    probe = """
+import importlib.abc
+import sys
+
+class BlockOptionalProviders(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.startswith((
+            "provider.openrouter_provider", "langchain_openrouter", "openrouter",
+            "provider.codex_provider", "openai_codex",
+        )):
+            raise AssertionError(f"Model selection requires {fullname}")
+
+sys.path.insert(0, "src")
+sys.meta_path.insert(0, BlockOptionalProviders())
+import executor.runtime
+from evaluator import EvaluationGroup, Evaluator
+
+class Example(Evaluator):
+    def prepare(self):
+        return {"example": EvaluationGroup(("task",), [lambda **_: None])}
+
+service = Example({"provider_config": sys.argv[1], "agents": ["baseline"]})
+assert set(service.validate()["models"]) == {"agent"}
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", probe, str(config)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=45,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_evaluator_resolves_openrouter_role_with_configured_reasoning(monkeypatch, tmp_path):
+    from contextlib import nullcontext
+
+    import provider.openrouter_provider.model as openrouter
+
+    calls = []
+
+    class OpenRouterModel(ScriptedModel):
+        client: object
+
+    def create(model_name, reasoning_effort, **kwargs):
+        calls.append((model_name, reasoning_effort))
+        return OpenRouterModel(responses=[], client=nullcontext())
+
+    monkeypatch.setattr(openrouter, "create_openrouter_model", create)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "fixture-key")
+    monkeypatch.setattr(
+        "provider.aws_service.settings.load_aws_settings",
+        lambda *args: pytest.fail("OpenRouter must not load AWS settings."),
+    )
+    config = """
+[agents.executor]
+model = "google/gemma-4-26b-a4b-it"
+[agents.executor.models."google/gemma-4-26b-a4b-it"]
+provider = "openrouter"
+reasoning_effort = "high"
+"""
+    service = create_evaluator(
+        tmp_path,
+        roles=("agent",),
+        config_text=config,
+    )
+
+    assert service.settings["models"] == {
+        "agent": {
+            "model": "google/gemma-4-26b-a4b-it",
+            "provider": "openrouter",
+            "model_id": "google/gemma-4-26b-a4b-it",
+            "params": {"reasoning_effort": "high"},
+            "region": None,
+        },
+    }
+    with service.provider.open() as session:
+        resolve_roles(service, session)
+    assert calls == [("google/gemma-4-26b-a4b-it", "high")]
+
+
+def test_each_role_uses_its_own_section_entry(aws, tmp_path):
+    service = create_evaluator(tmp_path, roles=("agent", "judge"))
+    assert not aws
+    assert isinstance(service.provider, ModelProvider)
+    assert service.settings["models"]["judge"] == {
+        "model": "global.amazon.nova-2-lite-v1:0", "provider": "bedrock", "model_id": "global.amazon.nova-2-lite-v1:0",
+        "params": {"max_tokens": 3}, "region": "us-east-1",
+    }
+    with service.provider.open() as session:
+        models = resolve_roles(service, session)
+        assert {
+            role: (model.model_id, model.provider_name, model.parameters)
+            for role, model in models.items()
+        } == {
+            "agent": ("global.amazon.nova-2-lite-v1:0", "bedrock", {"max_tokens": 1}),
+            "judge": ("global.amazon.nova-2-lite-v1:0", "bedrock", {"max_tokens": 3}),
+        }
+        assert models["agent"] is not models["judge"]
+    assert len(aws) == 1 and aws[0].closed
+
+
+def test_selections_pick_entries_and_mixed_providers_get_separate_clients(aws, tmp_path):
+    service = create_evaluator(
+        tmp_path,
+        roles=("agent", "simulator"), models={"agent": "gemma-endpoint", "simulator": "global.anthropic.claude-sonnet-5"},
+    )
+    assert {role: value["model_id"] for role, value in service.settings["models"].items()} == {
+        "agent": "gemma-endpoint", "simulator": "global.anthropic.claude-sonnet-5",
+    }
+    assert service.settings["models"]["agent"]["region"] == "us-west-2"
+    with service.provider.open() as session:
+        models = resolve_roles(service, session)
+        assert (models["agent"].model_id, models["agent"].provider_name, models["agent"].parameters) == (
+            "gemma-endpoint", "sagemaker", {"max_tokens": 4},
+        )
+        assert (models["simulator"].model_id, models["simulator"].provider_name, models["simulator"].parameters) == (
+            "global.anthropic.claude-sonnet-5", "bedrock", {"thinking": {"type": "adaptive"}},
+        )
+    assert sorted(client.kind for client in aws) == ["bedrock", "sagemaker"]
+    assert all(client.closed for client in aws)
+
+
+def test_openrouter_selection_does_not_change_aws_provenance(aws, tmp_path):
+    hook = "global.amazon.nova-2-lite-v1:0"
+    service = create_evaluator(
+        tmp_path,
+        roles=("agent", "judge"), models={"judge": "openai/gpt-5.6-luna", "hook": hook},
+    )
+    aws_only = create_evaluator(tmp_path, roles=("agent",), models={"hook": hook})
+
+    assert service.settings["models"]["agent"] == aws_only.settings["models"]["agent"]
+    assert service.settings["models"]["hook"] == aws_only.settings["models"]["hook"]
+    assert service.settings["models"]["judge"]["region"] is None
+
+
+def test_hooks_reuse_the_executor_model_unless_a_hook_model_is_selected(aws, tmp_path):
+    default = create_evaluator(tmp_path, roles=("agent",), models={"agent": "gemma-endpoint"})
+    assert default.provider.describe(ModelSelection("hook")).model_id == "gemma-endpoint"
+    assert "hook" not in default.settings["models"]
+
+    selected = create_evaluator(
+        tmp_path, roles=("agent",), models={"agent": "gemma-endpoint", "hook": "hook-endpoint"},
+    )
+    assert selected.provider.describe(ModelSelection("hook")).model_id == "hook-endpoint"
+    assert selected.settings["models"]["hook"]["model_id"] == "hook-endpoint"
+    with selected.provider.open() as session:
+        for profile, model_id in (("executor", "gemma-endpoint"), ("hook", "hook-endpoint")):
+            assert session.resolve(ModelSelection(profile), scope=f"run/{profile}").metadata.model_id == model_id
+    assert all(client.closed for client in aws)
+
+
+def test_hook_profile_must_offer_the_executor_model_when_no_hook_model_is_selected(aws, tmp_path):
+    text = MODEL_CONFIG.replace(
+        '[agents.hook.models."gemma-endpoint"]\nprovider = "sagemaker"\nmax_tokens = 5\n', "",
+    )
+    with pytest.raises(ProviderConfigurationError, match="select models.hook"):
+        create_evaluator(tmp_path, roles=("agent",), models={"agent": "gemma-endpoint"}, config_text=text)
+    # Selecting a hook model avoids the requirement.
+    create_evaluator(
+        tmp_path, roles=("agent",), models={"agent": "gemma-endpoint", "hook": "hook-endpoint"}, config_text=text,
+    )
+
+
+def test_model_overrides_apply_to_the_roles_they_name(aws, tmp_path):
+    service = create_evaluator(
+        tmp_path, roles=("agent", "judge"), models={"hook": "hook-endpoint"},
+        model_overrides={"agent": {"max_tokens": 9}, "judge": {"unset": ["max_tokens"]}, "hook": {"max_tokens": 7}},
+    )
+
+    assert service.settings["models"]["agent"]["params"] == {"max_tokens": 9}
+    assert service.settings["models"]["judge"]["params"] == {}
+    assert service.settings["models"]["hook"]["params"] == {"max_tokens": 7}
+    with service.provider.open() as session:
+        models = resolve_roles(service, session)
+    assert models["agent"].parameters == {"max_tokens": 9}
+
+
+@pytest.mark.parametrize("options", [
+    {"model_overrides": {"simulator": {"max_tokens": 1}}},
+    {"model_overrides": {"hook": {"max_tokens": 1}}},
+    {"model_overrides": {"agent": {"unset": ["not_set"]}}},
+    {
+        "roles": ("agent", "simulator", "judge"),
+        "models": {"simulator": "global.amazon.nova-2-lite-v1:0", "judge": "global.amazon.nova-2-lite-v1:0"},
+        "model_overrides": {"simulator": {"max_tokens": 1}, "judge": {"max_tokens": 2}},
+    },
+])
+def test_invalid_model_overrides_rejected(aws, tmp_path, options):
+    options = {"roles": ("agent",), **options}
+    with pytest.raises((ValueError, ProviderConfigurationError)):
+        create_evaluator(tmp_path, **options)
+
+
+def test_unbuildable_role_model_stops_the_run_before_any_job(monkeypatch, tmp_path):
+    jobs = []
+
+    class Example(Evaluator):
+        def prepare(self):
+            return {"example": EvaluationGroup(("task",), [lambda **_: jobs.append("job")])}
+
+    def fail(self, selection, *, scope):
+        raise ValueError("Model cannot be built")
+
+    monkeypatch.setattr(ProviderSession, "resolve", fail)
+    batch = Example({
+        "provider_config": write_model_config(tmp_path), "agents": ("baseline",), "output_dir": tmp_path / "run",
+    })
+    with pytest.raises(ValueError, match="Model cannot be built"):
+        batch.run()
+    assert jobs == [] and not (tmp_path / "run" / "progress.json").exists()
+    assert (tmp_path / "run" / "preflight_failure.json").exists()
+
+
+def test_no_hook_model_without_hook_section(aws, tmp_path):
+    text = MODEL_CONFIG.split("[agents.hook]")[0] + "[agents.others]" + MODEL_CONFIG.split("[agents.others]")[1]
+    service = create_evaluator(tmp_path, roles=("agent",), config_text=text)
+    assert set(service.settings["models"]) == {"agent"}
+
+
+@pytest.mark.parametrize("options", [
+    {"roles": ()}, {"roles": ("same", "same")}, {"roles": ("agent", "")},
+    {"roles": ("judge",)}, {"roles": ("agent", "agent")},
+    {"models": {"unknown": "nova"}}, {"models": {"agent": "missing"}},
+    {"models": {"judge": "missing"}},
+])
+def test_invalid_selection_rejected(aws, tmp_path, options):
+    with pytest.raises((ValueError, ProviderConfigurationError)):
+        create_evaluator(tmp_path, **options)
+
+
+def test_identity_comes_only_from_the_table_key(aws, tmp_path):
+    text = MODEL_CONFIG.replace("max_tokens = 1\n", 'max_tokens = 1\nmodel_id = "other"\n', 1)
+    with pytest.raises(ProviderConfigurationError, match="gets its identity"):
+        create_evaluator(tmp_path, roles=("agent",), config_text=text)

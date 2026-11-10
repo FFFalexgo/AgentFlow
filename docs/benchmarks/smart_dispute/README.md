@@ -23,7 +23,7 @@ $env:PYTHONPATH = 'src'
 .\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/smart_dispute.toml --dry-run
 ```
 
-Remove --dry-run to execute. The default configuration selects AgentFlow on all 50 cases with four workers, one trial, one eligible whole-case retry, full conversation, JSON memory, and at most 40 customer exchanges. AgentFlow uses the default 80-step limit per node attempt. The agent is OpenRouter google/gemma-4-26b-a4b-it pinned to Google Vertex with fallbacks disabled; the simulator is anthropic/claude-sonnet-5 on default routing. Both use high reasoning effort. OpenRouter applies a 240-second request deadline and two provider retries shared per AgentFlow node, or per request outside nodes, with a 60-second rate-limit backoff. Valid completed zero scores and failures marked retryable=false are not retried. To run the baseline, use `--set 'agents=["baseline"]'`; its configured `max_steps=200` applies to the whole DeepAgent invocation.
+Remove --dry-run to execute. The configuration selects all 50 cases with five workers, one trial, one retry for execution or scoring failures, 80 steps per node, and full conversation. The agent runs on Bedrock `global.anthropic.claude-haiku-4-5-20251001-v1:0` and the simulator on `global.anthropic.claude-sonnet-5`. Both `[models]` values are entry keys in `config/agents.toml`, which set the provider and inference settings such as reasoning effort; use `model_overrides` to change a selected role's settings for one run. Valid completed zero scores are not retried.
 
 Use task_indices for zero-based source positions or task_ids for exact source case IDs; omit both for all cases. For example, --set 'task_indices=[3, 1]' preserves that order. The common30 manifest is an overlapping subset, not a separate test split.
 
@@ -31,11 +31,13 @@ ask_customer(message) delivers a question or explanation and returns the custome
 
 Tau2's max_user_tool_turns instead limits simulator tool-call batches within one reply. Smart Dispute's simulator has no business tools, so it has no corresponding setting.
 
+Registered factories receive the live provider session and role selections. Each trial resolves its simulator once and keeps that model for every customer exchange. Benchmark diagnostics retain the actual simulator `agent_record` and aggregate `usage`, including failures and turn-limit outcomes. Direct `SmartDisputeBenchmark` callers pass `provider_session` and `model_selections` (with a `simulator` entry); keep the session open through final scoring.
+
 **Execution and scoring**
 
 load_cases() separates backend records, private simulator facts, and expected criteria. Pass only case.backend to DisputeTools. Runtime transaction, rule, and claim IDs use source indices, while descriptive source case IDs remain private metadata. Each trial starts with fresh backend state. Reference calculations use the fixture's evaluation date.
 
-The [overlay](../../../benchmark/graph/smart_dispute/cce0001/package/overlay.json) defines node guidance, typed domain outputs, and package-tool references for every node. The package-local `tools/dispute_tools.py` catalog delegates to the current prepared case's isolated backend and customer session; each node receives only the operations registered in its overlay `tools` list. The package's authoritative `memory.json` declares typed predefined variables; the executor injects their current values through the node's `<agent_memory>` prompt block and renders workspace Markdown only as a human-readable view. The deterministic `post_node` hook validates accepted `structured_result` values and returns a `MemoryDocumentUpdate` for the matching predefined variables. Standard result fields and decision outcomes remain the executor's recording and routing contract.
+The [overlay](../../../benchmark/graph/smart_dispute/cce0001/package/overlay.json) defines node guidance, typed domain outputs, and package-tool references for every node. The package-local `tools/dispute_tools.py` catalog delegates to the current prepared case's isolated backend and customer session; each node receives only the operations registered in its overlay `local_tools` list. The package's authoritative `memory.json` declares typed predefined variables; the executor injects their current values through the node's `<agent_memory>` prompt block and renders workspace Markdown only as a human-readable view. The deterministic `post_node` hook validates accepted `structured_result` values and returns a `MemoryDocumentUpdate` for the matching predefined variables. Standard result fields and decision outcomes remain the executor's recording and routing contract.
 
 The business tools operate in memory. Claims are idempotent for the same transaction and dispute type; invalid references and API-order violations raise ToolException. Step 14 populates the opened form's card suffix, claim reference, and selected transaction details; Step 15 requires successful population before email sending. These operations do not edit a real PDF or send real correspondence.
 
@@ -62,7 +64,7 @@ The default validates and prints the recalculation. Add `--write` to update the 
 
 Offline tests cover package loading and memory persistence, private-data separation, input validation, state isolation, write-off boundaries, form prerequisites, dependency scoring, customer limits, and failure retries. Representative TSYS write-off, fraud claim, terminal policy-action, and NCCS-adjustment workflows collectively exercise all 19 business tools and the scorer; they do not measure model performance.
 
-The retained 2026-09-14 full run used its historical configuration and procedure-gated scoring recorded in the linked run settings and finished in 1h 6m 10s, averaging 45.3 cases/hour. It made 45 retry attempts across 29 cases. These historical numbers have not been recalculated with scorer 2.0.0.
+The retained 2026-09-14 full run predates the provider refactor. It used `openai/gpt-5.6-luna` for the agent, `anthropic/claude-sonnet-5` for the simulator with high reasoning effort, two retries, and the procedure-gated scoring recorded in the linked run settings. It finished in 1h 6m 10s, averaging 45.3 cases/hour. It made 45 retry attempts across 29 cases. These historical numbers have not been recalculated with scorer 2.0.0.
 
 | Outcome | First attempt | After failure retries |
 |---|---:|---:|

@@ -4,22 +4,13 @@ import argparse
 import json
 import mimetypes
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from botocore.exceptions import BotoCoreError
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from provider.aws_service import (
-    AWSConfigurationError,
-    ModelResolver,
-    create_bedrock_client,
-    harness_profile_key,
-    load_agent_models,
-    load_aws_settings,
-    load_bedrock_model_ids,
-)
+from provider import ModelProvider, ModelSelection, ProviderSession
 from executor.graph import PolicyGraph
 from executor.request import (
     RequestDocument,
@@ -42,7 +33,6 @@ def build_parser() -> argparse.ArgumentParser:
     _add_validate_parser(subparsers)
     _add_init_parser(subparsers)
     _add_direct_run_parser(subparsers)
-    _add_aws_check_parser(subparsers)
     _add_workspace_action_parsers(subparsers)
     return parser
 
@@ -72,19 +62,6 @@ def _add_direct_run_parser(subparsers: Any) -> None:
     )
     _add_workspace_initialization_arguments(direct_run_parser)
     direct_run_parser.set_defaults(handler=_direct_run)
-
-
-def _add_aws_check_parser(subparsers: Any) -> None:
-    aws_parser = subparsers.add_parser(
-        "aws-check",
-        help="Construct the Bedrock runtime client without a network claim.",
-    )
-    aws_parser.add_argument(
-        "--live",
-        action="store_true",
-        help="Make a networked, potentially billable Converse request.",
-    )
-    aws_parser.set_defaults(handler=_aws_check)
 
 
 def _add_workspace_action_parsers(subparsers: Any) -> None:
@@ -151,7 +128,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     try:
         arguments.handler(arguments)
-    except (BotoCoreError, OSError, RuntimeError, ValueError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0
@@ -174,30 +151,30 @@ def _validate(arguments: argparse.Namespace) -> None:
 
 def _run(arguments: argparse.Namespace) -> None:
     workspace = _load_workspace(arguments)
-    _run_workspace("run", workspace)
+    _execute_workspace("run", workspace, ExecutionCoordinator.run)
 
 
 def _direct_run(arguments: argparse.Namespace) -> None:
     workspace = _initialize_workspace(arguments)
-    _run_workspace("direct-run", workspace)
-
-
-def _run_workspace(
-    command: str,
-    workspace: ExecutionWorkspace,
-) -> None:
-    conn_string = str(workspace.raw_checkpoints_path)
-    with SqliteSaver.from_conn_string(conn_string) as checkpointer:
-        status = _coordinator(workspace, checkpointer).run()
-    _print_status(command, workspace, status)
+    _execute_workspace("direct-run", workspace, ExecutionCoordinator.run)
 
 
 def _resume(arguments: argparse.Namespace) -> None:
     workspace = _load_workspace(arguments)
+    _execute_workspace("resume", workspace, ExecutionCoordinator.resume)
+
+
+def _execute_workspace(
+    command: str,
+    workspace: ExecutionWorkspace,
+    action: Callable[[ExecutionCoordinator], str],
+) -> None:
+    provider = ModelProvider()
+    provider.validate([ModelSelection("executor"), ModelSelection("hook")])
     conn_string = str(workspace.raw_checkpoints_path)
-    with SqliteSaver.from_conn_string(conn_string) as checkpointer:
-        status = _coordinator(workspace, checkpointer).resume()
-    _print_status("resume", workspace, status)
+    with provider.open() as session, SqliteSaver.from_conn_string(conn_string) as checkpointer:
+        status = action(_coordinator(workspace, checkpointer, session))
+    _print_status(command, workspace, status)
 
 
 def _inspect(arguments: argparse.Namespace) -> None:
@@ -210,7 +187,6 @@ def _init(arguments: argparse.Namespace) -> None:
 
 
 def _initialize_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
-    _require_executor_model_configured()
     documents = tuple(
         RequestDocument(
             name=path.name,
@@ -244,40 +220,6 @@ def _initialize_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
     return workspace
 
 
-def _aws_check(arguments: argparse.Namespace) -> None:
-    settings = load_aws_settings()
-    model_id = _configured_executor_model_id()
-    client = create_bedrock_client(settings)
-    result = {
-        "agent": "executor",
-        "aws": settings.sanitized_diagnostics(),
-        "client_constructed": True,
-        "connectivity": "not_checked",
-        "inference_settings": {},
-        "live": arguments.live,
-        "model_id": model_id,
-        "potentially_billable": arguments.live,
-    }
-    if arguments.live:
-        if model_id is None:
-            raise AWSConfigurationError(
-                "Agent 'executor' requires a model_id for a live AWS check."
-            )
-        response = client.converse(
-            modelId=model_id,
-            messages=[
-                {
-                    "role": "user",
-                    "content": [{"text": "Reply with OK."}],
-                }
-            ],
-            inferenceConfig={"maxTokens": 1},
-        )
-        result["connectivity"] = "verified_by_converse"
-        result["usage"] = _sanitized_usage(response)
-    _print_json(result)
-
-
 def _load_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
     workspace_root = arguments.workspace.resolve()
     return ExecutionWorkspace.load(
@@ -286,72 +228,16 @@ def _load_workspace(arguments: argparse.Namespace) -> ExecutionWorkspace:
     )
 
 def _coordinator(
-    workspace: ExecutionWorkspace, checkpointer: SqliteSaver
+    workspace: ExecutionWorkspace, checkpointer: SqliteSaver,
+    session: ProviderSession,
 ) -> ExecutionCoordinator:
     tracking = load_tracking_settings()
-    resolver = ModelResolver(load_agent_models(), load_aws_settings())
-    model, model_id = resolver.resolve("executor")
-    hook_model, hook_model_id = resolver.resolve("hook")
-
     return create_coordinator(
         workspace=workspace,
-        model=model,
         checkpointer=checkpointer,
-        model_id=model_id,
-        hook_model=hook_model,
-        hook_model_id=hook_model_id,
-        profile_key=harness_profile_key(model),
-        hook_profile_key=harness_profile_key(hook_model),
-        model_resolver=resolver,
+        provider_session=session,
         tracking=tracking,
     )
-
-
-def _require_executor_model_configured() -> None:
-    """Fail fast if the executor agent has no provider/model configured.
-
-    Validates via load_agent_models() so either bedrock (model_id) or
-    sagemaker (endpoint_name) configurations pass.
-    """
-
-    try:
-        load_agent_models()["executor"]
-    except KeyError as error:
-        raise AWSConfigurationError(
-            "Agent model configuration requires [agents.executor]."
-        ) from error
-
-
-def _configured_executor_model_id() -> str | None:
-    try:
-        model_id = load_bedrock_model_ids()["executor"]
-    except KeyError as error:
-        raise AWSConfigurationError(
-            "Bedrock model configuration requires [agents.executor]."
-        ) from error
-    if model_id is None:
-        return None
-    if not isinstance(model_id, str):
-        raise AWSConfigurationError(
-            "Agent 'executor' model_id must be a string."
-        )
-    return model_id.strip() or None
-
-
-def _sanitized_usage(response: Any) -> dict[str, int]:
-    if not isinstance(response, Mapping):
-        return {}
-    usage = response.get("usage")
-    if not isinstance(usage, Mapping):
-        return {}
-    allowed = {"inputTokens", "outputTokens", "totalTokens"}
-    return {
-        key: value
-        for key, value in usage.items()
-        if key in allowed
-        and isinstance(value, int)
-        and not isinstance(value, bool)
-    }
 
 
 def _print_status(

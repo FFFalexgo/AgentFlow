@@ -1,13 +1,11 @@
 """Tau2 dataset preparation and judge preflight for the shared Evaluator."""
 
 import json
-from collections.abc import Mapping
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Literal
 
-from langchain_core.language_models.chat_models import BaseChatModel
 from pydantic import Field, model_validator
 
 from evaluator import EvaluationGroup, Evaluator, EvaluatorConfig, TrajectoryMessage
@@ -64,10 +62,6 @@ def load_baseline_prompt(config: Tau2Config) -> str:
     return BASELINE_PROMPT.format(domain_policy=domain_policy)
 
 
-def _benchmark(config: Tau2Config, models: Mapping[str, BaseChatModel]) -> Tau2Benchmark:
-    return Tau2Benchmark(config, models["simulator"], judge_model=models.get("judge"))
-
-
 class Tau2Evaluator(Evaluator):
     """Prepare fresh native tasks; the base class owns agents and batch execution."""
 
@@ -98,7 +92,7 @@ class Tau2Evaluator(Evaluator):
                                 max_user_tool_turns=config.max_user_tool_turns)
             groups[domain] = EvaluationGroup(
                 task_ids=native.task_ids,
-                factories=[partial(_benchmark, replace(native, task_ids=(task.id,))) for task in tasks],
+                factories=[partial(Tau2Benchmark, replace(native, task_ids=(task.id,))) for task in tasks],
                 baseline_prompt=load_baseline_prompt(native) if "baseline" in config.agents else "",
                 provenance={"domain": domain, "task_ids": native.task_ids, "split": config.split,
                             "scoring_mode": "native", "source_revision": SOURCE_REVISION,
@@ -110,6 +104,17 @@ class Tau2Evaluator(Evaluator):
     def preflight(self) -> None:
         """Probe required NL judging once and save the probe separately from task scores."""
         if self.needs_judge:
-            with self.provider.open() as models:
-                probe = judge_assertions((TrajectoryMessage(role="assistant", content="Hello"),), ["The agent said Hello."], models["judge"])
-            (self.output_dir / "judge_probe.json").write_text(json.dumps({"valid_response": True, "outcomes": probe}), encoding="utf-8")
+            with self.provider.open() as session:
+                handle = session.resolve(self.model_selections["judge"], scope="evaluator/preflight/judge")
+                probe: list[bool] | None = None
+                try:
+                    probe = judge_assertions(
+                        (TrajectoryMessage(role="assistant", content="Hello"),),
+                        ["The agent said Hello."], handle.model,
+                    )
+                finally:
+                    (self.output_dir / "judge_probe.json").write_text(json.dumps({
+                        "valid_response": probe is not None, "outcomes": probe,
+                        "agent_record": handle.metadata.model_dump(mode="json", exclude_none=True),
+                        "usage": handle.usage,
+                    }), encoding="utf-8")

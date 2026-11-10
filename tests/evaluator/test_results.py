@@ -8,6 +8,7 @@ import pytest
 
 from evaluator import AgentReport, BenchmarkResult, BenchmarkRun, save_run_results, save_summary
 from evaluator.results import create_eval_run_dir
+from provider import ModelMetadata
 
 
 def test_scoring_response_uses_final_completed_summary_not_memory(tmp_path):
@@ -150,6 +151,44 @@ def test_results_include_artifact_history_and_default_trial(tmp_path):
     result = json.loads(Path(summary[0]["result"]).read_text())
     assert result["history"] == {"entries": [{"status": "completed"}]}
     assert result["trial"] == 0
+    assert result["agent_record"] is None and result["usage"] is None
+
+
+def test_standalone_results_store_one_model_record_and_aggregate_usage(tmp_path):
+    report = AgentReport(
+        execution_id="standalone", status="completed",
+        agent_record=ModelMetadata(
+            profile="executor", model_id="chosen", provider="bedrock",
+            parameters={"temperature": 0}, region=None,
+        ),
+        usage={
+            "input_tokens": 4, "output_tokens": 2, "cache_read_tokens": 0,
+            "cache_write_tokens": 0, "model_latency_ms": 10, "call_latency_ms": 12,
+        },
+        history=({"type": "ai", "data": {"content": "Done."}},),
+    )
+    run = BenchmarkRun(
+        agent_reports=(report,),
+        benchmark_results=(BenchmarkResult(execution_id="standalone", native_ids={"index": 0}, score=1.0),),
+    )
+    summary = save_run_results(run, tmp_path / "results", {})
+    result = json.loads(Path(summary[0]["result"]).read_text())
+
+    assert result["agent_record"] == report.agent_record.model_dump(mode="json", exclude_none=True)
+    assert result["usage"] == report.usage
+    assert result["history"] == list(report.history)
+    assert summary[0]["agent_record"] == result["agent_record"]
+    assert summary[0]["usage"] == result["usage"]
+
+
+def test_results_encode_bytes_in_history_as_base64(tmp_path):
+    run = BenchmarkRun(
+        agent_reports=(AgentReport(execution_id="native", status="completed", history=({"signature": b"\x00\xff"},)),),
+        benchmark_results=(BenchmarkResult(execution_id="native", native_ids={"index": 0}, score=1.0),),
+    )
+    summary = save_run_results(run, tmp_path / "results", {})
+    result = json.loads(Path(summary[0]["result"]).read_text())
+    assert result["history"] == [{"signature": "AP8="}]
 
 
 @pytest.mark.parametrize("identity", ["native", "../outside", "C:\\escape", "NUL", "trailing.", "a/b", "a%2Fb"])

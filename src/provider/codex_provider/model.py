@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from uuid import uuid4
 
+from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.base import LangSmithParams
 from langchain_core.messages import AIMessage, BaseMessage, messages_to_dict
@@ -20,11 +21,18 @@ from openai_codex import (
     ApprovalMode,
     Codex,
     CodexConfig,
+    CodexError,
     ImageInput,
+    RetryLimitExceededError,
     Sandbox,
+    ServerBusyError,
     TextInput,
+    TransportClosedError,
 )
 from pydantic import Field, PrivateAttr
+
+from provider.errors import ProviderInvocationError, ProviderUnavailableError
+from provider.usage import model_usage, normalize_latency_ms
 
 REQUEST_TIMEOUT_SECONDS = 240
 
@@ -35,11 +43,25 @@ Return exactly one JSON object matching the requested output schema.
 """
 
 
-class CodexProviderError(RuntimeError):
+class CodexProviderError(ProviderInvocationError):
     """Raised when Codex app-server cannot provide a valid chat turn."""
 
-    usage: UsageMetadata | None = None
-    provider_response_id: str | None = None
+    @property
+    def provider_response_id(self) -> str | None:
+        """Compatibility spelling for the public response identifier."""
+
+        return self.response_id
+
+    @provider_response_id.setter
+    def provider_response_id(self, value: str | None) -> None:
+        """Set the public response ID through its compatibility alias.
+
+        Raises:
+            ValueError: A supplied identifier is not a nonblank string.
+        """
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            raise ValueError("response_id must be nonempty when supplied.")
+        self.response_id = value
 
 
 class CodexAppServerChatModel(BaseChatModel):
@@ -55,10 +77,14 @@ class CodexAppServerChatModel(BaseChatModel):
 
     @property
     def _llm_type(self) -> str:
+        """Return the stable LangChain model type for the app-server adapter."""
+
         return "codex-app-server"
 
     @property
     def _identifying_params(self) -> dict[str, Any]:
+        """Return model and reasoning identities with explicit default labels."""
+
         return {
             "model_name": self.model_name or "subscription-default",
             "reasoning_effort": self.reasoning_effort or "model-default",
@@ -102,19 +128,34 @@ class CodexAppServerChatModel(BaseChatModel):
         """Stop the lazily created app-server process, if present."""
 
         with self._lock:
-            if self._client is not None:
-                self._client.close()
-                self._client = None
-            if self._directory is not None:
-                self._directory.cleanup()
-                self._directory = None
+            client, directory = self._client, self._directory
+            self._client = None
+            self._directory = None
+            try:
+                if client is not None:
+                    client.close()
+            finally:
+                if directory is not None:
+                    directory.cleanup()
 
     def _generate(
         self,
         messages: list[BaseMessage],
         stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
         **kwargs: Any,
     ) -> ChatResult:
+        """Run one schema-constrained Codex turn and return a chat result.
+
+        Serialize the conversation and bound tools without executing them.
+        Reuse the locked app-server client, create an ephemeral read-only
+        thread, and enforce a request deadline.
+
+        Raises:
+            ProviderUnavailableError: Client startup or authentication fails.
+            CodexProviderError: A request fails, exceeds its deadline, or
+                returns an invalid chat turn.
+        """
         tools = kwargs.get("tools", [])
         tool_choice = kwargs.get("tool_choice")
         prompt, images = _build_prompt(messages, tools, tool_choice, stop)
@@ -130,6 +171,8 @@ class CodexAppServerChatModel(BaseChatModel):
             expired = threading.Event()
 
             def expire_request() -> None:
+                """Mark the request expired and close its transport to unblock it."""
+
                 expired.set()
                 # Close the SDK transport directly; model.close() takes this invocation's lock.
                 client.close()
@@ -158,7 +201,22 @@ class CodexAppServerChatModel(BaseChatModel):
                 )
             except Exception as error:
                 if expired.is_set():
-                    raise TimeoutError(f"Codex request exceeded {REQUEST_TIMEOUT_SECONDS} seconds.") from error
+                    raise CodexProviderError(
+                        f"Codex request exceeded {REQUEST_TIMEOUT_SECONDS} seconds.",
+                        provider="codex", model_id=self.model_name,
+                        retryable=True,
+                        diagnostics={"exception_type": "TimeoutError"},
+                    ) from error
+                if isinstance(error, (CodexError, OSError, TimeoutError)):
+                    raise CodexProviderError(
+                        "Codex app-server request failed.",
+                        provider="codex", model_id=self.model_name,
+                        retryable=isinstance(error, (
+                            OSError, TimeoutError, TransportClosedError,
+                            ServerBusyError, RetryLimitExceededError,
+                        )),
+                        diagnostics={"exception_type": type(error).__name__},
+                    ) from error
                 raise
             finally:
                 deadline.cancel()
@@ -166,7 +224,11 @@ class CodexAppServerChatModel(BaseChatModel):
                 if expired.is_set():
                     self._client = None
             if expired.is_set():
-                raise TimeoutError(f"Codex request exceeded {REQUEST_TIMEOUT_SECONDS} seconds.")
+                raise CodexProviderError(
+                    f"Codex request exceeded {REQUEST_TIMEOUT_SECONDS} seconds.",
+                    provider="codex", model_id=self.model_name, retryable=True,
+                    diagnostics={"exception_type": "TimeoutError"},
+                )
 
         usage: UsageMetadata | None = None
         if result.usage is not None:
@@ -179,6 +241,8 @@ class CodexAppServerChatModel(BaseChatModel):
                     "cache_read": total.cached_input_tokens,
                 },
             }
+        latency_ms = normalize_latency_ms(result.duration_ms)
+        metrics = model_usage(usage, model_latency_ms=latency_ms)
         try:
             if result.final_response is None:
                 raise CodexProviderError(
@@ -200,13 +264,15 @@ class CodexAppServerChatModel(BaseChatModel):
                     "model_name": self._effective_model_name,
                     "reasoning_effort": self._effective_reasoning_effort,
                     "provider_response_id": result.id,
-                    "metrics": {"latencyMs": result.duration_ms or 0},
+                    **({"model_usage": metrics} if metrics is not None else {}),
                 },
             )
         except CodexProviderError as error:
-            error.usage = usage
-            error.provider_response_id = result.id
-            raise
+            raise CodexProviderError(
+                str(error),
+                provider="codex", model_id=self.model_name,
+                usage=metrics, response_id=result.id,
+            ) from error
         return ChatResult(
             generations=[ChatGeneration(message=message)],
             llm_output={
@@ -216,57 +282,70 @@ class CodexAppServerChatModel(BaseChatModel):
         )
 
     def _get_client(self) -> Codex:
+        """Return an authenticated client and resolve effective model settings.
+
+        Reuse an existing client. Close and discard a partially initialized
+        client on failure before propagating or normalizing the error.
+
+        Raises:
+            ProviderUnavailableError: Startup, authentication, or configured
+                model discovery fails.
+        """
         if self._client is not None:
             return self._client
 
-        client = Codex(
-            CodexConfig(
-                config_overrides=(
-                    'web_search="disabled"',
-                    'features.shell_tool=false',
-                    'features.multi_agent=false',
-                    'features.apps=false',
-                ),
+        try:
+            self._client = Codex(
+                CodexConfig(
+                    config_overrides=(
+                        'web_search="disabled"',
+                        'features.shell_tool=false',
+                        'features.multi_agent=false',
+                        'features.apps=false',
+                    ),
+                )
             )
-        )
-        account = client.account()
-        if account.requires_openai_auth and account.account is None:
-            client.close()
-            raise CodexProviderError(
-                "Codex app-server is not authenticated. Run "
-                "'codex login' and sign in with ChatGPT."
-            )
-        catalog = client.models()
-        if self.model_name:
+            client = self._client
+            account = client.account()
+            if account.requires_openai_auth and account.account is None:
+                raise ProviderUnavailableError(
+                    "Codex app-server is not authenticated. Run "
+                    "'codex login' and sign in with ChatGPT.",
+                    provider="codex", model_id=self.model_name,
+                )
+            catalog = client.models()
             selected = next(
                 (
-                    item
-                    for item in catalog.data
-                    if self.model_name in {item.id, item.model}
+                    item for item in catalog.data
+                    if (
+                        self.model_name in {item.id, item.model}
+                        if self.model_name else item.is_default
+                    )
                 ),
                 None,
             )
-        else:
-            selected = next(
-                (item for item in catalog.data if item.is_default),
-                None,
-            )
-        if selected is None:
-            client.close()
-            raise CodexProviderError(
-                f"Codex app-server did not report model {self.model_name!r}."
-            )
-        self._effective_model_name = selected.model
-        if self.reasoning_effort is not None:
-            self._effective_reasoning_effort = self.reasoning_effort
-        else:
+            if selected is None:
+                raise ProviderUnavailableError(
+                    f"Codex app-server did not report model {self.model_name!r}.",
+                    provider="codex", model_id=self.model_name,
+                )
+            self._effective_model_name = selected.model
             effort = selected.default_reasoning_effort
-            self._effective_reasoning_effort = getattr(
-                effort,
-                "value",
-                str(effort),
+            self._effective_reasoning_effort = self.reasoning_effort or getattr(
+                effort, "value", str(effort),
             )
-        self._client = client
+        except BaseException as error:
+            client = self._client
+            self._client = None
+            if client is not None:
+                client.close()
+            if isinstance(error, (CodexError, OSError)):
+                raise ProviderUnavailableError(
+                    "Cannot initialize Codex app-server.",
+                    provider="codex", model_id=self.model_name,
+                    diagnostics={"exception_type": type(error).__name__},
+                ) from error
+            raise
         return client
 
 
@@ -276,6 +355,11 @@ def _build_prompt(
     tool_choice: Any,
     stop: Sequence[str] | None,
 ) -> tuple[str, list[ImageInput]]:
+    """Build the serialized chat prompt and collect native image attachments.
+
+    Include tools, tool choice, and stop sequences as request data; instructions
+    require returned tool calls rather than app-server tool execution.
+    """
     choice = tool_choice if tool_choice is not None else "auto"
     conversation, images = _serialize_messages(messages)
     payload = {
@@ -328,6 +412,11 @@ def _serialize_messages(
 
 
 def _image_data_url(block: Any) -> str | None:
+    """Extract an image URL or construct one from supported base64 blocks.
+
+    Return None for non-image blocks or unsupported image representations.
+    Existing image URLs are returned unchanged.
+    """
     if not isinstance(block, Mapping):
         return None
     if block.get("type") == "image":
@@ -353,6 +442,11 @@ def _turn_schema(
     tools: Sequence[dict[str, Any]],
     tool_choice: Any,
 ) -> dict[str, Any]:
+    """Build the response schema for text and configured tool calls.
+
+    Restrict tool names to the supplied definitions and require a call when
+    the tool-choice value requests one. Without tools, disallow tool calls.
+    """
     names = [tool["function"]["name"] for tool in tools]
     required = (
         isinstance(tool_choice, Mapping)
@@ -397,6 +491,14 @@ def _message_from_document(
     usage: UsageMetadata | None,
     response_metadata: Mapping[str, Any] | None = None,
 ) -> AIMessage:
+    """Convert a decoded Codex turn into a message with validated tool calls.
+
+    Preserve usage and response metadata, decode tool arguments, and generate
+    LangChain tool-call IDs.
+
+    Raises:
+        CodexProviderError: Required fields, tool names, or arguments are invalid.
+    """
     if not isinstance(document, Mapping):
         raise CodexProviderError(
             "Codex app-server response must be a JSON object."

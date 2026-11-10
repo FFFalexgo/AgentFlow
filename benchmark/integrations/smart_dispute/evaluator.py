@@ -1,15 +1,13 @@
 """Register Smart Dispute cases with the existing evaluator runner."""
 
-from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 
-from langchain_core.language_models.chat_models import BaseChatModel
 from pydantic import Field
 
 from evaluator import EvaluationGroup, Evaluator, EvaluatorConfig
 
-from .dataset import DATASET_ROOT, DisputeCase, load_cases
+from .dataset import DATASET_ROOT, load_cases
 from .provider import SmartDisputeBenchmark
 from .scoring import SCORING_VERSION
 
@@ -20,12 +18,6 @@ class SmartDisputeEvaluatorConfig(EvaluatorConfig):
     dataset_root: Path = DATASET_ROOT
     graph_root: Path = Path("benchmark/graph/smart_dispute")
     max_ask_customer: int = Field(default=40, strict=True, gt=0)
-
-
-def _benchmark(
-    case: DisputeCase, num_trials: int, max_ask_customer: int, models: Mapping[str, BaseChatModel],
-) -> SmartDisputeBenchmark:
-    return SmartDisputeBenchmark((case,), models["simulator"], num_trials=num_trials, max_ask_customer=max_ask_customer)
 
 
 class SmartDisputeEvaluator(Evaluator):
@@ -52,7 +44,7 @@ class SmartDisputeEvaluator(Evaluator):
         policy = (config.graph_root / "cce0001/package/policy.md").read_text(encoding="utf-8")
         return {"cce0001": EvaluationGroup(
             task_ids=tuple(str(case.index) for case in cases),
-            factories=[partial(_benchmark, case, config.num_trials, config.max_ask_customer) for case in cases],
+            factories=[partial(SmartDisputeBenchmark, (case,), num_trials=config.num_trials, max_ask_customer=config.max_ask_customer) for case in cases],
             baseline_prompt=policy,
             provenance={
                 "benchmark": "smart_dispute",

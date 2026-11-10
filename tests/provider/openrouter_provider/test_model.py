@@ -1,4 +1,4 @@
-"""Offline HTTP-level coverage of OpenRouter deadlines and provider retries."""
+"""OpenRouter model configuration, usage tracking, deadlines and provider retries (offline)."""
 
 import asyncio
 import json
@@ -6,16 +6,77 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
 from time import perf_counter
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+pytest.importorskip("langchain_openrouter")
+
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_openrouter import ChatOpenRouter
+
+from provider import ProviderError
 from provider.openrouter_provider import (
     BenchmarkChatOpenRouter,
+    OpenRouterConfigurationError,
     OpenRouterRequestError,
+    create_openrouter_model,
 )
 from provider.openrouter_provider import model as provider_module
+
+
+@pytest.fixture
+def isolated_credentials_and_client(monkeypatch, tmp_path):
+    """Prevent reading real credentials or creating network clients."""
+    monkeypatch.setattr("provider.openrouter_provider.model.DEFAULT_ENV_FILE", tmp_path / ".env")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("OPEN_ROUTER_APIKEY", raising=False)
+    monkeypatch.setattr(ChatOpenRouter, "_build_client", lambda self: MagicMock())
+
+
+@pytest.mark.usefixtures("isolated_credentials_and_client")
+@pytest.mark.parametrize("reasoning", [None, "medium"])
+@pytest.mark.parametrize("primary,alias,expected", [
+    ("primary-test-key", None, "primary-test-key"),
+    (None, "alias-test-key", "alias-test-key"),
+    ("primary-test-key", "alias-test-key", "primary-test-key"),
+])
+def test_model_configuration_resolves_credentials_and_reasoning(monkeypatch, reasoning, primary, alias, expected):
+    for name, value in [("OPENROUTER_API_KEY", primary), ("OPEN_ROUTER_APIKEY", alias)]:
+        if value is not None:
+            monkeypatch.setenv(name, value)
+    model = create_openrouter_model("test/model", reasoning)
+    assert isinstance(model, BenchmarkChatOpenRouter)
+    assert model.defer_agent_structured_output is True
+    assert model.openrouter_api_key.get_secret_value() == expected
+    assert model.model == "test/model"
+    assert model.reasoning == (None if reasoning is None else {"effort": reasoning})
+
+
+@pytest.mark.usefixtures("isolated_credentials_and_client")
+def test_missing_credentials_raise_configuration_error():
+    with pytest.raises(OpenRouterConfigurationError):
+        create_openrouter_model("test/model")
+
+
+@pytest.mark.usefixtures("isolated_credentials_and_client")
+@pytest.mark.parametrize("identity", ["google/gemma-4-26b-a4b-it", "other/model"])
+@pytest.mark.parametrize("routing", [
+    None,
+    {},
+    {"only": ["Cloudflare"], "allow_fallbacks": False},
+    {"order": ["Other"], "allow_fallbacks": True, "require_parameters": True},
+])
+def test_gemma_defaults_to_vertex_and_explicit_routing_overrides(monkeypatch, identity, routing):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    model = create_openrouter_model(identity, provider=routing)
+    expected = routing
+    if identity == "google/gemma-4-26b-a4b-it" and routing is None:
+        expected = {"only": ["google-vertex/global"], "allow_fallbacks": False}
+    assert model.openrouter_provider == expected
+    assert model._default_params.get("provider") == expected
 
 
 def completion(*, finish="stop", error=None, tools=None):
@@ -90,6 +151,10 @@ def test_raw_response_channels_survive_http_adapter_unchanged(http_model, conten
     assert result.response_metadata["finish_reason"] == "stop"
     assert result.response_metadata["cost"] == 0.001
     assert result.usage_metadata["total_tokens"] == 3
+    assert result.response_metadata["model_usage"] == {
+        "input_tokens": 2, "output_tokens": 1, "total_tokens": 3,
+        "cache_read_tokens": 0, "cache_write_tokens": 0, "cost": 0.001,
+    }
 
 
 @pytest.mark.parametrize("identity,routing,choice,scoped,expected", [
@@ -185,6 +250,7 @@ def test_repeated_http_failure_has_exactly_two_retries_and_redacted_log(http_mod
     assert delays == [delay, delay]
     events = [json.loads(line) for line in str(caught.value).splitlines()[1:]]
     assert len(events) == 3
+    assert isinstance(caught.value, ProviderError)
     assert caught.value.retryable is False
     assert [event["will_retry"] for event in events] == [True, True, False]
     assert [event["provider_retries_used"] for event in events] == [0, 1, 2]
@@ -349,14 +415,79 @@ def test_async_and_sync_invocations_inside_an_event_loop(http_model):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("operation", ["invoke", "ainvoke", "stream", "astream"])
+def test_terminal_error_has_public_fields_on_all_invocation_paths(http_model, operation):
+    from provider import ProviderInvocationError
+
+    payload = {
+        "id": "gen-fixture",
+        "error": {"code": 403, "message": "fixture-secret api_key=hidden-key"},
+        "usage": {"prompt_tokens": 2, "completion_tokens": 1, "total_tokens": 3},
+    }
+    model = http_model(lambda request: httpx.Response(
+        403, headers={"x-request-id": "request-fixture"}, json=payload,
+    ))
+    with pytest.raises(ProviderInvocationError) as caught:
+        if operation == "invoke":
+            model.invoke("Work.")
+        elif operation == "stream":
+            list(model.stream("Work."))
+        else:
+            async def request():
+                if operation == "ainvoke":
+                    await model.ainvoke("Work.")
+                else:
+                    return [chunk async for chunk in model.astream("Work.")]
+            asyncio.run(request())
+    error = caught.value
+    assert error.__cause__ is not None
+    assert error.provider == "openrouter"
+    assert error.model_id == "test/model"
+    assert error.code == "provider_invocation"
+    assert error.retryable is False
+    assert error.diagnostics == {"status_code": 403, "request_id": "request-fixture"}
+    assert error.response_id == "gen-fixture"
+    assert error.usage == {
+        "input_tokens": 2, "output_tokens": 1, "total_tokens": 3,
+        "cache_read_tokens": 0, "cache_write_tokens": 0,
+    }
+    assert "fixture-secret" not in str(error)
+    assert "hidden-key" not in str(error)
+
+
+@pytest.mark.parametrize("usage,expected", [
+    ({"prompt_tokens": 2.0, "completion_tokens": 1.0, "total_tokens": 3.0,
+      "prompt_tokens_details": {"cached_tokens": 1.0, "cache_write_tokens": 1.0}},
+     {"input_tokens": 2, "output_tokens": 1, "total_tokens": 3,
+      "cache_read_tokens": 1, "cache_write_tokens": 1}),
+    ({"prompt_tokens": 2, "cost": 0.001}, {"input_tokens": 2, "cost": 0.001}),
+    ({"prompt_tokens": 2.0}, {"input_tokens": 2}),
+    ({"prompt_tokens": "invalid"}, None),
+])
+def test_error_usage_normalizes_partial_counts_without_masking_original_failure(http_model, caplog, usage, expected):
+    from provider import ProviderInvocationError
+
+    model = http_model(lambda request: httpx.Response(403, json={
+        "error": {"code": 403, "message": "Access denied."}, "usage": usage,
+    }))
+    with pytest.raises(ProviderInvocationError) as caught:
+        model.invoke("Work.")
+
+    assert caught.value.usage == expected
+    assert "Access denied." in str(caught.value)
+    if expected is None:
+        assert "invalid usage metadata" in caplog.text
+
+
 @pytest.mark.parametrize("recover", [True, False])
-def test_agentflow_retries_only_request_without_repeating_successful_tools(
-    http_model, tmp_path, recover,
+def test_agentflow_fails_after_request_retries_without_repeating_tools(
+    http_model, tmp_path, monkeypatch, recover,
 ):
     from evaluator.agentflow import AgentFlow
     from evaluator.contracts import AgentRequest
     from evaluator.tools import EvaluatorTool
     from tests.executor.runtime_helpers import control, create_workspace, node
+    from tests.session_helpers import model_session
 
     _, package = create_workspace(tmp_path, entries=["check"], nodes={
         "check": node("process", node_control=control(error="retry", max_attempts=3)),
@@ -383,27 +514,27 @@ def test_agentflow_retries_only_request_without_repeating_successful_tools(
         return "success"
 
     model = http_model(handler)
-    agent = AgentFlow(package, model=model, profile_key="openrouter",
-                      workspace_store_root=tmp_path / "runs")
-    report = asyncio.run(agent.run(
-        AgentRequest(task_id="task", execution_id="case", text="Perform the action."),
-        [EvaluatorTool(name="side_effect", description="Perform the action.", func=action)],
-    ))
-    assert report.status == ("completed" if recover else "needs_review")
+    with model_session(monkeypatch, model) as session:
+        agent = AgentFlow(package, provider_session=session,
+                          workspace_store_root=tmp_path / "runs")
+        report = asyncio.run(agent.run(
+            AgentRequest(task_id="task", execution_id="case", text="Perform the action."),
+            [EvaluatorTool(name="side_effect", description="Perform the action.", func=action)],
+        ))
+    assert report.status == ("completed" if recover else "failed")
     assert calls == ["executed"]
-    assert len(requests) == 4 and requests[1] == requests[2] == requests[3]
+    assert len(requests) == 4
+    assert requests[1] == requests[2] == requests[3]
     history = json.loads(Path(report.artifacts["history"]).read_text())
     assert len(history["entries"]) == 1
-    if not recover:
-        assert report.diagnostics["retryable"] is False
-        assert history["entries"][0]["errors"][0]["code"] == "provider_failure"
+    assert "retryable" not in report.diagnostics
     assert not list(Path(report.artifacts["workspace"]).rglob("provider-errors.jsonl"))
     if recover:
         assert not history["entries"][0].get("errors")
-        assert "retryable" not in report.diagnostics
     else:
-        errors = history["entries"][0]["errors"]
+        errors = history["entries"][-1]["errors"]
         assert len(errors) == 1
+        assert errors[0]["code"] == "provider_failure"
         assert errors[0]["retryable"] is False
         assert errors[0]["message"].startswith("OpenRouter request failed.")
         events = [json.loads(line) for line in errors[0]["message"].splitlines()[1:]]
@@ -414,13 +545,16 @@ def test_agentflow_retries_only_request_without_repeating_successful_tools(
                for message in requests[1]["messages"])
 
 
-def test_missing_input_uses_ordinary_budget_without_resetting_provider_budget(http_model, tmp_path):
+def test_node_attempts_have_independent_request_retry_budgets(http_model, tmp_path, monkeypatch):
     from evaluator.agentflow import AgentFlow
     from evaluator.contracts import AgentRequest
     from tests.executor.runtime_helpers import control, create_workspace, node
+    from tests.session_helpers import model_session
 
     _, package = create_workspace(tmp_path, entries=["check"], nodes={
-        "check": node("process", node_control=control(missing="retry", max_attempts=3)),
+        "check": node("process", node_control=control(
+            missing="retry", error="needs_review", max_attempts=3,
+        )),
     })
     requests = []
 
@@ -436,13 +570,14 @@ def test_missing_input_uses_ordinary_budget_without_resetting_provider_budget(ht
             }]))
         return httpx.Response(200, json=completion(finish="error"))
 
-    agent = AgentFlow(package, model=http_model(handler), profile_key="openrouter",
-                      workspace_store_root=tmp_path / "runs")
-    report = asyncio.run(agent.run(
-        AgentRequest(task_id="task", execution_id="case", text="Check the evidence."), [],
-    ))
-    assert report.status == "needs_review"
-    assert len(requests) == 4
+    with model_session(monkeypatch, http_model(handler)) as session:
+        agent = AgentFlow(package, provider_session=session,
+                          workspace_store_root=tmp_path / "runs")
+        report = asyncio.run(agent.run(
+            AgentRequest(task_id="task", execution_id="case", text="Check the evidence."), [],
+        ))
+    assert report.status == "failed"
+    assert len(requests) == 6
     entries = json.loads(Path(report.artifacts["history"]).read_text())["entries"]
     assert [entry["attempt"] for entry in entries] == [1, 2]
     assert [entry["errors"][0]["code"] for entry in entries] == ["missing_input", "provider_failure"]

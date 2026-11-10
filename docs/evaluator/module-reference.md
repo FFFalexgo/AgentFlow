@@ -4,7 +4,7 @@ This reference covers the general-purpose classes and functions implemented in `
 
 ## Public package exports
 
-[src/evaluator/__init__.py](../../src/evaluator/__init__.py) exports `Evaluator`, `EvaluatorConfig`, `EvaluationGroup`, `Agent`, `AgentFlow`, `BaselineDeepAgent`, `AgentRequest`, `RequestDocumentSpec`, `ConversationMessage`, `AgentReport`, `Benchmark`, `PreparedCase`, `BenchmarkResult`, `BenchmarkRun`, `EvaluatorTool`, `Tool`, `index_tools`, `build_base_tool`, `build_base_tools`, `evaluate`, `ModelProvider`, `PolicyGraph`, `create_eval_run_dir`, `save_run_results`, and `save_summary`. Optional interaction exports are `ToolSession`, `ModelConversation`, `ToolCallRecord`, and `TrajectoryMessage`. Benchmark integrations are not imported by this package. Top-level imports do load the AgentFlow executor dependencies; concrete model providers are loaded only when selected.
+[src/evaluator/__init__.py](../../src/evaluator/__init__.py) exports `Evaluator`, `EvaluatorConfig`, `EvaluationGroup`, `Agent`, `AgentFlow`, `BaselineDeepAgent`, `AgentRequest`, `RequestDocumentSpec`, `ConversationMessage`, `ConversationTurn`, `AgentReport`, `Benchmark`, `PreparedCase`, `BenchmarkResult`, `BenchmarkRun`, `EvaluatorTool`, `Tool`, `index_tools`, `build_base_tool`, `build_base_tools`, `evaluate`, `PolicyGraph`, `create_eval_run_dir`, `save_run_results`, and `save_summary`. Optional interaction exports are `ToolSession`, `ModelConversation`, `ToolCallRecord`, and `TrajectoryMessage`. Benchmark integrations are not imported by this package. Package exports use ordinary eager imports, including executor-backed classes; baseline and shared contract implementations do not directly depend on executor. Concrete model providers are loaded only when selected. Import `ModelProvider` from `provider`, not `evaluator`.
 
 ## evaluator.py, cli.py, and registry.py
 
@@ -12,22 +12,15 @@ This reference covers the general-purpose classes and functions implemented in `
 
 [cli.py](../../src/evaluator/cli.py) provides `main(argv=None)`, `run_with_progress(evaluator, *, progress_interval=120)`, `format_progress(progress)`, and `python -m evaluator.cli`. `ProgressDisplay` uses Rich Live to keep a bounded in-memory event panel, one overall progress bar, and one aggregate status row. Every event identifies its severity, emitting task or evaluator phase, source, and message. Repeated warning records from the same task and source are counted rather than duplicated. `_route_runtime_events()` routes Python warnings and warning-level console logs into the panel without file persistence; redirected output receives normal warnings and one terminal row per task. Console output and `--progress-interval SECONDS` belong to this CLI module; it reports atomic progress snapshots while the evaluator runs silently. It reads TOML and `--set KEY=TOML` overrides, loads a registered subclass, and delegates validation/execution. [registry.py](../../src/evaluator/registry.py) defines `BenchmarkRegistration(evaluator="module:Class")` and `load_registry(path=DEFAULT_REGISTRY)`. Reading the registry imports no native code; `load()` imports only the selected class and checks that it inherits `Evaluator`. The default registry is user-owned `benchmark/configs/benchmarks.toml`. See [registered evaluators](instructions.md) for settings, subclass responsibilities, and saved artifacts.
 
-## providers.py and graph loading
+## Centralized provider usage and graph loading
 
-Source: [providers.py](../../src/evaluator/providers.py). This optional service reuses `codex_provider`, `openrouter_provider`, `aws`, and LangChain AWS instead of duplicating their connection settings or implementing a provider registry. The shared evaluation loop still accepts caller-created agents and benchmarks.
+Model infrastructure lives in [provider/service.py](../../src/provider/service.py); provider construction, configuration, and errors are described in the [provider documentation](../ai-provider/README.md). The shared evaluation loop still accepts caller-created agents and benchmarks.
 
-| Member | Inputs and output | Behavior |
-| --- | --- | --- |
-| `ModelProvider(provider=None, *, roles=("agent", "simulator", "judge"), model_ids=None, reasoning_effort=None, config_path=DEFAULT_MODEL_CONFIG)` | Provider selection and optional settings | Read the existing agent TOML; default the provider, model IDs, and Codex/OpenRouter reasoning from it. Explicit provider selection accepts `codex`, `aws`, `sagemaker`, or `openrouter`. Per-role overrides replace only the named models. Roles are arbitrary distinct nonempty names. AWS connection settings use `aws_service.load_aws_settings()`. Construction creates no clients. |
-| `open()` | Context manager → role-to-model dictionary | Create private LangChain models for the scope. Codex and OpenRouter use one client per role; AWS roles share a scope-local Bedrock client and SageMaker roles share a scope-local SageMaker Runtime client. OpenRouter enters its SDK's synchronous context manager. Cleanup runs on exit, including partial setup failures. Multiple scopes may run in separate threads. |
-| `provenance` | Property → JSON-compatible mapping | Resolved provider, profile, role models, Bedrock/SageMaker inference params, Codex/OpenRouter reasoning, and AWS region; no credentials. |
-| `profile_key` | Attribute → `str \| None` | Matching AgentFlow harness key: `codex`, `amazon_bedrock`, or `openrouter`. `None` for `sagemaker`, which lets AgentFlow derive the key from the resolved model. |
+`Evaluator.validate()` builds `provider.ModelProvider`. It maps `agent` to the `executor` profile, `hook` to the `hook` profile, and every other declared role to `others`. Without `models.hook`, the hook profile defaults to the executor's model, which that profile must offer. Agent and hook selections become profile defaults, and all role selections are validated without creating clients. `model_selections` keeps the role-to-selection mapping. Model provenance is stored once in `settings["models"]`, and result and failure writers reuse it, so benchmark-native fields cannot replace it.
 
-`DEFAULT_MODEL_CONFIG` points to the repository's `config/agents.toml`. Model defaults use `agents.executor.models.<provider>`; `sagemaker` falls back to `agents.executor.endpoint_name`, and its role model IDs are endpoint names. `aws` and `sagemaker` roles also apply `agents.executor.params` as inference settings, such as `max_tokens`. If `agents.hook.params` is a nonempty table, its settings apply to the hook role instead, read by the same `_agent_params` validation used for the executor; otherwise the hook role reuses the executor's model and params. Codex/OpenRouter reasoning uses `agents.executor.reasoning.<provider>`. Codex falls back to `low`; OpenRouter leaves reasoning unspecified when omitted. OpenRouter credentials are loaded by its existing factory when the scope opens. Unknown providers, invalid roles, unknown override keys, a non-table `agents.executor.params` or `agents.hook.params`, and empty model IDs raise `ValueError`. Configuration and provider failures propagate.
+Before preflight, `run()` builds every selected role model once, so a model that cannot be built stops the run before any job starts. Benchmarks resolve their own simulator and judge models from the attempt's provider session. Resolved handles collect telemetry automatically through `metadata` and `usage`, and `session.usage` sums usage across the session's handles without changing evaluator reports or executor history.
 
-`EvaluatorConfig.provider_config` is a `Path`, and `ModelProvider.config_path` accepts a string or path. The CLI separates the `openrouter` table from benchmark settings and passes the same TOML file path to `ModelProvider`, allowing one file to hold the experiment configuration. A separate provider file is also supported. `tomllib.loads()` converts TOML tables to dictionaries when each loader reads the file; those internal dictionaries do not change the path-only configuration contract. Gemma 4 26B A4B defaults to `only = ["google-vertex/global"]` with `allow_fallbacks = false`, regardless of role. An explicit `[openrouter."google/gemma-4-26b-a4b-it".provider]` table overrides this default, including an empty table to restore OpenRouter default routing. Other models without an entry use OpenRouter default routing. Other services ignore this section. The top-level `provider` selects the service, whereas the nested `provider` table contains OpenRouter hosting preferences; the names occupy different scopes. Resolved routing is included by role in provenance under `openrouter_provider`.
-
-The scope owns cleanup: finish agents, simulators, and judges before leaving `open()` and do not independently close its models. Role names carry no benchmark-specific behavior. The service has no task, scoring, scheduling, or persistence logic.
+`BenchmarkFactory` callables receive keyword-only `provider_session` and `model_selections`, which every `Benchmark` accepts through its base constructor, so factories are plain `partial(BenchmarkClass, native_args...)`. Tau2 and Smart Dispute use them to resolve isolated simulator trials and judges. The runner keeps that session open through case scoring, result finalization, and cleanup.
 
 `PolicyGraph` reexports the [executor graph class](../../src/executor/graph.py). `PolicyGraph.load(Path(source))` loads and validates the graph package, including any overlay binding, without modifying source files. The loaded object can be reused by AgentFlow instances with separate execution workspaces.
 
@@ -39,8 +32,7 @@ Source: [contracts.py](../../src/evaluator/contracts.py).
 | --- | --- | --- |
 | `RequestDocumentSpec` | Required name, media type, bytes | Frozen boundary model for one visible attachment. |
 | `ConversationMessage` | Required user/assistant role and text content | Exported strict frozen model for delivered public dialogue. |
-| `ConversationTurn` | Optional public reply; active/completed/max_turns status | Strict frozen result of case-owned baseline text delivery. |
-| `AgentRequest` | Required task ID and execution ID; optional text/documents/conversation and customer_turn callbacks | Visible inputs for one case; callbacks excluded from serialization. |
+| `AgentRequest` | Required task ID and execution ID; optional text/documents/conversation callback | Visible inputs for one case; callback excluded from serialization. |
 | `AgentRequest.messages(mode="full")` | Optional full/latest selection → role/content dictionaries | Read and validate current public dialogue; prepend static text. Latest selects only the most recent user message. |
 | `AgentReport` | Required execution ID/status; optional output/history/artifacts/diagnostics | Agent-owned outcome, independent of benchmark scoring. |
 | `AgentReport.read_output()` | No arguments → `str` | Prefer inline output, otherwise read the memory artifact; return empty on missing reference or an `OSError`. |
@@ -54,7 +46,6 @@ Source: [contracts.py](../../src/evaluator/contracts.py).
 | `PreparedCase.__init__(tools, *, text="", documents=())` | Tool sequence and visible inputs | Rejects duplicate names and non-tool entries, retaining the original tool objects in a tuple independent of the input list. Stores visible inputs without an execution ID or workspace; subclasses own native state. |
 | `PreparedCase.open()` | No arguments → `None` | Default no-op. Runs after the loop owns the case and before request construction; opening failures still allow finalization and cleanup. |
 | `PreparedCase.conversation()` | No arguments → `Sequence[ConversationMessage]` | Default empty. Optional read-only projection of initial and live public dialogue, valid until cleanup. |
-| `PreparedCase.customer_turn` | Optional callable: text or None → `ConversationTurn` | Default None. Text delivers one customer exchange; None reads status without a model request. The baseline uses it internally in place of ask_customer. The case owns recording and limits; AgentFlow keeps its tool interface. |
 | `PreparedCase.evaluate(report)` | Abstract method → `BenchmarkResult` | Score the agent using case-owned native state and criteria. |
 | `PreparedCase.close()` | No arguments → `None` | Default no-op; override to release case resources. Called after execution/scoring even on failure. |
 | `Benchmark.task_id(case)` | Native case → nonblank `str` | Required stable source identity, shared across repeated trials. |
@@ -100,7 +91,8 @@ Source: [interaction.py](../../src/evaluator/interaction.py). Model conversation
 
 | Member | Inputs and output | Behavior |
 | --- | --- | --- |
-| `ModelConversation(model, system_prompt, *, process_turn, tools=(), max_tool_turns=20, speaker="assistant", partner="user")` | Caller model, prompt, execution callback, and role mapping | Bind visible tools and maintain model context. `process_turn` is the single execution/recording owner. |
+| `ModelConversation(system_prompt, *, process_turn, provider_session, model_selection, scope, tools=(), max_tool_turns=20, speaker="assistant", partner="user")` | Live session with explicit selection/scope, prompt, execution callback, and roles | Resolve/bind once for the whole conversation. `process_turn` is the single execution/recording owner. |
+| `agent_record`, `current_usage` | Fixed `ModelMetadata` and aggregate `UsageTotals`, or null | Session-backed attribution and callbacks cover every tool/text turn and failed request. Raw callers own their accounting. |
 | `prefill(history)` | Sequence of text-only `TrajectoryMessage` values | Record history and map speaker/partner into AI/Human messages without model calls. |
 | `respond_to(text)` | Partner text → reply string or `None` | Process tool batches until text, a stop response, or exhaustion. Preserve original call IDs and error statuses in model context. Exhaustion sets `limit_reached`; subsequent responses return `None` without invoking the model. |
 | `is_stop(text)` | Text → boolean | Default false. Subclasses can recognize native stop text without embedding benchmark rules in the shared loop. |
@@ -130,35 +122,32 @@ Source: [agentflow.py](../../src/evaluator/agentflow.py).
 
 ### AgentFlow constructor
 
-`AgentFlow(policy_graph_package, *, model, model_id=None, hook_model=None, profile_key="aws", tracking=None, workspace_store_root=None, conversation_mode="full", node_recursion_limit=None)` loads a package path immediately or uses an already-loaded `PolicyGraph`.
+`AgentFlow(policy_graph_package, *, provider_session, tracking=None, workspace_store_root=None, conversation_mode="full", node_recursion_limit=None, memory_format=DEFAULT_MEMORY_FORMAT)` loads a package path immediately or uses an already-loaded `PolicyGraph`.
 
 | Parameter | Meaning |
 | --- | --- |
 | `policy_graph_package: str \| Path \| PolicyGraph` | Existing package path or already-loaded graph. |
-| `model: BaseChatModel` | Required node-execution model instance; supplied by the caller. |
-| `model_id: str \| None` | Optional model identifier passed to executor and hook construction. |
-| `hook_model: BaseChatModel \| None` | Optional separate hook model; defaults to the node model. |
-| `profile_key: str \| None = "aws"` | Harness registration key for both executor and hooks. Explicit `None` infers each model's provider separately. |
+| `provider_session: ProviderSession` | Borrowed session supplying configured node/hook models and their metadata; keep open through execution and scoring. |
 | `tracking: TrackingSettings \| None` | Executor tracking configuration; omitted value creates default `TrackingSettings`. |
 | `workspace_store_root: str \| Path \| None` | Parent of task directories for all AgentFlow calls; set to the evaluation folder's `cases/` path for co-location. |
 | `conversation_mode: Literal["latest", "full"] = "full"` | Dialogue selected at each node attempt. Full retains all public speech; latest selects the most recent user message. Brief task text is always included. |
 | `node_recursion_limit: int \| None = None` | Optional positive LangGraph step limit passed to NodeExecutor for each node attempt. When None, AgentFlow omits the argument and uses NodeExecutor's default. The effective value appears in report diagnostics. |
 
-An invalid graph raises during construction. Harness keys should match the supplied models; the key does not configure authentication.
+An invalid graph raises during construction. Harness keys and model identity come from the resolved handles.
 
 | Member | Inputs and output | Behavior |
 | --- | --- | --- |
 | `_to_run_request(request)` | Static conversion → executor `RunRequest` | Copies brief task text, converts attachments, and retains them when present. Dialogue-only requests use an initial public-dialogue rendering for the executor's input record. |
 | `run(request, tools)` | Async method → `AgentReport` | Creates an isolated workspace, opens a checkpointer, and assembles a case-specific node executor with the existing hook/coordinator constructors. Runs synchronously and returns status, conversation mode, and workspace/memory/history paths. The context closes the checkpoint connection. |
-| `aclose()` | Async method → `None` | Calls available synchronous `close()` methods on distinct model objects. Does not delete workspaces. |
+| `aclose()` | Async method → `None` | Does not close the borrowed provider session or delete workspaces. Provider-session lifetime remains caller-owned. |
 | `__aenter__()` | Async context entry → same AgentFlow instance | No new resources are allocated by entry itself. |
 | `__aexit__(*exc_info)` | Async context exit → `None` | Calls `aclose()` and does not suppress the body exception. |
 
 Policy execution details belong to the [executor module reference](../executor/module-reference.md). There is no resume method on the evaluator AgentFlow API. Each call initializes the requested execution directory; reusing a populated directory fails. Allocate another ID for a new attempt.
 
-The reusable assembly API is `executor.runtime.create_coordinator`, also used by the executor CLI. It receives workspace, models, checkpointer, model IDs, profile keys, native LangChain tools, and tracking settings and returns a coordinator. Workspace initialization, checkpoint lifetime, and model cleanup remain with callers. It has no evaluator imports or custom context-manager implementation.
+The reusable assembly API is `executor.runtime.create_coordinator`, also used by the executor CLI. It receives workspace, checkpointer, a borrowed provider session, native LangChain tools, and tracking settings and returns a coordinator. Workspace initialization, checkpoint lifetime, and session lifetime remain with callers. It has no evaluator imports or custom context-manager implementation.
 
-AgentFlow imports `NodeExecutor` from `executor.node_executor` and `HookExecutor` from `executor.hook_executor`, then passes them to `ExecutionCoordinator` as `node_executor` and `hook_executor`. The case-specific node executor overrides only `run_attempt` and prepends current `request.messages(conversation_mode)` to the coordinator's input messages before calling `super()`. Agent construction remains in `executor.agent` and follows the node's configured agent type. `ModelProvider` continues to own model selection and client lifetime independently of that agent type. See [public conversation input](README.md#public-conversation-input) for assembly and ownership.
+AgentFlow imports `NodeExecutor` from `executor.node_executor` and `HookExecutor` from `executor.hook_executor`, then passes them to `ExecutionCoordinator` as `node_executor` and `hook_executor`. The case-specific node executor overrides only `run_attempt` and prepends current `request.messages(conversation_mode)` to the coordinator's input messages, forwarding the coordinator's `handle`, before calling `super()`. Agent construction remains in `executor.agent` and follows the node's configured agent type. `ModelProvider` continues to own model selection and client lifetime independently of that agent type. See [public conversation input](README.md#public-conversation-input) for assembly and ownership.
 
 ## baseline.py
 
@@ -166,7 +155,7 @@ Source: [baseline.py](../../src/evaluator/baseline.py).
 
 ### BaselineDeepAgent constructor
 
-`BaselineDeepAgent(model, *, system_prompt, max_steps)` accepts a caller-owned `BaseChatModel`, policy/instructions string, and positive graph recursion budget. A budget below one raises `ValueError`. It does not load a graph, create a filesystem workspace, or configure a provider. The caller is responsible for model cleanup.
+`BaselineDeepAgent(*, system_prompt, max_steps, provider_session)` accepts a borrowed open provider session, a policy/instructions string, and a positive graph recursion budget; a budget below one raises `ValueError`. Each run resolves its `executor` model in an execution-specific scope, and handle metadata supplies model identity. It does not import executor, load a policy graph, or create an executor workspace. The caller owns cleanup.
 
 ### BaselineDeepAgent.run(request, tools)
 
@@ -176,7 +165,13 @@ The complete initial public dialogue follows text/attachments as ordinary AI/Hum
 
 Runs `agent.stream(..., stream_mode="values")` with `recursion_limit=max_steps`, retaining the latest emitted messages. On completion it returns status `completed`, the last message's text, and serialized history. A caught streaming exception returns status `failed`, empty output, the available history, and phase/type diagnostics without exception text. Setup or input-conversion exceptions propagate to the shared evaluator. No result files are written here.
 
+The resolved handle supplies the report's model attribution and aggregate usage, including available usage from failed provider calls. `AgentReport` uses the provider-owned record types; executor history models and trajectory writers are not baseline dependencies.
+
 DeepAgent owns the model/tool iteration: multiple customer exchanges can occur inside a single `run`. It is not a manual loop around repeated invocations, and later `run` calls do not inherit a previous case's state. Native customer termination rules must be supplied by the integration.
+
+## llm_routing.py
+
+`LLMRoutingAgent(graph, *, node_recursion_limit, provider_session)` accepts a policy graph, a positive per-step recursion budget, and a borrowed open provider session. Each run resolves the `executor` profile in an execution-specific scope, and handle metadata supplies model identity. Routing does not close the session.
 
 ## results.py
 

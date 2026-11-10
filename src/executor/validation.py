@@ -10,7 +10,9 @@ from typing import TYPE_CHECKING, Any, Iterator, Mapping
 from jsonschema import Draft202012Validator, FormatChecker
 
 from executor.settings import PROJECT_ROOT
-from executor.tool.tool import ToolLoadError, load_tool
+from executor.tool.local_tool import load_local_tools
+from executor.tool.tool_utils import ToolLoadError
+from executor.types import ExecutionStatus
 from executor.utils import format_hook_id
 
 if TYPE_CHECKING:
@@ -143,10 +145,17 @@ def validate_tool_sources(
     package_root: Path,
     overlay: dict[str, Any],
 ) -> None:
-    """Validate tool paths and load each referenced symbol as a BaseTool."""
+    """Validate `local_tools` paths, then load every referenced symbol as a BaseTool.
 
+    Local-only: `mcp_tools` reference a server by name, so only their shape is
+    checked (by the overlay schema) and they are resolved at node run time.
+    Each source file is executed once, however many nodes reference it.
+    """
+
+    references: list[str] = []
     for node_id, overlay_node in overlay.get("nodes", {}).items():
-        for reference in overlay_node.get("tools", []):
+        for entry in overlay_node.get("local_tools", []):
+            reference = entry["tool_reference"]
             label = f"tool for node {node_id!r}"
             path_text, _, symbol = reference.rpartition(":")
             _validate_source_path(
@@ -155,10 +164,11 @@ def validate_tool_sources(
             source_path = package_root / Path(
                 *validate_relative_path(path_text).parts
             )
-            try:
-                load_tool(f"{source_path}:{symbol}")
-            except ToolLoadError as error:
-                raise ValueError(f"Overlay {label} is invalid: {error}") from error
+            references.append(f"{source_path}:{symbol}")
+    try:
+        load_local_tools(references)
+    except ToolLoadError as error:
+        raise ValueError(f"Overlay local tool is invalid: {error}") from error
 
 
 def _validate_source_path(
@@ -352,7 +362,7 @@ def validate_history_graph(history: dict[str, Any], graph: Any) -> None:
                 f"Hook attempts for {hook_id!r} must be contiguous from 1."
             )
         hook_attempts[hook_id] = entry["attempt"]
-        if entry["status"] == "completed":
+        if entry["status"] == ExecutionStatus.completed:
             completed_hooks.add(hook_id)
 
     attempts: dict[str, int] = {}
@@ -380,16 +390,16 @@ def validate_history_graph(history: dict[str, Any], graph: Any) -> None:
             )
         attempts[node_id] = entry["attempt"]
 
-        if entry["status"] != "completed":
+        if entry["status"] != ExecutionStatus.completed:
             continue
         result = entry["result"]
         if node["category"] == "decide":
-            outcome = result["outcome"]
-            if outcome not in node["branches"]:
+            decision = result["decision"]
+            if decision not in node["branches"]:
                 raise HistoryGraphValidationError(
-                    f"History entry {index} has an undeclared outcome."
+                    f"History entry {index} has an undeclared decision."
                 )
-            expected_next = node["branches"][outcome]["next"]
+            expected_next = node["branches"][decision]["next"]
         else:
             expected_next = node["next"]
         if entry["next_nodes"] != expected_next:
@@ -411,7 +421,7 @@ def validate_node_result(
                 "Observe results require at least one evidence reference."
             )
     elif category == "process":
-        # ProcessResult has no `outcome` field; nothing further to validate.
+        # ProcessResult has no `decision` field; nothing further to validate.
         pass
     elif category == "decide":
         if not result.evidence_refs:
@@ -419,11 +429,11 @@ def validate_node_result(
                 "Decide results require at least one evidence reference."
             )
         allowed_outcomes = node.get("branches", {})
-        outcome = getattr(result, "outcome", None)
-        if outcome not in allowed_outcomes:
+        decision = getattr(result, "decision", None)
+        if decision not in allowed_outcomes:
             declared = ", ".join(allowed_outcomes) or "<none>"
             raise NodeResultCategoryError(
-                f"Decide outcome must be one of: {declared}."
+                f"Decide decision must be one of: {declared}."
             )
     else:
         raise NodeResultCategoryError(
@@ -481,6 +491,18 @@ def validate_overlay(
                     invalid_value=node_id,
                 )
             )
+    for node_id, overlay_node in overlay["nodes"].items():
+        for key in ("local_tools", "mcp_tools"):
+            references = [entry["tool_reference"] for entry in overlay_node.get(key, [])]
+            for reference in sorted({ref for ref in references if references.count(ref) > 1}):
+                issues.append(
+                    ValidationIssue(
+                        code="overlay_tool_duplicate",
+                        path=f"$.nodes.{node_id}.{key}",
+                        message=f"Tool {reference!r} is listed more than once for node {node_id!r}.",
+                        invalid_value=reference,
+                    )
+                )
     if issues:
         raise OverlayValidationError(
             sorted(issues, key=lambda issue: (issue.path, issue.code))

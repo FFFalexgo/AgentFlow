@@ -11,7 +11,7 @@ from executor.types import ExecutorType
 AgentBuilder = Callable[..., Any]
 
 AGENT_BUILDERS: dict[ExecutorType, AgentBuilder] = {
-    "no_llm": build_no_llm,
-    "deepagent": build_deepagent,
-    "reactagent": build_reactagent,
+    ExecutorType.no_llm: build_no_llm,
+    ExecutorType.deepagent: build_deepagent,
+    ExecutorType.reactagent: build_reactagent,
 }
