@@ -1,8 +1,9 @@
 """Current Codex adapter behavior exercised with a fake SDK."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event
+from threading import Barrier, Event
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
@@ -12,11 +13,11 @@ import pytest
 pytest.importorskip("openai_codex")
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-from openai_codex import ImageInput, TextInput
+from openai_codex import ImageInput, TextInput, TransportClosedError
 from pydantic import BaseModel
 
 import provider.codex_provider.model as model_module
-from provider import ProviderError, ProviderUnavailableError
+from provider import ModelProvider, ModelSpec, ProviderError, ProviderUnavailableError
 from provider.codex_provider import CodexAppServerChatModel, CodexProviderError
 
 
@@ -301,6 +302,44 @@ def test_close_stops_reused_app_server() -> None:
     model.close()
     assert FakeCodex.instances[0].closed is True
     assert not directory.exists()
+
+
+def test_concurrent_session_scopes_retire_only_the_disconnected_client(monkeypatch):
+    together = Barrier(2, timeout=5)
+    release = Event()
+    original = FakeThread.run
+
+    def run(thread, prompt, **kwargs):
+        if "disconnect" in prompt:
+            together.wait()
+            raise TransportClosedError("disconnected")
+        if "overlap" in prompt:
+            together.wait()
+            assert release.wait(5)
+        assert not thread.owner.closed
+        return original(thread, prompt, **kwargs)
+
+    monkeypatch.setattr(FakeThread, "run", run)
+    spec = ModelSpec("codex", "gpt-5.6-sol", {})
+    with ModelProvider(config_path=None).open() as session:
+        first = session.resolve(spec, scope="agent")
+        second = session.resolve(spec, scope="simulator")
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            failed = workers.submit(first.model.invoke, "disconnect")
+            healthy = workers.submit(second.model.invoke, "overlap")
+            try:
+                with pytest.raises(CodexProviderError):
+                    failed.result(timeout=8)
+            finally:
+                release.set()
+            assert healthy.result(timeout=8).text == "Ready."
+        assert first.usage["input_tokens"] == 0
+        assert second.usage["input_tokens"] == 10
+        assert first.model.invoke("Retry").text == "Ready."
+        assert first.usage["input_tokens"] == second.usage["input_tokens"] == 10
+        assert len(FakeCodex.instances) == 2
+        assert sum(client.closed for client in FakeCodex.instances) == 1
+    assert all(client.closed for client in FakeCodex.instances)
 
 
 @pytest.mark.parametrize("transport_error", [False, True])

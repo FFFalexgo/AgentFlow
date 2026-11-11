@@ -7,9 +7,9 @@ import math
 import os
 import re
 import threading
-from collections.abc import Generator, Mapping
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from collections.abc import Awaitable, Callable, Generator, Mapping
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from contextlib import AsyncExitStack, ExitStack, contextmanager
 from contextvars import ContextVar, copy_context
 from copy import copy, deepcopy
 from datetime import datetime, timezone
@@ -27,6 +27,7 @@ from langchain_core.messages import BaseMessage
 from langchain_core.outputs import ChatResult
 from langchain_openrouter import ChatOpenRouter
 from langchain_openrouter.chat_models import _strip_internal_kwargs
+from openrouter import OpenRouter
 from openrouter.chat import Chat
 from pydantic import JsonValue, PrivateAttr
 
@@ -38,6 +39,50 @@ DEFAULT_ENV_FILE = PROJECT_ROOT / ".env"
 REQUEST_TIMEOUT_SECONDS = 240
 PROVIDER_MAX_RETRIES = 2
 logger = logging.getLogger(__name__)
+_response_inspector: ContextVar[Callable[[httpx.Response], Awaitable[None]] | None] = ContextVar(
+    "openrouter_response_inspector", default=None,
+)
+
+
+async def _inspect_session_response(response: httpx.Response) -> None:
+    """Dispatch a pooled HTTP response to its own request's raw JSON inspector."""
+    inspect_response = _response_inspector.get()
+    if inspect_response is not None:
+        await inspect_response(response)
+
+
+@contextmanager
+def open_openrouter_client(client: OpenRouter) -> Generator[asyncio.AbstractEventLoop]:
+    """Own both SDK transports and run pooled async I/O on a single event loop."""
+    ready: Future[asyncio.AbstractEventLoop] = Future()
+    stop = asyncio.Event()
+    config = client.sdk_configuration
+
+    async def serve() -> None:
+        async with AsyncExitStack() as cleanup:
+            cleanup.push_async_exit(client)
+            if config.async_client_supplied:
+                cleanup.push_async_callback(config.async_client.aclose)
+            ready.set_result(asyncio.get_running_loop())
+            await stop.wait()
+
+    with ExitStack() as cleanup:
+        cleanup.push(client)
+        # LangChain constructs both HTTP clients when it sets attribution headers.
+        if config.client_supplied:
+            cleanup.callback(config.client.close)
+        worker = cleanup.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix="openrouter"))
+        finished = worker.submit(asyncio.run, serve())
+        cleanup.callback(finished.result)
+        # An interrupted opener must also stop a worker that is still starting.
+        cleanup.callback(ready.add_done_callback, lambda started: started.result().call_soon_threadsafe(stop.set))
+        wait((ready, finished), return_when=FIRST_COMPLETED)
+        if finished.done():
+            finished.result()
+        loop = ready.result()
+        client.__enter__()
+        config.async_client.event_hooks["response"].append(_inspect_session_response)
+        yield loop
 
 
 class OpenRouterRequestError(ProviderInvocationError):
@@ -86,6 +131,7 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
     disable_streaming: Literal[True] = True
     max_retries: int = 0
 
+    _session_loop: asyncio.AbstractEventLoop | None = PrivateAttr(default=None)
     _retry_lock: threading.Lock = PrivateAttr(default_factory=threading.Lock)
     _node_retries: dict[str, int] = PrivateAttr(default_factory=dict)
     _node_context: ContextVar[str | None] = PrivateAttr(
@@ -108,17 +154,19 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
         run_manager: CallbackManagerForLLMRun | None = None,
         **kwargs: Any,
     ) -> ChatResult:
-        """Run async generation synchronously while preserving context variables.
-
-        Use a worker thread when the caller already has a running event loop.
-        """
-        coroutine = self._agenerate(messages, stop, run_manager, **kwargs)
+        """Run on the session loop, or bridge a standalone caller to an async request."""
         try:
-            asyncio.get_running_loop()
+            caller_loop = asyncio.get_running_loop()
         except RuntimeError:
+            caller_loop = None
+        if self._session_loop is not None:
+            if caller_loop is self._session_loop:
+                raise RuntimeError("Use ainvoke on the OpenRouter session's event loop.")
+            return self._submit_response(self._session_loop, messages, stop, **kwargs).result()
+        coroutine = self._agenerate(messages, stop, run_manager, **kwargs)
+        if caller_loop is None:
             return asyncio.run(coroutine)
-        # AgentFlow's async entry point invokes a synchronous node agent.
-        # Use a cancellable async request in its own loop, preserving context.
+        # A standalone sync call can arrive on a thread already running an event loop.
         with ThreadPoolExecutor(max_workers=1) as pool:
             return pool.submit(copy_context().run, asyncio.run, coroutine).result()
 
@@ -130,6 +178,25 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
             AsyncCallbackManagerForLLMRun | CallbackManagerForLLMRun | None
         ) = None,
         **kwargs: Any,
+    ) -> ChatResult:
+        """Schedule session requests on the HTTP client's owning event loop."""
+        if self._session_loop is not None and self._session_loop is not asyncio.get_running_loop():
+            return await asyncio.wrap_future(self._submit_response(self._session_loop, messages, stop, **kwargs))
+        return await self._generate_response(messages, stop, **kwargs)
+
+    def _submit_response(
+        self, loop: asyncio.AbstractEventLoop, messages: list[BaseMessage], stop: list[str] | None, **kwargs: Any,
+    ) -> Future[ChatResult]:
+        """Submit a request from another thread and release it if the session has closed."""
+        request = self._generate_response(messages, stop, **kwargs)
+        try:
+            return asyncio.run_coroutine_threadsafe(request, loop)
+        except RuntimeError:
+            request.close()
+            raise
+
+    async def _generate_response(
+        self, messages: list[BaseMessage], stop: list[str] | None, **kwargs: Any,
     ) -> ChatResult:
         """Generate a buffered completion with deadlines and bounded retries.
 
@@ -266,9 +333,17 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
                 payload = {}
             self._check_response(payload, response.status_code, response.headers)
 
+        request_params = {**params, "retries": None, "timeout_ms": REQUEST_TIMEOUT_SECONDS * 1000}
+        if self._session_loop is not None:
+            token = _response_inspector.set(inspect_response)
+            try:
+                await self.client.chat.send_async(messages=messages, **request_params)
+            finally:
+                _response_inspector.reset(token)
+            return payload
+
         config = self.client.sdk_configuration
-        # Each call can run in a different event loop; never share pooled async
-        # connections across loops. The request owns and closes this transport.
+        # Standalone models may be invoked on a different event loop each time.
         async with httpx.AsyncClient(
             headers=getattr(config.async_client, "headers", None),
             follow_redirects=True,
@@ -279,11 +354,6 @@ class BenchmarkChatOpenRouter(ChatOpenRouter):
             request_config.async_client_supplied = True
             request_config.retry_config = None
             chat = Chat(request_config, parent_ref=self.client)
-            request_params = {
-                **params,
-                "retries": None,
-                "timeout_ms": REQUEST_TIMEOUT_SECONDS * 1000,
-            }
             await chat.send_async(
                 messages=messages, **request_params,
             )
@@ -368,6 +438,7 @@ def create_openrouter_model(
     *,
     provider: Mapping[str, JsonValue] | None = None,
     api_key: str | None = None,
+    client: OpenRouter | None = None,
 ) -> BenchmarkChatOpenRouter:
     """Create an OpenRouter model with model defaults or explicit routing.
 
@@ -380,6 +451,7 @@ def create_openrouter_model(
             mapping, including an empty mapping, overrides the model default.
         api_key: Explicit credential. When omitted, load local environment
             defaults and read the supported API-key environment variables.
+        client: SDK client already owned by the provider session, if any.
     """
 
     if api_key is None:
@@ -395,6 +467,7 @@ def create_openrouter_model(
     return BenchmarkChatOpenRouter(
         model=model_name,
         api_key=api_key,
+        client=client,
         reasoning={"effort": reasoning_effort} if reasoning_effort is not None else None,
         openrouter_provider=resolve_provider_routing(model_name, provider),
     )

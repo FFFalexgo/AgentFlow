@@ -53,8 +53,7 @@ with provider.open() as session:
 
 The evaluator owns role mapping and accepts configured model IDs through
 `EvaluatorConfig.models`. Direct callers can supply a configured `model_id` in
-`ModelSelection`. Independent scopes get separate models and SDK clients, all
-owned by the provider session. AgentFlow can borrow that session through
+`ModelSelection`. Independent scopes get separate models, retry budgets, and usage recorders. The provider session owns one SDK client per credential and API base URL. Synchronous and asynchronous callers share an HTTP connection pool on a dedicated Python `asyncio` event loop. The session closes both HTTP transports and stops the loop on exit. AgentFlow can borrow that session through
 `provider_session=session`; both evaluator and executor use the same provider
 infrastructure. There is no `evaluator.ModelProvider` API.
 

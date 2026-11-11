@@ -563,20 +563,11 @@ def test_openrouter_credentials_metadata_invocation_and_cleanup(configured_provi
     provider, clients, _ = configured_provider
     resources = []
 
-    class Client:
-        enters = 0
-        exits = 0
-
-        def __enter__(self):
-            self.enters += 1
-            return self
-
-        def __exit__(self, *args):
-            self.exits += 1
+    build_client = ChatOpenRouter._build_client
 
     def build(self):
-        client = Client()
-        resources.append(client)
+        client = build_client(self)
+        resources.append((client.sdk_configuration.client, client.sdk_configuration.async_client))
         return client
 
     monkeypatch.setattr(ChatOpenRouter, "_build_client", build)
@@ -588,7 +579,8 @@ def test_openrouter_credentials_metadata_invocation_and_cleanup(configured_provi
         monkeypatch.setenv("OPEN_ROUTER_APIKEY", "fixture-secret")
         first = session.resolve(ModelSelection("openrouter"), scope="one")
         second = session.resolve(ModelSelection("openrouter"), scope="two")
-        assert first.model.client is not second.model.client
+        assert first.model is not second.model
+        assert first.model.client is second.model.client
         assert first.model.openrouter_api_key.get_secret_value() == "fixture-secret"
         assert first.model.reasoning == {"effort": "high"}
         assert first.metadata.provider == "openrouter"
@@ -600,8 +592,20 @@ def test_openrouter_credentials_metadata_invocation_and_cleanup(configured_provi
         ):
             assert first.model.invoke("Work.").content == "done"
         assert session.resolve(ModelSelection("openrouter"), scope="one") is first
+        with provider.open() as independent:
+            other = independent.resolve(ModelSelection("openrouter"), scope="one")
+            assert other.model.client is not first.model.client
+        assert all(transport.is_closed for transport in resources[1])
+        assert all(not transport.is_closed for transport in resources[0])
+        monkeypatch.setenv("OPENROUTER_API_BASE", "https://alternate.invalid")
+        alternate = session.resolve(ModelSelection("openrouter"), scope="alternate")
+        assert alternate.model.client is not first.model.client
+        monkeypatch.setenv("OPEN_ROUTER_APIKEY", "another-fixture-secret")
+        rotated = session.resolve(ModelSelection("openrouter"), scope="rotation")
+        assert rotated.model.client is not alternate.model.client
     assert not clients
-    assert all(resource.enters == resource.exits == 1 for resource in resources)
+    assert len(resources) == 4
+    assert all(transport.is_closed for pair in resources for transport in pair)
 
 
 @pytest.mark.parametrize("startup_failure", [True, False])
@@ -661,6 +665,7 @@ def test_codex_is_lazy_scoped_and_cleans_up_partial_startup(
         else:
             assert first.model.invoke("Work.").content == "done"
             assert first.model.invoke("Again.").content == "done"
+            assert second.model.invoke("Other node.").content == "done"
             assert len(resources) == 1
             assert resources[0].closes == 0
             directory = Path(first.model._directory.name)
@@ -683,12 +688,17 @@ def test_openrouter_partial_context_initialization_is_normalized_and_closed(
 
     class Client:
         exits = 0
+        async_exits = 0
+        sdk_configuration = SimpleNamespace(client_supplied=False, async_client_supplied=False)
 
         def __enter__(self):
             raise failure
 
         def __exit__(self, *args):
             self.exits += 1
+
+        async def __aexit__(self, *args):
+            self.async_exits += 1
 
     def build(self):
         resource = Client()
@@ -704,8 +714,8 @@ def test_openrouter_partial_context_initialization_is_normalized_and_closed(
         assert caught.value.provider == "openrouter"
         assert caught.value.model_id == "test/model"
         assert "fixture-secret" not in str(caught.value)
-        assert resources[0].exits == 0
-    assert resources[0].exits == 1
+        assert resources[0].exits == resources[0].async_exits == 1
+    assert resources[0].exits == resources[0].async_exits == 1
     assert not clients
 
 

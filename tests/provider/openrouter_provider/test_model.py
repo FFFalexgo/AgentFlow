@@ -5,6 +5,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
+from threading import Event
 from time import perf_counter
 from unittest.mock import MagicMock, patch
 
@@ -17,7 +18,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_openrouter import ChatOpenRouter
 
-from provider import ProviderError
+from provider import ModelProvider, ModelSpec, ProviderError
 from provider.openrouter_provider import (
     BenchmarkChatOpenRouter,
     OpenRouterConfigurationError,
@@ -96,6 +97,73 @@ def completion(*, finish="stop", error=None, tools=None):
         "provider": "Cloudflare", "choices": [choice],
         "usage": {"prompt_tokens": 2, "completion_tokens": 1, "total_tokens": 3},
     }
+
+
+def test_session_pools_http_across_callers_and_isolates_concurrent_responses(monkeypatch):
+    from openrouter import OpenRouter
+
+    both_started = asyncio.Event()
+    waiting = Event()
+    cancelled = Event()
+    arrivals = []
+    loops = []
+    clients = []
+
+    async def reply(request):
+        loops.append(asyncio.get_running_loop())
+        name = json.loads(request.content)["messages"][0]["content"]
+        if name == "cancel":
+            waiting.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+        if name in ("agent", "simulator"):
+            arrivals.append(name)
+            if len(arrivals) == 2:
+                both_started.set()
+            await asyncio.wait_for(both_started.wait(), timeout=5)
+        result = completion()
+        result["choices"][0]["message"]["content"] = name
+        return httpx.Response(200, json=result)
+
+    def build(model):
+        client = httpx.AsyncClient(transport=httpx.MockTransport(reply))
+        clients.append(client)
+        return OpenRouter(api_key=model.openrouter_api_key.get_secret_value(), async_client=client)
+
+    monkeypatch.setattr(ChatOpenRouter, "_build_client", build)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "fixture-secret")
+    spec = ModelSpec("openrouter", "test/model", {})
+    with ModelProvider(config_path=None).open() as session:
+        agent = session.resolve(spec, scope="agent")
+        simulator = session.resolve(spec, scope="simulator")
+
+        async def concurrent_calls():
+            return await asyncio.gather(
+                agent.model.ainvoke("agent"), asyncio.to_thread(simulator.model.invoke, "simulator"),
+            )
+
+        assert [r.text for r in asyncio.run(concurrent_calls())] == ["agent", "simulator"]
+
+        async def cancel_call():
+            task = asyncio.create_task(agent.model.ainvoke("cancel"))
+            try:
+                assert await asyncio.to_thread(waiting.wait, 5)
+            finally:
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+            assert await asyncio.to_thread(cancelled.wait, 5)
+
+        asyncio.run(cancel_call())
+        assert asyncio.run(agent.model.ainvoke("new caller loop")).text == "new caller loop"
+        assert agent.usage["input_tokens"] == 4
+        assert simulator.usage["input_tokens"] == 2
+        assert len(clients) == len(set(loops)) == 1
+        assert not clients[0].is_closed
+    assert clients[0].is_closed
+    assert loops[0].is_closed()
 
 
 @pytest.fixture
@@ -312,7 +380,6 @@ def test_transient_transport_and_rate_limit_failures_recover(http_model, monkeyp
 
 
 def test_total_deadline_cancels_even_while_response_keeps_arriving(http_model, monkeypatch):
-    monkeypatch.setattr(provider_module, "REQUEST_TIMEOUT_SECONDS", 0.1)
     closed = []
     requests = []
 
@@ -326,12 +393,17 @@ def test_total_deadline_cancels_even_while_response_keeps_arriving(http_model, m
             closed.append(True)
 
     def handler(request):
+        if json.loads(request.content)["messages"][0]["content"] == "warmup":
+            return httpx.Response(200, json=completion())
         requests.append(request)
         return httpx.Response(200, stream=SlowBody())
 
+    model = http_model(handler)
+    model.invoke("warmup")
+    monkeypatch.setattr(provider_module, "REQUEST_TIMEOUT_SECONDS", 0.25)
     started = perf_counter()
     with pytest.raises(OpenRouterRequestError, match="timeout"):
-        http_model(handler).invoke("hello")
+        model.invoke("hello")
     assert len(requests) == len(closed) == 3
     assert perf_counter() - started < 4
 

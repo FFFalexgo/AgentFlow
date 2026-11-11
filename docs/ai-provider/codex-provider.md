@@ -62,7 +62,7 @@ Use `--provider aws`, `--provider codex`, or `--provider openrouter` on `init`, 
 
 ## Trust boundary
 
-`CodexAppServerChatModel` starts one reusable app-server process lazily. Each LangChain model call creates an ephemeral Codex thread in a temporary empty directory with read-only sandboxing, denied approvals, and web search disabled. The app-server receives serialized chat messages and tool schemas. Image blocks returned by bounded request-document tools are removed from the text envelope and sent as native app-server image inputs.
+A provider session starts a Codex app-server process on the first call and reuses it for later calls with the same model and reasoning effort. Overlapping calls in different scopes lease separate processes so a timeout can close the affected process independently. The session closes its idle processes on exit. Each LangChain model call creates an ephemeral Codex thread in the calling model's temporary empty directory with read-only sandboxing, denied approvals, and web search disabled. The app-server receives serialized chat messages and tool schemas. Image blocks returned by bounded request-document tools are removed from the text envelope and sent as native app-server image inputs.
 
 Codex returns one JSON-Schema-constrained assistant turn. Tool calls are returned to the existing Deep Agents loop for execution through its bounded tools and filesystem permissions. The app-server does not execute those tools itself.
 

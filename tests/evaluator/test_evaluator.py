@@ -806,18 +806,15 @@ assert set(service.validate()["models"]) == {"agent"}
 
 
 def test_evaluator_resolves_openrouter_role_with_configured_reasoning(monkeypatch, tmp_path):
-    from contextlib import nullcontext
-
+    pytest.importorskip("langchain_openrouter")
     import provider.openrouter_provider.model as openrouter
 
     calls = []
-
-    class OpenRouterModel(ScriptedModel):
-        client: object
+    create_model = openrouter.create_openrouter_model
 
     def create(model_name, reasoning_effort, **kwargs):
         calls.append((model_name, reasoning_effort))
-        return OpenRouterModel(responses=[], client=nullcontext())
+        return create_model(model_name, reasoning_effort, **kwargs)
 
     monkeypatch.setattr(openrouter, "create_openrouter_model", create)
     monkeypatch.setenv("OPENROUTER_API_KEY", "fixture-key")

@@ -63,7 +63,7 @@ with provider.open() as session:
 
 Use an actually configured endpoint; the example does not provision one. Validation and empty sessions create no transport clients and import no optional provider SDKs. `.env` defaults load once when constructing the service, without overriding existing environment values. AWS connection settings and OpenRouter credentials load only when their provider is selected. OpenRouter and Codex require their respective optional dependencies.
 
-Handles are cached by `(scope, profile or None, provider, model ID)`. An omitted model ID and its explicit default share a handle in the same scope. Another model, profile, provider, or scope gets a separate model instance. Reusing a key with different parameters raises `ProviderConfigurationError`; use another scope. Bedrock and SageMaker share only their matching runtime transport within one session; separate sessions share no live resources. Independent scopes may invoke concurrently. Callers serialize calls within a conversation scope and own routing policy.
+Handles are cached by `(scope, profile or None, provider, model ID)`. An omitted model ID and its explicit default share a handle in the same scope. Another model, profile, provider, or scope gets a separate model instance. Reusing a key with different parameters raises `ProviderConfigurationError`. Within one session, Bedrock and SageMaker share their respective runtime clients, Codex reuses idle processes for matching model settings, and OpenRouter shares its SDK client and HTTP connections across scopes using the same credential and API base URL. Independent scopes may invoke concurrently. Callers serialize calls within a conversation scope and own routing policy.
 
 ## Programmatic configuration
 

@@ -2,7 +2,8 @@
 
 import json
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -64,12 +65,46 @@ class CodexProviderError(ProviderInvocationError):
         self.response_id = value
 
 
+class CodexClientPool:
+    """Lease idle app servers exclusively to handles with matching model settings."""
+
+    def __init__(self) -> None:
+        self._idle: list[tuple[Codex, str, str]] = []
+        self._lock = threading.Lock()
+        self._closed = False
+
+    def take(self) -> tuple[Codex, str, str] | None:
+        """Take an authenticated client and its discovered model settings if available."""
+        with self._lock:
+            if self._closed:
+                raise ProviderUnavailableError("Codex provider session is closed.", provider="codex")
+            return self._idle.pop() if self._idle else None
+
+    def release(self, client: Codex, model: str, effort: str) -> None:
+        """Return a healthy client after its request deadline has been disarmed."""
+        with self._lock:
+            if not self._closed:
+                self._idle.append((client, model, effort))
+                return
+        client.close()
+
+    def close(self) -> None:
+        """Close idle processes and retire any outstanding clients on return."""
+        with self._lock:
+            self._closed = True
+            idle, self._idle = self._idle, []
+        with ExitStack() as stack:
+            for client, _, _ in idle:
+                stack.callback(client.close)
+
+
 class CodexAppServerChatModel(BaseChatModel):
     """Expose subscription-backed Codex app-server as a LangChain model."""
 
     model_name: str | None = Field(default=None, alias="model")
     reasoning_effort: str | None = None
     _client: Codex | None = PrivateAttr(default=None)
+    _pool: CodexClientPool | None = PrivateAttr(default=None)
     _directory: TemporaryDirectory | None = PrivateAttr(default=None)
     _effective_model_name: str = PrivateAttr(default="subscription-default")
     _effective_reasoning_effort: str = PrivateAttr(default="unspecified")
@@ -125,7 +160,7 @@ class CodexAppServerChatModel(BaseChatModel):
         )
 
     def close(self) -> None:
-        """Stop the lazily created app-server process, if present."""
+        """Remove this model's working directory and close any privately held client."""
 
         with self._lock:
             client, directory = self._client, self._directory
@@ -164,8 +199,7 @@ class CodexAppServerChatModel(BaseChatModel):
         if self.reasoning_effort is not None:
             thread_config["model_reasoning_effort"] = self.reasoning_effort
 
-        with self._lock:
-            client = self._get_client()
+        with self._lock, self._borrow_client() as client:
             if self._directory is None:
                 self._directory = TemporaryDirectory(prefix="policy-codex-provider-")
             expired = threading.Event()
@@ -179,6 +213,7 @@ class CodexAppServerChatModel(BaseChatModel):
 
             deadline = threading.Timer(REQUEST_TIMEOUT_SECONDS, expire_request)
             deadline.daemon = True
+            discard_client = False
             deadline.start()
             try:
                 thread = client.thread_start(
@@ -200,6 +235,7 @@ class CodexAppServerChatModel(BaseChatModel):
                     sandbox=Sandbox.read_only,
                 )
             except Exception as error:
+                discard_client = isinstance(error, (TransportClosedError, OSError))
                 if expired.is_set():
                     raise CodexProviderError(
                         f"Codex request exceeded {REQUEST_TIMEOUT_SECONDS} seconds.",
@@ -223,6 +259,9 @@ class CodexAppServerChatModel(BaseChatModel):
                 deadline.join()
                 if expired.is_set():
                     self._client = None
+                elif discard_client:
+                    self._client = None
+                    client.close()
             if expired.is_set():
                 raise CodexProviderError(
                     f"Codex request exceeded {REQUEST_TIMEOUT_SECONDS} seconds.",
@@ -281,6 +320,17 @@ class CodexAppServerChatModel(BaseChatModel):
             },
         )
 
+    @contextmanager
+    def _borrow_client(self) -> Iterator[Codex]:
+        """Return the transport to its session after this isolated turn."""
+        client = self._get_client()
+        try:
+            yield client
+        finally:
+            if self._pool is not None and self._client is not None:
+                self._client = None
+                self._pool.release(client, self._effective_model_name, self._effective_reasoning_effort)
+
     def _get_client(self) -> Codex:
         """Return an authenticated client and resolve effective model settings.
 
@@ -293,6 +343,11 @@ class CodexAppServerChatModel(BaseChatModel):
         """
         if self._client is not None:
             return self._client
+        if self._pool is not None:
+            cached = self._pool.take()
+            if cached is not None:
+                self._client, self._effective_model_name, self._effective_reasoning_effort = cached
+                return self._client
 
         try:
             self._client = Codex(

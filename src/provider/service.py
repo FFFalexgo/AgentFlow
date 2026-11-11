@@ -1,6 +1,7 @@
 """Lazy model resolution and execution-bounded provider resource ownership."""
 
 import importlib
+import os
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
@@ -9,7 +10,7 @@ from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from httpx import TransportError
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from provider.config import (
     DEFAULT_AWS_CONFIG,
@@ -37,7 +38,11 @@ from provider.errors import (
 from provider.telemetry import UsageTotals
 
 if TYPE_CHECKING:
+    from asyncio import AbstractEventLoop
+    from openrouter import OpenRouter
+
     from provider.aws_service.settings import AWSSettings
+    from provider.codex_provider.model import CodexClientPool
 
 _OPTIONAL_DEPENDENCIES = {
     "openrouter": frozenset({"langchain_openrouter", "openrouter"}),
@@ -162,7 +167,7 @@ class ModelProvider:
 
 
 class ProviderSession:
-    """Resolve scoped models; share only session-owned AWS runtime transports."""
+    """Resolve scoped models and own compatible provider clients across scopes."""
 
     def __init__(self, config: ProviderConfig, aws_config_path: Path | None) -> None:
         """Create empty caches and resource ownership for a config snapshot."""
@@ -176,6 +181,8 @@ class ProviderSession:
         self._aws_settings: AWSSettings | None = None
         self._aws_session: Any = None
         self._aws_clients: dict[str, Any] = {}
+        self._codex_pools: dict[tuple[str, str | None], CodexClientPool] = {}
+        self._openrouter_clients: dict[tuple[SecretStr, str | None], tuple[OpenRouter, AbstractEventLoop]] = {}
 
     def resolve(self, selection: ModelSelection | ModelSpec, *, scope: str) -> ModelHandle:
         """Resolve a configured selection or explicit spec for one scope.
@@ -237,6 +244,8 @@ class ProviderSession:
                 self._stack.close()
             finally:
                 self._handles.clear()
+                self._codex_pools.clear()
+                self._openrouter_clients.clear()
                 self._aws_clients.clear()
                 self._aws_session = None
 
@@ -244,7 +253,7 @@ class ProviderSession:
         """Construct an uncached model handle and register owned resources.
 
         Called under the session lock. Import only the selected adapter and
-        attach immutable metadata; shared AWS transports remain session-owned.
+        attach immutable metadata and reuse the session's compatible clients.
 
         Raises:
             ProviderConfigurationError: Configured model parameters are invalid.
@@ -261,7 +270,8 @@ class ProviderSession:
             if error.name not in _OPTIONAL_DEPENDENCIES.get(spec.provider, ()):
                 raise
             raise ProviderUnavailableError(
-                f"The {spec.provider} optional dependency is not installed.",
+                f"Install the {spec.provider} provider from the repository root "
+                f"with python -m pip install --group {spec.provider}.",
                 provider=spec.provider,
                 model_id=spec.model_id,
                 diagnostics={"exception_type": type(error).__name__},
@@ -294,16 +304,20 @@ class ProviderSession:
                         model_kwargs=parameters,
                     )
             elif spec.provider == "openrouter":
-                api_key = load_openrouter_api_key()
+                api_key = SecretStr(load_openrouter_api_key())
+                connection = (api_key, os.getenv("OPENROUTER_API_BASE"))
+                shared = self._openrouter_clients.get(connection)
                 try:
                     model = module.create_openrouter_model(
                         spec.model_id,
                         parameters.get("reasoning_effort"),
-                        api_key=api_key,
+                        api_key=api_key.get_secret_value(),
+                        client=shared[0] if shared is not None else None,
                     )
-                    # Own both SDK transports, even if entering their context fails.
-                    self._stack.push(model.client)
-                    model.client.__enter__()
+                    if shared is None:
+                        loop = self._stack.enter_context(module.open_openrouter_client(model.client))
+                        shared = self._openrouter_clients[connection] = (model.client, loop)
+                    model._session_loop = shared[1]
                 except (TransportError, OSError) as error:
                     raise ProviderUnavailableError(
                         "Cannot initialize OpenRouter client.",
@@ -315,6 +329,11 @@ class ProviderSession:
                 model = module.CodexAppServerChatModel(
                     model=spec.model_id, **parameters,
                 )
+                key = (spec.model_id, model.reasoning_effort)
+                if key not in self._codex_pools:
+                    pool = self._codex_pools[key] = module.CodexClientPool()
+                    self._stack.callback(pool.close)
+                model._pool = self._codex_pools[key]
                 self._stack.callback(model.close)
         except ValidationError as error:
             raise ProviderConfigurationError(
