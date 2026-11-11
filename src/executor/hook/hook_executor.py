@@ -110,11 +110,8 @@ class HookExecutor:
 
         if self.workspace.graph.hook_class(phase, node_id) is None:
             return False
-        return not any(
-            entry["status"] == ExecutionStatus.completed
-            for entry in self.workspace.history.hook_entries
-            if entry["phase"] == phase and entry["node_id"] == node_id
-        )
+        previous = self.workspace.history.find_entry(node_id, hook_phase=phase, fields=("status",))
+        return previous is None or previous["status"] != ExecutionStatus.completed
 
     def _run(
         self,
@@ -122,19 +119,18 @@ class HookExecutor:
         *,
         node_id: str | None = None,
     ) -> None:
-        if not self.is_pending(phase, node_id):
-            return
         hook_class_reference = self.workspace.graph.hook_class(phase, node_id)
-        entries = [
-            entry
-            for entry in self.workspace.history.hook_entries
-            if entry["phase"] == phase and entry["node_id"] == node_id
-        ]
+        if hook_class_reference is None:
+            return
+        previous = self.workspace.history.find_entry(node_id, hook_phase=phase, fields=("attempt", "status"))
+        if previous is not None and previous["status"] == ExecutionStatus.completed:
+            return
+        attempt = 1 if previous is None else previous["attempt"] + 1
         self._reject_late_pre_hook(phase, node_id)
 
         hook_id = format_hook_id(phase, node_id)
         max_attempts = self.workspace.graph.hook_max_attempts(phase, node_id)
-        if len(entries) >= max_attempts:
+        if attempt > max_attempts:
             raise HookError(
                 f"Lifecycle hook {hook_id!r} exceeded max_attempts "
                 f"({max_attempts})."
@@ -144,16 +140,13 @@ class HookExecutor:
         node_result: Mapping[str, Any] | None = None
         if phase == HookPhase.post_node:
             node_entry = self.workspace.history.find_entry(
-                str(node_id), 
-                status=ExecutionStatus.completed
+                str(node_id), status=ExecutionStatus.completed, fields=("attempt", "result"),
             )
             if node_entry is None:
                 raise HookError(f"Node {node_id!r} has no completed attempt.")
-            node_attempt = node_entry["attempt"]
-            node_result = node_entry["result"]
+            node_attempt, node_result = node_entry["attempt"], node_entry["result"]
 
         self._current_hook_id = hook_id
-        attempt = len(entries) + 1
         hook: Hook | None = None
         entry: dict[str, Any] = {
             "phase": phase,
@@ -232,18 +225,18 @@ class HookExecutor:
     ) -> None:
         """Reject a pre hook whose guarded work has already happened."""
 
-        if phase == HookPhase.pre_run and self.workspace.history.entries:
+        if phase not in (HookPhase.pre_run, HookPhase.pre_node):
+            return
+        if self.workspace.history.find_entry(node_id, fields=("node_id",)) is None:
+            return
+        if phase == HookPhase.pre_run:
             raise HookError(
                 "Cannot run a missing pre_run hook after graph nodes exist."
             )
-        if phase == HookPhase.pre_node and any(
-            entry["node_id"] == node_id
-            for entry in self.workspace.history.entries
-        ):
-            raise HookError(
-                f"Cannot run a missing pre_node hook after node {node_id!r} "
-                "has attempts."
-            )
+        raise HookError(
+            f"Cannot run a missing pre_node hook after node {node_id!r} "
+            "has attempts."
+        )
 
     def _decision_choices(self, phase: HookPhase, node_id: str | None) -> tuple[str, ...] | None:
         """Return a no_llm decide node's branch names for its pre_node hook, or None when no decision is allowed."""

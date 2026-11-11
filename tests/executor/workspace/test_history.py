@@ -2,8 +2,10 @@ import copy
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from jsonschema import FormatChecker
 
 import executor.workspace.history as history_module
 import executor.utils as utils_module
@@ -230,6 +232,39 @@ def test_missing_history_is_reported_without_creating_a_file(
     assert not path.exists()
 
 
+def test_custom_schema_enforces_collection_limit(tmp_path: Path, graph: PolicyGraph, completed_entry: dict) -> None:
+    schema = json.loads(DEFAULT_HISTORY_SCHEMA.read_text(encoding="utf-8"))
+    schema["properties"]["entries"]["maxItems"] = 1
+    schema_path = tmp_path / "custom.json"
+    schema_path.write_text(json.dumps(schema), encoding="utf-8")
+    session = HistorySession.initialize(tmp_path / "history.json", "execution_001", graph, schema_path)
+    session.append(completed_entry)
+    before = session.path.read_bytes()
+
+    with pytest.raises(HistoryValidationError, match="schema_maxItems"):
+        session.append(completed_entry)
+    assert session.path.read_bytes() == before
+    assert session.entries == (completed_entry,)
+
+
+def test_invalid_hook_and_summary_preserve_checkpoint(
+    history_path: Path, graph: PolicyGraph, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = HistorySession.load(history_path, "execution_001", graph)
+    session.finalize()
+    before = history_path.read_bytes()
+    with pytest.raises(HistoryValidationError) as invalid_hook:
+        session.append_hook({})
+    assert invalid_hook.value.issues[0].path == "$.hook_entries[0]"
+
+    monkeypatch.setattr(history_module, "build_execution_summary", lambda *_: {"total_nodes": -1})
+    with pytest.raises(HistoryValidationError) as invalid_summary:
+        session.finalize()
+    assert any(issue.path == "$.execution_graph_summary.total_nodes" for issue in invalid_summary.value.issues)
+    assert history_path.read_bytes() == before
+    assert session.document == json.loads(before)
+
+
 def test_append_does_not_retain_caller_entry_object(
     history_path: Path,
     graph: PolicyGraph,
@@ -393,12 +428,14 @@ def test_replace_failure_rolls_back_memory_and_preserves_file(
     monkeypatch.setattr(utils_module.os, "replace", fail_replace)
     with pytest.raises(OSError, match="simulated replacement failure"):
         session.append(completed_entry)
+    with pytest.raises(OSError, match="simulated replacement failure"):
+        session.finalize()
     assert history_path.read_bytes() == before
-    assert session.entries == ()
+    assert session.document == json.loads(before)
     assert list(history_path.parent.glob(".node-history.json.*.tmp")) == []
 
 
-def test_history_file_is_loaded_once_for_multiple_appends(
+def test_multiple_appends_and_finalize_read_history_once_and_validate_only_new_entries(
     history_path: Path,
     graph: PolicyGraph,
     completed_entry: dict,
@@ -427,6 +464,10 @@ def test_history_file_is_loaded_once_for_multiple_appends(
     second_entry["next_nodes"] = list(second_node["next"])
     second_entry["started_at"] = "2026-07-29T12:00:03Z"
     second_entry["completed_at"] = "2026-07-29T12:00:04Z"
-    session.append(second_entry)
+    with patch.object(FormatChecker, "check", autospec=True, side_effect=FormatChecker.check) as checks:
+        session.append(second_entry)
+        session.finalize()
+    checked_timestamps = [args[1] for args, _ in checks.call_args_list if args[2] == "date-time"]
+    assert sorted(checked_timestamps) == [second_entry["started_at"], second_entry["completed_at"]]
     assert load_count == 1
     assert len(session.entries) == 2

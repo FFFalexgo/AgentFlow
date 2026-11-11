@@ -359,7 +359,9 @@ flowchart TD
 
 ### Atomic append
 
-`HistorySession.append()` deep-copies the proposed entry into memory, validates the complete document, writes a temporary JSON file in the history directory, flushes and `fsync`s it, and replaces the destination with `os.replace()`. If validation or writing fails, the in-memory append is rolled back. The caller's entry object is never retained.
+`HistorySession` validates the empty history at initialization. With the bundled schema, each append validates the new node or hook entry, and finalization validates the newly computed execution summary. Loading a saved history checks the complete document and its consistency with the graph. Custom schemas receive full-document validation on updates because they can constrain multiple entries together.
+
+The session owns a copy of each entry. After validation it writes the complete in-memory document to a temporary JSON file, flushes and `fsync`s it, and replaces the destination with `os.replace()`. If validation or writing fails, the session and the saved file retain their previous contents.
 
 Node wall-clock latency remains derivable from `started_at` and `completed_at`. `usage.model_latency_ms` records only provider-reported inference latency, while `usage.call_latency_ms` is the client-measured wall-clock duration of each model call (`on_llm_start` to `on_llm_end`), summed across all calls in the attempt. Persisted token categories can be combined with an external rate card during post-processing.
 

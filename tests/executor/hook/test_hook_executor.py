@@ -15,6 +15,7 @@ from executor.hook import HookError, HookExecutor
 from executor.middleware.memory import MemoryDocument
 from executor.runtime import create_coordinator
 from executor.settings import TrackingSettings
+from executor.types import HookPhase
 from executor.workspace import ExecutionWorkspace
 from tests.executor.runtime_helpers import (
     ScriptedRunner,
@@ -333,6 +334,35 @@ class PreRunHook(GraphHook):
     ] == [1, 2]
 
 
+def test_hook_retry_limit_applies_to_each_node(tmp_path: Path) -> None:
+    hook_class = "hooks/runtime_hooks.py:Before"
+    workspace, _ = create_workspace(
+        tmp_path, entries=["first"],
+        nodes={"first": node("process", next_nodes=["second"]), "second": node("process")},
+        node_hook_classes={name: {"pre_node": hook_class} for name in ("first", "second")},
+        hook_module=(
+            "from executor.hook import NodeHook, HookResult\n"
+            "class Before(NodeHook):\n"
+            "    def attempt(self):\n"
+            "        if self.node_id == 'second':\n"
+            "            raise ValueError('not ready')\n"
+            "        return HookResult(summary='Ready.')\n"
+        ),
+    )
+    executor = HookExecutor(workspace=workspace)
+    executor.pre_node("first")
+    for _ in range(3):
+        with pytest.raises(HookError, match="not ready"):
+            executor.pre_node("second")
+    with pytest.raises(HookError, match="exceeded max_attempts"):
+        executor.pre_node("second")
+    assert not executor.is_pending(HookPhase.pre_node, "first")
+    executor.pre_node("first")
+    assert [(entry["node_id"], entry["attempt"]) for entry in workspace.history.hook_entries] == [
+        ("first", 1), ("second", 1), ("second", 2), ("second", 3),
+    ]
+
+
 def test_resume_skips_completed_hooks(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -421,6 +451,7 @@ class PreNodeHook(NodeHook):
 
 class PostNodeHook(NodeHook):
     def attempt(self):
+        self.node_result["evidence_refs"].append("hook-local")
         return HookResult(
             summary=(
                 f"{self.node_id} attempt {self.node_attempt} said "
@@ -471,6 +502,7 @@ def test_node_hooks_run_around_their_node(
     assert workspace.history.hook_entries[-1]["result"]["summary"] == (
         "first attempt 1 said First done."
     )
+    assert "hook-local" not in workspace.history.entries[0]["result"]["evidence_refs"]
     assert "Prepared first." in workspace.memory_path.read_text(
         encoding="utf-8"
     )

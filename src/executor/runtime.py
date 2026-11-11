@@ -20,7 +20,7 @@ from executor.node import (
 )
 from executor.settings import TrackingSettings
 from executor.telemetry.trajectory import build_trajectory, write_trajectory
-from executor.types import ErrorCode, ExecutionStatus, ExecutorType, HookPhase
+from executor.types import ErrorCode, ExecutionStatus, ExecutorType
 from executor.validation import validate_node_result
 from executor.workspace import ExecutionWorkspace
 
@@ -147,8 +147,11 @@ class ExecutionCoordinator:
     def _restore(self) -> None:
         """Rebuild position and settle work a previous session left unfinished."""
 
-        self._rebuild_from_history()
-        self._replay_pending_node_hooks()
+        entries = self.workspace.history.entries
+        self._rebuild_from_history(entries)
+        for entry in entries:
+            if entry["status"] == ExecutionStatus.completed:
+                self.hook_executor.post_node(entry["node_id"])
         if self.status is not None:
             return
         node_id = self._current_node()
@@ -409,8 +412,7 @@ class ExecutionCoordinator:
 
         self.workspace.history.append(entry)
 
-    def _rebuild_from_history(self) -> None:
-        entries = self.workspace.history.entries
+    def _rebuild_from_history(self, entries: tuple[dict[str, Any], ...]) -> None:
         graph_entries = self.workspace.graph.entry_nodes
         self.entry_index = 0
         self.current_node_id = graph_entries[0]
@@ -449,18 +451,6 @@ class ExecutionCoordinator:
 
         if self.status is None and self.current_node_id is None:
             self.status = ExecutionStatus.completed
-
-    def _replay_pending_node_hooks(self) -> None:
-        """Run post-node hooks that a previous session left unfinished."""
-
-        for entry in self.workspace.history.entries:
-            if (
-                entry["status"] == ExecutionStatus.completed and
-                self.hook_executor.is_pending(
-                    HookPhase.post_node, entry["node_id"]
-                )
-            ):
-                self.hook_executor.post_node(entry["node_id"])
 
     def _advance(self, next_nodes: list[str]) -> None:
         if next_nodes:

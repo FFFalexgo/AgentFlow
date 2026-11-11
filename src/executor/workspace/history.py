@@ -10,11 +10,13 @@ from typing import Any
 from executor.utils import atomic_write_text
 from executor.graph import PolicyGraph
 from executor.telemetry.trajectory import build_execution_summary
+from executor.types import HookPhase
 from executor.validation import (
     DEFAULT_HISTORY_SCHEMA,
     load_json_object,
     validate_history,
     validate_history_graph,
+    validate_history_update,
 )
 
 
@@ -120,19 +122,26 @@ class HistorySession:
 
     def find_entry(
         self,
-        node_id: str,
+        node_id: str | None = None,
         attempt: int | None = None,
         status: str | None = None,
+        *,
+        fields: tuple[str, ...] | None = None,
+        hook_phase: HookPhase | None = None,
     ) -> dict[str, Any] | None:
-        """Return one node's most recent matching attempt without copying history."""
-
-        for entry in reversed(self._document["entries"]):
-            if entry["node_id"] != node_id:
+        """Copy selected fields from the latest matching node entry or hook slot."""
+        collection = "entries" if hook_phase is None else "hook_entries"
+        for entry in reversed(self._document[collection]):
+            if hook_phase is not None and entry["phase"] != hook_phase:
+                continue
+            if (node_id is not None or hook_phase is not None) and entry["node_id"] != node_id:
                 continue
             if attempt is not None and entry["attempt"] != attempt:
                 continue
             if status is not None and entry["status"] != status:
                 continue
+            if fields is not None:
+                entry = {key: entry[key] for key in fields}
             return copy.deepcopy(entry)
         return None
 
@@ -147,27 +156,36 @@ class HistorySession:
         self._append("hook_entries", entry)
 
     def finalize(self) -> None:
-        """Compute and persist the execution_graph_summary after all nodes complete."""
+        """Compute, validate, and atomically persist the execution summary."""
 
         summary = build_execution_summary(
             self._document["entries"],
             self._document["hook_entries"],
         )
-        self._document["execution_graph_summary"] = summary
-        atomic_write_text(self.path, json.dumps(self._document, indent=2, ensure_ascii=False) + "\n")
+        document = {**self._document, "execution_graph_summary": summary}
+        self._write_update(document, "execution_graph_summary")
+        self._document = document
 
     def _append(self, collection: str, entry: dict[str, Any]) -> None:
-        self._document[collection].append(copy.deepcopy(entry))
+        entries = self._document[collection]
+        entries.append(copy.deepcopy(entry))
         try:
+            self._write_update(self._document, collection)
+        except Exception:
+            entries.pop()
+            raise
+
+    def _write_update(self, document: dict[str, Any], field: str) -> None:
+        if self.schema_path == DEFAULT_HISTORY_SCHEMA:
+            validate_history_update(document, field)
+        else:
+            # A custom schema may constrain several entries together.
             validate_history(
-                self._document,
+                document,
                 self.execution_id,
                 graph_id=self.graph.graph_id,
                 graph_version=self.graph.graph_version,
                 graph_hash=self.graph.graph_hash,
                 schema_path=self.schema_path,
             )
-            atomic_write_text(self.path, json.dumps(self._document, indent=2, ensure_ascii=False) + "\n")
-        except Exception:
-            self._document[collection].pop()
-            raise
+        atomic_write_text(self.path, json.dumps(document, indent=2, ensure_ascii=False) + "\n")

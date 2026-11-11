@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Iterator, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema.exceptions import ValidationError as JsonSchemaError
 
 from executor.settings import PROJECT_ROOT
 from executor.tool.local_tool import load_local_tools
@@ -335,6 +336,28 @@ def validate_history(
         raise HistoryValidationError(issues)
 
 
+@lru_cache(maxsize=3)
+def _history_part_validator(field: str) -> Draft202012Validator:
+    """Select a bundled history subschema while retaining its root reference scope."""
+    root = _load_schema(DEFAULT_HISTORY_SCHEMA)
+    schema = root["properties"][field]
+    if field in ("entries", "hook_entries"):
+        schema = schema["items"]
+    return Draft202012Validator(root, format_checker=FormatChecker()).evolve(schema=schema)
+
+
+def validate_history_update(history: dict[str, Any], field: str) -> None:
+    """Validate a new entry or final summary in an already validated bundled history."""
+    value = history[field]
+    path = f"$.{field}"
+    if field in ("entries", "hook_entries"):
+        path += f"[{len(value) - 1}]"
+        value = value[-1]
+    issues = _validation_issues(_history_part_validator(field).iter_errors(value), path)
+    if issues:
+        raise HistoryValidationError(issues)
+
+
 def validate_history_graph(history: dict[str, Any], graph: Any) -> None:
     """Check the graph facts needed to resume trusted scheduling state."""
 
@@ -531,8 +554,12 @@ def _load_schema(path: Path) -> dict[str, Any]:
 
 def _schema_issues(instance: object, schema: dict[str, Any]) -> list[ValidationIssue]:
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
-    errors = sorted(
-        validator.iter_errors(instance),
+    return _validation_issues(validator.iter_errors(instance))
+
+
+def _validation_issues(errors: Iterator[JsonSchemaError], path: str = "$") -> list[ValidationIssue]:
+    ordered_errors = sorted(
+        errors,
         key=lambda error: (
             error.json_path,
             str(error.validator),
@@ -542,11 +569,11 @@ def _schema_issues(instance: object, schema: dict[str, Any]) -> list[ValidationI
     return [
         ValidationIssue(
             code=f"schema_{error.validator}",
-            path=error.json_path,
+            path=path + error.json_path[1:],
             message=error.message,
             invalid_value=_safe_invalid_value(error.instance),
         )
-        for error in errors
+        for error in ordered_errors
     ]
 
 
