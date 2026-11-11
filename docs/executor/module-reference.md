@@ -144,8 +144,9 @@ This module owns validated in-memory history and crash-resistant finalized write
 | `entries` | None | Tuple of deep-copied entries | Coordinator new-run check and replay. |
 | `hook_entries` | None | Tuple of deep-copied hook attempts | Hook resume and inspection. |
 | `find_entry(node_id=None, attempt=None, status=None, *, fields=None, hook_phase=None)` | Optional node and attempt filters, field names, and hook phase | Copy of the latest match or its selected fields, or `None` | `HookExecutor` reads the last status and attempt for a hook slot to decide whether to skip or retry. |
-| `append(entry)` | Proposed entry dictionary | Validates and atomically replaces file; rolls back in-memory append on failure | Finalizes every success and failure. |
-| `append_hook(entry)` | Proposed hook entry dictionary | Validates and atomically replaces the same history file | Finalizes lifecycle-hook attempts. |
+| `append(entry)` | Proposed node entry | Validates and flushes one line to the staging file | Records each completed attempt. |
+| `append_hook(entry)` | Proposed hook entry | Validates and flushes one line to the same file | Records lifecycle-hook attempts. |
+| `finalize()` | Staged history | Publishes the final JSON and removes the staging file | Exports the execution summary and all attempts. |
 
 ### Helper
 

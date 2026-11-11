@@ -482,7 +482,6 @@ class ExecutionWorkspace:
                 / cls.EXECUTOR_PROMPT_FILENAME,
                 workspace_root / cls.AUDIT_DIRECTORY_NAME,
                 workspace_root / memory_filename,
-                workspace_root / cls.HISTORY_FILENAME,
                 workspace_root / cls.RESOURCES_DIRECTORY_NAME,
                 workspace_root / cls.REQUEST_DIRECTORY_NAME,
                 workspace_root
@@ -493,9 +492,11 @@ class ExecutionWorkspace:
             required_paths = [
                 workspace_root / cls.AUDIT_DIRECTORY_NAME,
                 workspace_root / memory_filename,
-                workspace_root / cls.HISTORY_FILENAME,
                 workspace_root / cls.MANIFEST_FILENAME,
             ]
+        history_path = workspace_root / cls.HISTORY_FILENAME
+        if not history_path.with_suffix(".jsonl").is_file():
+            required_paths.append(history_path)
         missing = [str(path) for path in required_paths if not path.exists()]
         if missing:
             raise WorkspaceError(
@@ -515,7 +516,7 @@ class ExecutionWorkspace:
             request,
         )
         history = HistorySession.load(
-            workspace_root / cls.HISTORY_FILENAME,
+            history_path,
             execution_id=execution_id,
             graph=graph,
         )

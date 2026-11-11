@@ -294,10 +294,11 @@ Each workspace contains the execution's durable state:
 | `request/request.json` | Sanitized request metadata. |
 | `request/files/` | Retained request documents when explicitly requested. |
 | `memory.md` | Shared working memory across node attempts. |
-| `node-history.json` | Validated finalized node and hook attempts, including aggregate usage. |
+| `node-history.jsonl` | Temporary history of completed node and hook attempts during execution. |
+| `node-history.json` | Final history and aggregate usage. A successful export removes the staging file. |
 | `model-calls.jsonl` | Optional detailed call usage created by `--record-model-calls`. |
 
-`node-history.json` is the authoritative resume record. Raw LangGraph checkpoints are diagnostic and interruption state, not the scheduling source of truth.
+Resume reads the staging file when present and the final JSON otherwise. Raw LangGraph checkpoints provide diagnostics for interrupted attempts.
 
 ## Run the visualization
 

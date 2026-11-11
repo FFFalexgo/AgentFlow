@@ -343,7 +343,7 @@ Every hook-history entry contains `phase`, `node_id`, `node_attempt`, `hook_clas
 
 ```mermaid
 flowchart TD
-    J["node-history.json"] --> S["JSON Schema validation"]
+    J["Staged or finalized history"] --> S["JSON Schema validation"]
     S --> I["Execution and graph identity checks"]
     I --> G["Graph-aware attempt, category, and successful-route checks"]
     G --> R["Coordinator schedule replay"]
@@ -361,7 +361,7 @@ flowchart TD
 
 `HistorySession` validates the empty history at initialization. With the bundled schema, each append validates the new node or hook entry, and finalization validates the newly computed execution summary. Loading a saved history checks the complete document and its consistency with the graph. Custom schemas receive full-document validation on updates because they can constrain multiple entries together.
 
-The session owns a copy of each entry. After validation it writes the complete in-memory document to a temporary JSON file, flushes and `fsync`s it, and replaces the destination with `os.replace()`. If validation or writing fails, the session and the saved file retain their previous contents.
+One executor process owns each execution. Its writer starts `node-history.jsonl` with the initial history, then appends and flushes one line per completed node or hook before that branch advances. Resume reads complete lines. Finalization atomically writes `node-history.json` and then removes the staging file. If the export fails, the staged history remains available for retry.
 
 Node wall-clock latency remains derivable from `started_at` and `completed_at`. `usage.model_latency_ms` records only provider-reported inference latency, while `usage.call_latency_ms` is the client-measured wall-clock duration of each model call (`on_llm_start` to `on_llm_end`), summed across all calls in the attempt. Persisted token categories can be combined with an external rate card during post-processing.
 
@@ -380,7 +380,8 @@ flowchart TD
     RS --> AG["Current node agent"]
     RQ -->|bounded document tools| AG
     MEM <--> AG
-    NH["workspace/node-history.json"] --> AG
+    NH["workspace/node-history.jsonl"] -->|resume| CO
+    NH -->|finalize| JSON["workspace/node-history.json"]
     AG -->|NodeResult| CO
     CO -->|atomic append| NH
     CP["Raw SQLite checkpoints"] -->|interruption evidence only| CO

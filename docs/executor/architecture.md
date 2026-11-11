@@ -112,7 +112,7 @@ sequenceDiagram
     Workspace->>Disk: instantiate memory with execution ID
     Workspace->>Disk: copy graph resources and materialize the request
     Workspace->>History: initialize empty graph-bound history
-    History->>Disk: atomically write node-history.json
+    History->>Disk: start node-history.jsonl with empty history
     Workspace->>Disk: write .complete last
     Workspace-->>Caller: ExecutionWorkspace
 ```
@@ -141,7 +141,7 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 |   `-- files/                 workspace retention only
 |-- memory.json
 |-- memory.md
-`-- node-history.json
+`-- node-history.jsonl          during execution, node-history.json after finalization
 ```
 
 | Path | Owner | Mutability during execution | Purpose |
@@ -155,7 +155,8 @@ Initialization deliberately retains an incomplete workspace if a step fails. The
 | `request/files/` | Workspace | Tool-mediated | Request documents copied into the workspace only when `copy_user_docs=True`. |
 | `memory.json` | Executor | Agent read-only | Shared working memory retained across nodes and retries. Agents change it only through the `memory` field of their structured result. |
 | `memory.md` | Agent | Read/write | Shared working memory retained across nodes and retries. |
-| `node-history.json` | `HistorySession` | Append-only through atomic replacement | Finalized, validated attempt history and resume source of truth. |
+| `node-history.jsonl` | `HistorySession` | Append per node or hook | Temporary history used for resume. |
+| `node-history.json` | `HistorySession` | Written at finalization | Completed history and aggregate usage. |
 
 ### Loading
 
@@ -320,5 +321,5 @@ These points describe present behavior rather than intended future behavior:
 - History fields `skill_calls`, `tool_calls`, and `approvals` are part of the schema, but the coordinator currently writes empty lists. It does not extract detailed call records from the Deep Agent response.
 - Each finalized attempt stores one compact usage aggregate. Session usage is derived from finalized entries plus the running attempt, and wall-clock latency is derived from attempt timestamps.
 - Nodes resolve provider handles from their overlay `model_profile` (falling back to `executor`); hooks use the `hook` profile. `agent_record` stores the handle's `ModelMetadata` once per attempt; any reasoning effort appears in its `parameters`.
-- Raw LangGraph checkpoints are audit/interruption state, not the scheduling source of truth. Finalized `node-history.json` controls reconstruction.
+- Raw LangGraph checkpoints record interruptions. The executor reconstructs scheduling state from staged or finalized history.
 - The graph hash covers `graph.json` only. Audit snapshots preserve the original overlay, memory template, and hook sources for inspection without blocking workspace reload when package files change.

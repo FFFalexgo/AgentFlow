@@ -1,8 +1,10 @@
 import copy
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import patch
+from threading import Event, current_thread
+from unittest.mock import Mock, call, patch
 
 import pytest
 from jsonschema import FormatChecker
@@ -37,12 +39,13 @@ def graph(tmp_path: Path) -> PolicyGraph:
 @pytest.fixture
 def history_path(tmp_path: Path, graph: PolicyGraph) -> Path:
     path = tmp_path / "node-history.json"
-    HistorySession.initialize(
+    session = HistorySession.initialize(
         path,
         execution_id="execution_001",
         graph=graph,
         created_at=datetime(2026, 7, 29, 12, 0, tzinfo=timezone.utc),
     )
+    session.finalize()
     return path
 
 
@@ -110,6 +113,8 @@ def test_history_session_keeps_populated_history_schema_valid(
         graph=graph,
     )
     session.append(completed_entry)
+    assert HistorySession.load(history_path, "execution_001", graph).document == session.document
+    session.finalize()
     persisted = json.loads(history_path.read_text(encoding="utf-8"))
     assert session.document == persisted
     assert session.entries == (completed_entry,)
@@ -153,6 +158,7 @@ def test_history_accepts_a_result_carrying_variable_notes(
 
     session = HistorySession.load(history_path, "execution_001", graph)
     session.append(entry)
+    session.finalize()
 
     persisted = json.loads(history_path.read_text(encoding="utf-8"))
     memory = persisted["entries"][0]["result"]["memory"]
@@ -239,11 +245,12 @@ def test_custom_schema_enforces_collection_limit(tmp_path: Path, graph: PolicyGr
     schema_path.write_text(json.dumps(schema), encoding="utf-8")
     session = HistorySession.initialize(tmp_path / "history.json", "execution_001", graph, schema_path)
     session.append(completed_entry)
-    before = session.path.read_bytes()
+    stage = session.path.with_suffix(".jsonl")
+    before = stage.read_bytes()
 
     with pytest.raises(HistoryValidationError, match="schema_maxItems"):
         session.append(completed_entry)
-    assert session.path.read_bytes() == before
+    assert stage.read_bytes() == before
     assert session.entries == (completed_entry,)
 
 
@@ -425,31 +432,34 @@ def test_replace_failure_rolls_back_memory_and_preserves_file(
     def fail_replace(source: Path, target: Path) -> None:
         raise OSError("simulated replacement failure")
 
-    monkeypatch.setattr(utils_module.os, "replace", fail_replace)
-    with pytest.raises(OSError, match="simulated replacement failure"):
-        session.append(completed_entry)
-    with pytest.raises(OSError, match="simulated replacement failure"):
-        session.finalize()
+    session.append(completed_entry)
+    with monkeypatch.context() as failure:
+        failure.setattr(utils_module.os, "replace", fail_replace)
+        with pytest.raises(OSError, match="simulated replacement failure"):
+            session.finalize()
     assert history_path.read_bytes() == before
-    assert session.document == json.loads(before)
+    recovered = HistorySession.load(history_path, "execution_001", graph)
+    assert recovered.document == session.document
+    recovered.finalize()
+    assert json.loads(history_path.read_bytes()) == recovered.document
+    assert not history_path.with_suffix(".jsonl").exists()
     assert list(history_path.parent.glob(".node-history.json.*.tmp")) == []
 
 
-def test_multiple_appends_and_finalize_read_history_once_and_validate_only_new_entries(
-    history_path: Path,
+@pytest.mark.parametrize("exported", [False, True])
+def test_appends_validate_only_new_entries_and_read_history_only_when_opening(
+    tmp_path: Path,
     graph: PolicyGraph,
     completed_entry: dict,
     monkeypatch: pytest.MonkeyPatch,
+    exported: bool,
 ) -> None:
-    load_count = 0
-    original_loader = history_module.load_json_object
-
-    def counted_loader(path: Path) -> dict:
-        nonlocal load_count
-        load_count += 1
-        return original_loader(path)
-
-    monkeypatch.setattr(history_module, "load_json_object", counted_loader)
+    history_path = tmp_path / "node-history.json"
+    session = HistorySession.initialize(history_path, "execution_001", graph)
+    if exported:
+        session.finalize()
+    reads = Mock(wraps=history_module._read_history)
+    monkeypatch.setattr(history_module, "_read_history", reads)
     session = HistorySession.load(
         history_path,
         execution_id="execution_001",
@@ -469,5 +479,93 @@ def test_multiple_appends_and_finalize_read_history_once_and_validate_only_new_e
         session.finalize()
     checked_timestamps = [args[1] for args, _ in checks.call_args_list if args[2] == "date-time"]
     assert sorted(checked_timestamps) == [second_entry["started_at"], second_entry["completed_at"]]
-    assert load_count == 1
+    # Reopening an exported JSON for writing checks it once more for newer entries.
+    assert reads.call_args_list == [call(history_path)] * (2 if exported else 1)
     assert len(session.entries) == 2
+
+
+def test_stage_is_appended_in_place_until_final_export(tmp_path, graph, completed_entry, monkeypatch):
+    folder = tmp_path / "history"
+    folder.mkdir()
+    path = folder / "node-history.json"
+    session = HistorySession.initialize(path, "run", graph)
+    stage = path.with_suffix(".jsonl")
+    header = stage.read_bytes()
+    assert list(folder.iterdir()) == [stage]
+    started, release = Event(), Event()
+    fsync = utils_module.os.fsync
+
+    def paused_fsync(fd):
+        assert current_thread().name.startswith("executor-history")
+        started.set()
+        assert release.wait(10)
+        fsync(fd)
+
+    monkeypatch.setattr(utils_module.os, "fsync", paused_fsync)
+    with ThreadPoolExecutor(1) as pool:
+        done = pool.submit(session.append, completed_entry)
+        try:
+            assert started.wait(10)
+            assert not done.done()
+            assert session.entries == ()
+            assert not path.exists()
+        finally:
+            release.set()
+        done.result(timeout=10)
+    assert stage.read_bytes().startswith(header)
+    assert json.loads(stage.read_bytes()[len(header):]) == ["entries", completed_entry]
+    assert list(folder.iterdir()) == [stage]
+    with patch.object(history_module, "atomic_write_text", wraps=history_module.atomic_write_text) as export:
+        session.finalize()
+        session.finalize()
+        export.assert_called_once()
+    assert json.loads(path.read_bytes()) == session.document
+    assert list(folder.iterdir()) == [path]
+
+
+def test_parallel_appends_and_retries_preserve_history(tmp_path, graph, completed_entry):
+    path = tmp_path / "node-history.json"
+    session = HistorySession.initialize(path, "run", graph)
+    stale = HistorySession.load(path, "run", graph)
+    second = {**completed_entry, "node_id": "process_b", "next_nodes": []}
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(session.append, [completed_entry, second, completed_entry]))
+    assert sorted(session.entries, key=lambda e: e["node_id"]) == [completed_entry, second]
+    with pytest.raises(ValueError, match="Conflicting finalized"):
+        session.append({**completed_entry, "completed_at": "2026-07-29T12:00:05Z"})
+    with pytest.raises(RuntimeError, match="changed since"):
+        stale.finalize()
+    assert HistorySession.load(path, "run", graph).document == session.document
+
+
+def test_resume_after_partial_line_and_failed_append(tmp_path, graph, completed_entry, monkeypatch):
+    path = tmp_path / "node-history.json"
+    session = HistorySession.initialize(path, "run", graph)
+    session.append(completed_entry)
+    stage = path.with_suffix(".jsonl")
+    acknowledged = stage.read_bytes()
+    with stage.open("ab") as stream:
+        stream.write(b'["entries", {"partial"')
+    resumed = HistorySession.load(path, "run", graph)
+    assert resumed.entries == (completed_entry,)
+    second = {**completed_entry, "node_id": "process_b", "next_nodes": []}
+    with patch.object(history_module.os, "fsync", side_effect=OSError("flush failed")):
+        with pytest.raises(OSError, match="flush failed"):
+            resumed.append(second)
+    assert stage.read_bytes() == acknowledged
+    resumed.append(second)
+    resumed.finalize()
+    assert json.loads(path.read_bytes())["entries"] == [completed_entry, second]
+    assert not stage.exists()
+
+
+def test_old_session_cannot_replace_a_newer_export(history_path, graph, completed_entry):
+    owner = HistorySession.load(history_path, "execution_001", graph)
+    stale = HistorySession.load(history_path, "execution_001", graph)
+    owner.append(completed_entry)
+    owner.finalize()
+
+    with pytest.raises(RuntimeError, match="changed since"):
+        stale.append({**completed_entry, "node_id": "process_b", "next_nodes": []})
+    assert json.loads(history_path.read_bytes()) == owner.document
+    assert not history_path.with_suffix(".jsonl").exists()
