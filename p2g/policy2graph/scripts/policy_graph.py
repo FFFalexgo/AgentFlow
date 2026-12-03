@@ -214,7 +214,7 @@ def command_prepare(args: argparse.Namespace) -> int:
 
 
 def _load_executor_validation() -> tuple[Any, Any, Any]:
-    """Import executor graph validation with the repository src on the path.
+    """Import executor graph validation with the runtime package on the path.
 
     Purpose: lazily import the executor validators so prepare works without them.
     Inputs: none.
@@ -223,7 +223,7 @@ def _load_executor_validation() -> tuple[Any, Any, Any]:
     Typical response: three callables from executor.validation.
     """
 
-    src = Path(__file__).resolve().parents[3] / "src"
+    src = Path(__file__).resolve().parents[3] / "service" / "agentflow-agentcore-runtime"
     if str(src) not in sys.path:
         sys.path.insert(0, str(src))
     from executor.validation import (  # noqa: PLC0415  (intentional lazy import)

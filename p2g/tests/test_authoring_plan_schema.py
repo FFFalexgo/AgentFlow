@@ -130,6 +130,20 @@ def _mutate_static_without_value(plan: dict[str, Any]) -> dict[str, Any]:
     return plan
 
 
+def _mutate_variable_without_type(plan: dict[str, Any]) -> dict[str, Any]:
+    """Remove the declared type from a memory variable."""
+
+    del plan["memory_variables"][0]["type"]
+    return plan
+
+
+def _mutate_static_with_non_string_type(plan: dict[str, Any]) -> dict[str, Any]:
+    """Declare a static memory variable, whose value is a string, as an int."""
+
+    plan["memory_variables"][0]["type"] = "int"
+    return plan
+
+
 _INVALID_CASES: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "unsupported_field": _mutate_unsupported_field,
     "missing_disposition": _mutate_missing_disposition,
@@ -139,6 +153,8 @@ _INVALID_CASES: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "decide_single_branch": _mutate_decide_single_branch,
     "fan_out_next": _mutate_fan_out_next,
     "static_without_value": _mutate_static_without_value,
+    "variable_without_type": _mutate_variable_without_type,
+    "static_with_non_string_type": _mutate_static_with_non_string_type,
 }
 
 

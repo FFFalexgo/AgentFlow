@@ -18,11 +18,11 @@ Each target node in the authoring plan carries authoring fields (`node_id`, `seg
 
 ## Result requirements by category
 
-`outcome` is a **Decide-only routing selector**: it must equal one of the node's branch keys and it chooses the successor. It is not a validity flag or a general result field. The runtime **rejects** an Observe or Process result that sets `outcome` (`validate_node_result` in `executor.validation`). A valid/invalid or pass/fail finding is therefore reported in the `summary` (optionally tagged with `reason_codes`), never in `outcome`. Do not phrase an Observe or Process result requirement in a way that asks for an outcome, a verdict field, or a single-word status token.
+`decision` is a **Decide-only routing selector**: it must equal one of the node's branch keys and it chooses the successor. It is not a validity flag or a general result field. The runtime **rejects** an Observe or Process result that sets `decision` (`validate_node_result` in `executor.validation`). A valid/invalid or pass/fail finding is therefore reported in the `summary` (optionally tagged with `reason_codes`), never in `decision`. Do not phrase an Observe or Process result requirement in a way that asks for a decision, a verdict field, or a single-word status token.
 
-- **Observe** — require a summary and at least one evidence reference. The runtime rejects a successful Observe result without `evidence_refs`, so state the evidence the node must cite. Do not request an `outcome`; record any finding in the summary.
-- **Process** — require a summary of the produced work; evidence and reason codes are optional. A check that records a valid/invalid or pass/fail finding without changing routing is a Process node; state that the summary must report the finding, and do not request an `outcome`.
-- **Decide** — require a summary, at least one evidence reference, and a bounded `outcome` equal to one branch key. The runtime rejects a successful Decide result without evidence. Author a Decide only when outcomes route differently (see `04`); a pass/fail finding that does not change routing is a Process node, not a Decide.
+- **Observe** — require a summary and at least one evidence reference. The runtime rejects a successful Observe result without `evidence_refs`, so state the evidence the node must cite. Do not request a `decision`; record any finding in the summary.
+- **Process** — require a summary of the produced work; evidence and reason codes are optional. A check that records a valid/invalid or pass/fail finding without changing routing is a Process node; state that the summary must report the finding, and do not request a `decision`.
+- **Decide** — require a summary, at least one evidence reference, and a bounded `decision` equal to one branch key. The runtime rejects a successful Decide result without evidence. Author a Decide only when outcomes route differently (see `04`); a pass/fail finding that does not change routing is a Process node, not a Decide.
 
 ## Grounding and references
 

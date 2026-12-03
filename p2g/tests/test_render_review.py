@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 _HERE = Path(__file__).resolve().parent
 _MODULE_PATH = _HERE.parent / "policy2graph" / "scripts" / "policy_graph.py"
 _spec = importlib.util.spec_from_file_location("policy_graph", _MODULE_PATH)
@@ -45,6 +47,7 @@ def _compile_fixture(tmp_path: Path) -> Path:
     return root / "package"
 
 
+@pytest.mark.requires_executor
 def test_render_review_writes_document(tmp_path: Path) -> None:
     """render-review writes graph-review.md with the diagram and catalogs."""
 

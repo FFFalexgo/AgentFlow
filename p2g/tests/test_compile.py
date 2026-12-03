@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 _HERE = Path(__file__).resolve().parent
-_MODULE_PATH = _HERE.parent / "policy2graph" / "scripts" / "policy_graph.py"
+_MODULE_PATH = _HERE.parent / "policy2graph_enhanced" / "scripts" / "policy_graph.py"
 _spec = importlib.util.spec_from_file_location("policy_graph", _MODULE_PATH)
 assert _spec and _spec.loader
 policy_graph = importlib.util.module_from_spec(_spec)
@@ -19,6 +19,7 @@ _VALID_PLAN = _HERE / "fixtures" / "authoring_plan" / "valid.json"
 # Executor loader for the load smoke test.
 _validate_graph, _validate_overlay, _canonical_graph_hash = policy_graph._load_executor_validation()
 from executor.graph import PolicyGraph  # noqa: E402  (import after src path is set)
+from executor.middleware.memory import MemoryDocument  # noqa: E402
 
 
 def _plan() -> dict[str, Any]:
@@ -79,14 +80,18 @@ def test_compile_produces_loadable_package(tmp_path: Path) -> None:
     code, root = _run_compile(tmp_path, _plan())
     assert code == 0
     package = root / "package"
-    for name in ("graph.json", "memory.md", "overlay.json", "policy.md"):
+    for name in ("graph.json", "memory.json", "overlay.json", "policy.md"):
         assert (package / name).is_file(), name
     graph = json.loads((package / "graph.json").read_text(encoding="utf-8"))
     assert "node_id" not in graph["nodes"]["check_document"]
     assert graph["graph_metadata"]["lifecycle_status"] == "generated"
-    memory = (package / "memory.md").read_text(encoding="utf-8")
-    assert memory.count("<execution_id>") == 1
-    assert "eligibility_threshold" in memory and "50" in memory
+    memory = json.loads((package / "memory.json").read_text(encoding="utf-8"))
+    assert memory["metadata"]["execution_id"] == "<execution_id>"
+    assert memory["predefined_variables"]["eligibility_threshold"]["value"] == "50"
+    assert memory["predefined_variables"]["eligibility_threshold"]["scope_kind"] == "Execution"
+    assert memory["predefined_variables"]["eligibility_threshold"]["type"] == "str"
+    # The compiled template must be one the executor can actually load.
+    MemoryDocument.from_json((package / "memory.json").read_text(encoding="utf-8"))
     loaded = PolicyGraph.load(package)
     assert loaded.graph_id == "sample_policy"
     assert loaded.has_overlay

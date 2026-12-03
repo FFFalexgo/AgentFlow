@@ -39,4 +39,6 @@ Two kinds:
 - `static` — carries a pre-filled `value` from the policy (thresholds, codes, reference lists, definitions); the agent may not change definition or scope.
 - `runtime` — leaves the value blank for the executing agent, whether a value computed at runtime or a discrete case value an observe node captures for later nodes. Give it an explicit `scope` (execution, document ID, or subject ID) and list every downstream consumer in `consuming_node_ids`. See the document-indexed `year_to_date_ei` example in `schema/MEMORY.md`.
 
+Every variable declares a `type`: `dict`, `list`, `str`, `int`, `float`, or `bool`. The executor rejects a value that does not match it, and updates a `dict` variable field by field while replacing every other type whole. A `static` variable's `value` is a string, so its `type` is `str`.
+
 An observe node that captures such shared values keeps its `node` disposition; the `runtime` variables it feeds are recorded alongside it in `memory_variables` and do not need a separate source item. A value with zero downstream consumers is not a variable — drop it or keep it only in a descriptive segment.
