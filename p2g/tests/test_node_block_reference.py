@@ -89,4 +89,4 @@ def test_label_graph_rejects_info_only_reference(tmp_path: Path) -> None:
             decisions_path,
             tmp_path / "out" / "graph.json",
             ROOT / "schema" / "graph.schema.json",
-        )
+        )

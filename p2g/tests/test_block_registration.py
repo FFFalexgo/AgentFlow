@@ -139,4 +139,4 @@ def test_needs_review_requires_a_reason(tmp_path: Path) -> None:
     plan_path.write_text(json.dumps(plan), encoding="utf-8")
 
     with pytest.raises(register_blocks.RegistrationError, match="requires at least one"):
-        register_blocks.register(policy, plan_path, tmp_path / "output")
+        register_blocks.register(policy, plan_path, tmp_path / "output")
