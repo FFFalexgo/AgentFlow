@@ -1,0 +1,754 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Answer": {
+      "additionalProperties": false,
+      "properties": {
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/PathAnswer"
+          },
+          "title": "Paths",
+          "type": "array"
+        },
+        "inconsistent": {
+          "description": "Published axioms the facts contradict.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Inconsistent",
+          "type": "array"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "title": "Answer",
+      "type": "object"
+    },
+    "CaseResult": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "unresolved",
+            "untested"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "classification": {
+          "enum": [
+            "matches_expected",
+            "corrects_baseline",
+            "equivalent",
+            "approved_drift",
+            "regression",
+            "known_defect",
+            "invalid_change",
+            "drift",
+            "unresolved",
+            "unsupported",
+            "no_expectation",
+            "input_inactive"
+          ],
+          "title": "Classification",
+          "type": "string"
+        },
+        "actual": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Answer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Answer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The same case under the base release, when the input is unchanged."
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "case_id",
+        "status",
+        "classification"
+      ],
+      "title": "CaseResult",
+      "type": "object"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "warn",
+            "fail"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "checked": {
+          "minimum": 0,
+          "title": "Checked",
+          "type": "integer"
+        },
+        "problems": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Problems",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "checked"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "Counterexample": {
+      "additionalProperties": false,
+      "description": "The smallest failing case, the first differing path and the changes involved.",
+      "properties": {
+        "probe_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Probe Id",
+          "type": "string"
+        },
+        "case_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/ProbeFact"
+          },
+          "title": "Facts",
+          "type": "array"
+        },
+        "classification": {
+          "enum": [
+            "matches_expected",
+            "corrects_baseline",
+            "equivalent",
+            "approved_drift",
+            "regression",
+            "known_defect",
+            "invalid_change",
+            "drift",
+            "unresolved",
+            "unsupported",
+            "no_expectation",
+            "input_inactive"
+          ],
+          "title": "Classification",
+          "type": "string"
+        },
+        "expected": {
+          "description": "Paths expected (or in the base) but not produced.",
+          "items": {
+            "$ref": "#/$defs/PathAnswer"
+          },
+          "title": "Expected",
+          "type": "array"
+        },
+        "actual": {
+          "description": "Paths produced but not expected.",
+          "items": {
+            "$ref": "#/$defs/PathAnswer"
+          },
+          "title": "Actual",
+          "type": "array"
+        },
+        "message": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Message",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/OccurrenceRef"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "changes": {
+          "description": "Change and decision IDs that touch what the case reads.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Changes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "probe_id",
+        "case_id",
+        "facts",
+        "classification",
+        "message"
+      ],
+      "title": "Counterexample",
+      "type": "object"
+    },
+    "GuardReading": {
+      "additionalProperties": false,
+      "properties": {
+        "property": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The ontology property the guard reads; null when unmapped.",
+          "title": "Property"
+        },
+        "operator": {
+          "enum": [
+            "equal",
+            "not_equal",
+            "greater_than",
+            "greater_than_or_equal",
+            "less_than",
+            "less_than_or_equal",
+            "one_of",
+            "not_one_of",
+            "exists",
+            "not_exists"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "outcome": {
+          "enum": [
+            "true",
+            "false",
+            "unknown"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operator",
+        "outcome"
+      ],
+      "title": "GuardReading",
+      "type": "object"
+    },
+    "OccurrenceRef": {
+      "additionalProperties": false,
+      "description": "One place in one document: a local record ID plus the expression path inside that record.",
+      "properties": {
+        "input_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "record_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where inside the record, e.g. \"condition.all[1].not\".",
+          "title": "Path"
+        }
+      },
+      "required": [
+        "input_id",
+        "record_id"
+      ],
+      "title": "OccurrenceRef",
+      "type": "object"
+    },
+    "PathAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        },
+        "status": {
+          "enum": [
+            "eligible",
+            "ineligible",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "requires": {
+          "items": {
+            "$ref": "#/$defs/Requirement"
+          },
+          "minItems": 1,
+          "title": "Requires",
+          "type": "array"
+        },
+        "guards": {
+          "items": {
+            "$ref": "#/$defs/GuardReading"
+          },
+          "title": "Guards",
+          "type": "array"
+        },
+        "violations": {
+          "description": "Published endpoint axioms a requirement breaks.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Violations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "requires"
+      ],
+      "title": "PathAnswer",
+      "type": "object"
+    },
+    "ProbeFact": {
+      "additionalProperties": false,
+      "properties": {
+        "property_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Property Id",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null: unknown. Unknown is never read as false."
+        }
+      },
+      "required": [
+        "property_id"
+      ],
+      "title": "ProbeFact",
+      "type": "object"
+    },
+    "ProbeResult": {
+      "additionalProperties": false,
+      "properties": {
+        "probe_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Probe Id",
+          "type": "string"
+        },
+        "input_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "unresolved",
+            "untested"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "evaluated",
+            "carried_forward"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "compared_with_base": {
+          "title": "Compared With Base",
+          "type": "boolean"
+        },
+        "cases": {
+          "items": {
+            "$ref": "#/$defs/CaseResult"
+          },
+          "title": "Cases",
+          "type": "array"
+        },
+        "reads": {
+          "description": "Ontology IDs the evaluation consulted; the dependency record.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Reads",
+          "type": "array"
+        },
+        "counterexample": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Counterexample"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "probe_id",
+        "input_id",
+        "required",
+        "status",
+        "mode",
+        "compared_with_base",
+        "cases"
+      ],
+      "title": "ProbeResult",
+      "type": "object"
+    },
+    "Requirement": {
+      "additionalProperties": false,
+      "properties": {
+        "concept": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ontology ID the argument maps to; null when unmapped (the case is then unresolved).",
+          "title": "Concept"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "qualifiers": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Qualifiers",
+          "type": "array"
+        },
+        "negated": {
+          "default": false,
+          "description": "A prohibition (must_not, should_not or a negated event).",
+          "title": "Negated",
+          "type": "boolean"
+        }
+      },
+      "title": "Requirement",
+      "type": "object"
+    },
+    "TypedValue": {
+      "additionalProperties": false,
+      "description": "A literal. `quantity` carries a unit; `enumeration` is one value or a set of values.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "quantity",
+            "number",
+            "string",
+            "boolean",
+            "date",
+            "enumeration"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "values": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Values"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TypedValue",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Independent checks of one candidate. Publishable exactly when no check fails.",
+  "properties": {
+    "artifact": {
+      "const": "ontology-release-validation",
+      "default": "ontology-release-validation",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-release-validation/1.0",
+      "default": "ontology-release-validation/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "revision": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Revision",
+      "type": "string"
+    },
+    "base_release": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base Release"
+    },
+    "probe_set": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Probe Set"
+    },
+    "status": {
+      "enum": [
+        "publishable",
+        "blocked"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/Check"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "behavior_scope": {
+      "enum": [
+        "full",
+        "affected"
+      ],
+      "title": "Behavior Scope",
+      "type": "string"
+    },
+    "behavior_reason": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Behavior Reason",
+      "type": "string"
+    },
+    "probes": {
+      "items": {
+        "$ref": "#/$defs/ProbeResult"
+      },
+      "title": "Probes",
+      "type": "array"
+    },
+    "reconsider": {
+      "description": "Elements, changes and decisions to reconsider locally.",
+      "items": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "title": "Reconsider",
+      "type": "array"
+    }
+  },
+  "required": [
+    "revision",
+    "status",
+    "checks",
+    "behavior_scope",
+    "behavior_reason"
+  ],
+  "title": "GateReport",
+  "type": "object"
+}

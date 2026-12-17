@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ReviewDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "decision_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "approve",
+            "reject",
+            "merge",
+            "split",
+            "retire",
+            "redefine",
+            "promote",
+            "accept_drift"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "element_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The element decided on; every action but accept_drift.",
+          "title": "Element Id"
+        },
+        "into": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "merge only: the surviving element.",
+          "title": "Into"
+        },
+        "split": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SplitTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "probe_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "accept_drift only: the probe whose changed answer is approved.",
+          "title": "Probe Id"
+        },
+        "rationale": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Rationale",
+          "type": "string"
+        },
+        "reviewer": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reviewer"
+        }
+      },
+      "required": [
+        "decision_id",
+        "action",
+        "rationale"
+      ],
+      "title": "ReviewDecision",
+      "type": "object"
+    },
+    "SplitTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "element_id": {
+          "description": "The new element; it must not exist in the base release.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Element Id",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "members": {
+          "description": "Candidate IDs that move from the split element to the new one.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Members",
+          "type": "array"
+        }
+      },
+      "required": [
+        "element_id",
+        "label",
+        "members"
+      ],
+      "title": "SplitTarget",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Explicit, versioned reviewer decisions. Nothing destructive happens to a released element without one.",
+  "properties": {
+    "artifact": {
+      "const": "ontology-review-decisions",
+      "default": "ontology-review-decisions",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-review-decisions/1.0",
+      "default": "ontology-review-decisions/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "decisions_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Decisions Id",
+      "type": "string"
+    },
+    "decisions_version": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Decisions Version",
+      "type": "string"
+    },
+    "decisions": {
+      "items": {
+        "$ref": "#/$defs/ReviewDecision"
+      },
+      "title": "Decisions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "decisions_id",
+    "decisions_version",
+    "decisions"
+  ],
+  "title": "ReviewDecisionsFile",
+  "type": "object"
+}

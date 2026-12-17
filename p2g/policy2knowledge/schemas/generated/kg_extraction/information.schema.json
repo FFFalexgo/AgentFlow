@@ -1,0 +1,752 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AllOf": {
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^C_\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/AllOf"
+              },
+              {
+                "$ref": "#/$defs/AnyOf"
+              },
+              {
+                "$ref": "#/$defs/NotOf"
+              }
+            ]
+          },
+          "minItems": 2,
+          "title": "All",
+          "type": "array"
+        }
+      },
+      "required": [
+        "all"
+      ],
+      "title": "AllOf",
+      "type": "object"
+    },
+    "AnyOf": {
+      "additionalProperties": false,
+      "properties": {
+        "any": {
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^C_\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/AllOf"
+              },
+              {
+                "$ref": "#/$defs/AnyOf"
+              },
+              {
+                "$ref": "#/$defs/NotOf"
+              }
+            ]
+          },
+          "minItems": 2,
+          "title": "Any",
+          "type": "array"
+        }
+      },
+      "required": [
+        "any"
+      ],
+      "title": "AnyOf",
+      "type": "object"
+    },
+    "AttributeRef": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_id": {
+          "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "attribute": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Attribute",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entity_id",
+        "attribute"
+      ],
+      "title": "AttributeRef",
+      "type": "object"
+    },
+    "Calculation": {
+      "additionalProperties": false,
+      "description": "How an attribute is computed. Expressions are data and are never executed.",
+      "properties": {
+        "calculation_id": {
+          "pattern": "^CA_L\\d{4,}_\\d{2,}$",
+          "title": "Calculation Id",
+          "type": "string"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            }
+          ],
+          "title": "Output"
+        },
+        "inputs": {
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/AttributeRef"
+              }
+            ]
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "expression": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Expression"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outcome": {
+          "default": "computed",
+          "description": "blank: the result is left empty; invalid: the calculation yields no usable value.",
+          "enum": [
+            "computed",
+            "blank",
+            "invalid"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "pattern": "^C_\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "rounding": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The source's rounding convention, in source words.",
+          "title": "Rounding"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
+        },
+        "scope_id": {
+          "anyOf": [
+            {
+              "pattern": "^S_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Id"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "calculation_id",
+        "output",
+        "evidence"
+      ],
+      "title": "Calculation",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "description": "One qualified statement the source makes: subject predicate object, under a condition, with evidence.",
+      "properties": {
+        "claim_id": {
+          "pattern": "^CL_L\\d{4,}_\\d{2,}$",
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "claim_type": {
+          "default": "assertion",
+          "enum": [
+            "definition",
+            "rule",
+            "assertion"
+          ],
+          "title": "Claim Type",
+          "type": "string"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            },
+            {
+              "$ref": "#/$defs/TypedValue"
+            }
+          ],
+          "title": "Subject"
+        },
+        "predicate": {
+          "description": "Normalized predicate; open vocabulary, grounded in the source.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Predicate",
+          "type": "string"
+        },
+        "source_predicate": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The source wording when the predicate was normalized.",
+          "title": "Source Predicate"
+        },
+        "object": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            },
+            {
+              "$ref": "#/$defs/TypedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Object"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "pattern": "^C_\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "condition_status": {
+          "description": "unconditional: the source states no condition; conditional: condition holds it; unresolved: the source implies a condition it does not make clear (also raise an issue).",
+          "enum": [
+            "unconditional",
+            "conditional",
+            "unresolved"
+          ],
+          "title": "Condition Status",
+          "type": "string"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A stated time qualification, in source words.",
+          "title": "Period"
+        },
+        "scope_id": {
+          "anyOf": [
+            {
+              "pattern": "^S_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Id"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "claim_id",
+        "subject",
+        "predicate",
+        "condition_status",
+        "evidence"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "description": "A location in the source. The model gives `line` and `mention`; code fills the rest from the source index.",
+      "properties": {
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "mention": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exact source words on this line; code finds the span.",
+          "title": "Mention"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: [start, end) characters within the line. Leave null.",
+          "title": "Span"
+        },
+        "unresolved": {
+          "default": false,
+          "description": "Set by code: the mention was not found exactly once. Leave false.",
+          "title": "Unresolved",
+          "type": "boolean"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code. Leave null.",
+          "title": "Unit Id"
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: governing heading path. Leave null.",
+          "title": "Heading"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: table row. Leave null.",
+          "title": "Row"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: table column. Leave null.",
+          "title": "Column"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: list item or <br> item in a cell. Leave null.",
+          "title": "Item"
+        }
+      },
+      "required": [
+        "line"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "Expression": {
+      "additionalProperties": false,
+      "description": "A calculation expression tree. It is data, never executed.",
+      "properties": {
+        "operator": {
+          "enum": [
+            "identity",
+            "add",
+            "subtract",
+            "multiply",
+            "divide",
+            "sum",
+            "min",
+            "max"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "operands": {
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/AttributeRef"
+              },
+              {
+                "$ref": "#/$defs/TypedValue"
+              },
+              {
+                "$ref": "#/$defs/Expression"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Operands",
+          "type": "array"
+        }
+      },
+      "required": [
+        "operator",
+        "operands"
+      ],
+      "title": "Expression",
+      "type": "object"
+    },
+    "Information": {
+      "additionalProperties": false,
+      "properties": {
+        "information_id": {
+          "pattern": "^I_L\\d{4,}_\\d{2,}$",
+          "title": "Information Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "definition",
+            "example",
+            "context"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        },
+        "original_line": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Original Line",
+          "type": "object"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "calculations": {
+          "items": {
+            "$ref": "#/$defs/Calculation"
+          },
+          "title": "Calculations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "information_id",
+        "kind",
+        "text",
+        "original_line"
+      ],
+      "title": "Information",
+      "type": "object"
+    },
+    "NotOf": {
+      "additionalProperties": false,
+      "properties": {
+        "not": {
+          "anyOf": [
+            {
+              "pattern": "^C_\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            }
+          ],
+          "title": "Not"
+        }
+      },
+      "required": [
+        "not"
+      ],
+      "title": "NotOf",
+      "type": "object"
+    },
+    "TypedValue": {
+      "additionalProperties": false,
+      "description": "A literal. `quantity` carries a unit; `enumeration` is one value or a set of values.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "quantity",
+            "number",
+            "string",
+            "boolean",
+            "date",
+            "enumeration"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "values": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Values"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TypedValue",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "2.3",
+        "2.4",
+        "2.5"
+      ],
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "information": {
+      "items": {
+        "$ref": "#/$defs/Information"
+      },
+      "title": "Information",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "information"
+  ],
+  "title": "InformationFile",
+  "type": "object"
+}

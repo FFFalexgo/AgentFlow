@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "InformationRelation": {
+      "additionalProperties": false,
+      "description": "Information that defines, exemplifies or gives context to an item, or states an outcome a rule causes.",
+      "properties": {
+        "relation_id": {
+          "pattern": "^E_L\\d{4,}_\\d{2,}$",
+          "title": "Relation Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "defines",
+            "exemplifies",
+            "results_from",
+            "context"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "from": {
+          "pattern": "^I_L\\d{4,}_\\d{2,}$",
+          "title": "From",
+          "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^R_L\\d{4,}_\\d{2,}(_inf)?$",
+              "type": "string"
+            },
+            {
+              "pattern": "^I_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            }
+          ],
+          "title": "To"
+        },
+        "original_line": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Original Line",
+          "type": "object"
+        }
+      },
+      "required": [
+        "relation_id",
+        "type",
+        "from",
+        "to",
+        "original_line"
+      ],
+      "title": "InformationRelation",
+      "type": "object"
+    },
+    "OrderedRelation": {
+      "additionalProperties": false,
+      "description": "`from` happens before `to` (sequential) or its outcome gates `to` (conditional).",
+      "properties": {
+        "relation_id": {
+          "pattern": "^E_L\\d{4,}_\\d{2,}$",
+          "title": "Relation Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "sequential",
+            "conditional"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "from": {
+          "pattern": "^R_L\\d{4,}_\\d{2,}(_inf)?$",
+          "title": "From",
+          "type": "string"
+        },
+        "to": {
+          "pattern": "^R_L\\d{4,}_\\d{2,}(_inf)?$",
+          "title": "To",
+          "type": "string"
+        },
+        "via_condition": {
+          "anyOf": [
+            {
+              "pattern": "^C_\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Via Condition"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "enum": [
+                "yes",
+                "no"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "original_line": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Original Line",
+          "type": "object"
+        }
+      },
+      "required": [
+        "relation_id",
+        "type",
+        "from",
+        "to",
+        "original_line"
+      ],
+      "title": "OrderedRelation",
+      "type": "object"
+    },
+    "ParallelGroup": {
+      "additionalProperties": false,
+      "description": "Rules that apply together with no order between them.",
+      "properties": {
+        "relation_id": {
+          "pattern": "^E_L\\d{4,}_\\d{2,}$",
+          "title": "Relation Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "parallel",
+          "title": "Type",
+          "type": "string"
+        },
+        "members": {
+          "items": {
+            "pattern": "^R_L\\d{4,}_\\d{2,}(_inf)?$",
+            "type": "string"
+          },
+          "title": "Members",
+          "type": "array"
+        },
+        "original_line": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Original Line",
+          "type": "object"
+        }
+      },
+      "required": [
+        "relation_id",
+        "type",
+        "members",
+        "original_line"
+      ],
+      "title": "ParallelGroup",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "2.3",
+        "2.4",
+        "2.5"
+      ],
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "relations": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "conditional": "#/$defs/OrderedRelation",
+            "context": "#/$defs/InformationRelation",
+            "defines": "#/$defs/InformationRelation",
+            "exemplifies": "#/$defs/InformationRelation",
+            "parallel": "#/$defs/ParallelGroup",
+            "results_from": "#/$defs/InformationRelation",
+            "sequential": "#/$defs/OrderedRelation"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/OrderedRelation"
+          },
+          {
+            "$ref": "#/$defs/ParallelGroup"
+          },
+          {
+            "$ref": "#/$defs/InformationRelation"
+          }
+        ]
+      },
+      "title": "Relations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "relations"
+  ],
+  "title": "RelationsFile",
+  "type": "object"
+}

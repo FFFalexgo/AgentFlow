@@ -1,0 +1,1503 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Abstention": {
+      "additionalProperties": false,
+      "description": "A structure that was not generalized, with the first difference that stopped it.",
+      "properties": {
+        "abstention_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Abstention Id",
+          "type": "string"
+        },
+        "code": {
+          "enum": [
+            "one_off",
+            "fixed_mismatch",
+            "incompatible_structure",
+            "incompatible_sort",
+            "incompatible_unit",
+            "alternation_mismatch",
+            "round_trip_failed",
+            "unresolved_claim_excluded",
+            "rule_without_event"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "event",
+            "claim",
+            "calculation"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "against": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OccurrenceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The structure it failed to unify with."
+        },
+        "path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where in the term the first difference lies.",
+          "title": "Path"
+        },
+        "message": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "abstention_id",
+        "code",
+        "kind",
+        "at",
+        "message"
+      ],
+      "title": "Abstention",
+      "type": "object"
+    },
+    "Attr": {
+      "additionalProperties": false,
+      "properties": {
+        "node": {
+          "const": "attribute",
+          "default": "attribute",
+          "title": "Node",
+          "type": "string"
+        },
+        "owner": {
+          "discriminator": {
+            "mapping": {
+              "attribute": "#/$defs/Attr",
+              "con": "#/$defs/Con",
+              "entity": "#/$defs/Ent",
+              "literal": "#/$defs/Lit",
+              "symbol": "#/$defs/Sym",
+              "var": "#/$defs/Var"
+            },
+            "propertyName": "node"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Con"
+            },
+            {
+              "$ref": "#/$defs/Ent"
+            },
+            {
+              "$ref": "#/$defs/Attr"
+            },
+            {
+              "$ref": "#/$defs/Lit"
+            },
+            {
+              "$ref": "#/$defs/Sym"
+            },
+            {
+              "$ref": "#/$defs/Var"
+            }
+          ],
+          "title": "Owner"
+        },
+        "attribute": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Attribute",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "attribute"
+      ],
+      "title": "Attr",
+      "type": "object"
+    },
+    "AttributeRef": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_id": {
+          "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "attribute": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Attribute",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entity_id",
+        "attribute"
+      ],
+      "title": "AttributeRef",
+      "type": "object"
+    },
+    "Binding": {
+      "additionalProperties": false,
+      "properties": {
+        "variable": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Variable",
+          "type": "string"
+        },
+        "term": {
+          "discriminator": {
+            "mapping": {
+              "attribute": "#/$defs/Attr",
+              "con": "#/$defs/Con",
+              "entity": "#/$defs/Ent",
+              "literal": "#/$defs/Lit",
+              "symbol": "#/$defs/Sym",
+              "var": "#/$defs/Var"
+            },
+            "propertyName": "node"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Con"
+            },
+            {
+              "$ref": "#/$defs/Ent"
+            },
+            {
+              "$ref": "#/$defs/Attr"
+            },
+            {
+              "$ref": "#/$defs/Lit"
+            },
+            {
+              "$ref": "#/$defs/Sym"
+            },
+            {
+              "$ref": "#/$defs/Var"
+            }
+          ],
+          "title": "Term"
+        }
+      },
+      "required": [
+        "variable",
+        "term"
+      ],
+      "title": "Binding",
+      "type": "object"
+    },
+    "BundleMembership": {
+      "additionalProperties": false,
+      "properties": {
+        "bundle": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Bundle",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "requirements",
+            "alternatives",
+            "exception",
+            "applicability"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "all",
+            "any",
+            "exactly_one",
+            "at_least",
+            "at_most",
+            "not"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "member",
+            "target"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count"
+        }
+      },
+      "required": [
+        "bundle",
+        "kind",
+        "operator",
+        "role"
+      ],
+      "title": "BundleMembership",
+      "type": "object"
+    },
+    "Con": {
+      "additionalProperties": false,
+      "description": "A constructor application: an event, claim, calculation, expression operator, role slot or an absent optional.",
+      "properties": {
+        "node": {
+          "const": "con",
+          "default": "con",
+          "title": "Node",
+          "type": "string"
+        },
+        "head": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Head",
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "attribute": "#/$defs/Attr",
+                "con": "#/$defs/Con",
+                "entity": "#/$defs/Ent",
+                "literal": "#/$defs/Lit",
+                "symbol": "#/$defs/Sym",
+                "var": "#/$defs/Var"
+              },
+              "propertyName": "node"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Con"
+              },
+              {
+                "$ref": "#/$defs/Ent"
+              },
+              {
+                "$ref": "#/$defs/Attr"
+              },
+              {
+                "$ref": "#/$defs/Lit"
+              },
+              {
+                "$ref": "#/$defs/Sym"
+              },
+              {
+                "$ref": "#/$defs/Var"
+              }
+            ]
+          },
+          "title": "Args",
+          "type": "array"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The source wording of the head; display only.",
+          "title": "Label"
+        }
+      },
+      "required": [
+        "head"
+      ],
+      "title": "Con",
+      "type": "object"
+    },
+    "Cond": {
+      "additionalProperties": false,
+      "description": "A condition expression: `leaf` names a check; `all`, `any` and `not` combine children (not has exactly one).",
+      "properties": {
+        "op": {
+          "enum": [
+            "leaf",
+            "all",
+            "any",
+            "not"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "condition_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition Id"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/Cond"
+          },
+          "title": "Children",
+          "type": "array"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "title": "Cond",
+      "type": "object"
+    },
+    "Context": {
+      "additionalProperties": false,
+      "description": "What governs one occurrence, recoverable without enumerating execution paths. IDs are local to `owner.input_id`.",
+      "properties": {
+        "owner": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "owner_kind": {
+          "enum": [
+            "rule",
+            "claim",
+            "calculation",
+            "condition",
+            "entity",
+            "bundle",
+            "scope"
+          ],
+          "title": "Owner Kind",
+          "type": "string"
+        },
+        "scope_ids": {
+          "description": "The owner's scope, then its parents.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Scope Ids",
+          "type": "array"
+        },
+        "condition_ids": {
+          "description": "Leaves of the owner's own condition expression.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Condition Ids",
+          "type": "array"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "enum": [
+                "yes",
+                "no"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "condition_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "unconditional",
+                "conditional",
+                "unresolved"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition Status"
+        },
+        "gates": {
+          "items": {
+            "$ref": "#/$defs/Gate"
+          },
+          "title": "Gates",
+          "type": "array"
+        },
+        "bundles": {
+          "items": {
+            "$ref": "#/$defs/BundleMembership"
+          },
+          "title": "Bundles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "owner",
+        "owner_kind"
+      ],
+      "title": "Context",
+      "type": "object"
+    },
+    "Count": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "count"
+      ],
+      "title": "Count",
+      "type": "object"
+    },
+    "Ent": {
+      "additionalProperties": false,
+      "description": "An entity of one document. `ident` is its identity: concept IDs for types and roles, document-qualified for the rest.",
+      "properties": {
+        "node": {
+          "const": "entity",
+          "default": "entity",
+          "title": "Node",
+          "type": "string"
+        },
+        "ident": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Ident",
+          "type": "string"
+        },
+        "entity_kind": {
+          "enum": [
+            "instance",
+            "variable",
+            "type_reference",
+            "role"
+          ],
+          "title": "Entity Kind",
+          "type": "string"
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The vocabulary term (or candidate) of the type it is an instance or kind of.",
+          "title": "Sort"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        }
+      },
+      "required": [
+        "ident",
+        "entity_kind"
+      ],
+      "title": "Ent",
+      "type": "object"
+    },
+    "EvidenceRef": {
+      "additionalProperties": false,
+      "description": "Source evidence as the extractor resolved it, with the quality of that resolution.",
+      "properties": {
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "exact",
+            "line_only",
+            "ambiguous_span",
+            "mention_not_found",
+            "unverified"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "mention": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mention"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Span"
+        },
+        "line_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The cited line, when the extraction carries it.",
+          "title": "Line Text"
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Heading"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item"
+        }
+      },
+      "required": [
+        "line",
+        "status"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "Gate": {
+      "additionalProperties": false,
+      "description": "A conditional relation on a path to a rule. Sequential relations are walked through, never listed.",
+      "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "branch": {
+          "enum": [
+            "yes",
+            "no"
+          ],
+          "title": "Branch",
+          "type": "string"
+        },
+        "relation": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Relation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "branch",
+        "relation"
+      ],
+      "title": "Gate",
+      "type": "object"
+    },
+    "Guard": {
+      "additionalProperties": false,
+      "description": "What governs one occurrence. Never generalized: a guard on one occurrence is not a guard on the pattern.",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/Context"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cond"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conditions": {
+          "items": {
+            "$ref": "#/$defs/GuardCondition"
+          },
+          "title": "Conditions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "context"
+      ],
+      "title": "Guard",
+      "type": "object"
+    },
+    "GuardCondition": {
+      "additionalProperties": false,
+      "description": "One atomic check an occurrence is conditioned on, as the extraction states it. IDs are local to the occurrence's input.",
+      "properties": {
+        "condition_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Condition Id",
+          "type": "string"
+        },
+        "subject": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Subject",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "equal",
+            "not_equal",
+            "greater_than",
+            "greater_than_or_equal",
+            "less_than",
+            "less_than_or_equal",
+            "one_of",
+            "not_one_of",
+            "exists",
+            "not_exists"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "subject_ref": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subject Ref"
+        },
+        "typed_value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "value_ref": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value Ref"
+        },
+        "quantifier": {
+          "anyOf": [
+            {
+              "enum": [
+                "each",
+                "any"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quantifier"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
+        }
+      },
+      "required": [
+        "condition_id",
+        "subject",
+        "operator"
+      ],
+      "title": "GuardCondition",
+      "type": "object"
+    },
+    "Lit": {
+      "additionalProperties": false,
+      "properties": {
+        "node": {
+          "const": "literal",
+          "default": "literal",
+          "title": "Node",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/TypedValue"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "Lit",
+      "type": "object"
+    },
+    "OccurrenceRef": {
+      "additionalProperties": false,
+      "description": "One place in one document: a local record ID plus the expression path inside that record.",
+      "properties": {
+        "input_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "record_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where inside the record, e.g. \"condition.all[1].not\".",
+          "title": "Path"
+        }
+      },
+      "required": [
+        "input_id",
+        "record_id"
+      ],
+      "title": "OccurrenceRef",
+      "type": "object"
+    },
+    "Pattern": {
+      "additionalProperties": false,
+      "properties": {
+        "pattern_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pattern Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "event",
+            "claim",
+            "calculation"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "head": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Head",
+          "type": "string"
+        },
+        "generalized": {
+          "description": "False in bypass mode, or when the structure is its own pattern.",
+          "title": "Generalized",
+          "type": "boolean"
+        },
+        "body": {
+          "discriminator": {
+            "mapping": {
+              "attribute": "#/$defs/Attr",
+              "con": "#/$defs/Con",
+              "entity": "#/$defs/Ent",
+              "literal": "#/$defs/Lit",
+              "symbol": "#/$defs/Sym",
+              "var": "#/$defs/Var"
+            },
+            "propertyName": "node"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Con"
+            },
+            {
+              "$ref": "#/$defs/Ent"
+            },
+            {
+              "$ref": "#/$defs/Attr"
+            },
+            {
+              "$ref": "#/$defs/Lit"
+            },
+            {
+              "$ref": "#/$defs/Sym"
+            },
+            {
+              "$ref": "#/$defs/Var"
+            }
+          ],
+          "title": "Body"
+        },
+        "variables": {
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "title": "Variables",
+          "type": "array"
+        },
+        "occurrences": {
+          "items": {
+            "$ref": "#/$defs/PatternOccurrence"
+          },
+          "minItems": 1,
+          "title": "Occurrences",
+          "type": "array"
+        },
+        "support": {
+          "$ref": "#/$defs/Support"
+        },
+        "review": {
+          "enum": [
+            "auto",
+            "needs_review"
+          ],
+          "title": "Review",
+          "type": "string"
+        },
+        "review_reasons": {
+          "items": {
+            "enum": [
+              "untyped_variable",
+              "term_needs_review"
+            ],
+            "type": "string"
+          },
+          "title": "Review Reasons",
+          "type": "array"
+        },
+        "term_ids": {
+          "description": "Aligned vocabulary terms the pattern relies on.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Term Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "pattern_id",
+        "kind",
+        "head",
+        "generalized",
+        "body",
+        "variables",
+        "occurrences",
+        "support",
+        "review"
+      ],
+      "title": "Pattern",
+      "type": "object"
+    },
+    "PatternOccurrence": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "owner_kind": {
+          "enum": [
+            "rule",
+            "claim",
+            "calculation"
+          ],
+          "title": "Owner Kind",
+          "type": "string"
+        },
+        "original": {
+          "description": "The structure as read from the extraction; the substitution applied to the body must give it back.",
+          "discriminator": {
+            "mapping": {
+              "attribute": "#/$defs/Attr",
+              "con": "#/$defs/Con",
+              "entity": "#/$defs/Ent",
+              "literal": "#/$defs/Lit",
+              "symbol": "#/$defs/Sym",
+              "var": "#/$defs/Var"
+            },
+            "propertyName": "node"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Con"
+            },
+            {
+              "$ref": "#/$defs/Ent"
+            },
+            {
+              "$ref": "#/$defs/Attr"
+            },
+            {
+              "$ref": "#/$defs/Lit"
+            },
+            {
+              "$ref": "#/$defs/Sym"
+            },
+            {
+              "$ref": "#/$defs/Var"
+            }
+          ],
+          "title": "Original"
+        },
+        "substitution": {
+          "items": {
+            "$ref": "#/$defs/Binding"
+          },
+          "title": "Substitution",
+          "type": "array"
+        },
+        "guard": {
+          "$ref": "#/$defs/Guard"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "term_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The aligned event-type or relation term of the occurrence, when mapped.",
+          "title": "Term Id"
+        }
+      },
+      "required": [
+        "at",
+        "owner_kind",
+        "original",
+        "substitution",
+        "guard",
+        "evidence"
+      ],
+      "title": "PatternOccurrence",
+      "type": "object"
+    },
+    "Support": {
+      "additionalProperties": false,
+      "properties": {
+        "occurrences": {
+          "minimum": 1,
+          "title": "Occurrences",
+          "type": "integer"
+        },
+        "documents": {
+          "minimum": 1,
+          "title": "Documents",
+          "type": "integer"
+        },
+        "per_document": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Per Document",
+          "type": "array"
+        }
+      },
+      "required": [
+        "occurrences",
+        "documents",
+        "per_document"
+      ],
+      "title": "Support",
+      "type": "object"
+    },
+    "Sym": {
+      "additionalProperties": false,
+      "description": "A source feature that is not an entity or a literal: modality, actor, polarity, a unit, a period, a qualifier.",
+      "properties": {
+        "node": {
+          "const": "symbol",
+          "default": "symbol",
+          "title": "Node",
+          "type": "string"
+        },
+        "role": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Role",
+          "type": "string"
+        },
+        "value": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Value",
+          "type": "string"
+        },
+        "fixed": {
+          "description": "A fixed symbol must be equal in every occurrence; it is never replaced by a variable.",
+          "title": "Fixed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "role",
+        "value",
+        "fixed"
+      ],
+      "title": "Sym",
+      "type": "object"
+    },
+    "TypedValue": {
+      "additionalProperties": false,
+      "description": "A literal. `quantity` carries a unit; `enumeration` is one value or a set of values.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "quantity",
+            "number",
+            "string",
+            "boolean",
+            "date",
+            "enumeration"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "values": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Values"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TypedValue",
+      "type": "object"
+    },
+    "Var": {
+      "additionalProperties": false,
+      "properties": {
+        "node": {
+          "const": "var",
+          "default": "var",
+          "title": "Node",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Var",
+      "type": "object"
+    },
+    "Variable": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "form": {
+          "enum": [
+            "entity",
+            "literal",
+            "symbol"
+          ],
+          "title": "Form",
+          "type": "string"
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The common type of every binding; null when none is supported (see `requirement`).",
+          "title": "Sort"
+        },
+        "entity_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "instance",
+                "variable",
+                "type_reference",
+                "role"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity Kind"
+        },
+        "requirement": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the type is missing or partly known; the variable then needs review.",
+          "title": "Requirement"
+        }
+      },
+      "required": [
+        "name",
+        "form"
+      ],
+      "title": "Variable",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact": {
+      "const": "ontology-patterns",
+      "default": "ontology-patterns",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-patterns/1.0",
+      "default": "ontology-patterns/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "anti_unification",
+        "none"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "extraction_schema_version": {
+      "const": "2.5",
+      "default": "2.5",
+      "title": "Extraction Schema Version",
+      "type": "string"
+    },
+    "vocabulary_version": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Vocabulary Version",
+      "type": "string"
+    },
+    "inputs": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Inputs",
+      "type": "array"
+    },
+    "patterns": {
+      "items": {
+        "$ref": "#/$defs/Pattern"
+      },
+      "title": "Patterns",
+      "type": "array"
+    },
+    "abstentions": {
+      "items": {
+        "$ref": "#/$defs/Abstention"
+      },
+      "title": "Abstentions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "mode",
+    "vocabulary_version",
+    "inputs",
+    "patterns",
+    "abstentions"
+  ],
+  "title": "PatternsFile",
+  "type": "object"
+}

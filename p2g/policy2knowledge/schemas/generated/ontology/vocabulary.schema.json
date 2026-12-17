@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Conflict": {
+      "additionalProperties": false,
+      "properties": {
+        "conflict_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Conflict Id",
+          "type": "string"
+        },
+        "code": {
+          "enum": [
+            "equivalence_contradiction",
+            "seed_identity_collision"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "members": {
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "minItems": 2,
+          "title": "Members",
+          "type": "array"
+        },
+        "decision_ids": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Decision Ids",
+          "type": "array"
+        },
+        "message": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conflict_id",
+        "code",
+        "members",
+        "decision_ids",
+        "message"
+      ],
+      "title": "Conflict",
+      "type": "object"
+    },
+    "ItemRef": {
+      "additionalProperties": false,
+      "description": "A profile candidate (by candidate_id) or a seed term (by term_id).",
+      "properties": {
+        "source": {
+          "enum": [
+            "candidate",
+            "seed"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "id"
+      ],
+      "title": "ItemRef",
+      "type": "object"
+    },
+    "SeedInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "seed_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Seed Id",
+          "type": "string"
+        },
+        "seed_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Seed Version",
+          "type": "string"
+        },
+        "terms": {
+          "minimum": 0,
+          "title": "Terms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seed_id",
+        "seed_version",
+        "terms"
+      ],
+      "title": "SeedInfo",
+      "type": "object"
+    },
+    "VocabularyTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "term_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Term Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "type",
+            "role",
+            "property",
+            "relation",
+            "event_type"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "seed",
+            "induced"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "disposition": {
+          "enum": [
+            "seed",
+            "merged",
+            "new_concept",
+            "pending_review",
+            "conflict",
+            "unsupported"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        },
+        "review": {
+          "description": "needs_review: a model proposal, an unresolved match or a conflict stands behind the term.",
+          "enum": [
+            "auto",
+            "needs_review"
+          ],
+          "title": "Review",
+          "type": "string"
+        },
+        "aliases": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "members": {
+          "description": "Candidate IDs mapped to the term.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Members",
+          "type": "array"
+        },
+        "decision_ids": {
+          "description": "Equivalence decisions that formed the term.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Decision Ids",
+          "type": "array"
+        },
+        "occurrences": {
+          "minimum": 0,
+          "title": "Occurrences",
+          "type": "integer"
+        },
+        "promotable_occurrences": {
+          "minimum": 0,
+          "title": "Promotable Occurrences",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "term_id",
+        "kind",
+        "label",
+        "origin",
+        "disposition",
+        "review",
+        "occurrences",
+        "promotable_occurrences"
+      ],
+      "title": "VocabularyTerm",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Provisional canonical vocabulary: reproducible, reviewable, not an ontology release.",
+  "properties": {
+    "artifact": {
+      "const": "ontology-vocabulary",
+      "default": "ontology-vocabulary",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-vocabulary/1.0",
+      "default": "ontology-vocabulary/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "vocabulary_version": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Vocabulary Version",
+      "type": "string"
+    },
+    "seed": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SeedInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "terms": {
+      "items": {
+        "$ref": "#/$defs/VocabularyTerm"
+      },
+      "title": "Terms",
+      "type": "array"
+    },
+    "conflicts": {
+      "items": {
+        "$ref": "#/$defs/Conflict"
+      },
+      "title": "Conflicts",
+      "type": "array"
+    }
+  },
+  "required": [
+    "vocabulary_version",
+    "terms",
+    "conflicts"
+  ],
+  "title": "VocabularyFile",
+  "type": "object"
+}

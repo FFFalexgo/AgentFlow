@@ -1,0 +1,547 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Answer": {
+      "additionalProperties": false,
+      "properties": {
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/PathAnswer"
+          },
+          "title": "Paths",
+          "type": "array"
+        },
+        "inconsistent": {
+          "description": "Published axioms the facts contradict.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Inconsistent",
+          "type": "array"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "title": "Answer",
+      "type": "object"
+    },
+    "GuardReading": {
+      "additionalProperties": false,
+      "properties": {
+        "property": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The ontology property the guard reads; null when unmapped.",
+          "title": "Property"
+        },
+        "operator": {
+          "enum": [
+            "equal",
+            "not_equal",
+            "greater_than",
+            "greater_than_or_equal",
+            "less_than",
+            "less_than_or_equal",
+            "one_of",
+            "not_one_of",
+            "exists",
+            "not_exists"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "outcome": {
+          "enum": [
+            "true",
+            "false",
+            "unknown"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operator",
+        "outcome"
+      ],
+      "title": "GuardReading",
+      "type": "object"
+    },
+    "PathAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        },
+        "status": {
+          "enum": [
+            "eligible",
+            "ineligible",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "requires": {
+          "items": {
+            "$ref": "#/$defs/Requirement"
+          },
+          "minItems": 1,
+          "title": "Requires",
+          "type": "array"
+        },
+        "guards": {
+          "items": {
+            "$ref": "#/$defs/GuardReading"
+          },
+          "title": "Guards",
+          "type": "array"
+        },
+        "violations": {
+          "description": "Published endpoint axioms a requirement breaks.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Violations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "requires"
+      ],
+      "title": "PathAnswer",
+      "type": "object"
+    },
+    "Probe": {
+      "additionalProperties": false,
+      "properties": {
+        "probe_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Probe Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Description",
+          "type": "string"
+        },
+        "input_id": {
+          "description": "The one document asked about; its policy version is held fixed for equivalence.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "question": {
+          "$ref": "#/$defs/Question"
+        },
+        "facts": {
+          "description": "Facts shared by every case.",
+          "items": {
+            "$ref": "#/$defs/ProbeFact"
+          },
+          "title": "Facts",
+          "type": "array"
+        },
+        "vary": {
+          "$ref": "#/$defs/Vary"
+        },
+        "required": {
+          "default": true,
+          "description": "A required probe that is not passed blocks publication.",
+          "title": "Required",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "probe_id",
+        "description",
+        "input_id",
+        "question",
+        "vary"
+      ],
+      "title": "Probe",
+      "type": "object"
+    },
+    "ProbeCase": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The varied property's value in this case; null: unknown."
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Answer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The reviewed answer; null compares with the base release only."
+        }
+      },
+      "required": [
+        "case_id"
+      ],
+      "title": "ProbeCase",
+      "type": "object"
+    },
+    "ProbeFact": {
+      "additionalProperties": false,
+      "properties": {
+        "property_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Property Id",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null: unknown. Unknown is never read as false."
+        }
+      },
+      "required": [
+        "property_id"
+      ],
+      "title": "ProbeFact",
+      "type": "object"
+    },
+    "Question": {
+      "additionalProperties": false,
+      "properties": {
+        "predicate": {
+          "description": "The ontology predicate (event type) whose alternatives are asked for.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Predicate",
+          "type": "string"
+        },
+        "argument": {
+          "default": "object",
+          "description": "The argument whose concept each requirement reports.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Argument",
+          "type": "string"
+        },
+        "role_argument": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An argument whose role concept is reported with it, e.g. document_role.",
+          "title": "Role Argument"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only paths in the KG scope with this label (case-insensitive).",
+          "title": "Scope"
+        },
+        "within": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only paths whose concepts are this concept or published subclasses of it.",
+          "title": "Within"
+        }
+      },
+      "required": [
+        "predicate"
+      ],
+      "title": "Question",
+      "type": "object"
+    },
+    "Requirement": {
+      "additionalProperties": false,
+      "properties": {
+        "concept": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ontology ID the argument maps to; null when unmapped (the case is then unresolved).",
+          "title": "Concept"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "qualifiers": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Qualifiers",
+          "type": "array"
+        },
+        "negated": {
+          "default": false,
+          "description": "A prohibition (must_not, should_not or a negated event).",
+          "title": "Negated",
+          "type": "boolean"
+        }
+      },
+      "title": "Requirement",
+      "type": "object"
+    },
+    "TypedValue": {
+      "additionalProperties": false,
+      "description": "A literal. `quantity` carries a unit; `enumeration` is one value or a set of values.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "quantity",
+            "number",
+            "string",
+            "boolean",
+            "date",
+            "enumeration"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "values": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Values"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TypedValue",
+      "type": "object"
+    },
+    "Vary": {
+      "additionalProperties": false,
+      "properties": {
+        "property_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Property Id",
+          "type": "string"
+        },
+        "cases": {
+          "items": {
+            "$ref": "#/$defs/ProbeCase"
+          },
+          "minItems": 3,
+          "title": "Cases",
+          "type": "array"
+        }
+      },
+      "required": [
+        "property_id",
+        "cases"
+      ],
+      "title": "Vary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact": {
+      "const": "ontology-probes",
+      "default": "ontology-probes",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-probes/1.0",
+      "default": "ontology-probes/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "probe_set_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Probe Set Id",
+      "type": "string"
+    },
+    "probe_set_version": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Probe Set Version",
+      "type": "string"
+    },
+    "development_only": {
+      "const": true,
+      "default": true,
+      "description": "Probes are development cases; never a held-out benchmark.",
+      "title": "Development Only",
+      "type": "boolean"
+    },
+    "probes": {
+      "items": {
+        "$ref": "#/$defs/Probe"
+      },
+      "minItems": 1,
+      "title": "Probes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "probe_set_id",
+    "probe_set_version",
+    "probes"
+  ],
+  "title": "ProbesFile",
+  "type": "object"
+}

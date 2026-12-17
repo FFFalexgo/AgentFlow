@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "OccurrenceRef": {
+      "additionalProperties": false,
+      "description": "One place in one document: a local record ID plus the expression path inside that record.",
+      "properties": {
+        "input_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "record_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where inside the record, e.g. \"condition.all[1].not\".",
+          "title": "Path"
+        }
+      },
+      "required": [
+        "input_id",
+        "record_id"
+      ],
+      "title": "OccurrenceRef",
+      "type": "object"
+    },
+    "ReviewEntry": {
+      "additionalProperties": false,
+      "description": "The outcome of one candidate element, with its reasons. Deferred and rejected elements live only here.",
+      "properties": {
+        "item_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Item Id",
+          "type": "string"
+        },
+        "element_kind": {
+          "enum": [
+            "concept",
+            "property",
+            "predicate",
+            "hierarchy_edge",
+            "enumeration",
+            "constraint",
+            "hypothesis"
+          ],
+          "title": "Element Kind",
+          "type": "string"
+        },
+        "element_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Element Id",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "accepted",
+            "proposed",
+            "deferred",
+            "rejected"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "enum": [
+              "seed",
+              "source_supported",
+              "explicit_definition",
+              "explicit_statement",
+              "model_proposed",
+              "identity_unresolved",
+              "identity_conflict",
+              "weak_evidence",
+              "extractor_type_hint",
+              "non_definition_claim",
+              "incompatible_datatypes",
+              "observed_only",
+              "open_enumeration",
+              "untyped_endpoint",
+              "supertype_too_broad",
+              "no_common_supertype",
+              "no_promotable_evidence",
+              "conditional_statement",
+              "cycle",
+              "self_loop",
+              "endpoint_not_in_draft",
+              "unsupported_hierarchy_kind",
+              "structural_evidence_only",
+              "structural_predicate",
+              "role_is_not_a_kind",
+              "parent_is_a_role",
+              "instance_belongs_to_kg",
+              "unresolved_claim",
+              "review_approved",
+              "review_promoted"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Reasons",
+          "type": "array"
+        },
+        "message": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Message",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/OccurrenceRef"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "derived_from": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Derived From",
+          "type": "array"
+        }
+      },
+      "required": [
+        "item_id",
+        "element_kind",
+        "element_id",
+        "outcome",
+        "reasons",
+        "message"
+      ],
+      "title": "ReviewEntry",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact": {
+      "const": "ontology-draft-review",
+      "default": "ontology-draft-review",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-draft-review/1.0",
+      "default": "ontology-draft-review/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "revision": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Revision",
+      "type": "string"
+    },
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/ReviewEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+    }
+  },
+  "required": [
+    "revision",
+    "entries"
+  ],
+  "title": "DraftReviewFile",
+  "type": "object"
+}

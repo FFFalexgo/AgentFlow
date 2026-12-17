@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ItemRef": {
+      "additionalProperties": false,
+      "description": "A profile candidate (by candidate_id) or a seed term (by term_id).",
+      "properties": {
+        "source": {
+          "enum": [
+            "candidate",
+            "seed"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "id"
+      ],
+      "title": "ItemRef",
+      "type": "object"
+    },
+    "ReviewItem": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Item Id",
+          "type": "string"
+        },
+        "code": {
+          "enum": [
+            "pending_pair",
+            "conflict",
+            "ambiguous_candidate",
+            "unsupported_candidate",
+            "model_rejected",
+            "needs_review_term"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "$ref": "#/$defs/ItemRef"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "decision_ids": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Decision Ids",
+          "type": "array"
+        },
+        "message": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item_id",
+        "code",
+        "message"
+      ],
+      "title": "ReviewItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact": {
+      "const": "ontology-review",
+      "default": "ontology-review",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-review/1.0",
+      "default": "ontology-review/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/ReviewItem"
+      },
+      "title": "Items",
+      "type": "array"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "title": "ReviewFile",
+  "type": "object"
+}

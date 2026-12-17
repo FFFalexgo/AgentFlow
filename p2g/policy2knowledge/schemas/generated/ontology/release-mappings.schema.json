@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "DraftMapping": {
+      "additionalProperties": false,
+      "description": "One occurrence mapped to a draft element. The Stage 2 term it came through is kept with its vocabulary version.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "candidate_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "membership",
+            "type_reference",
+            "property_reference",
+            "relationship_use",
+            "role_use",
+            "event_use"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "stage2_term": {
+          "$ref": "#/$defs/TermTarget"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DraftTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null when the term did not enter the draft."
+        },
+        "review": {
+          "enum": [
+            "auto",
+            "needs_review",
+            "excluded",
+            "deferred"
+          ],
+          "title": "Review",
+          "type": "string"
+        },
+        "promotable": {
+          "title": "Promotable",
+          "type": "boolean"
+        },
+        "exclusion": {
+          "anyOf": [
+            {
+              "const": "unresolved_claim",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exclusion"
+        },
+        "pattern_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The Stage 3 pattern whose occurrence this record is.",
+          "title": "Pattern Id"
+        }
+      },
+      "required": [
+        "at",
+        "candidate_id",
+        "kind",
+        "stage2_term",
+        "review",
+        "promotable"
+      ],
+      "title": "DraftMapping",
+      "type": "object"
+    },
+    "DraftTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "element_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Element Id",
+          "type": "string"
+        },
+        "element_kind": {
+          "enum": [
+            "concept",
+            "property",
+            "predicate",
+            "hierarchy_edge"
+          ],
+          "title": "Element Kind",
+          "type": "string"
+        },
+        "revision": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "element_id",
+        "element_kind",
+        "revision"
+      ],
+      "title": "DraftTarget",
+      "type": "object"
+    },
+    "OccurrenceRef": {
+      "additionalProperties": false,
+      "description": "One place in one document: a local record ID plus the expression path inside that record.",
+      "properties": {
+        "input_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "record_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where inside the record, e.g. \"condition.all[1].not\".",
+          "title": "Path"
+        }
+      },
+      "required": [
+        "input_id",
+        "record_id"
+      ],
+      "title": "OccurrenceRef",
+      "type": "object"
+    },
+    "TermTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "term_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Term Id",
+          "type": "string"
+        },
+        "vocabulary_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Vocabulary Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term_id",
+        "vocabulary_version"
+      ],
+      "title": "TermTarget",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact": {
+      "const": "ontology-release-mappings",
+      "default": "ontology-release-mappings",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-release-mappings/1.0",
+      "default": "ontology-release-mappings/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "release_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Release Id"
+    },
+    "revision": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Revision",
+      "type": "string"
+    },
+    "vocabulary_version": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Vocabulary Version",
+      "type": "string"
+    },
+    "mappings": {
+      "description": "Targets are published elements only; anything else is deferred or excluded.",
+      "items": {
+        "$ref": "#/$defs/DraftMapping"
+      },
+      "title": "Mappings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "revision",
+    "vocabulary_version",
+    "mappings"
+  ],
+  "title": "ReleaseMappingsFile",
+  "type": "object"
+}

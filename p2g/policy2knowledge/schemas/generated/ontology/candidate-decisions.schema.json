@@ -1,0 +1,436 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ChannelScore": {
+      "additionalProperties": false,
+      "properties": {
+        "channel": {
+          "enum": [
+            "explicit",
+            "lexical",
+            "semantic",
+            "role",
+            "attribute"
+          ],
+          "title": "Channel",
+          "type": "string"
+        },
+        "score": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "channel",
+        "score"
+      ],
+      "title": "ChannelScore",
+      "type": "object"
+    },
+    "Cite": {
+      "additionalProperties": false,
+      "description": "One supporting evidence item, resolved to its source occurrence.",
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "exact",
+            "line_only",
+            "ambiguous_span",
+            "mention_not_found",
+            "unverified"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "line",
+        "status"
+      ],
+      "title": "Cite",
+      "type": "object"
+    },
+    "Decision": {
+      "additionalProperties": false,
+      "description": "`subject relation object`: narrower means subject is narrower than object; role_of means subject is the role of object.",
+      "properties": {
+        "decision_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "pair_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pair Id",
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/ItemRef"
+        },
+        "object": {
+          "$ref": "#/$defs/ItemRef"
+        },
+        "relation": {
+          "enum": [
+            "equivalent",
+            "narrower",
+            "broader",
+            "related",
+            "role_of",
+            "distinct",
+            "unresolved"
+          ],
+          "title": "Relation",
+          "type": "string"
+        },
+        "basis": {
+          "enum": [
+            "explicit_id",
+            "explicit_alias",
+            "seed_alias",
+            "seed_label",
+            "explicit_qualifier",
+            "model",
+            "no_model",
+            "model_budget",
+            "model_rejected",
+            "model_error"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "review_status": {
+          "enum": [
+            "accepted",
+            "proposed",
+            "pending"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Cite"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rationale"
+        },
+        "rejected_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rejected Reason"
+        }
+      },
+      "required": [
+        "decision_id",
+        "pair_id",
+        "subject",
+        "object",
+        "relation",
+        "basis",
+        "review_status"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
+    "ItemRef": {
+      "additionalProperties": false,
+      "description": "A profile candidate (by candidate_id) or a seed term (by term_id).",
+      "properties": {
+        "source": {
+          "enum": [
+            "candidate",
+            "seed"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "id"
+      ],
+      "title": "ItemRef",
+      "type": "object"
+    },
+    "OccurrenceRef": {
+      "additionalProperties": false,
+      "description": "One place in one document: a local record ID plus the expression path inside that record.",
+      "properties": {
+        "input_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "record_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where inside the record, e.g. \"condition.all[1].not\".",
+          "title": "Path"
+        }
+      },
+      "required": [
+        "input_id",
+        "record_id"
+      ],
+      "title": "OccurrenceRef",
+      "type": "object"
+    },
+    "RetrievalSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "top_k": {
+          "minimum": 1,
+          "title": "Top K",
+          "type": "integer"
+        },
+        "min_score": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Min Score",
+          "type": "number"
+        },
+        "exhaustive": {
+          "title": "Exhaustive",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "top_k",
+        "min_score",
+        "exhaustive"
+      ],
+      "title": "RetrievalSettings",
+      "type": "object"
+    },
+    "RetrievedPair": {
+      "additionalProperties": false,
+      "description": "A deduplicated pair with the score of every channel that retrieved it, kept separately observable.",
+      "properties": {
+        "pair_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pair Id",
+          "type": "string"
+        },
+        "a": {
+          "$ref": "#/$defs/ItemRef"
+        },
+        "b": {
+          "$ref": "#/$defs/ItemRef"
+        },
+        "kind_a": {
+          "enum": [
+            "type",
+            "role",
+            "property",
+            "relation",
+            "event_type"
+          ],
+          "title": "Kind A",
+          "type": "string"
+        },
+        "kind_b": {
+          "enum": [
+            "type",
+            "role",
+            "property",
+            "relation",
+            "event_type"
+          ],
+          "title": "Kind B",
+          "type": "string"
+        },
+        "channels": {
+          "items": {
+            "$ref": "#/$defs/ChannelScore"
+          },
+          "minItems": 1,
+          "title": "Channels",
+          "type": "array"
+        },
+        "scores": {
+          "description": "Every channel's score for the pair, retrieved or not.",
+          "items": {
+            "$ref": "#/$defs/ChannelScore"
+          },
+          "title": "Scores",
+          "type": "array"
+        },
+        "only_a": {
+          "description": "Label tokens only side a carries (possible qualifiers).",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Only A",
+          "type": "array"
+        },
+        "only_b": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Only B",
+          "type": "array"
+        }
+      },
+      "required": [
+        "pair_id",
+        "a",
+        "b",
+        "kind_a",
+        "kind_b",
+        "channels",
+        "scores"
+      ],
+      "title": "RetrievedPair",
+      "type": "object"
+    },
+    "SeedInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "seed_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Seed Id",
+          "type": "string"
+        },
+        "seed_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Seed Version",
+          "type": "string"
+        },
+        "terms": {
+          "minimum": 0,
+          "title": "Terms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seed_id",
+        "seed_version",
+        "terms"
+      ],
+      "title": "SeedInfo",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact": {
+      "const": "ontology-candidate-decisions",
+      "default": "ontology-candidate-decisions",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-candidate-decisions/1.0",
+      "default": "ontology-candidate-decisions/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "seed": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SeedInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "retrieval": {
+      "$ref": "#/$defs/RetrievalSettings"
+    },
+    "pairs": {
+      "items": {
+        "$ref": "#/$defs/RetrievedPair"
+      },
+      "title": "Pairs",
+      "type": "array"
+    },
+    "decisions": {
+      "items": {
+        "$ref": "#/$defs/Decision"
+      },
+      "title": "Decisions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "retrieval",
+    "pairs",
+    "decisions"
+  ],
+  "title": "DecisionsFile",
+  "type": "object"
+}

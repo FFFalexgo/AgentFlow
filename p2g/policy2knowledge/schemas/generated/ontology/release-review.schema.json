@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "PublicationEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "element_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Element Id",
+          "type": "string"
+        },
+        "element_kind": {
+          "enum": [
+            "concept",
+            "property",
+            "predicate",
+            "hierarchy_edge",
+            "enumeration",
+            "constraint",
+            "hypothesis"
+          ],
+          "title": "Element Kind",
+          "type": "string"
+        },
+        "draft_outcome": {
+          "enum": [
+            "accepted",
+            "proposed",
+            "deferred",
+            "rejected"
+          ],
+          "title": "Draft Outcome",
+          "type": "string"
+        },
+        "published": {
+          "title": "Published",
+          "type": "boolean"
+        },
+        "reasons": {
+          "items": {
+            "enum": [
+              "accepted",
+              "review_approved",
+              "not_reviewed",
+              "observed_only",
+              "review_rejected",
+              "retired",
+              "merged",
+              "no_support",
+              "dependency_not_published",
+              "draft_deferred",
+              "draft_rejected"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Reasons",
+          "type": "array"
+        },
+        "decision_ids": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Decision Ids",
+          "type": "array"
+        },
+        "message": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "element_id",
+        "element_kind",
+        "draft_outcome",
+        "published",
+        "reasons",
+        "message"
+      ],
+      "title": "PublicationEntry",
+      "type": "object"
+    },
+    "ReviewDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "decision_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "approve",
+            "reject",
+            "merge",
+            "split",
+            "retire",
+            "redefine",
+            "promote",
+            "accept_drift"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "element_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The element decided on; every action but accept_drift.",
+          "title": "Element Id"
+        },
+        "into": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "merge only: the surviving element.",
+          "title": "Into"
+        },
+        "split": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SplitTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "probe_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "accept_drift only: the probe whose changed answer is approved.",
+          "title": "Probe Id"
+        },
+        "rationale": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Rationale",
+          "type": "string"
+        },
+        "reviewer": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reviewer"
+        }
+      },
+      "required": [
+        "decision_id",
+        "action",
+        "rationale"
+      ],
+      "title": "ReviewDecision",
+      "type": "object"
+    },
+    "SplitTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "element_id": {
+          "description": "The new element; it must not exist in the base release.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Element Id",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "members": {
+          "description": "Candidate IDs that move from the split element to the new one.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Members",
+          "type": "array"
+        }
+      },
+      "required": [
+        "element_id",
+        "label",
+        "members"
+      ],
+      "title": "SplitTarget",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Every candidate element's publication outcome, and the decisions applied. Held-back elements stay visible here.",
+  "properties": {
+    "artifact": {
+      "const": "ontology-release-review",
+      "default": "ontology-release-review",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-release-review/1.0",
+      "default": "ontology-release-review/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "revision": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Revision",
+      "type": "string"
+    },
+    "decisions": {
+      "items": {
+        "$ref": "#/$defs/ReviewDecision"
+      },
+      "title": "Decisions",
+      "type": "array"
+    },
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/PublicationEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+    }
+  },
+  "required": [
+    "revision",
+    "entries"
+  ],
+  "title": "ReleaseReviewFile",
+  "type": "object"
+}

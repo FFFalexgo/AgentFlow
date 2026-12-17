@@ -1,0 +1,368 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Bundle": {
+      "additionalProperties": false,
+      "description": "Statements that must be read together: requirements, alternatives, an exception or an applicability limit.",
+      "properties": {
+        "bundle_id": {
+          "pattern": "^B_L\\d{4,}_\\d{2,}$",
+          "title": "Bundle Id",
+          "type": "string"
+        },
+        "kind": {
+          "description": "requirements: independent items read together; alternatives: a choice between permitted actions, documents or paths; exception: members change targets; applicability: members restrict when targets apply.",
+          "enum": [
+            "requirements",
+            "alternatives",
+            "exception",
+            "applicability"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "all",
+            "any",
+            "exactly_one",
+            "at_least",
+            "at_most",
+            "not"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "at_least / at_most only.",
+          "title": "Count"
+        },
+        "members": {
+          "items": {
+            "pattern": "^(?:R_L\\d{4,}_\\d{2,}(?:_inf)?|C_\\d{4,}_\\d{2,}|CL_L\\d{4,}_\\d{2,}|B_L\\d{4,}_\\d{2,})$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Members",
+          "type": "array"
+        },
+        "targets": {
+          "description": "exception and applicability only: what they change.",
+          "items": {
+            "pattern": "^(?:R_L\\d{4,}_\\d{2,}(?:_inf)?|C_\\d{4,}_\\d{2,}|CL_L\\d{4,}_\\d{2,}|B_L\\d{4,}_\\d{2,})$",
+            "type": "string"
+          },
+          "title": "Targets",
+          "type": "array"
+        },
+        "scope_id": {
+          "anyOf": [
+            {
+              "pattern": "^S_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Id"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "bundle_id",
+        "kind",
+        "operator",
+        "members",
+        "evidence"
+      ],
+      "title": "Bundle",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "description": "A location in the source. The model gives `line` and `mention`; code fills the rest from the source index.",
+      "properties": {
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "mention": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exact source words on this line; code finds the span.",
+          "title": "Mention"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: [start, end) characters within the line. Leave null.",
+          "title": "Span"
+        },
+        "unresolved": {
+          "default": false,
+          "description": "Set by code: the mention was not found exactly once. Leave false.",
+          "title": "Unresolved",
+          "type": "boolean"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code. Leave null.",
+          "title": "Unit Id"
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: governing heading path. Leave null.",
+          "title": "Heading"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: table row. Leave null.",
+          "title": "Row"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: table column. Leave null.",
+          "title": "Column"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: list item or <br> item in a cell. Leave null.",
+          "title": "Item"
+        }
+      },
+      "required": [
+        "line"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "scope_id": {
+          "pattern": "^S_L\\d{4,}_\\d{2,}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "document",
+            "section",
+            "product",
+            "jurisdiction",
+            "effective_period",
+            "entity",
+            "alternative",
+            "event"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The scoping value in source words, e.g. Quebec residents.",
+          "title": "Value"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^S_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "entity_id": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "kind entity only: the entity scoped to.",
+          "title": "Entity Id"
+        },
+        "variables": {
+          "description": "Variables this scope declares.",
+          "items": {
+            "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+            "type": "string"
+          },
+          "title": "Variables",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scope_id",
+        "kind",
+        "label",
+        "evidence"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "2.3",
+        "2.4",
+        "2.5"
+      ],
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "scopes": {
+      "items": {
+        "$ref": "#/$defs/Scope"
+      },
+      "title": "Scopes",
+      "type": "array"
+    },
+    "bundles": {
+      "items": {
+        "$ref": "#/$defs/Bundle"
+      },
+      "title": "Bundles",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "scopes",
+    "bundles"
+  ],
+  "title": "BundlesFile",
+  "type": "object"
+}

@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Excerpt": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "mention": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mention"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The cited source line, when the extraction carries it.",
+          "title": "Text"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "line"
+      ],
+      "title": "Excerpt",
+      "type": "object"
+    },
+    "ItemContext": {
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/ItemRef"
+        },
+        "kind": {
+          "enum": [
+            "type",
+            "role",
+            "property",
+            "relation",
+            "event_type"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "aliases": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "definition": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Definition"
+        },
+        "uses": {
+          "additionalProperties": {
+            "items": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Predicates, roles, attributes, type hints, units.",
+          "title": "Uses",
+          "type": "object"
+        },
+        "excerpts": {
+          "items": {
+            "$ref": "#/$defs/Excerpt"
+          },
+          "title": "Excerpts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ref",
+        "kind",
+        "label",
+        "excerpts"
+      ],
+      "title": "ItemContext",
+      "type": "object"
+    },
+    "ItemRef": {
+      "additionalProperties": false,
+      "description": "A profile candidate (by candidate_id) or a seed term (by term_id).",
+      "properties": {
+        "source": {
+          "enum": [
+            "candidate",
+            "seed"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "id"
+      ],
+      "title": "ItemRef",
+      "type": "object"
+    },
+    "JsonValue": {}
+  },
+  "additionalProperties": false,
+  "properties": {
+    "protocol_version": {
+      "const": "alignment/1.0",
+      "default": "alignment/1.0",
+      "title": "Protocol Version",
+      "type": "string"
+    },
+    "phase": {
+      "const": "align",
+      "default": "align",
+      "title": "Phase",
+      "type": "string"
+    },
+    "instructions": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Instructions",
+      "type": "string"
+    },
+    "pair_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Pair Id",
+      "type": "string"
+    },
+    "allowed_relations": {
+      "items": {
+        "enum": [
+          "equivalent",
+          "narrower",
+          "broader",
+          "related",
+          "role_of",
+          "distinct",
+          "unresolved"
+        ],
+        "type": "string"
+      },
+      "title": "Allowed Relations",
+      "type": "array"
+    },
+    "a": {
+      "$ref": "#/$defs/ItemContext"
+    },
+    "b": {
+      "$ref": "#/$defs/ItemContext"
+    },
+    "response_schema": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Response Schema",
+      "type": "object"
+    }
+  },
+  "required": [
+    "instructions",
+    "pair_id",
+    "allowed_relations",
+    "a",
+    "b",
+    "response_schema"
+  ],
+  "title": "AdjudicationRequest",
+  "type": "object"
+}

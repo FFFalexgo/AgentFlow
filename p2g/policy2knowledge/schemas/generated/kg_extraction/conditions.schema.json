@@ -1,0 +1,412 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AttributeRef": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_id": {
+          "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "attribute": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Attribute",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entity_id",
+        "attribute"
+      ],
+      "title": "AttributeRef",
+      "type": "object"
+    },
+    "Condition": {
+      "additionalProperties": false,
+      "description": "One atomic check: `subject operator value`.\n\nThe text fields keep the source wording and drive execution. The optional typed fields say which\nentities and attributes the wording is about; the same wording about another entity is another check.",
+      "properties": {
+        "condition_id": {
+          "pattern": "^C_\\d{4,}_\\d{2,}$",
+          "title": "Condition Id",
+          "type": "string"
+        },
+        "subject": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Subject",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "equal",
+            "not_equal",
+            "greater_than",
+            "greater_than_or_equal",
+            "less_than",
+            "less_than_or_equal",
+            "one_of",
+            "not_one_of",
+            "exists",
+            "not_exists"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "subject_ref": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The entity or entity attribute checked.",
+          "title": "Subject Ref"
+        },
+        "typed_value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The literal it is compared with."
+        },
+        "value_ref": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An entity or attribute it is compared with instead of a literal.",
+          "title": "Value Ref"
+        },
+        "quantifier": {
+          "anyOf": [
+            {
+              "enum": [
+                "each",
+                "any"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "subject_ref names a variable: the check holds for each / any entity it ranges over.",
+          "title": "Quantifier"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The compared period when the source states one.",
+          "title": "Period"
+        },
+        "scope_ids": {
+          "items": {
+            "pattern": "^S_L\\d{4,}_\\d{2,}$",
+            "type": "string"
+          },
+          "title": "Scope Ids",
+          "type": "array"
+        },
+        "evidence": {
+          "description": "Where each use of this check is stated.",
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "condition_id",
+        "subject",
+        "operator",
+        "value"
+      ],
+      "title": "Condition",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "description": "A location in the source. The model gives `line` and `mention`; code fills the rest from the source index.",
+      "properties": {
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "mention": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exact source words on this line; code finds the span.",
+          "title": "Mention"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: [start, end) characters within the line. Leave null.",
+          "title": "Span"
+        },
+        "unresolved": {
+          "default": false,
+          "description": "Set by code: the mention was not found exactly once. Leave false.",
+          "title": "Unresolved",
+          "type": "boolean"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code. Leave null.",
+          "title": "Unit Id"
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: governing heading path. Leave null.",
+          "title": "Heading"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: table row. Leave null.",
+          "title": "Row"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: table column. Leave null.",
+          "title": "Column"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: list item or <br> item in a cell. Leave null.",
+          "title": "Item"
+        }
+      },
+      "required": [
+        "line"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "TypedValue": {
+      "additionalProperties": false,
+      "description": "A literal. `quantity` carries a unit; `enumeration` is one value or a set of values.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "quantity",
+            "number",
+            "string",
+            "boolean",
+            "date",
+            "enumeration"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "values": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Values"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TypedValue",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "2.3",
+        "2.4",
+        "2.5"
+      ],
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "conditions": {
+      "items": {
+        "$ref": "#/$defs/Condition"
+      },
+      "title": "Conditions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "conditions"
+  ],
+  "title": "ConditionsFile",
+  "type": "object"
+}

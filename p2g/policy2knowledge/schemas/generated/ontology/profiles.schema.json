@@ -1,0 +1,2293 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "enum": [
+            "agent",
+            "user",
+            "system"
+          ],
+          "title": "Actor",
+          "type": "string"
+        },
+        "modality": {
+          "enum": [
+            "must",
+            "must_not",
+            "should",
+            "should_not",
+            "may"
+          ],
+          "title": "Modality",
+          "type": "string"
+        },
+        "do": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Do",
+          "type": "string"
+        }
+      },
+      "required": [
+        "actor",
+        "modality",
+        "do"
+      ],
+      "title": "Action",
+      "type": "object"
+    },
+    "ArgumentSignature": {
+      "additionalProperties": false,
+      "properties": {
+        "form": {
+          "enum": [
+            "entity",
+            "attribute",
+            "literal",
+            "none"
+          ],
+          "title": "Form",
+          "type": "string"
+        },
+        "entity_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "instance",
+                "variable",
+                "type_reference",
+                "role"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity Kind"
+        },
+        "type_keys": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Type Keys",
+          "type": "array"
+        },
+        "literal_kind": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Literal Kind"
+        }
+      },
+      "required": [
+        "form"
+      ],
+      "title": "ArgumentSignature",
+      "type": "object"
+    },
+    "BundleMembership": {
+      "additionalProperties": false,
+      "properties": {
+        "bundle": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Bundle",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "requirements",
+            "alternatives",
+            "exception",
+            "applicability"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "all",
+            "any",
+            "exactly_one",
+            "at_least",
+            "at_most",
+            "not"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "member",
+            "target"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count"
+        }
+      },
+      "required": [
+        "bundle",
+        "kind",
+        "operator",
+        "role"
+      ],
+      "title": "BundleMembership",
+      "type": "object"
+    },
+    "Context": {
+      "additionalProperties": false,
+      "description": "What governs one occurrence, recoverable without enumerating execution paths. IDs are local to `owner.input_id`.",
+      "properties": {
+        "owner": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "owner_kind": {
+          "enum": [
+            "rule",
+            "claim",
+            "calculation",
+            "condition",
+            "entity",
+            "bundle",
+            "scope"
+          ],
+          "title": "Owner Kind",
+          "type": "string"
+        },
+        "scope_ids": {
+          "description": "The owner's scope, then its parents.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Scope Ids",
+          "type": "array"
+        },
+        "condition_ids": {
+          "description": "Leaves of the owner's own condition expression.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Condition Ids",
+          "type": "array"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "enum": [
+                "yes",
+                "no"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "condition_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "unconditional",
+                "conditional",
+                "unresolved"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition Status"
+        },
+        "gates": {
+          "items": {
+            "$ref": "#/$defs/Gate"
+          },
+          "title": "Gates",
+          "type": "array"
+        },
+        "bundles": {
+          "items": {
+            "$ref": "#/$defs/BundleMembership"
+          },
+          "title": "Bundles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "owner",
+        "owner_kind"
+      ],
+      "title": "Context",
+      "type": "object"
+    },
+    "Count": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "count"
+      ],
+      "title": "Count",
+      "type": "object"
+    },
+    "EntityUse": {
+      "additionalProperties": false,
+      "description": "A reverse reference: where an entity is used, and how.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "claim_subject",
+            "claim_object",
+            "participant",
+            "condition_subject",
+            "condition_value",
+            "calculation_input",
+            "calculation_output",
+            "scope_entity"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The predicate, role or operator of the use.",
+          "title": "Label"
+        },
+        "attribute": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attribute"
+        }
+      },
+      "required": [
+        "kind",
+        "at"
+      ],
+      "title": "EntityUse",
+      "type": "object"
+    },
+    "EventObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "context": {
+          "$ref": "#/$defs/Context"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "promotable": {
+          "default": true,
+          "title": "Promotable",
+          "type": "boolean"
+        },
+        "exclusion": {
+          "anyOf": [
+            {
+              "const": "unresolved_claim",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the occurrence must not be promoted automatically.",
+          "title": "Exclusion"
+        },
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "negated": {
+          "default": false,
+          "title": "Negated",
+          "type": "boolean"
+        },
+        "temporal": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Temporal"
+        },
+        "source_text": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Text"
+        },
+        "participants": {
+          "items": {
+            "$ref": "#/$defs/EventParticipant"
+          },
+          "minItems": 1,
+          "title": "Participants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "at",
+        "context",
+        "evidence",
+        "action",
+        "participants"
+      ],
+      "title": "EventObservation",
+      "type": "object"
+    },
+    "EventParticipant": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Role",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TermRef"
+        },
+        "qualifiers": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Qualifiers",
+          "type": "array"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "role",
+        "target"
+      ],
+      "title": "EventParticipant",
+      "type": "object"
+    },
+    "EventTypeCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "surface_forms": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Surface Forms",
+          "type": "array"
+        },
+        "aliases": {
+          "description": "Only aliases the extraction states explicitly.",
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "stats": {
+          "$ref": "#/$defs/Stats"
+        },
+        "kind": {
+          "const": "event_type",
+          "title": "Kind",
+          "type": "string"
+        },
+        "source_wordings": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Source Wordings",
+          "type": "array"
+        },
+        "modalities": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Modalities",
+          "type": "array"
+        },
+        "roles": {
+          "items": {
+            "$ref": "#/$defs/RoleSignature"
+          },
+          "title": "Roles",
+          "type": "array"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/EventObservation"
+          },
+          "title": "Observations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "key",
+        "label",
+        "surface_forms",
+        "stats",
+        "kind",
+        "modalities",
+        "roles",
+        "observations"
+      ],
+      "title": "EventTypeCandidate",
+      "type": "object"
+    },
+    "EvidenceRef": {
+      "additionalProperties": false,
+      "description": "Source evidence as the extractor resolved it, with the quality of that resolution.",
+      "properties": {
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "exact",
+            "line_only",
+            "ambiguous_span",
+            "mention_not_found",
+            "unverified"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "mention": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mention"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Span"
+        },
+        "line_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The cited line, when the extraction carries it.",
+          "title": "Line Text"
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Heading"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item"
+        }
+      },
+      "required": [
+        "line",
+        "status"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "unresolved_claim",
+            "unresolved_claim_without_issue",
+            "evidence_ambiguous_span",
+            "evidence_mention_not_found",
+            "evidence_unverified",
+            "inferred_rule_excluded",
+            "rule_without_event",
+            "condition_unrepresented",
+            "condition_unused",
+            "information_without_semantics",
+            "orphan_information",
+            "entity_untyped",
+            "entity_unused"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "input_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OccurrenceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "input_id",
+        "message"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "Gate": {
+      "additionalProperties": false,
+      "description": "A conditional relation on a path to a rule. Sequential relations are walked through, never listed.",
+      "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "branch": {
+          "enum": [
+            "yes",
+            "no"
+          ],
+          "title": "Branch",
+          "type": "string"
+        },
+        "relation": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Relation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "branch",
+        "relation"
+      ],
+      "title": "Gate",
+      "type": "object"
+    },
+    "InputProfile": {
+      "additionalProperties": false,
+      "description": "One extraction run and what it covers. Counts are over the whole run, so a thin run is visible.",
+      "properties": {
+        "input_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "enum": [
+            "2.3",
+            "2.4",
+            "2.5"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "run": {
+          "$ref": "#/$defs/RunIdentity"
+        },
+        "files_read": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Files Read",
+          "type": "array"
+        },
+        "coverage": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Coverage",
+          "type": "object"
+        },
+        "nodes": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Nodes",
+          "type": "object"
+        },
+        "edges": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Edges",
+          "type": "object"
+        }
+      },
+      "required": [
+        "input_id",
+        "schema_version",
+        "run",
+        "files_read",
+        "coverage",
+        "nodes",
+        "edges"
+      ],
+      "title": "InputProfile",
+      "type": "object"
+    },
+    "OccurrenceRef": {
+      "additionalProperties": false,
+      "description": "One place in one document: a local record ID plus the expression path inside that record.",
+      "properties": {
+        "input_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "record_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where inside the record, e.g. \"condition.all[1].not\".",
+          "title": "Path"
+        }
+      },
+      "required": [
+        "input_id",
+        "record_id"
+      ],
+      "title": "OccurrenceRef",
+      "type": "object"
+    },
+    "PropertyCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "surface_forms": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Surface Forms",
+          "type": "array"
+        },
+        "aliases": {
+          "description": "Only aliases the extraction states explicitly.",
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "stats": {
+          "$ref": "#/$defs/Stats"
+        },
+        "kind": {
+          "const": "property",
+          "title": "Kind",
+          "type": "string"
+        },
+        "owner_type": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Type key of the entity the attribute belongs to; null when untyped.",
+          "title": "Owner Type"
+        },
+        "attribute": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Attribute",
+          "type": "string"
+        },
+        "uses": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Uses",
+          "type": "array"
+        },
+        "units": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Units",
+          "type": "array"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/PropertyObservation"
+          },
+          "title": "Observations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "key",
+        "label",
+        "surface_forms",
+        "stats",
+        "kind",
+        "attribute",
+        "uses",
+        "observations"
+      ],
+      "title": "PropertyCandidate",
+      "type": "object"
+    },
+    "PropertyObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "context": {
+          "$ref": "#/$defs/Context"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "promotable": {
+          "default": true,
+          "title": "Promotable",
+          "type": "boolean"
+        },
+        "exclusion": {
+          "anyOf": [
+            {
+              "const": "unresolved_claim",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the occurrence must not be promoted automatically.",
+          "title": "Exclusion"
+        },
+        "use": {
+          "enum": [
+            "condition_read",
+            "condition_compared",
+            "action_input",
+            "action_output",
+            "calculation_input",
+            "calculation_output",
+            "claim_subject",
+            "claim_object"
+          ],
+          "title": "Use",
+          "type": "string"
+        },
+        "attribute": {
+          "$ref": "#/$defs/TermRef"
+        },
+        "counterpart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TermRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "operator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operator"
+        },
+        "quantifier": {
+          "anyOf": [
+            {
+              "enum": [
+                "each",
+                "any"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quantifier"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "negated": {
+          "default": false,
+          "description": "An odd number of `not` groups lie above the use.",
+          "title": "Negated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "at",
+        "context",
+        "evidence",
+        "use",
+        "attribute"
+      ],
+      "title": "PropertyObservation",
+      "type": "object"
+    },
+    "RelationCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "surface_forms": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Surface Forms",
+          "type": "array"
+        },
+        "aliases": {
+          "description": "Only aliases the extraction states explicitly.",
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "stats": {
+          "$ref": "#/$defs/Stats"
+        },
+        "kind": {
+          "const": "relation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "source_wordings": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Source Wordings",
+          "type": "array"
+        },
+        "signatures": {
+          "items": {
+            "$ref": "#/$defs/RelationSignature"
+          },
+          "title": "Signatures",
+          "type": "array"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/RelationObservation"
+          },
+          "title": "Observations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "key",
+        "label",
+        "surface_forms",
+        "stats",
+        "kind",
+        "signatures",
+        "observations"
+      ],
+      "title": "RelationCandidate",
+      "type": "object"
+    },
+    "RelationObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "context": {
+          "$ref": "#/$defs/Context"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "promotable": {
+          "default": true,
+          "title": "Promotable",
+          "type": "boolean"
+        },
+        "exclusion": {
+          "anyOf": [
+            {
+              "const": "unresolved_claim",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the occurrence must not be promoted automatically.",
+          "title": "Exclusion"
+        },
+        "subject": {
+          "$ref": "#/$defs/TermRef"
+        },
+        "object": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TermRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "claim_type": {
+          "enum": [
+            "definition",
+            "rule",
+            "assertion"
+          ],
+          "title": "Claim Type",
+          "type": "string"
+        },
+        "source_predicate": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Predicate"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
+        }
+      },
+      "required": [
+        "at",
+        "context",
+        "evidence",
+        "subject",
+        "claim_type"
+      ],
+      "title": "RelationObservation",
+      "type": "object"
+    },
+    "RelationSignature": {
+      "additionalProperties": false,
+      "properties": {
+        "subject": {
+          "$ref": "#/$defs/ArgumentSignature"
+        },
+        "object": {
+          "$ref": "#/$defs/ArgumentSignature"
+        },
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "subject",
+        "object",
+        "count"
+      ],
+      "title": "RelationSignature",
+      "type": "object"
+    },
+    "RoleCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "surface_forms": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Surface Forms",
+          "type": "array"
+        },
+        "aliases": {
+          "description": "Only aliases the extraction states explicitly.",
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "stats": {
+          "$ref": "#/$defs/Stats"
+        },
+        "kind": {
+          "const": "role",
+          "title": "Kind",
+          "type": "string"
+        },
+        "qualifies": {
+          "description": "Type hints stated on the role: what it is a role of.",
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Qualifies",
+          "type": "array"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/RoleObservation"
+          },
+          "title": "Observations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "key",
+        "label",
+        "surface_forms",
+        "stats",
+        "kind",
+        "observations"
+      ],
+      "title": "RoleCandidate",
+      "type": "object"
+    },
+    "RoleObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "context": {
+          "$ref": "#/$defs/Context"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "promotable": {
+          "default": true,
+          "title": "Promotable",
+          "type": "boolean"
+        },
+        "exclusion": {
+          "anyOf": [
+            {
+              "const": "unresolved_claim",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the occurrence must not be promoted automatically.",
+          "title": "Exclusion"
+        },
+        "via": {
+          "enum": [
+            "declaration",
+            "played"
+          ],
+          "title": "Via",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/TermRef"
+        },
+        "participant_role": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The event role through which the role entity is named.",
+          "title": "Participant Role"
+        },
+        "predicate": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicate"
+        },
+        "players": {
+          "description": "The other participants of the same event.",
+          "items": {
+            "$ref": "#/$defs/TermRef"
+          },
+          "title": "Players",
+          "type": "array"
+        }
+      },
+      "required": [
+        "at",
+        "context",
+        "evidence",
+        "via",
+        "role"
+      ],
+      "title": "RoleObservation",
+      "type": "object"
+    },
+    "RoleSignature": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Role",
+          "type": "string"
+        },
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "type_keys": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Type Keys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "role",
+        "count"
+      ],
+      "title": "RoleSignature",
+      "type": "object"
+    },
+    "RunIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "code_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Code Version",
+          "type": "string"
+        },
+        "started_at": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Started At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model",
+        "code_version",
+        "started_at"
+      ],
+      "title": "RunIdentity",
+      "type": "object"
+    },
+    "SourceIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "line_count": {
+          "minimum": 1,
+          "title": "Line Count",
+          "type": "integer"
+        },
+        "declared_policy_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Declared Policy Id"
+        },
+        "declared_version": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Declared Version"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "line_count"
+      ],
+      "title": "SourceIdentity",
+      "type": "object"
+    },
+    "Stats": {
+      "additionalProperties": false,
+      "description": "Three counts that are never merged: occurrences, distinct documents, and distinct/repeated statements.",
+      "properties": {
+        "occurrences": {
+          "minimum": 1,
+          "title": "Occurrences",
+          "type": "integer"
+        },
+        "promotable_occurrences": {
+          "minimum": 0,
+          "title": "Promotable Occurrences",
+          "type": "integer"
+        },
+        "documents": {
+          "minimum": 1,
+          "title": "Documents",
+          "type": "integer"
+        },
+        "statements": {
+          "description": "Distinct (document, source line) pairs cited as evidence.",
+          "minimum": 1,
+          "title": "Statements",
+          "type": "integer"
+        },
+        "repeated_statements": {
+          "description": "Statements whose line text repeats another cited line of the same candidate.",
+          "minimum": 0,
+          "title": "Repeated Statements",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "occurrences",
+        "promotable_occurrences",
+        "documents",
+        "statements",
+        "repeated_statements"
+      ],
+      "title": "Stats",
+      "type": "object"
+    },
+    "TermRef": {
+      "additionalProperties": false,
+      "description": "An operand as the extraction states it: an entity, an attribute of one, or a literal.",
+      "properties": {
+        "form": {
+          "enum": [
+            "entity",
+            "attribute",
+            "literal"
+          ],
+          "title": "Form",
+          "type": "string"
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OccurrenceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "entity_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "instance",
+                "variable",
+                "type_reference",
+                "role"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entity Kind"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "type_keys": {
+          "description": "Types the entity belongs to; empty when untyped.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Type Keys",
+          "type": "array"
+        },
+        "attribute": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attribute"
+        },
+        "literal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "form"
+      ],
+      "title": "TermRef",
+      "type": "object"
+    },
+    "TypeCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "surface_forms": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Surface Forms",
+          "type": "array"
+        },
+        "aliases": {
+          "description": "Only aliases the extraction states explicitly.",
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "stats": {
+          "$ref": "#/$defs/Stats"
+        },
+        "kind": {
+          "const": "type",
+          "title": "Kind",
+          "type": "string"
+        },
+        "type_hints": {
+          "description": "Hints stated on the entities that declare this type.",
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Type Hints",
+          "type": "array"
+        },
+        "outgoing_predicates": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Outgoing Predicates",
+          "type": "array"
+        },
+        "incoming_predicates": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Incoming Predicates",
+          "type": "array"
+        },
+        "participant_roles": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Participant Roles",
+          "type": "array"
+        },
+        "attributes": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Attributes",
+          "type": "array"
+        },
+        "units": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Units",
+          "type": "array"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/TypeObservation"
+          },
+          "title": "Observations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "key",
+        "label",
+        "surface_forms",
+        "stats",
+        "kind",
+        "observations"
+      ],
+      "title": "TypeCandidate",
+      "type": "object"
+    },
+    "TypeObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "context": {
+          "$ref": "#/$defs/Context"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "promotable": {
+          "default": true,
+          "title": "Promotable",
+          "type": "boolean"
+        },
+        "exclusion": {
+          "anyOf": [
+            {
+              "const": "unresolved_claim",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the occurrence must not be promoted automatically.",
+          "title": "Exclusion"
+        },
+        "via": {
+          "enum": [
+            "declaration",
+            "type_hint"
+          ],
+          "title": "Via",
+          "type": "string"
+        },
+        "entity": {
+          "$ref": "#/$defs/TermRef"
+        },
+        "type_hint": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Type Hint"
+        },
+        "uses": {
+          "items": {
+            "$ref": "#/$defs/EntityUse"
+          },
+          "title": "Uses",
+          "type": "array"
+        }
+      },
+      "required": [
+        "at",
+        "context",
+        "evidence",
+        "via",
+        "entity"
+      ],
+      "title": "TypeObservation",
+      "type": "object"
+    },
+    "TypedValue": {
+      "additionalProperties": false,
+      "description": "A literal. `quantity` carries a unit; `enumeration` is one value or a set of values.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "quantity",
+            "number",
+            "string",
+            "boolean",
+            "date",
+            "enumeration"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "values": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Values"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TypedValue",
+      "type": "object"
+    },
+    "ValueCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "surface_forms": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Surface Forms",
+          "type": "array"
+        },
+        "aliases": {
+          "description": "Only aliases the extraction states explicitly.",
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "stats": {
+          "$ref": "#/$defs/Stats"
+        },
+        "kind": {
+          "const": "value",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value_kind": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Value Kind",
+          "type": "string"
+        },
+        "value": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Value",
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/ValueObservation"
+          },
+          "title": "Observations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "key",
+        "label",
+        "surface_forms",
+        "stats",
+        "kind",
+        "value_kind",
+        "value",
+        "observations"
+      ],
+      "title": "ValueCandidate",
+      "type": "object"
+    },
+    "ValueObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "context": {
+          "$ref": "#/$defs/Context"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "promotable": {
+          "default": true,
+          "title": "Promotable",
+          "type": "boolean"
+        },
+        "exclusion": {
+          "anyOf": [
+            {
+              "const": "unresolved_claim",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the occurrence must not be promoted automatically.",
+          "title": "Exclusion"
+        },
+        "use": {
+          "enum": [
+            "condition_value",
+            "claim_subject",
+            "claim_object",
+            "participant",
+            "expression_operand"
+          ],
+          "title": "Use",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/TypedValue"
+        },
+        "used_with": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TermRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "operator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operator"
+        }
+      },
+      "required": [
+        "at",
+        "context",
+        "evidence",
+        "use",
+        "value"
+      ],
+      "title": "ValueObservation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact": {
+      "const": "ontology-profiles",
+      "default": "ontology-profiles",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-profiles/1.0",
+      "default": "ontology-profiles/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "extraction_schema_version": {
+      "const": "2.5",
+      "default": "2.5",
+      "title": "Extraction Schema Version",
+      "type": "string"
+    },
+    "inputs": {
+      "items": {
+        "$ref": "#/$defs/InputProfile"
+      },
+      "minItems": 1,
+      "title": "Inputs",
+      "type": "array"
+    },
+    "candidates": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "event_type": "#/$defs/EventTypeCandidate",
+            "property": "#/$defs/PropertyCandidate",
+            "relation": "#/$defs/RelationCandidate",
+            "role": "#/$defs/RoleCandidate",
+            "type": "#/$defs/TypeCandidate",
+            "value": "#/$defs/ValueCandidate"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/TypeCandidate"
+          },
+          {
+            "$ref": "#/$defs/RoleCandidate"
+          },
+          {
+            "$ref": "#/$defs/PropertyCandidate"
+          },
+          {
+            "$ref": "#/$defs/RelationCandidate"
+          },
+          {
+            "$ref": "#/$defs/EventTypeCandidate"
+          },
+          {
+            "$ref": "#/$defs/ValueCandidate"
+          }
+        ]
+      },
+      "minItems": 1,
+      "title": "Candidates",
+      "type": "array"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "inputs",
+    "candidates",
+    "findings"
+  ],
+  "title": "ProfilesFile",
+  "type": "object"
+}

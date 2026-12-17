@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Entity": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_id": {
+          "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "label": {
+          "description": "Source terminology.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "description": "instance: a concrete thing; variable: stands for any/each of a type; type_reference: the domain type itself; role: a part played, e.g. Primary Document.",
+          "enum": [
+            "instance",
+            "variable",
+            "type_reference",
+            "role"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "type_hint": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A type the source supports, e.g. Document.",
+          "title": "Type Hint"
+        },
+        "aliases": {
+          "description": "Only aliases the source states, e.g. NOA.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "ranges_over": {
+          "description": "A variable only: the entities it binds to.",
+          "items": {
+            "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+            "type": "string"
+          },
+          "title": "Ranges Over",
+          "type": "array"
+        },
+        "scope_id": {
+          "anyOf": [
+            {
+              "pattern": "^S_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Id"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "entity_id",
+        "label",
+        "kind",
+        "evidence"
+      ],
+      "title": "Entity",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "description": "A location in the source. The model gives `line` and `mention`; code fills the rest from the source index.",
+      "properties": {
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "mention": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exact source words on this line; code finds the span.",
+          "title": "Mention"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: [start, end) characters within the line. Leave null.",
+          "title": "Span"
+        },
+        "unresolved": {
+          "default": false,
+          "description": "Set by code: the mention was not found exactly once. Leave false.",
+          "title": "Unresolved",
+          "type": "boolean"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code. Leave null.",
+          "title": "Unit Id"
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: governing heading path. Leave null.",
+          "title": "Heading"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: table row. Leave null.",
+          "title": "Row"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: table column. Leave null.",
+          "title": "Column"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: list item or <br> item in a cell. Leave null.",
+          "title": "Item"
+        }
+      },
+      "required": [
+        "line"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "2.3",
+        "2.4",
+        "2.5"
+      ],
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "entities": {
+      "items": {
+        "$ref": "#/$defs/Entity"
+      },
+      "title": "Entities",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "entities"
+  ],
+  "title": "EntitiesFile",
+  "type": "object"
+}

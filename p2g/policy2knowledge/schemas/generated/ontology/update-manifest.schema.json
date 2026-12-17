@@ -1,0 +1,324 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "InventoryEntry": {
+      "additionalProperties": false,
+      "description": "One source of a candidate or release. Only `--retire` makes a source inactive; omitting it changes nothing.",
+      "properties": {
+        "input_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Path",
+          "type": "string"
+        },
+        "run": {
+          "$ref": "#/$defs/RunRef"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "retired"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "change": {
+          "description": "Relative to the base release; cold start: added.",
+          "enum": [
+            "added",
+            "changed",
+            "unchanged",
+            "retired"
+          ],
+          "title": "Change",
+          "type": "string"
+        },
+        "named": {
+          "description": "Given as an input of this update; false: carried forward from the base inventory.",
+          "title": "Named",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "input_id",
+        "path",
+        "run",
+        "status",
+        "change",
+        "named"
+      ],
+      "title": "InventoryEntry",
+      "type": "object"
+    },
+    "RunRef": {
+      "additionalProperties": false,
+      "description": "The run identity the extraction manifest states; compared field by field, no new hash is computed.",
+      "properties": {
+        "source_sha256": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Sha256"
+        },
+        "source_path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Path"
+        },
+        "declared_policy_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Declared Policy Id"
+        },
+        "declared_version": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Declared Version"
+        },
+        "started_at": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Started At",
+          "type": "string"
+        },
+        "model": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "code_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Code Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "started_at",
+        "model",
+        "code_version"
+      ],
+      "title": "RunRef",
+      "type": "object"
+    },
+    "SeedInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "seed_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Seed Id",
+          "type": "string"
+        },
+        "seed_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Seed Version",
+          "type": "string"
+        },
+        "terms": {
+          "minimum": 0,
+          "title": "Terms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seed_id",
+        "seed_version",
+        "terms"
+      ],
+      "title": "SeedInfo",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact": {
+      "const": "ontology-update-manifest",
+      "default": "ontology-update-manifest",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-update-manifest/1.0",
+      "default": "ontology-update-manifest/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "stage": {
+      "const": "update",
+      "default": "update",
+      "title": "Stage",
+      "type": "string"
+    },
+    "created_at": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Created At",
+      "type": "string"
+    },
+    "command": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Command",
+      "type": "array"
+    },
+    "base_release": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base Release"
+    },
+    "base_path": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base Path"
+    },
+    "base_revision": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base Revision"
+    },
+    "revision": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Revision",
+      "type": "string"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/InventoryEntry"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "decisions": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "decisions_id@decisions_version applied, if any.",
+      "title": "Decisions"
+    },
+    "seed": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SeedInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "build": {
+      "description": "The Stage 4 build directory, relative to the candidate directory.",
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Build",
+      "type": "string"
+    },
+    "outputs": {
+      "items": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "title": "Outputs",
+      "type": "array"
+    },
+    "counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Counts",
+      "type": "object"
+    }
+  },
+  "required": [
+    "created_at",
+    "command",
+    "revision",
+    "sources",
+    "build",
+    "outputs",
+    "counts"
+  ],
+  "title": "UpdateManifest",
+  "type": "object"
+}

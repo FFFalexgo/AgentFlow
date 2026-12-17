@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "namespace": "income",
+  "source": {
+    "policy": "policy/salary_income_related_policies/100-6118_non_taxable_income.md",
+    "policy_sha256": "e955a8b3dc7731708385ab4b33dba4c95efca7df5218a83da0070991299d343c",
+    "information_schema_version": "2.4",
+    "run_id": "ontology_demo_6118"
+  },
+  "competency_questions": [
+    {"cq_id": "CQ_01", "text": "Which documents may confirm that non-taxable income is not taxed?"},
+    {"cq_id": "CQ_02", "text": "Which non-taxable income types qualify for gross-up, and at what rate?"},
+    {"cq_id": "CQ_03", "text": "Which non-taxable income type is exempt from the automatic gross-up calculation in the CFS Income Calculator?"},
+    {"cq_id": "CQ_04", "text": "Which rules refer to non-taxable income and its gross-up amount?"}
+  ],
+  "concepts": [
+    {"concept_id": "income:IncomeSource", "label": "income source", "definition": "A source of income.", "synonyms": [], "subclass_of": null,
+     "evidence": [{"information_id": "I_L0030_01", "lines": [30]}]},
+    {"concept_id": "income:NonTaxableIncome", "label": "non-taxable income", "definition": "Income that is not taxed and may qualify for gross-up in debt servicing.", "synonyms": [], "subclass_of": "income:IncomeSource",
+     "evidence": [{"information_id": "I_L0030_01", "lines": [30]}, {"information_id": "I_L0044_01", "lines": [44]}, {"information_id": "I_L0059_01", "lines": [61]}]},
+    {"concept_id": "income:IncomeDocument", "label": "income document", "definition": "A document used to confirm income and employment.", "synonyms": [], "subclass_of": null,
+     "evidence": [{"information_id": "I_L0059_01", "lines": [61]}]},
+    {"concept_id": "income:Paystub", "label": "paystub or advice of pay", "definition": "A pay statement issued by the employer.", "synonyms": ["pay stub", "advice of pay"], "subclass_of": "income:IncomeDocument",
+     "evidence": [{"information_id": "I_L0059_01", "lines": [61]}]},
+    {"concept_id": "income:T4", "label": "T4", "definition": "T4 statement (or RL-1 for Quebec residents).", "synonyms": ["RL-1"], "subclass_of": "income:IncomeDocument",
+     "evidence": [{"information_id": "I_L0059_01", "lines": [62]}]},
+    {"concept_id": "income:CRANonTaxableStatusLetter", "label": "letter from CRA confirming non-taxable income status", "definition": "A letter from the Canada Revenue Agency confirming that income is non-taxable.", "synonyms": [], "subclass_of": "income:IncomeDocument",
+     "evidence": [{"information_id": "I_L0059_01", "lines": [63]}]},
+    {"concept_id": "income:IncomeProviderLetter", "label": "letter from the organization providing the non-taxable income", "definition": "A letter from the organization that provides the non-taxable income.", "synonyms": [], "subclass_of": "income:IncomeDocument",
+     "evidence": [{"information_id": "I_L0059_01", "lines": [64]}]},
+    {"concept_id": "income:T5007StatementOfBenefits", "label": "T5007 Statement of Benefits", "definition": "T5007 Statement of Benefits.", "synonyms": ["T5007"], "subclass_of": "income:IncomeDocument",
+     "evidence": [{"information_id": "I_L0059_01", "lines": [65]}]},
+    {"concept_id": "income:PersonalIncomeTaxReturn", "label": "Personal Income Tax Return", "definition": "T1 General or Revenue Quebec TP-1.", "synonyms": ["PITR", "T1 General", "TP-1"], "subclass_of": "income:IncomeDocument",
+     "evidence": [{"information_id": "I_L0059_01", "lines": [66]}]},
+    {"concept_id": "income:NoticeOfAssessment", "label": "Notice of Assessment", "definition": "The Notice of Assessment corresponding to a PITR.", "synonyms": ["NOA"], "subclass_of": "income:IncomeDocument",
+     "evidence": [{"information_id": "I_L0059_01", "lines": [66]}]}
+  ],
+  "properties": [
+    {"property_id": "income:NonTaxableIncome.income_type", "label": "type of non-taxable income", "domain": "income:NonTaxableIncome", "kind": "attribute", "range_kind": "enum", "range_ref": "income:NonTaxableIncomeType", "cardinality": "one", "required": true, "unit": null, "definition": "The type of non-taxable income that qualifies for gross-up.",
+     "evidence": [{"information_id": "I_L0030_01", "lines": [30]}, {"information_id": "I_L0044_01", "lines": [44]}, {"rule_id": "R_L0027_01", "lines": [27, 29, 30, 31, 32, 33]}]},
+    {"property_id": "income:NonTaxableIncome.declared_income", "label": "non-taxable income amount", "domain": "income:NonTaxableIncome", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": true, "unit": "currency", "definition": "Declared income before gross-up.",
+     "evidence": [{"rule_id": "R_L0039_01", "lines": [37]}]},
+    {"property_id": "income:NonTaxableIncome.gross_up_factor", "label": "gross-up factor", "domain": "income:NonTaxableIncome", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": true, "unit": "percent", "definition": "25% or 35% depending on the non-taxable income amount.",
+     "evidence": [{"rule_id": "R_L0039_01", "lines": [37, 39]}, {"rule_id": "R_L0039_02", "lines": [40]}]},
+    {"property_id": "income:NonTaxableIncome.gross_up_amount", "label": "gross-up amount", "domain": "income:NonTaxableIncome", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": false, "unit": "currency", "definition": "Calculated automatically by the CFS Income Calculator, except for Foster Care income.",
+     "evidence": [{"information_id": "I_L0044_01", "lines": [44]}]},
+    {"property_id": "income:NonTaxableIncome.confirming_document", "label": "confirming document", "domain": "income:NonTaxableIncome", "kind": "relationship", "relationship_type": "HAS_CONFIRMING_DOCUMENT", "inverse_of": null, "range_kind": "concept", "range_ref": "income:IncomeDocument", "cardinality": "many", "required": true, "unit": null, "definition": "One of the listed documents confirms that income is not taxed.",
+     "evidence": [{"information_id": "I_L0059_01", "lines": [61, 62, 63, 64, 65, 66]}]}
+  ],
+  "enumerations": [
+    {"enum_id": "income:NonTaxableIncomeType", "closed": false, "values": [
+      {"value_id": "income:NonTaxableIncomeType.IndianActExemption", "label": "Indian Act Exemption for employment income"},
+      {"value_id": "income:NonTaxableIncomeType.LongTermDisability", "label": "Long term disability income, provided by a private or government entity (for example, WSIB payments)"},
+      {"value_id": "income:NonTaxableIncomeType.PensionOrSpousalSupport", "label": "Confirmed as non-taxable pension income or spousal support"},
+      {"value_id": "income:NonTaxableIncomeType.ChildSupport", "label": "Child support"},
+      {"value_id": "income:NonTaxableIncomeType.FosterCare", "label": "Foster care"}],
+     "evidence": [{"information_id": "I_L0030_01", "lines": [30]}, {"information_id": "I_L0044_01", "lines": [44]}, {"rule_id": "R_L0027_01", "lines": [27, 29, 30, 31, 32, 33]}]}
+  ],
+  "constraints": [
+    {"constraint_id": "AX_L0027_01", "type": "gross_up_eligibility", "about": "income:NonTaxableIncome.income_type", "reasons": [
+      {"reason_id": "AX_L0027_01.R1", "text": "Indian Act Exemption for employment income qualifies for gross-up.", "uses": ["income:NonTaxableIncome.income_type"], "condition_ids": []},
+      {"reason_id": "AX_L0027_01.R2", "text": "Long term disability income, from a private or government entity, qualifies for gross-up.", "uses": ["income:NonTaxableIncome.income_type"], "condition_ids": []},
+      {"reason_id": "AX_L0027_01.R3", "text": "Pension income or spousal support confirmed as non-taxable qualifies for gross-up.", "uses": ["income:NonTaxableIncome.income_type"], "condition_ids": []},
+      {"reason_id": "AX_L0027_01.R4", "text": "Child support qualifies for gross-up.", "uses": ["income:NonTaxableIncome.income_type"], "condition_ids": []},
+      {"reason_id": "AX_L0027_01.R5", "text": "Foster care qualifies for gross-up.", "uses": ["income:NonTaxableIncome.income_type"], "condition_ids": []}],
+     "evidence": [{"rule_id": "R_L0027_01", "lines": [27, 29, 30, 31, 32, 33]}]},
+    {"constraint_id": "AX_L0039_01", "type": "gross_up_tier", "about": "income:NonTaxableIncome.gross_up_factor", "reasons": [
+      {"reason_id": "AX_L0039_01.R1", "text": "Non-taxable income amount up to $29,999.99: gross-up by 25%.", "uses": ["income:NonTaxableIncome.declared_income", "income:NonTaxableIncome.gross_up_factor"], "condition_ids": []},
+      {"reason_id": "AX_L0039_01.R2", "text": "Non-taxable income amount of $30,000 or more: gross-up by 35%.", "uses": ["income:NonTaxableIncome.declared_income", "income:NonTaxableIncome.gross_up_factor"], "condition_ids": []}],
+     "evidence": [{"rule_id": "R_L0039_01", "lines": [37, 39]}, {"rule_id": "R_L0039_02", "lines": [40]}]},
+    {"constraint_id": "AX_L0059_01", "type": "permitted_confirming_documents", "about": "income:NonTaxableIncome", "reasons": [
+      {"reason_id": "AX_L0059_01.R1", "text": "A pay stub or advice of pay confirms that income is not taxed.", "uses": ["income:NonTaxableIncome.confirming_document"], "condition_ids": []},
+      {"reason_id": "AX_L0059_01.R2", "text": "A T4 (or RL-1 for Quebec residents) confirms that income is not taxed.", "uses": ["income:NonTaxableIncome.confirming_document"], "condition_ids": []},
+      {"reason_id": "AX_L0059_01.R3", "text": "A letter from CRA confirming non-taxable income status confirms that income is not taxed.", "uses": ["income:NonTaxableIncome.confirming_document"], "condition_ids": []},
+      {"reason_id": "AX_L0059_01.R4", "text": "A letter from the organization providing the non-taxable income confirms that income is not taxed.", "uses": ["income:NonTaxableIncome.confirming_document"], "condition_ids": []},
+      {"reason_id": "AX_L0059_01.R5", "text": "A T5007 Statement of Benefits confirms that income is not taxed.", "uses": ["income:NonTaxableIncome.confirming_document"], "condition_ids": []},
+      {"reason_id": "AX_L0059_01.R6", "text": "A PITR accompanied by the corresponding NOA confirms the non-taxable portion of total income.", "uses": ["income:NonTaxableIncome.confirming_document"], "condition_ids": []}],
+     "evidence": [{"information_id": "I_L0059_01", "lines": [61, 62, 63, 64, 65, 66]}]},
+    {"constraint_id": "AX_L0044_01", "type": "calculation_exemption", "about": "income:NonTaxableIncomeType.FosterCare", "reasons": [
+      {"reason_id": "AX_L0044_01.R1", "text": "With the exception of Foster Care income, the CFS Income Calculator calculates the gross-up amount automatically.", "uses": ["income:NonTaxableIncome.income_type", "income:NonTaxableIncome.gross_up_amount"], "condition_ids": []}],
+     "evidence": [{"information_id": "I_L0044_01", "lines": [44]}]}
+  ],
+  "facts": [
+    {"fact_id": "F_L0003_01", "predicate": "source_document", "value": "100-6118.pdf", "datatype": "string", "evidence": [{"information_id": "I_L0003_01", "lines": [3]}]}
+  ],
+  "rule_references": [
+    {"rule_id": "R_L0021_01", "refers_to": ["income:NonTaxableIncome"]},
+    {"rule_id": "R_L0027_01", "refers_to": ["income:NonTaxableIncome", "income:NonTaxableIncome.income_type", "income:NonTaxableIncomeType.LongTermDisability", "income:NonTaxableIncomeType.FosterCare"]},
+    {"rule_id": "R_L0039_01", "refers_to": ["income:NonTaxableIncome.gross_up_amount"]},
+    {"rule_id": "R_L0039_02", "refers_to": ["income:NonTaxableIncome.gross_up_amount"]},
+    {"rule_id": "R_L0044_01", "refers_to": ["income:NonTaxableIncome.gross_up_amount", "income:NonTaxableIncomeType.FosterCare"]},
+    {"rule_id": "R_L0059_01", "refers_to": ["income:NonTaxableIncome.confirming_document"]}
+  ],
+  "unmapped": [
+    {"information_id": "I_L0013_01", "reason": "table of contents only"},
+    {"information_id": "I_L0046_01", "reason": "lead-in to the CFS History Summary detail list; kept in rules R_L0046_*"},
+    {"information_id": "I_L0053_01", "reason": "instruction that debt servicing follows existing guidelines; process statement, kept in rule R_L0053_01"}
+  ]
+}

@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Mapping": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/OccurrenceRef"
+        },
+        "candidate_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "membership",
+            "type_reference",
+            "property_reference",
+            "relationship_use",
+            "role_use",
+            "event_use"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TermTarget"
+        },
+        "review": {
+          "enum": [
+            "auto",
+            "needs_review",
+            "excluded"
+          ],
+          "title": "Review",
+          "type": "string"
+        },
+        "promotable": {
+          "title": "Promotable",
+          "type": "boolean"
+        },
+        "exclusion": {
+          "anyOf": [
+            {
+              "const": "unresolved_claim",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exclusion"
+        }
+      },
+      "required": [
+        "at",
+        "candidate_id",
+        "kind",
+        "target",
+        "review",
+        "promotable"
+      ],
+      "title": "Mapping",
+      "type": "object"
+    },
+    "OccurrenceRef": {
+      "additionalProperties": false,
+      "description": "One place in one document: a local record ID plus the expression path inside that record.",
+      "properties": {
+        "input_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Input Id",
+          "type": "string"
+        },
+        "record_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where inside the record, e.g. \"condition.all[1].not\".",
+          "title": "Path"
+        }
+      },
+      "required": [
+        "input_id",
+        "record_id"
+      ],
+      "title": "OccurrenceRef",
+      "type": "object"
+    },
+    "Proposal": {
+      "additionalProperties": false,
+      "description": "A directed proposal for later validation; never part of the vocabulary.",
+      "properties": {
+        "proposal_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Proposal Id",
+          "type": "string"
+        },
+        "relation": {
+          "enum": [
+            "narrower_than",
+            "role_of",
+            "related_to"
+          ],
+          "title": "Relation",
+          "type": "string"
+        },
+        "subject": {
+          "description": "A term ID; for role_of, the role.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Subject",
+          "type": "string"
+        },
+        "object": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Object",
+          "type": "string"
+        },
+        "decision_ids": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Decision Ids",
+          "type": "array"
+        },
+        "review_status": {
+          "enum": [
+            "accepted",
+            "proposed",
+            "pending"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "proposal_id",
+        "relation",
+        "subject",
+        "object",
+        "decision_ids",
+        "review_status"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    },
+    "TermTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "term_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Term Id",
+          "type": "string"
+        },
+        "vocabulary_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Vocabulary Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term_id",
+        "vocabulary_version"
+      ],
+      "title": "TermTarget",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact": {
+      "const": "ontology-alignment",
+      "default": "ontology-alignment",
+      "title": "Artifact",
+      "type": "string"
+    },
+    "format_version": {
+      "const": "ontology-alignment/1.0",
+      "default": "ontology-alignment/1.0",
+      "title": "Format Version",
+      "type": "string"
+    },
+    "vocabulary_version": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Vocabulary Version",
+      "type": "string"
+    },
+    "mappings": {
+      "items": {
+        "$ref": "#/$defs/Mapping"
+      },
+      "title": "Mappings",
+      "type": "array"
+    },
+    "proposals": {
+      "items": {
+        "$ref": "#/$defs/Proposal"
+      },
+      "title": "Proposals",
+      "type": "array"
+    }
+  },
+  "required": [
+    "vocabulary_version",
+    "mappings",
+    "proposals"
+  ],
+  "title": "AlignmentFile",
+  "type": "object"
+}

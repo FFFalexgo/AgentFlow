@@ -1,0 +1,230 @@
+{
+  "schema_version": "2.5",
+  "rules": [
+    {
+      "rule_id": "R_L0002_01",
+      "original_line": {
+        "2": "Under Option 1 the primary document is a Paystub and the secondary document may be a Paystub or a Notice of Assessment (NOA)."
+      },
+      "condition": null,
+      "action": {
+        "actor": "agent",
+        "modality": "may",
+        "do": "accept a Paystub as the primary document"
+      },
+      "event": {
+        "predicate": "accept",
+        "participants": [
+          {
+            "role": "object",
+            "target": "ENT_L0002_02"
+          },
+          {
+            "role": "document_role",
+            "target": "ENT_L0002_03"
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "R_L0002_02",
+      "original_line": {
+        "2": "Under Option 1 the primary document is a Paystub and the secondary document may be a Paystub or a Notice of Assessment (NOA)."
+      },
+      "condition": null,
+      "action": {
+        "actor": "agent",
+        "modality": "may",
+        "do": "accept a Paystub as a secondary document"
+      },
+      "event": {
+        "predicate": "accept",
+        "participants": [
+          {
+            "role": "object",
+            "target": "ENT_L0002_02"
+          },
+          {
+            "role": "document_role",
+            "target": "ENT_L0002_04"
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "R_L0003_01",
+      "original_line": {
+        "3": "If income is from a single source, the agent must verify the Paystub."
+      },
+      "condition": "C_0003_01",
+      "branch": "yes",
+      "action": {
+        "actor": "agent",
+        "modality": "must",
+        "do": "verify the Paystub"
+      },
+      "event": {
+        "predicate": "verify",
+        "participants": [
+          {
+            "role": "object",
+            "target": "ENT_L0002_02",
+            "evidence": {
+              "line": 3,
+              "mention": "Paystub",
+              "span": [
+                61,
+                68
+              ],
+              "unit_id": "U3"
+            }
+          },
+          {
+            "role": "input",
+            "target": {
+              "entity_id": "ENT_L0003_01",
+              "attribute": "grossIncome"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "R_L0003_02",
+      "original_line": {
+        "3": "If income is from a single source, the agent must verify the Paystub."
+      },
+      "condition": "C_0003_01",
+      "branch": "no",
+      "action": {
+        "actor": "agent",
+        "modality": "should",
+        "do": "request more documents"
+      },
+      "event": {
+        "predicate": "request",
+        "source_text": "ask for",
+        "participants": [
+          {
+            "role": "object",
+            "target": "ENT_L0002_02"
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "R_L0003_04",
+      "original_line": {
+        "3": "If income is from a single source, the agent must verify the Paystub."
+      },
+      "condition": "C_0003_02",
+      "branch": "yes",
+      "action": {
+        "actor": "agent",
+        "modality": "should",
+        "do": "verify the co-applicant"
+      },
+      "event": {
+        "predicate": "verify",
+        "participants": [
+          {
+            "role": "object",
+            "target": "ENT_L0003_02"
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "R_L0003_03_inf",
+      "original_line": {
+        "3": "If income is from a single source, the agent must verify the Paystub."
+      },
+      "condition": {
+        "all": [
+          "C_0003_01",
+          "C_0003_02"
+        ]
+      },
+      "branch": "no",
+      "action": {
+        "actor": "agent",
+        "modality": "should",
+        "do": "do nothing"
+      }
+    },
+    {
+      "rule_id": "R_L0004_01",
+      "original_line": {
+        "4": "Unless the applicant is a student, the agent must not accept a Paystub older than 90 days."
+      },
+      "condition": {
+        "all": [
+          {
+            "not": "C_0004_01"
+          },
+          "C_0004_02"
+        ]
+      },
+      "branch": "yes",
+      "action": {
+        "actor": "agent",
+        "modality": "must_not",
+        "do": "accept the Paystub"
+      },
+      "event": {
+        "predicate": "accept",
+        "negated": true,
+        "participants": [
+          {
+            "role": "object",
+            "target": "ENT_L0002_02"
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "R_L0004_02",
+      "original_line": {
+        "4": "Unless the applicant is a student, the agent must not accept a Paystub older than 90 days."
+      },
+      "condition": "C_0004_03",
+      "branch": "yes",
+      "action": {
+        "actor": "agent",
+        "modality": "may",
+        "do": "escalate"
+      }
+    },
+    {
+      "rule_id": "R_L0006_01",
+      "original_line": {
+        "6": "Net income is gross income minus deductions."
+      },
+      "condition": null,
+      "action": {
+        "actor": "agent",
+        "modality": "must",
+        "do": "compute net income"
+      },
+      "event": {
+        "predicate": "compute",
+        "participants": [
+          {
+            "role": "output",
+            "target": {
+              "entity_id": "ENT_L0003_01",
+              "attribute": "netIncome"
+            }
+          },
+          {
+            "role": "input",
+            "target": {
+              "kind": "number",
+              "value": 12
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

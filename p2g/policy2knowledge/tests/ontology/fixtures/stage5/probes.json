@@ -1,0 +1,498 @@
+{
+  "artifact": "ontology-probes",
+  "format_version": "ontology-probes/1.0",
+  "probe_set_id": "dev-probes",
+  "probe_set_version": "1",
+  "probes": [
+    {
+      "probe_id": "option-1-noa-alone",
+      "input_id": "dev-policy-c-v1",
+      "description": "Option 1: the NOA alone needs a single income source; the sibling Paystub alternative has no such restriction.",
+      "question": {
+        "predicate": "term:event_type:provide",
+        "argument": "object",
+        "role_argument": "document_role",
+        "scope": "Option 1"
+      },
+      "vary": {
+        "property_id": "term:property:application.sourcecount",
+        "cases": [
+          {
+            "case_id": "single",
+            "value": {
+              "kind": "enumeration",
+              "value": "single"
+            },
+            "expected": {
+              "paths": [
+                {
+                  "scope": "Option 1",
+                  "status": "eligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:notice_of_assessment",
+                      "role": "term:role:primary_document",
+                      "qualifiers": [
+                        "alone"
+                      ]
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.sourcecount",
+                      "operator": "equal",
+                      "value": "single",
+                      "outcome": "true"
+                    }
+                  ]
+                },
+                {
+                  "scope": "Option 1",
+                  "status": "eligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:paystub",
+                      "role": "term:role:primary_document",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": []
+                }
+              ]
+            }
+          },
+          {
+            "case_id": "multiple",
+            "value": {
+              "kind": "enumeration",
+              "value": "multiple"
+            },
+            "expected": {
+              "paths": [
+                {
+                  "scope": "Option 1",
+                  "status": "ineligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:notice_of_assessment",
+                      "role": "term:role:primary_document",
+                      "qualifiers": [
+                        "alone"
+                      ]
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.sourcecount",
+                      "operator": "equal",
+                      "value": "single",
+                      "outcome": "false"
+                    }
+                  ]
+                },
+                {
+                  "scope": "Option 1",
+                  "status": "eligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:paystub",
+                      "role": "term:role:primary_document",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": []
+                }
+              ]
+            }
+          },
+          {
+            "case_id": "unknown",
+            "value": null,
+            "expected": {
+              "paths": [
+                {
+                  "scope": "Option 1",
+                  "status": "unknown",
+                  "requires": [
+                    {
+                      "concept": "term:type:notice_of_assessment",
+                      "role": "term:role:primary_document",
+                      "qualifiers": [
+                        "alone"
+                      ]
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.sourcecount",
+                      "operator": "equal",
+                      "value": "single",
+                      "outcome": "unknown"
+                    }
+                  ]
+                },
+                {
+                  "scope": "Option 1",
+                  "status": "eligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:paystub",
+                      "role": "term:role:primary_document",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": []
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "probe_id": "multiple-sources-paths",
+      "input_id": "dev-policy-c-v1",
+      "description": "Multiple sources: NOA with the corresponding PITR, or NOA with a Paystub; PITR is not required on the Paystub path.",
+      "question": {
+        "predicate": "term:event_type:provide",
+        "argument": "object",
+        "role_argument": "document_role",
+        "scope": "Multiple income sources",
+        "within": "term:type:income_document"
+      },
+      "vary": {
+        "property_id": "term:property:application.sourcecount",
+        "cases": [
+          {
+            "case_id": "multiple",
+            "value": {
+              "kind": "enumeration",
+              "value": "multiple"
+            },
+            "expected": {
+              "paths": [
+                {
+                  "scope": "Multiple income sources",
+                  "status": "eligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:notice_of_assessment",
+                      "role": "term:role:primary_document",
+                      "qualifiers": []
+                    },
+                    {
+                      "concept": "term:type:pitr",
+                      "role": "term:role:supporting_document",
+                      "qualifiers": [
+                        "corresponding"
+                      ]
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.sourcecount",
+                      "operator": "equal",
+                      "value": "multiple",
+                      "outcome": "true"
+                    }
+                  ]
+                },
+                {
+                  "scope": "Multiple income sources",
+                  "status": "eligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:notice_of_assessment",
+                      "role": "term:role:primary_document",
+                      "qualifiers": []
+                    },
+                    {
+                      "concept": "term:type:paystub",
+                      "role": "term:role:supporting_document",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.sourcecount",
+                      "operator": "equal",
+                      "value": "multiple",
+                      "outcome": "true"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "case_id": "single",
+            "value": {
+              "kind": "enumeration",
+              "value": "single"
+            },
+            "expected": {
+              "paths": [
+                {
+                  "scope": "Multiple income sources",
+                  "status": "ineligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:notice_of_assessment",
+                      "role": "term:role:primary_document",
+                      "qualifiers": []
+                    },
+                    {
+                      "concept": "term:type:pitr",
+                      "role": "term:role:supporting_document",
+                      "qualifiers": [
+                        "corresponding"
+                      ]
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.sourcecount",
+                      "operator": "equal",
+                      "value": "multiple",
+                      "outcome": "false"
+                    }
+                  ]
+                },
+                {
+                  "scope": "Multiple income sources",
+                  "status": "ineligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:notice_of_assessment",
+                      "role": "term:role:primary_document",
+                      "qualifiers": []
+                    },
+                    {
+                      "concept": "term:type:paystub",
+                      "role": "term:role:supporting_document",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.sourcecount",
+                      "operator": "equal",
+                      "value": "multiple",
+                      "outcome": "false"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "case_id": "unknown",
+            "value": null,
+            "expected": {
+              "paths": [
+                {
+                  "scope": "Multiple income sources",
+                  "status": "unknown",
+                  "requires": [
+                    {
+                      "concept": "term:type:notice_of_assessment",
+                      "role": "term:role:primary_document",
+                      "qualifiers": []
+                    },
+                    {
+                      "concept": "term:type:pitr",
+                      "role": "term:role:supporting_document",
+                      "qualifiers": [
+                        "corresponding"
+                      ]
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.sourcecount",
+                      "operator": "equal",
+                      "value": "multiple",
+                      "outcome": "unknown"
+                    }
+                  ]
+                },
+                {
+                  "scope": "Multiple income sources",
+                  "status": "unknown",
+                  "requires": [
+                    {
+                      "concept": "term:type:notice_of_assessment",
+                      "role": "term:role:primary_document",
+                      "qualifiers": []
+                    },
+                    {
+                      "concept": "term:type:paystub",
+                      "role": "term:role:supporting_document",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.sourcecount",
+                      "operator": "equal",
+                      "value": "multiple",
+                      "outcome": "unknown"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "probe_id": "shared-coverage-period",
+      "input_id": "dev-policy-d-v1",
+      "description": "Both alternatives (T4, Paystub) must cover the most recent 12 months.",
+      "question": {
+        "predicate": "term:event_type:provide",
+        "argument": "object"
+      },
+      "vary": {
+        "property_id": "term:property:application.coveragemonths",
+        "cases": [
+          {
+            "case_id": "covered",
+            "value": {
+              "kind": "quantity",
+              "value": 12,
+              "unit": "months"
+            },
+            "expected": {
+              "paths": [
+                {
+                  "status": "eligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:paystub",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.coveragemonths",
+                      "operator": "greater_than_or_equal",
+                      "value": "12 months",
+                      "outcome": "true"
+                    }
+                  ]
+                },
+                {
+                  "status": "eligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:t4",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.coveragemonths",
+                      "operator": "greater_than_or_equal",
+                      "value": "12 months",
+                      "outcome": "true"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "case_id": "short",
+            "value": {
+              "kind": "quantity",
+              "value": 6,
+              "unit": "months"
+            },
+            "expected": {
+              "paths": [
+                {
+                  "status": "ineligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:paystub",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.coveragemonths",
+                      "operator": "greater_than_or_equal",
+                      "value": "12 months",
+                      "outcome": "false"
+                    }
+                  ]
+                },
+                {
+                  "status": "ineligible",
+                  "requires": [
+                    {
+                      "concept": "term:type:t4",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.coveragemonths",
+                      "operator": "greater_than_or_equal",
+                      "value": "12 months",
+                      "outcome": "false"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "case_id": "unknown",
+            "value": null,
+            "expected": {
+              "paths": [
+                {
+                  "status": "unknown",
+                  "requires": [
+                    {
+                      "concept": "term:type:paystub",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.coveragemonths",
+                      "operator": "greater_than_or_equal",
+                      "value": "12 months",
+                      "outcome": "unknown"
+                    }
+                  ]
+                },
+                {
+                  "status": "unknown",
+                  "requires": [
+                    {
+                      "concept": "term:type:t4",
+                      "qualifiers": []
+                    }
+                  ],
+                  "guards": [
+                    {
+                      "property": "term:property:application.coveragemonths",
+                      "operator": "greater_than_or_equal",
+                      "value": "12 months",
+                      "outcome": "unknown"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

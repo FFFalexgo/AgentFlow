@@ -1,0 +1,107 @@
+{
+  "schema_version": "1.0",
+  "namespace": "income",
+  "source": {
+    "policy": "policy/salary_income_related_policies/100-6330_internal_alerts_identifying_suspect_applications.md",
+    "policy_sha256": "d776c382196cad1098b4f391e7bb0e965c1f4c90199311c264b1f525a65fed04",
+    "information_schema_version": "2.4",
+    "run_id": "ontology_demo_6330"
+  },
+  "competency_questions": [
+    {"cq_id": "CQ_01", "text": "Which red flags apply to a letter of employment or a paystub?"},
+    {"cq_id": "CQ_02", "text": "When is an application identified as a suspect application?"},
+    {"cq_id": "CQ_03", "text": "Which kinds of red flags exist, and what must be true before an application is called suspect?"},
+    {"cq_id": "CQ_04", "text": "Who may approve an application after a DUP indicator, and when can the LQE close the deal?"},
+    {"cq_id": "CQ_05", "text": "Which rules refer to suspect applications?"}
+  ],
+  "concepts": [
+    {"concept_id": "income:IncomeDocument", "label": "income document", "definition": "A document used to confirm income and employment.", "synonyms": [], "subclass_of": null,
+     "evidence": [{"rule_id": "R_L0071_01", "lines": [71]}]},
+    {"concept_id": "income:LetterOfEmployment", "label": "letter of employment", "definition": "A letter from the employer confirming employment and income.", "synonyms": [], "subclass_of": "income:IncomeDocument",
+     "evidence": [{"rule_id": "R_L0076_01", "lines": [76]}]},
+    {"concept_id": "income:Paystub", "label": "paystub or advice of pay", "definition": "A pay statement issued by the employer.", "synonyms": ["pay stub", "advice of pay"], "subclass_of": "income:IncomeDocument",
+     "evidence": [{"rule_id": "R_L0077_01", "lines": [77]}]},
+    {"concept_id": "income:PersonalIncomeTaxReturn", "label": "Personal Income Tax Return", "definition": "T1 General or Revenue Quebec TP-1.", "synonyms": ["PITR", "T1 General", "TP-1"], "subclass_of": "income:IncomeDocument",
+     "evidence": [{"rule_id": "R_L0079_01", "lines": [79]}]},
+    {"concept_id": "income:NoticeOfAssessment", "label": "Notice of Assessment", "definition": "The Notice of Assessment corresponding to a PITR.", "synonyms": ["NOA"], "subclass_of": "income:IncomeDocument",
+     "evidence": [{"rule_id": "R_L0079_01", "lines": [79]}]},
+    {"concept_id": "income:Application", "label": "application", "definition": "A credit application that may be examined for red flags.", "synonyms": [], "subclass_of": null,
+     "evidence": [{"information_id": "I_L0035_01", "lines": [35]}, {"information_id": "I_L0041_01", "lines": [41]}]},
+    {"concept_id": "income:SuspectApplication", "label": "suspect application", "definition": "An application on which information may be misrepresented or fraudulent, identified through red flags and inappropriate documentation.", "synonyms": [], "subclass_of": "income:Application",
+     "evidence": [{"information_id": "I_L0029_01", "lines": [29]}, {"information_id": "I_L0035_01", "lines": [35]}]},
+    {"concept_id": "income:RedFlag", "label": "red flag", "definition": "A flag highlighted within the application that may indicate misrepresentation or fraud.", "synonyms": [], "subclass_of": null,
+     "evidence": [{"information_id": "I_L0035_01", "lines": [35]}]}
+  ],
+  "properties": [
+    {"property_id": "income:IncomeDocument.red_flags", "label": "document red flags", "domain": "income:IncomeDocument", "kind": "relationship", "relationship_type": "HAS_RED_FLAG", "inverse_of": null, "range_kind": "concept", "range_ref": "income:RedFlag", "cardinality": "many", "required": false, "unit": null, "definition": "Irregularities in an income or employment document that raise a red flag.",
+     "evidence": [{"rule_id": "R_L0072_01", "lines": [72]}]},
+    {"property_id": "income:Application.red_flags", "label": "red flags", "domain": "income:Application", "kind": "relationship", "relationship_type": "HAS_RED_FLAG", "inverse_of": null, "range_kind": "concept", "range_ref": "income:RedFlag", "cardinality": "many", "required": false, "unit": null, "definition": null,
+     "evidence": [{"information_id": "I_L0035_01", "lines": [35]}]},
+    {"property_id": "income:Application.dup_cleared", "label": "DUP indicator cleared", "domain": "income:Application", "kind": "attribute", "range_kind": "datatype", "range_ref": "boolean", "cardinality": "one", "required": false, "unit": null, "definition": "Whether the DUP cautionary flag has been cleared.",
+     "evidence": [{"information_id": "I_L0041_01", "lines": [41]}]},
+    {"property_id": "income:RedFlag.flag_type", "label": "red flag type", "domain": "income:RedFlag", "kind": "attribute", "range_kind": "enum", "range_ref": "income:RedFlagType", "cardinality": "one", "required": true, "unit": null, "definition": null,
+     "evidence": [{"information_id": "I_L0039_01", "lines": [39]}, {"information_id": "I_L0040_01", "lines": [40]}, {"information_id": "I_L0041_01", "lines": [41]}]},
+    {"property_id": "income:RedFlag.satisfactorily_mitigated", "label": "satisfactorily mitigated", "domain": "income:RedFlag", "kind": "attribute", "range_kind": "datatype", "range_ref": "boolean", "cardinality": "one", "required": true, "unit": null, "definition": "Whether the red flag has been investigated and satisfactorily mitigated.",
+     "evidence": [{"information_id": "I_L0039_01", "lines": [39]}, {"information_id": "I_L0040_01", "lines": [40]}]}
+  ],
+  "enumerations": [
+    {"enum_id": "income:RedFlagType", "closed": false, "values": [
+      {"value_id": "income:RedFlagType.SystemGenerated", "label": "System generated red flags"},
+      {"value_id": "income:RedFlagType.Other", "label": "Other red flags"},
+      {"value_id": "income:RedFlagType.DuplicateIndicator", "label": "DUP indicator"},
+      {"value_id": "income:RedFlagType.DocumentIrregularity", "label": "Irregularity in income and employment documents"}],
+     "evidence": [{"information_id": "I_L0039_01", "lines": [39]}, {"information_id": "I_L0040_01", "lines": [40]}, {"information_id": "I_L0041_02", "lines": [41]}, {"rule_id": "R_L0071_01", "lines": [71]}]}
+  ],
+  "constraints": [
+    {"constraint_id": "AX_L0072_01", "type": "document_red_flag", "about": "income:IncomeDocument", "reasons": [
+      {"reason_id": "AX_L0072_01.R1", "text": "Evidence of font size changes, type changes or whiteouts is a red flag.", "uses": ["income:IncomeDocument.red_flags"], "condition_ids": []},
+      {"reason_id": "AX_L0072_01.R2", "text": "Round numbers for salary, deductions and similar amounts are a red flag.", "uses": ["income:IncomeDocument.red_flags"], "condition_ids": []}],
+     "evidence": [{"rule_id": "R_L0072_01", "lines": [72]}, {"rule_id": "R_L0078_01", "lines": [78]}]},
+    {"constraint_id": "AX_L0073_01", "type": "document_red_flag", "about": "income:LetterOfEmployment", "reasons": [
+      {"reason_id": "AX_L0073_01.R1", "text": "A letter style that is not professional, or letterhead that is not clearly printed or does not appear genuine, is a red flag.", "uses": ["income:IncomeDocument.red_flags"], "condition_ids": []},
+      {"reason_id": "AX_L0073_01.R2", "text": "Misspelled words or grammatical errors are a red flag.", "uses": ["income:IncomeDocument.red_flags"], "condition_ids": []},
+      {"reason_id": "AX_L0073_01.R3", "text": "A signature that resembles the borrower's signature or the signature of any other party to the transaction is a red flag.", "uses": ["income:IncomeDocument.red_flags"], "condition_ids": []},
+      {"reason_id": "AX_L0073_01.R4", "text": "A letter of employment dated on a holiday or weekend is a red flag.", "uses": ["income:IncomeDocument.red_flags"], "condition_ids": []}],
+     "evidence": [{"rule_id": "R_L0073_01", "lines": [73]}, {"rule_id": "R_L0074_01", "lines": [74]}, {"rule_id": "R_L0075_01", "lines": [75]}, {"rule_id": "R_L0076_01", "lines": [76]}]},
+    {"constraint_id": "AX_L0077_01", "type": "document_red_flag", "about": "income:Paystub", "reasons": [
+      {"reason_id": "AX_L0077_01.R1", "text": "Pay stubs that are not computer generated or do not appear professional, or that lack appropriate deductions, are a red flag.", "uses": ["income:IncomeDocument.red_flags"], "condition_ids": []}],
+     "evidence": [{"rule_id": "R_L0077_01", "lines": [77]}]},
+    {"constraint_id": "AX_L0079_01", "type": "document_red_flag", "about": "income:PersonalIncomeTaxReturn", "reasons": [
+      {"reason_id": "AX_L0079_01.R1", "text": "PITR sections that are incomplete for the type of income are a red flag.", "uses": ["income:IncomeDocument.red_flags"], "condition_ids": []}],
+     "evidence": [{"rule_id": "R_L0079_01", "lines": [79]}]},
+    {"constraint_id": "AX_L0079_02", "type": "document_red_flag", "about": "income:NoticeOfAssessment", "reasons": [
+      {"reason_id": "AX_L0079_02.R1", "text": "NOA sections that are incomplete for the type of income are a red flag.", "uses": ["income:IncomeDocument.red_flags"], "condition_ids": []}],
+     "evidence": [{"rule_id": "R_L0079_01", "lines": [79]}]},
+    {"constraint_id": "AX_L0035_01", "type": "identification_criteria", "about": "income:SuspectApplication", "reasons": [
+      {"reason_id": "AX_L0035_01.R1", "text": "System generated red flags have been investigated as outlined in Credit Bureau Report - Flag Messages without satisfactory mitigation.", "uses": ["income:Application.red_flags", "income:RedFlag.flag_type", "income:RedFlag.satisfactorily_mitigated"], "condition_ids": []},
+      {"reason_id": "AX_L0035_01.R2", "text": "Other red flags, as outlined in Other Red Flags and Suggested Actions, have been identified without satisfactory mitigation.", "uses": ["income:Application.red_flags", "income:RedFlag.flag_type", "income:RedFlag.satisfactorily_mitigated"], "condition_ids": []}],
+     "evidence": [{"information_id": "I_L0035_01", "lines": [35]}, {"information_id": "I_L0039_01", "lines": [39]}, {"information_id": "I_L0040_01", "lines": [40]}]},
+    {"constraint_id": "AX_L0041_01", "type": "approval_restriction", "about": "income:Application.dup_cleared", "reasons": [
+      {"reason_id": "AX_L0041_01.R1", "text": "Except when ALD adjudicates the application, only an authorized user can approve it after clearing the DUP.", "uses": ["income:Application.dup_cleared"], "condition_ids": []},
+      {"reason_id": "AX_L0041_01.R2", "text": "CFS will not allow the LQE to close a deal when a DUP has not been cleared.", "uses": ["income:Application.dup_cleared"], "condition_ids": []}],
+     "evidence": [{"information_id": "I_L0041_01", "lines": [41]}, {"information_id": "I_L0041_02", "lines": [41]}]}
+  ],
+  "facts": [
+    {"fact_id": "F_L0003_01", "predicate": "source_document", "value": "100-6330.pdf", "datatype": "string", "evidence": [{"information_id": "I_L0003_01", "lines": [3]}]}
+  ],
+  "rule_references": [
+    {"rule_id": "R_L0035_01", "refers_to": ["income:SuspectApplication", "income:RedFlagType.SystemGenerated", "income:RedFlag.satisfactorily_mitigated"]},
+    {"rule_id": "R_L0035_02", "refers_to": ["income:SuspectApplication", "income:RedFlagType.Other", "income:RedFlag.satisfactorily_mitigated"]},
+    {"rule_id": "R_L0042_01", "refers_to": ["income:SuspectApplication"]},
+    {"rule_id": "R_L0041_01", "refers_to": ["income:RedFlagType.DuplicateIndicator", "income:Application.dup_cleared"]},
+    {"rule_id": "R_L0041_02", "refers_to": ["income:Application.dup_cleared"]},
+    {"rule_id": "R_L0041_03", "refers_to": ["income:Application.dup_cleared"]},
+    {"rule_id": "R_L0050_01", "refers_to": ["income:SuspectApplication"]}
+  ],
+  "unmapped": [
+    {"information_id": "I_L0013_01", "reason": "table of contents only"},
+    {"information_id": "I_L0031_01", "reason": "guidance on judgement and respect; process statement, kept in rules R_L0031_*"},
+    {"information_id": "I_L0046_01", "reason": "guidance on mitigation; kept in rules R_L0046_*"},
+    {"information_id": "I_L0056_01", "reason": "section lead-in with link; navigation only"},
+    {"information_id": "I_L0060_01", "reason": "instruction not to proceed when identity is in doubt; kept in rules"},
+    {"information_id": "I_L0069_01", "reason": "heading only ('Ensure that:'); the checks that follow are kept in rules R_L0071_01 to R_L0080_01"},
+    {"information_id": "I_L0095_01", "reason": "link to credit bureau policy; navigation only"},
+    {"information_id": "I_L0101_01", "reason": "instruction to obtain a gift letter; kept in rule R_L0101_01"},
+    {"information_id": "I_L0105_01", "reason": "heading only ('Be cautious of:')"}
+  ]
+}

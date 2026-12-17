@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.0",
+  "namespace": "income",
+  "source": {
+    "policy": "policy/salary_income_related_policies/100-6120_lqe_income_discretion.md",
+    "policy_sha256": "a11768a2390048008520a1bcf45dcacac3c508ba6dc804146518d6f3acb2a2e0",
+    "information_schema_version": "2.4",
+    "run_id": "ontology_demo_6120"
+  },
+  "competency_questions": [
+    {"cq_id": "CQ_01", "text": "What is the largest income shortfall an LQE may accept, and which debt service ratios must still hold afterwards?"},
+    {"cq_id": "CQ_02", "text": "Which revised debt service ratio caps apply to each application type?"},
+    {"cq_id": "CQ_03", "text": "Which application types use TDSR-1, and which use system decision GDSR and TDSR?"},
+    {"cq_id": "CQ_04", "text": "Is a given difference between the stated and documented time at current employer an overstatement that requires re-approval?"},
+    {"cq_id": "CQ_05", "text": "How is the new system decision GDSR and TDSR determined after an income shortfall?"}
+  ],
+  "concepts": [
+    {"concept_id": "income:Application", "label": "application", "definition": "A credit application on which lending qualified employee income discretion may be used.", "synonyms": [], "subclass_of": null,
+     "evidence": [{"information_id": "I_L0102_01", "lines": [102]}, {"information_id": "I_L0057_01", "lines": [59]}]}
+  ],
+  "properties": [
+    {"property_id": "income:Application.application_type", "label": "application type", "domain": "income:Application", "kind": "attribute", "range_kind": "enum", "range_ref": "income:ApplicationType", "cardinality": "one", "required": true, "unit": null, "definition": null,
+     "evidence": [{"information_id": "I_L0102_01", "lines": [102]}]},
+    {"property_id": "income:Application.tdsr_1", "label": "TDSR-1", "domain": "income:Application", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": false, "unit": "percent", "definition": "Total debt service ratio used for personal lending products and small business loans.",
+     "evidence": [{"information_id": "I_L0102_01", "lines": [104]}]},
+    {"property_id": "income:Application.system_decision_gdsr", "label": "system decision GDSR", "domain": "income:Application", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": false, "unit": "percent", "definition": "Gross debt service ratio in the system decision.",
+     "evidence": [{"information_id": "I_L0102_01", "lines": [105, 106]}, {"information_id": "I_L0113_01", "lines": [113]}]},
+    {"property_id": "income:Application.system_decision_tdsr", "label": "system decision TDSR", "domain": "income:Application", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": false, "unit": "percent", "definition": "Total debt service ratio in the system decision.",
+     "evidence": [{"information_id": "I_L0102_01", "lines": [105, 106]}, {"information_id": "I_L0113_01", "lines": [113]}]},
+    {"property_id": "income:Application.total_income_used", "label": "total income used in the system decision", "domain": "income:Application", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": false, "unit": "currency", "definition": "Displayed in the CFS History Summary for home financing applications.",
+     "evidence": [{"information_id": "I_L0113_01", "lines": [113]}]},
+    {"property_id": "income:Application.income_shortfall", "label": "income shortfall", "domain": "income:Application", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": false, "unit": "currency", "definition": "Shortfall between declared income and confirmed income; subtracted from total income used to determine the new system decision TDSR and GDSR.",
+     "evidence": [{"information_id": "I_L0113_01", "lines": [113]}]},
+    {"property_id": "income:Application.income_shortfall_percent", "label": "income shortfall as a share of declared monthly income", "domain": "income:Application", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": false, "unit": "percent", "definition": "Reduction of confirmed income relative to the original monthly declared amount.",
+     "evidence": [{"rule_id": "R_L0096_01", "lines": [96]}]},
+    {"property_id": "income:Application.ratio_variance", "label": "GDSR or TDSR variance caused by discretion", "domain": "income:Application", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": false, "unit": "percentage points", "definition": null,
+     "evidence": [{"rule_id": "R_L0097_01", "lines": [97]}]},
+    {"property_id": "income:Application.time_at_current_employer_stated", "label": "Time at Current Employer (CFS)", "domain": "income:Application", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": true, "unit": "months", "definition": "Time at Current Employer field on the approved application.",
+     "evidence": [{"information_id": "I_L0057_01", "lines": [59]}]},
+    {"property_id": "income:Application.time_at_current_employer_documented", "label": "time at current employer confirmed by documentation", "domain": "income:Application", "kind": "attribute", "range_kind": "datatype", "range_ref": "decimal", "cardinality": "one", "required": true, "unit": "months", "definition": null,
+     "evidence": [{"information_id": "I_L0057_01", "lines": [59]}]}
+  ],
+  "enumerations": [
+    {"enum_id": "income:ApplicationType", "closed": false, "values": [
+      {"value_id": "income:ApplicationType.PersonalLendingAndSmallBusinessLoan", "label": "personal lending product and small business loans"},
+      {"value_id": "income:ApplicationType.DefaultInsuredMortgage", "label": "Default Insured Mortgage"},
+      {"value_id": "income:ApplicationType.ConventionalUninsuredAndHELOC", "label": "Conventional uninsured and Home Equity Lines of Credit (HELOCs)"},
+      {"value_id": "income:ApplicationType.ConditionalSalesContract", "label": "Conditional Sales Contracts"}],
+     "evidence": [{"information_id": "I_L0102_01", "lines": [104, 105, 106]}, {"rule_id": "R_L0098_01", "lines": [98]}]}
+  ],
+  "constraints": [
+    {"constraint_id": "AX_L0096_01", "type": "variance_limit", "about": "income:Application.income_shortfall_percent", "reasons": [
+      {"reason_id": "AX_L0096_01.R1", "text": "For personal and small business loans and uninsured or default insured mortgages, the reduced amount does not exceed 5% of the original monthly declared amount.", "uses": ["income:Application.application_type", "income:Application.income_shortfall_percent"], "condition_ids": []}],
+     "evidence": [{"rule_id": "R_L0096_01", "lines": [96]}]},
+    {"constraint_id": "AX_L0097_01", "type": "variance_limit", "about": "income:Application.ratio_variance", "reasons": [
+      {"reason_id": "AX_L0097_01.R1", "text": "Applied discretion results in no more than a 2 percentage point variance in GDSR or TDSR.", "uses": ["income:Application.ratio_variance", "income:Application.system_decision_gdsr", "income:Application.system_decision_tdsr"], "condition_ids": []}],
+     "evidence": [{"rule_id": "R_L0097_01", "lines": [97]}]},
+    {"constraint_id": "AX_L0098_01", "type": "variance_limit", "about": "income:ApplicationType.ConditionalSalesContract", "reasons": [
+      {"reason_id": "AX_L0098_01.R1", "text": "Confirmed total income is no more than 5% less than the original declared income, up to a maximum of $200 per month.", "uses": ["income:Application.application_type", "income:Application.income_shortfall_percent", "income:Application.income_shortfall"], "condition_ids": []}],
+     "evidence": [{"rule_id": "R_L0098_01", "lines": [98]}]},
+    {"constraint_id": "AX_L0049_01", "type": "tenure_overstatement_threshold", "about": "income:Application.time_at_current_employer_stated", "reasons": [
+      {"reason_id": "AX_L0049_01.R1", "text": "A discrepancy is corrected if tenure is overstated by more than 2 years and the duration of employment is more than 24 months.", "uses": ["income:Application.time_at_current_employer_stated", "income:Application.time_at_current_employer_documented"], "condition_ids": []},
+      {"reason_id": "AX_L0049_01.R2", "text": "A discrepancy is corrected if tenure is overstated by any amount and the duration of employment is 24 months or less.", "uses": ["income:Application.time_at_current_employer_stated", "income:Application.time_at_current_employer_documented"], "condition_ids": []}],
+     "evidence": [{"rule_id": "R_L0049_01", "lines": [49, 51, 53]}]},
+    {"constraint_id": "AX_L0104_01", "type": "ratio_cap", "about": "income:ApplicationType.PersonalLendingAndSmallBusinessLoan", "reasons": [
+      {"reason_id": "AX_L0104_01.R1", "text": "Revised TDSR-1 must not exceed 45%.", "uses": ["income:Application.application_type", "income:Application.tdsr_1"], "condition_ids": []}],
+     "evidence": [{"information_id": "I_L0102_01", "lines": [102, 104]}]},
+    {"constraint_id": "AX_L0105_01", "type": "ratio_cap", "about": "income:ApplicationType.DefaultInsuredMortgage", "reasons": [
+      {"reason_id": "AX_L0105_01.R1", "text": "Revised System Decision GDSR must not exceed 35%.", "uses": ["income:Application.application_type", "income:Application.system_decision_gdsr"], "condition_ids": []},
+      {"reason_id": "AX_L0105_01.R2", "text": "Revised System Decision TDSR must not exceed 42%.", "uses": ["income:Application.application_type", "income:Application.system_decision_tdsr"], "condition_ids": []}],
+     "evidence": [{"information_id": "I_L0102_01", "lines": [102, 105]}]},
+    {"constraint_id": "AX_L0106_01", "type": "ratio_cap", "about": "income:ApplicationType.ConventionalUninsuredAndHELOC", "reasons": [
+      {"reason_id": "AX_L0106_01.R1", "text": "Revised System Decision GDSR must not exceed 45%.", "uses": ["income:Application.application_type", "income:Application.system_decision_gdsr"], "condition_ids": []},
+      {"reason_id": "AX_L0106_01.R2", "text": "Revised System Decision TDSR must not exceed 50%.", "uses": ["income:Application.application_type", "income:Application.system_decision_tdsr"], "condition_ids": []}],
+     "evidence": [{"information_id": "I_L0102_01", "lines": [102, 106]}]},
+    {"constraint_id": "AX_L0057_01", "type": "tenure_overstatement_example", "about": "income:Application.time_at_current_employer_stated", "reasons": [
+      {"reason_id": "AX_L0057_01.R1", "text": "Stated 6 years, documented 3 years: stated tenure is more than 2 years and is overstated by more than 2 years; the application needs to be submitted for re-approval.", "uses": ["income:Application.time_at_current_employer_stated", "income:Application.time_at_current_employer_documented"], "condition_ids": []},
+      {"reason_id": "AX_L0057_01.R2", "text": "Stated 6 years, documented 5 years: stated tenure is more than 2 years and is not overstated by more than 2 years; no action is required.", "uses": ["income:Application.time_at_current_employer_stated", "income:Application.time_at_current_employer_documented"], "condition_ids": []},
+      {"reason_id": "AX_L0057_01.R3", "text": "Stated 1 year, documented 11 months: stated tenure is less than 24 months; no tolerance is permitted; the application needs to be submitted for re-approval.", "uses": ["income:Application.time_at_current_employer_stated", "income:Application.time_at_current_employer_documented"], "condition_ids": []}],
+     "evidence": [{"information_id": "I_L0057_01", "lines": [57, 59, 61]}, {"information_id": "I_L0062_01", "lines": [62]}, {"information_id": "I_L0063_01", "lines": [63]}]}
+  ],
+  "facts": [
+    {"fact_id": "F_L0003_01", "predicate": "source_document", "value": "100-6120.pdf", "datatype": "string", "evidence": [{"information_id": "I_L0003_01", "lines": [3]}]}
+  ],
+  "rule_references": [
+    {"rule_id": "R_L0096_01", "refers_to": ["income:Application.income_shortfall", "income:ApplicationType.PersonalLendingAndSmallBusinessLoan", "income:ApplicationType.ConventionalUninsuredAndHELOC", "income:ApplicationType.DefaultInsuredMortgage"]},
+    {"rule_id": "R_L0097_01", "refers_to": ["income:Application.system_decision_gdsr", "income:Application.system_decision_tdsr", "income:Application.tdsr_1"]},
+    {"rule_id": "R_L0098_01", "refers_to": ["income:Application.income_shortfall"]},
+    {"rule_id": "R_L0100_01", "refers_to": ["income:Application.system_decision_gdsr", "income:Application.system_decision_tdsr", "income:Application.tdsr_1", "income:Application.application_type"]},
+    {"rule_id": "R_L0049_01", "refers_to": ["income:Application.time_at_current_employer_stated", "income:Application.time_at_current_employer_documented"]},
+    {"rule_id": "R_L0055_01", "refers_to": ["income:ApplicationType.DefaultInsuredMortgage"]}
+  ],
+  "unmapped": [
+    {"information_id": "I_L0008_01", "reason": "transcription note about the source document; provenance only"},
+    {"information_id": "I_L0014_01", "reason": "table of contents only"},
+    {"information_id": "I_L0067_01", "reason": "monitoring activity of B2C Operations; process statement, kept in rules"},
+    {"information_id": "I_L0071_01", "reason": "link to non-compliance reporting; navigation only"},
+    {"information_id": "I_L0075_01", "reason": "instruction to define limits in writing; kept in rule R_L0075_01"},
+    {"information_id": "I_L0108_01", "reason": "links to related policies; navigation only"},
+    {"information_id": "I_L0115_01", "reason": "lead-in sentence for the variance recording table; kept in rules"},
+    {"information_id": "I_L0122_01", "reason": "links to process guides; navigation only"}
+  ]
+}

@@ -1,0 +1,1901 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "enum": [
+            "agent",
+            "user",
+            "system"
+          ],
+          "title": "Actor",
+          "type": "string"
+        },
+        "modality": {
+          "enum": [
+            "must",
+            "must_not",
+            "should",
+            "should_not",
+            "may"
+          ],
+          "title": "Modality",
+          "type": "string"
+        },
+        "do": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Do",
+          "type": "string"
+        }
+      },
+      "required": [
+        "actor",
+        "modality",
+        "do"
+      ],
+      "title": "Action",
+      "type": "object"
+    },
+    "AllOf": {
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^C_\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/AllOf"
+              },
+              {
+                "$ref": "#/$defs/AnyOf"
+              },
+              {
+                "$ref": "#/$defs/NotOf"
+              }
+            ]
+          },
+          "minItems": 2,
+          "title": "All",
+          "type": "array"
+        }
+      },
+      "required": [
+        "all"
+      ],
+      "title": "AllOf",
+      "type": "object"
+    },
+    "AnyOf": {
+      "additionalProperties": false,
+      "properties": {
+        "any": {
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^C_\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/AllOf"
+              },
+              {
+                "$ref": "#/$defs/AnyOf"
+              },
+              {
+                "$ref": "#/$defs/NotOf"
+              }
+            ]
+          },
+          "minItems": 2,
+          "title": "Any",
+          "type": "array"
+        }
+      },
+      "required": [
+        "any"
+      ],
+      "title": "AnyOf",
+      "type": "object"
+    },
+    "AttributeRef": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_id": {
+          "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "attribute": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Attribute",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entity_id",
+        "attribute"
+      ],
+      "title": "AttributeRef",
+      "type": "object"
+    },
+    "Batch": {
+      "additionalProperties": false,
+      "properties": {
+        "conditions": {
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "title": "Conditions",
+          "type": "array"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/ProposedRule"
+          },
+          "title": "Rules",
+          "type": "array"
+        },
+        "information": {
+          "items": {
+            "$ref": "#/$defs/ProposedInformation"
+          },
+          "title": "Information",
+          "type": "array"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/ProposedIssue"
+          },
+          "title": "Issues",
+          "type": "array"
+        },
+        "relations": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "conditional": "#/$defs/ProposedOrderedRelation",
+                "context": "#/$defs/ProposedInformationRelation",
+                "defines": "#/$defs/ProposedInformationRelation",
+                "exemplifies": "#/$defs/ProposedInformationRelation",
+                "parallel": "#/$defs/ProposedParallelGroup",
+                "results_from": "#/$defs/ProposedInformationRelation",
+                "sequential": "#/$defs/ProposedOrderedRelation"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ProposedOrderedRelation"
+              },
+              {
+                "$ref": "#/$defs/ProposedParallelGroup"
+              },
+              {
+                "$ref": "#/$defs/ProposedInformationRelation"
+              }
+            ]
+          },
+          "title": "Relations",
+          "type": "array"
+        },
+        "entities": {
+          "items": {
+            "$ref": "#/$defs/Entity"
+          },
+          "title": "Entities",
+          "type": "array"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "title": "Scopes",
+          "type": "array"
+        },
+        "bundles": {
+          "items": {
+            "$ref": "#/$defs/Bundle"
+          },
+          "title": "Bundles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "conditions",
+        "rules",
+        "information",
+        "issues",
+        "relations"
+      ],
+      "title": "Batch",
+      "type": "object"
+    },
+    "Bundle": {
+      "additionalProperties": false,
+      "description": "Statements that must be read together: requirements, alternatives, an exception or an applicability limit.",
+      "properties": {
+        "bundle_id": {
+          "pattern": "^B_L\\d{4,}_\\d{2,}$",
+          "title": "Bundle Id",
+          "type": "string"
+        },
+        "kind": {
+          "description": "requirements: independent items read together; alternatives: a choice between permitted actions, documents or paths; exception: members change targets; applicability: members restrict when targets apply.",
+          "enum": [
+            "requirements",
+            "alternatives",
+            "exception",
+            "applicability"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "all",
+            "any",
+            "exactly_one",
+            "at_least",
+            "at_most",
+            "not"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "count": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "at_least / at_most only.",
+          "title": "Count"
+        },
+        "members": {
+          "items": {
+            "pattern": "^(?:R_L\\d{4,}_\\d{2,}(?:_inf)?|C_\\d{4,}_\\d{2,}|CL_L\\d{4,}_\\d{2,}|B_L\\d{4,}_\\d{2,})$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Members",
+          "type": "array"
+        },
+        "targets": {
+          "description": "exception and applicability only: what they change.",
+          "items": {
+            "pattern": "^(?:R_L\\d{4,}_\\d{2,}(?:_inf)?|C_\\d{4,}_\\d{2,}|CL_L\\d{4,}_\\d{2,}|B_L\\d{4,}_\\d{2,})$",
+            "type": "string"
+          },
+          "title": "Targets",
+          "type": "array"
+        },
+        "scope_id": {
+          "anyOf": [
+            {
+              "pattern": "^S_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Id"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "bundle_id",
+        "kind",
+        "operator",
+        "members",
+        "evidence"
+      ],
+      "title": "Bundle",
+      "type": "object"
+    },
+    "Calculation": {
+      "additionalProperties": false,
+      "description": "How an attribute is computed. Expressions are data and are never executed.",
+      "properties": {
+        "calculation_id": {
+          "pattern": "^CA_L\\d{4,}_\\d{2,}$",
+          "title": "Calculation Id",
+          "type": "string"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            }
+          ],
+          "title": "Output"
+        },
+        "inputs": {
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/AttributeRef"
+              }
+            ]
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "expression": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Expression"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outcome": {
+          "default": "computed",
+          "description": "blank: the result is left empty; invalid: the calculation yields no usable value.",
+          "enum": [
+            "computed",
+            "blank",
+            "invalid"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "pattern": "^C_\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "rounding": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The source's rounding convention, in source words.",
+          "title": "Rounding"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
+        },
+        "scope_id": {
+          "anyOf": [
+            {
+              "pattern": "^S_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Id"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "calculation_id",
+        "output",
+        "evidence"
+      ],
+      "title": "Calculation",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "description": "One qualified statement the source makes: subject predicate object, under a condition, with evidence.",
+      "properties": {
+        "claim_id": {
+          "pattern": "^CL_L\\d{4,}_\\d{2,}$",
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "claim_type": {
+          "default": "assertion",
+          "enum": [
+            "definition",
+            "rule",
+            "assertion"
+          ],
+          "title": "Claim Type",
+          "type": "string"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            },
+            {
+              "$ref": "#/$defs/TypedValue"
+            }
+          ],
+          "title": "Subject"
+        },
+        "predicate": {
+          "description": "Normalized predicate; open vocabulary, grounded in the source.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Predicate",
+          "type": "string"
+        },
+        "source_predicate": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The source wording when the predicate was normalized.",
+          "title": "Source Predicate"
+        },
+        "object": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            },
+            {
+              "$ref": "#/$defs/TypedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Object"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "pattern": "^C_\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "condition_status": {
+          "description": "unconditional: the source states no condition; conditional: condition holds it; unresolved: the source implies a condition it does not make clear (also raise an issue).",
+          "enum": [
+            "unconditional",
+            "conditional",
+            "unresolved"
+          ],
+          "title": "Condition Status",
+          "type": "string"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A stated time qualification, in source words.",
+          "title": "Period"
+        },
+        "scope_id": {
+          "anyOf": [
+            {
+              "pattern": "^S_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Id"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "claim_id",
+        "subject",
+        "predicate",
+        "condition_status",
+        "evidence"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "Condition": {
+      "additionalProperties": false,
+      "description": "One atomic check: `subject operator value`.\n\nThe text fields keep the source wording and drive execution. The optional typed fields say which\nentities and attributes the wording is about; the same wording about another entity is another check.",
+      "properties": {
+        "condition_id": {
+          "pattern": "^C_\\d{4,}_\\d{2,}$",
+          "title": "Condition Id",
+          "type": "string"
+        },
+        "subject": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Subject",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "equal",
+            "not_equal",
+            "greater_than",
+            "greater_than_or_equal",
+            "less_than",
+            "less_than_or_equal",
+            "one_of",
+            "not_one_of",
+            "exists",
+            "not_exists"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "subject_ref": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The entity or entity attribute checked.",
+          "title": "Subject Ref"
+        },
+        "typed_value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The literal it is compared with."
+        },
+        "value_ref": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An entity or attribute it is compared with instead of a literal.",
+          "title": "Value Ref"
+        },
+        "quantifier": {
+          "anyOf": [
+            {
+              "enum": [
+                "each",
+                "any"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "subject_ref names a variable: the check holds for each / any entity it ranges over.",
+          "title": "Quantifier"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The compared period when the source states one.",
+          "title": "Period"
+        },
+        "scope_ids": {
+          "items": {
+            "pattern": "^S_L\\d{4,}_\\d{2,}$",
+            "type": "string"
+          },
+          "title": "Scope Ids",
+          "type": "array"
+        },
+        "evidence": {
+          "description": "Where each use of this check is stated.",
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "condition_id",
+        "subject",
+        "operator",
+        "value"
+      ],
+      "title": "Condition",
+      "type": "object"
+    },
+    "Drop": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "discard",
+          "title": "Kind",
+          "type": "string"
+        },
+        "problem_id": {
+          "title": "Problem Id",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "problem_id",
+        "reason"
+      ],
+      "title": "Drop",
+      "type": "object"
+    },
+    "Entity": {
+      "additionalProperties": false,
+      "properties": {
+        "entity_id": {
+          "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "label": {
+          "description": "Source terminology.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "description": "instance: a concrete thing; variable: stands for any/each of a type; type_reference: the domain type itself; role: a part played, e.g. Primary Document.",
+          "enum": [
+            "instance",
+            "variable",
+            "type_reference",
+            "role"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "type_hint": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A type the source supports, e.g. Document.",
+          "title": "Type Hint"
+        },
+        "aliases": {
+          "description": "Only aliases the source states, e.g. NOA.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "ranges_over": {
+          "description": "A variable only: the entities it binds to.",
+          "items": {
+            "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+            "type": "string"
+          },
+          "title": "Ranges Over",
+          "type": "array"
+        },
+        "scope_id": {
+          "anyOf": [
+            {
+              "pattern": "^S_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Id"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "entity_id",
+        "label",
+        "kind",
+        "evidence"
+      ],
+      "title": "Entity",
+      "type": "object"
+    },
+    "Event": {
+      "additionalProperties": false,
+      "description": "What an action means. The action's actor, modality and `do` stay on the rule.",
+      "properties": {
+        "predicate": {
+          "description": "Normalized verb, e.g. use, validate, obtain.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Predicate",
+          "type": "string"
+        },
+        "source_text": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The source wording of the predicate when it was normalized.",
+          "title": "Source Text"
+        },
+        "negated": {
+          "default": false,
+          "title": "Negated",
+          "type": "boolean"
+        },
+        "temporal": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A stated time qualification, in source words.",
+          "title": "Temporal"
+        },
+        "participants": {
+          "items": {
+            "$ref": "#/$defs/Participant"
+          },
+          "minItems": 1,
+          "title": "Participants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "predicate",
+        "participants"
+      ],
+      "title": "Event",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "description": "A location in the source. The model gives `line` and `mention`; code fills the rest from the source index.",
+      "properties": {
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "mention": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exact source words on this line; code finds the span.",
+          "title": "Mention"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: [start, end) characters within the line. Leave null.",
+          "title": "Span"
+        },
+        "unresolved": {
+          "default": false,
+          "description": "Set by code: the mention was not found exactly once. Leave false.",
+          "title": "Unresolved",
+          "type": "boolean"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code. Leave null.",
+          "title": "Unit Id"
+        },
+        "heading": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: governing heading path. Leave null.",
+          "title": "Heading"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: table row. Leave null.",
+          "title": "Row"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: table column. Leave null.",
+          "title": "Column"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by code: list item or <br> item in a cell. Leave null.",
+          "title": "Item"
+        }
+      },
+      "required": [
+        "line"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "Expression": {
+      "additionalProperties": false,
+      "description": "A calculation expression tree. It is data, never executed.",
+      "properties": {
+        "operator": {
+          "enum": [
+            "identity",
+            "add",
+            "subtract",
+            "multiply",
+            "divide",
+            "sum",
+            "min",
+            "max"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "operands": {
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/AttributeRef"
+              },
+              {
+                "$ref": "#/$defs/TypedValue"
+              },
+              {
+                "$ref": "#/$defs/Expression"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Operands",
+          "type": "array"
+        }
+      },
+      "required": [
+        "operator",
+        "operands"
+      ],
+      "title": "Expression",
+      "type": "object"
+    },
+    "NotOf": {
+      "additionalProperties": false,
+      "properties": {
+        "not": {
+          "anyOf": [
+            {
+              "pattern": "^C_\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            }
+          ],
+          "title": "Not"
+        }
+      },
+      "required": [
+        "not"
+      ],
+      "title": "NotOf",
+      "type": "object"
+    },
+    "Participant": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "pattern": "^(?:agent|object|source|target|input|output|instrument|purpose|beneficiary|document_role|x_[a-z][a-z0-9_]*)$",
+          "title": "Role",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AttributeRef"
+            },
+            {
+              "$ref": "#/$defs/TypedValue"
+            }
+          ],
+          "title": "Target"
+        },
+        "qualifiers": {
+          "description": "Material qualifiers such as \"alone\", \"both\", \"corresponding\".",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Qualifiers",
+          "type": "array"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Evidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "role",
+        "target"
+      ],
+      "title": "Participant",
+      "type": "object"
+    },
+    "ProposedInformation": {
+      "additionalProperties": false,
+      "properties": {
+        "information_id": {
+          "pattern": "^I_L\\d{4,}_\\d{2,}$",
+          "title": "Information Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "definition",
+            "example",
+            "context"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "calculations": {
+          "items": {
+            "$ref": "#/$defs/Calculation"
+          },
+          "title": "Calculations",
+          "type": "array"
+        },
+        "lines": {
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "information_id",
+        "kind",
+        "text",
+        "lines"
+      ],
+      "title": "ProposedInformation",
+      "type": "object"
+    },
+    "ProposedInformationRelation": {
+      "additionalProperties": false,
+      "properties": {
+        "relation_id": {
+          "pattern": "^E_L\\d{4,}_\\d{2,}$",
+          "title": "Relation Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "defines",
+            "exemplifies",
+            "results_from",
+            "context"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "from": {
+          "pattern": "^I_L\\d{4,}_\\d{2,}$",
+          "title": "From",
+          "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^R_L\\d{4,}_\\d{2,}(_inf)?$",
+              "type": "string"
+            },
+            {
+              "pattern": "^I_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            }
+          ],
+          "title": "To"
+        },
+        "lines": {
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "relation_id",
+        "type",
+        "from",
+        "to",
+        "lines"
+      ],
+      "title": "ProposedInformationRelation",
+      "type": "object"
+    },
+    "ProposedIssue": {
+      "additionalProperties": false,
+      "properties": {
+        "issue_id": {
+          "pattern": "^Q_L\\d{4,}_\\d{2,}$",
+          "title": "Issue Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "ambiguity",
+            "missing_reference",
+            "conflict",
+            "uncovered"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Description",
+          "type": "string"
+        },
+        "item_ids": {
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^R_L\\d{4,}_\\d{2,}(_inf)?$",
+                "type": "string"
+              },
+              {
+                "pattern": "^I_L\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "pattern": "^Q_L\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "pattern": "^CL_L\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "pattern": "^CA_L\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "pattern": "^B_L\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+                "type": "string"
+              },
+              {
+                "pattern": "^S_L\\d{4,}_\\d{2,}$",
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Item Ids",
+          "type": "array"
+        },
+        "lines": {
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "issue_id",
+        "kind",
+        "description",
+        "item_ids",
+        "lines"
+      ],
+      "title": "ProposedIssue",
+      "type": "object"
+    },
+    "ProposedOrderedRelation": {
+      "additionalProperties": false,
+      "properties": {
+        "relation_id": {
+          "pattern": "^E_L\\d{4,}_\\d{2,}$",
+          "title": "Relation Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "sequential",
+            "conditional"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "from": {
+          "pattern": "^R_L\\d{4,}_\\d{2,}(_inf)?$",
+          "title": "From",
+          "type": "string"
+        },
+        "to": {
+          "pattern": "^R_L\\d{4,}_\\d{2,}(_inf)?$",
+          "title": "To",
+          "type": "string"
+        },
+        "via_condition": {
+          "anyOf": [
+            {
+              "pattern": "^C_\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "conditional only (required): the condition in to's condition that from's outcome decides.",
+          "title": "Via Condition"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "enum": [
+                "yes",
+                "no"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "conditional only (required): the outcome of via_condition that leads to to; equals to's branch.",
+          "title": "Branch"
+        },
+        "lines": {
+          "description": "Line(s) stating the relation, first line first.",
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "relation_id",
+        "type",
+        "from",
+        "to",
+        "lines"
+      ],
+      "title": "ProposedOrderedRelation",
+      "type": "object"
+    },
+    "ProposedParallelGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "relation_id": {
+          "pattern": "^E_L\\d{4,}_\\d{2,}$",
+          "title": "Relation Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "parallel",
+          "title": "Type",
+          "type": "string"
+        },
+        "members": {
+          "items": {
+            "pattern": "^R_L\\d{4,}_\\d{2,}(_inf)?$",
+            "type": "string"
+          },
+          "minItems": 2,
+          "title": "Members",
+          "type": "array"
+        },
+        "lines": {
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "relation_id",
+        "type",
+        "members",
+        "lines"
+      ],
+      "title": "ProposedParallelGroup",
+      "type": "object"
+    },
+    "ProposedRule": {
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": {
+          "pattern": "^R_L\\d{4,}_\\d{2,}(_inf)?$",
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "pattern": "^C_\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/AllOf"
+            },
+            {
+              "$ref": "#/$defs/AnyOf"
+            },
+            {
+              "$ref": "#/$defs/NotOf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Condition"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "enum": [
+                "yes",
+                "no"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "yes: applies when condition holds; no: when it fails. null exactly when condition is null.",
+          "title": "Branch"
+        },
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "event": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Event"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the action means (SEMANTICS); null on an inferred rule."
+        },
+        "scope_id": {
+          "anyOf": [
+            {
+              "pattern": "^S_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope Id"
+        },
+        "lines": {
+          "description": "Action statement line(s) first, then every line stating its conditions or inherited context.",
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rule_id",
+        "condition",
+        "branch",
+        "action",
+        "lines"
+      ],
+      "title": "ProposedRule",
+      "type": "object"
+    },
+    "Replace": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "replace",
+          "title": "Kind",
+          "type": "string"
+        },
+        "problem_id": {
+          "title": "Problem Id",
+          "type": "string"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Condition"
+            },
+            {
+              "$ref": "#/$defs/ProposedRule"
+            },
+            {
+              "$ref": "#/$defs/ProposedInformation"
+            },
+            {
+              "$ref": "#/$defs/ProposedIssue"
+            },
+            {
+              "$ref": "#/$defs/ProposedOrderedRelation"
+            },
+            {
+              "$ref": "#/$defs/ProposedParallelGroup"
+            },
+            {
+              "$ref": "#/$defs/ProposedInformationRelation"
+            },
+            {
+              "$ref": "#/$defs/Entity"
+            },
+            {
+              "$ref": "#/$defs/Scope"
+            },
+            {
+              "$ref": "#/$defs/Bundle"
+            }
+          ],
+          "title": "Item"
+        }
+      },
+      "required": [
+        "kind",
+        "problem_id",
+        "item"
+      ],
+      "title": "Replace",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "scope_id": {
+          "pattern": "^S_L\\d{4,}_\\d{2,}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "document",
+            "section",
+            "product",
+            "jurisdiction",
+            "effective_period",
+            "entity",
+            "alternative",
+            "event"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The scoping value in source words, e.g. Quebec residents.",
+          "title": "Value"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "pattern": "^S_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "entity_id": {
+          "anyOf": [
+            {
+              "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "kind entity only: the entity scoped to.",
+          "title": "Entity Id"
+        },
+        "variables": {
+          "description": "Variables this scope declares.",
+          "items": {
+            "pattern": "^ENT_L\\d{4,}_\\d{2,}$",
+            "type": "string"
+          },
+          "title": "Variables",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scope_id",
+        "kind",
+        "label",
+        "evidence"
+      ],
+      "title": "Scope",
+      "type": "object"
+    },
+    "TypedValue": {
+      "additionalProperties": false,
+      "description": "A literal. `quantity` carries a unit; `enumeration` is one value or a set of values.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "quantity",
+            "number",
+            "string",
+            "boolean",
+            "date",
+            "enumeration"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "values": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Values"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TypedValue",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "corrections": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "discard": "#/$defs/Drop",
+            "replace": "#/$defs/Replace"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Replace"
+          },
+          {
+            "$ref": "#/$defs/Drop"
+          }
+        ]
+      },
+      "title": "Corrections",
+      "type": "array"
+    },
+    "additions": {
+      "$ref": "#/$defs/Batch"
+    }
+  },
+  "required": [
+    "corrections",
+    "additions"
+  ],
+  "title": "Repair",
+  "type": "object"
+}

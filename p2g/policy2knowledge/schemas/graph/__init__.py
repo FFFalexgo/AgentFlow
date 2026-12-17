@@ -1,0 +1,1 @@
+"""LadybugDB graph schema declarations."""
