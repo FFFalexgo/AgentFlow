@@ -6,7 +6,6 @@ from evaluator import EvaluationGroup
 
 from benchmark.integrations.scheduled import ScheduledConfig, ScheduledEvaluator
 
-from .controllers import DOMAINS
 from .provider import BankingBenchmark
 
 
@@ -24,8 +23,5 @@ class BankingEvaluator(ScheduledEvaluator):
     revision = "fc0055dc4e0a316c3f83133267fbd6faaa770992"
 
     def prepare(self) -> dict[str, EvaluationGroup]:
-        """Require the full public Banking scope and native search path."""
-        scopes = self.batch.manifest.scopes
-        if set(scopes) != set(DOMAINS) or set(scopes[DOMAINS[0]]) != self.batch.sources.keys():
-            raise ValueError("Expected the complete Banking scope")
+        """Select tasks and group them by their native domain."""
         return self.prepare_groups(BankingBenchmark)

@@ -1,17 +1,28 @@
-Frozen schedules for native benchmarks
-======================================
+Native execution in AgentFlow
+=============================
 
-[Banking](tau_banking/README.md) and [CRM](crm/README.md) are independent registered benchmarks. Each accepts its own exported `exchange/episode_manifest.json`, native checkout (`dataset_root`) and optional explicit Python path (`python`). AgentFlow needs only the export and the selected native environment. Its examples use sibling checkouts. The two projects exchange files and load their own Python packages separately.
+[Banking](tau_banking/README.md) and [CRM](crm/README.md) run independently. Each registration reads its own native checkout at `dataset_root` and uses that checkout's virtual environment unless `python` is set. Each workflow lives at `<graph_root>/<domain>/package/`. Relative paths start at the AgentFlow working directory.
 
-The standard evaluator CLI validates the revisions, task inventory, sources and controller packages with `--dry-run`. An export fixes the task selection, trials and model roles. One evaluation group uses one domain package under `controllers/<domain>/package`. The native worker owns the environment, customer simulation, termination and grading. The actor sends replies through `ask_customer`. Each attempt has a fresh workspace and a timeout.
+Workflow input
+--------------
 
-The standard runner saves settings, progress, summaries and per-case results. Keep the entire output private. Import only `results.jsonl` in Policy2Graph. It preserves manifest order, native IDs, trial, checks and nullable scores. On technical failures the shared runner can record a failed job with zero. The exchange retains a null native score when no verdict exists. The replay uses scripted providers and labels usage as fixture data. It provides no evidence of live model quality.
+A workflow may come from any local directory. For a sibling Policy2Graph checkout, compile the retail workflow into `../Policy2Graph/output/graphs/crm/retail`. The standard loader reads the graph, its memory template and referenced policy from the resulting `package` directory. The ontology, knowledge graph and construction evidence stay with the compiler. No Policy2Graph process or installed module is required.
 
-Measured runs
--------------
+Run from the AgentFlow root with the corresponding native checkout prepared. Each dry run validates the dataset revision, native inventory, task selection and workflow package without model calls.
 
-Use a measured manifest, a new `output_dir` and explicit `live = true` in a separate TOML config. Install the AgentFlow Codex dependency group and authenticate locally. Native simulator and judge calls use LiteLLM with `OPENAI_API_KEY`. These runs can incur charges. The offline profiles cannot activate them. Provider access needs separate verification.
+```powershell
+$env:PYTHONPATH = 'src'
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/crm.toml --set "graph_root='../Policy2Graph/output/graphs/crm'" --dry-run
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau_banking.toml --set "graph_root='../Policy2Graph/output/graphs/tau_banking'" --dry-run
+```
 
-For a custom retriever, set `retriever` to the trusted `module:callable` in the export. It takes a [RetrievalRequest](../../benchmark/integrations/exchange.py) and returns ranked EvidenceHit values. Only frozen public passages or matching structured records in the active scope can be delivered. The retrieval trace records candidates and the prefix delivered under the unit and byte limits.
+Use `retail` for the sample CRM task and `banking_knowledge` for Banking. Select cases with `task_ids` or zero-based `task_indices`. Omit both for the full suite. Each selected domain needs its own package. Set `num_trials` to repeat each task in a fresh native environment. The workflow must use the benchmark's public tools, send replies through `ask_customer` and conclude when the customer session ends. A dry run checks loading only.
 
-For an ungraded infrastructure or judge failure, first check whether saved outputs can be regraded. A fresh run requires remaining manifest retry capacity, a new output directory, the next `attempt`, ordered `retry_results` paths and a `replacement_reason`. Validate with `--dry-run` first. Each prior ledger must show a consecutive ungraded failure for that execution ID. The runner records the replacement before execution. Import ledgers in order and preserve the originals.
+Execution and reports
+---------------------
+
+For live evaluation, use a separate configuration with `live = true` and a fresh output directory. Install the AgentFlow Codex dependency group and authenticate locally. The actor uses the configured executor model. Native simulator and judge calls use LiteLLM with `OPENAI_API_KEY` and can incur charges. Set `simulator` and `judge` separately as needed. The offline replays use scripted models and measure integration behavior only.
+
+AgentFlow writes standard settings, progress and results under `benchmark/results/<benchmark>/` unless `output_dir` is set. Keep the directory private. It includes grading criteria in `trials.json`, native traces in `restricted/` and the execution report in `rq3.json`. Task success requires a native pass and every required check. Banking also requires normal termination. The report gives successes W, graded trials G and scheduled trials N. Task Success Rate is `100 × W / N`. Missing results and provider or judge outages stay in N and outside G. The report separates unknown compliance checks from confirmed violations. Live reports aggregate observed token, latency and cost records by role. Missing measurements stay null. Three trials also yield the fraction of completely graded tasks that passed all three or at least one trial.
+
+Run `python -m benchmark.integrations.native_report <run-directory>` with the project interpreter to regenerate the report offline. Add `--compare <other-run-directory>` to compare matching settings. The difference is left minus right in percentage points. Intervals use 2,000 paired draws of whole tasks within each domain with seed 0. Incomplete comparisons retain the missing identities and omit the interval. Results stay in AgentFlow.

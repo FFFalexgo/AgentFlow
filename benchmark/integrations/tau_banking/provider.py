@@ -11,7 +11,7 @@ from .controllers import LOOKUP
 class BankingCase(NativeCase):
     """Expose only the controlled native knowledge search."""
 
-    search_tool = LOOKUP
+    dataset = "tau"
 
     def configure_tools(self, tools: list[dict]) -> None:
         """Reject alternate search paths before any action."""

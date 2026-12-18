@@ -5,14 +5,64 @@ import os
 import subprocess
 from pathlib import Path
 from threading import Lock, Timer
-from time import perf_counter
-from typing import Any
+from typing import Any, Literal
 
+from evaluator import EvaluatorConfig
 from evaluator.contracts import AgentReport, BenchmarkResult, ConversationMessage, PreparedCase
 from evaluator.tools import EvaluatorTool
 from langchain.tools import ToolRuntime
+from pydantic import BaseModel, Field
 
-from .exchange import Batch, Episode
+
+class ScheduledConfig(EvaluatorConfig):
+    """Select native tasks, their harness and executable graph packages."""
+
+    dataset_root: Path
+    graph_root: Path
+    python: Path | None = None
+    provider_config: Path = Path(__file__).resolve().parents[1] / "configs/native_actor.toml"
+    agents: tuple[Literal["agentflow"]] = ("agentflow",)
+    max_retries: Literal[0] = 0
+    live: bool = False
+    simulator: str = Field(default="gpt-6.2-sol", min_length=1)
+    judge: str = Field(default="gpt-6.2-sol", min_length=1)
+    max_turns: int = Field(default=30, gt=0)
+    timeout: int = Field(default=1200, gt=0)
+
+    @property
+    def interpreter(self) -> Path:
+        """Default to the native checkout's isolated interpreter."""
+        executable = ".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python"
+        return self.python or self.dataset_root / executable
+
+
+class Episode(BaseModel, frozen=True):
+    """One independent trial for a native task."""
+
+    execution_id: str
+    task_id: str
+    scope_id: str
+    trial: int
+    required: tuple[str, ...]
+
+
+def grade(episode: Episode, outcome: dict) -> bool | None:
+    """Require a native pass and all mandatory checks. Preserve unavailable evidence."""
+    if outcome["error_kind"] in {"infra_error", "judge_error"}:
+        return None
+    if outcome["error_kind"]:
+        return False
+    if episode.scope_id == "banking_knowledge" and outcome["termination"] not in {"USER_STOP", "AGENT_STOP"}:
+        return False
+    checks = outcome["checks"]
+    missing = [name for name in episode.required if checks.get(name) not in {"pass", "fail"}]
+    if any(name.startswith("semantic_") for name in missing):
+        outcome["error_kind"] = "judge_error"
+        return None
+    if outcome["native_score"] is None or (outcome["native_score"] == 1 and missing):
+        outcome["error_kind"] = "infra_error"
+        return None
+    return outcome["native_score"] == 1 and all(checks[name] == "pass" for name in episode.required)
 
 
 def worker(python: Path, harness: Path, script: Path) -> dict[str, Any]:
@@ -35,12 +85,14 @@ def worker(python: Path, harness: Path, script: Path) -> dict[str, Any]:
 class NativeCase(PreparedCase):
     """Keep exactly one controller workspace and one native environment per attempt."""
 
-    search_tool: str
-    local_search = False
+    dataset: str
 
-    def __init__(self, batch: Batch, episode: Episode, trace: Path, command: dict):
+    def __init__(
+        self, config: ScheduledConfig, episode: Episode, trace: Path, command: dict, actor: str,
+    ) -> None:
         super().__init__(())
-        self.batch = batch
+        self.config = config
+        self.actor = actor
         self.episode = episode
         self.trace = trace
         self.command = command
@@ -55,18 +107,19 @@ class NativeCase(PreparedCase):
 
     def open(self) -> None:
         """Obtain only the native public opening and business tools."""
-        manifest = self.batch.manifest
+        cfg = self.config
         self.trace.mkdir(parents=True, exist_ok=False)
         with (self.trace / "native.log").open("w", encoding="utf-8") as log:
             self.process = subprocess.Popen(
                 **self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
             )
-        self.timer = Timer(manifest.timeout, self.process.kill)
+        self.timer = Timer(cfg.timeout, self.process.kill)
         self.timer.start()
         self._send({
-            "dataset": manifest.dataset, "episode": self.episode.model_dump(),
-            "roles": manifest.roles.model_dump(), "trace": str(self.trace.resolve()),
-            "max_turns": manifest.max_turns, "timeout": manifest.timeout,
+            "dataset": self.dataset, "episode": self.episode.model_dump(exclude={"required"}),
+            "roles": {"actor": self.actor, "simulator": cfg.simulator, "judge": cfg.judge},
+            "trace": str(self.trace.resolve()),
+            "max_turns": cfg.max_turns, "timeout": cfg.timeout,
         })
         opening = self._read("")
         if self.outcome is not None:
@@ -128,6 +181,7 @@ class NativeCase(PreparedCase):
                 key: response[key]
                 for key in ("termination", "native_score", "checks", "error_kind", "usage")
             }
+            self.outcome["passed"] = grade(self.episode, self.outcome)
         return response
 
     def conversation(self) -> tuple[ConversationMessage, ...]:
@@ -150,23 +204,6 @@ class NativeCase(PreparedCase):
                 "execution_id": self.episode.execution_id, "call_id": call_id,
                 "name": name, "arguments": arguments,
             }
-            if name == self.search_tool:
-                started = perf_counter()
-                try:
-                    candidates, documents = self.batch.search(
-                        self.episode.scope_id, arguments["query"], len(self.dialogue),
-                    )
-                except (KeyError, TypeError, ValueError):
-                    self.failure = "controller_failed"
-                    raise
-                event["retrieval_ms"] = (perf_counter() - started) * 1000
-                event["documents"] = documents
-                with (self.trace / "retrieval.jsonl").open("a", encoding="utf-8") as file:
-                    print(json.dumps({**event, "candidates": candidates}), file=file)
-                if self.local_search:
-                    result = json.dumps(documents, ensure_ascii=False)
-                    self.seen[call_id] = (name, arguments, result)
-                    return result
             if name == "ask_customer":
                 message = arguments.get("message")
                 if not isinstance(message, str) or not message.strip():
@@ -190,10 +227,10 @@ class NativeCase(PreparedCase):
 
     def evaluate(self, report: AgentReport) -> BenchmarkResult:
         """Project only graded attempts to AgentFlow's non-null result contract."""
-        if self.outcome is None or self.outcome["native_score"] is None:
+        if self.outcome is None or self.outcome["passed"] is None:
             raise ValueError("Missing correlated native verdict")
         return BenchmarkResult(
-            execution_id=report.execution_id, score=self.outcome["native_score"],
+            execution_id=report.execution_id, score=float(self.outcome["passed"]),
             score_components=self.outcome["checks"], terminal_reason=self.outcome["termination"],
         )
 

@@ -31,7 +31,7 @@ Interactive cases can use shared `ToolSession` and `ModelConversation` helpers f
 
 [CrmEvaluator](crm/evaluator.py) runs [CRM-Agent-Bench](../../docs/benchmarks/crm/README.md) under `crm`. Each CRM domain has its own policy and controller.
 
-Both integrations use AgentFlow's standard evaluator CLI and per-task lifecycle. [Frozen schedules](../../docs/benchmarks/scheduled-runs.md) supply the task handles, controllers and native roles. The shared protocol handles process isolation, retrieval and result export. Each benchmark owns its own inventory, tools, simulator and grader.
+Both integrations use AgentFlow's standard evaluator CLI and per-task lifecycle. [Native runs](../../docs/benchmarks/scheduled-runs.md) read workflow packages directly from `graph_root`. Each benchmark owns its inventory, tools, simulator and grader. AgentFlow selects trials and calculates the execution metrics.
 
 ## Offline checks
 

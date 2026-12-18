@@ -3,24 +3,22 @@ Banking knowledge
 
 The [tau_banking registration](../../../benchmark/configs/tau_banking.toml) uses [BankingEvaluator](../../../benchmark/integrations/tau_banking/evaluator.py) with AgentFlow's evaluator CLI. The native text runner checks 97 tasks and 698 public documents. The existing tau2 retail and telecom integration is separate.
 
-Use a clean tau checkout at the revision pinned by the evaluator in `../Policy2Graph/benchmark/.upstream/tau`. In that checkout, use `uv sync --frozen --no-editable --python 3.12 --extra knowledge`. The worker sets TAU2_DATA_DIR from the checkout and omits temperature and provider seed.
+Use a clean tau checkout at the revision pinned by the evaluator in `benchmark/.upstream/tau`. In that checkout, use `uv sync --frozen --no-editable --python 3.12 --extra knowledge`. The worker sets TAU2_DATA_DIR from the checkout and omits temperature and provider seed.
 
-From the AgentFlow root, create the public controllers once in a fresh directory. The example assumes sibling checkouts.
+Offline controls
+----------------
+
+From the AgentFlow root, create the single-node test workflows in a fresh directory. The replay uses scripted models and the real native runner. The tests create their own temporary workflows.
 
 ```powershell
 $env:PYTHONPATH = 'src'
-.\.venv\Scripts\python.exe -m benchmark.integrations.tau_banking.controllers --output ../Policy2Graph/output/benchmark/graphs/tau_banking
-```
-
-Run `.\run.ps1 -m benchmark.run export-episodes --config benchmark/configs/tau.toml` from Policy2Graph. Back in AgentFlow, validate the [frozen schedule](../scheduled-runs.md) and replay the offline fixtures.
-
-```powershell
+.\.venv\Scripts\python.exe -m benchmark.integrations.tau_banking.controllers --output benchmark/graph/tau_banking
 .\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau_banking.toml --dry-run
 .\.venv\Scripts\python.exe -m benchmark.integrations.tau_banking.tests.replay
-$env:EPISODE_REPLAYS = (Resolve-Path ../Policy2Graph).Path
+$env:NATIVE_TAU_ROOT = (Resolve-Path benchmark/.upstream/tau).Path
 .\.venv\Scripts\python.exe -m pytest -q benchmark/integrations/tau_banking/tests
 ```
 
-The actor has only the native KB_search path. The fixture returns a fixed prefix of the knowledge base within the evidence budget. Measured runs require a query-dependent retriever. Task 001 exercises a user-side card application, task 004 omits a required transfer and should fail, and task 102 exercises a referral assertion.
+Banking uses the native `KB_search` tool with BM25 over the public knowledge base. The scripted examples exercise a customer card application, an omitted transfer and a language assertion. The expected native scores for tasks 001, 004 and 102 are 1, 0 and 1.
 
-The default replay writes `benchmark/results/tau_banking/replay-03/results.jsonl`. Pass `--output <fresh-directory>` to the replay command for subsequent checks. Only scripted controls use recorded model responses.
+Set `--dataset-root`, `--graph-root` or `--output` on the replay command to override its paths. Replays require the test workflow and allowlisted tasks. Use the [standard evaluator](../scheduled-runs.md) to select a compiled workflow and inspect RQ3 results.

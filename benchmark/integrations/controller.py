@@ -70,7 +70,7 @@ def generate_controllers(output: Path, scopes: tuple[str, ...], lookup: str) -> 
 
 
 def main(scopes: tuple[str, ...], lookup: str) -> None:
-    """Write the selected benchmark's controller sources for export."""
+    """Write single-node workflows for offline replay."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     generate_controllers(parser.parse_args().output, scopes, lookup)

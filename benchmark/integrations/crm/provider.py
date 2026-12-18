@@ -11,8 +11,7 @@ from .controllers import LOOKUP
 class CrmCase(NativeCase):
     """Add policy lookup scoped to the active CRM domain."""
 
-    search_tool = LOOKUP
-    local_search = True
+    dataset = "crm"
 
     def configure_tools(self, tools: list[dict]) -> None:
         """Expose the domain policy without modifying the native business registry."""

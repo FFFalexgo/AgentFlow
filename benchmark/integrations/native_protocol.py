@@ -3,7 +3,6 @@
 import json
 import sys
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,8 +17,6 @@ class Command(BaseModel):
     call_id: str = Field(min_length=1)
     name: str
     arguments: dict[str, Any]
-    documents: list[dict] | None = None
-    retrieval_ms: float | None = None
 
 
 class Channel:
@@ -67,11 +64,7 @@ def serve(dataset: str, inventory: Callable, run: Callable) -> None:
     episode = settings.get("episode")
     channel = Channel(episode["execution_id"] if episode else "")
     if episode is None:
-        sources = {
-            row["doc_id"]: row
-            for row in map(json.loads, Path(settings["sources"]).read_text("utf-8").splitlines())
-        }
-        channel.send("inventory", tasks=inventory(sources))
+        channel.send("inventory", tasks=inventory())
     else:
         result = run(settings, channel)
         channel.send("finished", **result)

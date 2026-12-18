@@ -15,7 +15,7 @@ from harness.tools.environment import ToolEnvironment
 from benchmark.integrations.native_protocol import serve, Channel, check
 
 
-def inventory(sources: dict[str, dict]) -> dict[str, str]:
+def inventory() -> dict[str, dict]:
     """Reconcile the original CRM lock and every native task and policy."""
     manifest = spec.load_manifest()
     lock = spec.build_lock(manifest)
@@ -25,14 +25,19 @@ def inventory(sources: dict[str, dict]) -> dict[str, str]:
     tasks = {}
     assertions = judged = restricted = 0
     for domain, paths in manifest["domains"].items():
-        if domain in sources:
-            source = sources[domain]
-            if source["locator"] != paths["policy"] or source["text"] != Path(paths["policy"]).read_text("utf-8"):
-                raise ValueError("CRM policy does not match the pinned domain")
         for task in runner.load_tasks(paths["tasks"]):
             if task.domain != domain or task.id in tasks:
                 raise ValueError("Ambiguous CRM task identity")
-            tasks[task.id] = domain
+            checks = ["action"]
+            for name in ("args", "order", "state"):
+                if getattr(task, f"expected_{name}"):
+                    checks.append(name)
+            if task.forbidden_actions or task.forbidden_args:
+                checks.append("forbidden")
+            if task.forbidden_state:
+                checks.append("collateral")
+            checks.extend(f"semantic_{n}" for n in range(len(task.expected_response_semantic or [])))
+            tasks[task.id] = {"domain": domain, "required": checks}
             assertions += len(task.expected_response_semantic or [])
             judged += bool(task.expected_response_semantic)
             restricted += bool(task.forbidden_actions or task.forbidden_args or task.forbidden_state)
@@ -44,7 +49,8 @@ def inventory(sources: dict[str, dict]) -> dict[str, str]:
 class TurnAgent:
     """Translate one native request into tool attempts and a single public reply."""
 
-    def __init__(self, channel: Channel, environment: ToolEnvironment) -> None:
+    def __init__(self, channel: Channel, environment: ToolEnvironment, policy: str) -> None:
+        self.policy = policy
         self.channel = channel
         self.registry = environment.create_registry()
         self.environment = environment
@@ -61,6 +67,9 @@ class TurnAgent:
         calls = []
         while True:
             command = await asyncio.to_thread(self.channel.receive)
+            if command.name == "search_policy":
+                self.channel.send("tool", content=self.policy, ok=True)
+                continue
             if command.name == "ask_customer":
                 content = command.arguments["message"]
                 messages.append(ChatMessage(role=Role.ASSISTANT, content=content))
@@ -150,7 +159,7 @@ def run(settings: dict, channel: Channel) -> dict:
     def create_agent(config_path: str | None, environment: ToolEnvironment | None = None) -> TurnAgent | None:
         nonlocal bound
         if environment is not None:
-            bound = TurnAgent(channel, environment)
+            bound = TurnAgent(channel, environment, Path(paths["policy"]).read_text("utf-8"))
         return bound
 
     with patch.object(runner, "_create_agent", create_agent):

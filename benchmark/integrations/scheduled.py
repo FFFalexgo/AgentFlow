@@ -1,38 +1,17 @@
-"""Bind frozen task schedules to AgentFlow's standard evaluation lifecycle."""
+"""Run native tasks through AgentFlow's ordinary benchmark and graph loader."""
 
 import json
 import os
 import subprocess
+from collections import defaultdict
 from functools import partial
-from importlib.util import find_spec
 from pathlib import Path
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar
 
-from evaluator import Benchmark, BenchmarkResult, EvaluationGroup, Evaluator, EvaluatorConfig
-from pydantic import Field
+from evaluator import Benchmark, BenchmarkResult, EvaluationGroup, Evaluator
 
-from .exchange import Batch, Episode, Result
-from .native_case import NativeCase
-
-
-class ScheduledConfig(EvaluatorConfig):
-    """The exported schedule owns the selection, trials and replacement policy."""
-
-    manifest: Path
-    dataset_root: Path
-    python: Path | None = None
-    output_dir: Path
-    provider_config: Path = Path(__file__).resolve().parents[1] / "configs/native_actor.toml"
-    agents: tuple[Literal["agentflow"]] = ("agentflow",)
-    num_trials: Literal[1] = 1
-    max_retries: Literal[0] = 0
-    task_ids: None = None
-    task_indices: None = None
-    retriever: str | None = None
-    attempt: int = Field(default=1, ge=1)
-    live: bool = False
-    retry_results: list[Path] = Field(default_factory=list)
-    replacement_reason: str | None = Field(default=None, max_length=1000)
+from .native_case import Episode, NativeCase, ScheduledConfig
+from .native_report import write_report
 
 
 class ScheduledBenchmark(Benchmark):
@@ -40,11 +19,10 @@ class ScheduledBenchmark(Benchmark):
 
     case_type: ClassVar[type[NativeCase]]
 
-    def __init__(self, batch: Batch, episode: Episode, config: ScheduledConfig, **kwargs: Any):
+    def __init__(self, runner: "ScheduledEvaluator", episode: Episode, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        self.batch = batch
+        self.runner = runner
         self.episode = episode
-        self.config = config
 
     @staticmethod
     def command(python: Path, root: Path) -> dict:
@@ -65,9 +43,10 @@ class ScheduledBenchmark(Benchmark):
 
     def prepare_case(self, case: Episode) -> NativeCase:
         """Use a fresh trace directory for every scheduled attempt."""
-        cfg = self.config
-        trace = cfg.output_dir / "restricted" / case.execution_id / str(cfg.attempt)
-        return self.case_type(self.batch, case, trace, self.command(cfg.python, cfg.dataset_root))
+        cfg = self.runner.config
+        trace = self.runner.output_dir / "restricted" / case.execution_id
+        command = self.command(cfg.interpreter, cfg.dataset_root)
+        return self.case_type(cfg, case, trace, command, self.runner.settings["models"]["agent"]["model_id"])
 
     def finalize_result(
         self, case: Episode, prepared: NativeCase | None, result: BenchmarkResult,
@@ -79,6 +58,11 @@ class ScheduledBenchmark(Benchmark):
         }
         if prepared and prepared.failure:
             outcome["error_kind"] = outcome["error_kind"] or prepared.failure
+        if not outcome["error_kind"] and (result.diagnostics.get("phase") or "passed" not in outcome):
+            phase = result.diagnostics.get("phase")
+            outcome["error_kind"] = "infra_error" if phase == "preparation" else "controller_failed"
+        if outcome["error_kind"]:
+            outcome["passed"] = False if outcome["error_kind"] in {"controller_failed", "invalid_output"} else None
         usage = self.provider_session.usage
         if usage:
             outcome["usage"] = [*outcome["usage"], {
@@ -87,12 +71,12 @@ class ScheduledBenchmark(Benchmark):
         return result.model_copy(update={"diagnostics": {**result.diagnostics, "native": outcome}})
 
 
-def verify_revision(root: Path, revision: str, *, native: bool = False) -> None:
-    """Reject drift in either checkout and local modifications of pinned native code."""
+def verify_revision(root: Path, revision: str) -> None:
+    """Validate only the native dataset and harness checkout."""
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     if head != revision:
         raise ValueError("Unexpected checkout revision")
-    if native and subprocess.check_output(
+    if subprocess.check_output(
         ["git", "status", "--porcelain", "--", "src", "data", "benchmark", "pyproject.toml", "uv.lock"],
         cwd=root,
     ):
@@ -100,155 +84,69 @@ def verify_revision(root: Path, revision: str, *, native: bool = False) -> None:
 
 
 class ScheduledEvaluator(Evaluator):
-    """Use the shared runner for jobs and progress, then export the native verdicts."""
+    """Select native tasks, run independent trials and report their outcomes."""
 
     dataset: ClassVar[str]
     revision: ClassVar[str]
     judge_prompt: ClassVar[str | None] = None
     config: ScheduledConfig
-
-    def validate(self) -> dict[str, Any]:
-        """Bind the manifest's model and packages before shared validation."""
-        if self.settings:
-            return self.settings
-        cfg = self.config
-        self.batch = Batch(cfg.manifest, cfg.retriever)
-        m = self.batch.manifest
-        if m.dataset != self.dataset or m.snapshot_id != self.revision:
-            raise ValueError("Expected the registered native snapshot")
-        self.selected = self.batch.select(cfg.attempt, cfg.retry_results, cfg.replacement_reason)
-        if m.method_id != "fixture" and find_spec("openai_codex") is None:
-            raise ValueError("Install the AgentFlow codex dependency group for measured runs")
-        verify_revision(Path(__file__).resolve().parents[2], m.agentflow_revision)
-        verify_revision(cfg.dataset_root, self.revision, native=True)
-        models = {"agent": m.roles.actor}
-        if (cfg.models and cfg.models != models) or cfg.model_overrides:
-            raise ValueError("The exported schedule fixes the actor model and settings")
-        if cfg.graph_root and cfg.graph_root.resolve() != self.batch.controllers.resolve():
-            raise ValueError("Use the controller packages frozen in the manifest")
-        for scope in m.scopes:
-            path = self.batch.controllers / scope / "package/overlay.json"
-            if path.is_file():
-                overlay = json.loads(path.read_bytes())
-                if overlay.get("hooks") or any(
-                    any(node.get(k) for k in ("hooks", "mcp_tools", "local_tools", "model_profile", "agent_type"))
-                    for node in overlay["nodes"].values()
-                ):
-                    raise ValueError("Bind actor tools and models only at runtime")
-        executable = ".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python"
-        self.config = cfg.model_copy(update={
-            "models": models, "graph_root": self.batch.controllers,
-            "python": cfg.python or cfg.dataset_root / executable,
-        })
-        settings = super().validate()
-        settings.update(
-            dataset=self.dataset, episodes=len(self.selected), manifest_hash=self.batch.digest,
-            execution_ids=[item.execution_id for item in self.selected], roles=m.roles.model_dump(),
-            retrieval=m.retrieval.implementation, controller_ref=m.controller_ref, scorer_version=self.revision,
-        )
-        return settings
+    selected: list[Episode]
 
     def prepare_groups(self, benchmark: type[ScheduledBenchmark]) -> dict[str, EvaluationGroup]:
-        """Reconcile every selected task with its native domain before first use."""
+        """Use native source order for indices and bind one graph per selected domain."""
         cfg = self.config
-        request = {"dataset": self.dataset, "sources": str(self.batch.artifact("sources.jsonl"))}
+        verify_revision(cfg.dataset_root, self.revision)
         raw = subprocess.check_output(
-            **benchmark.command(cfg.python, cfg.dataset_root), input=json.dumps(request), timeout=180,
+            **benchmark.command(cfg.interpreter, cfg.dataset_root),
+            input=json.dumps({"dataset": self.dataset}), timeout=180,
         )
         tasks = json.loads(raw)["tasks"]
-        groups = {}
-        for scope in self.batch.manifest.scopes:
-            selected = [item for item in self.selected if item.scope_id == scope]
-            if not selected:
-                continue
-            if any(tasks.get(item.task_id) != scope for item in selected):
-                raise ValueError("Task does not belong to the declared public scope")
-            groups[scope] = EvaluationGroup(
-                task_ids=tuple(item.task_id for item in selected),
-                factories=[partial(benchmark, self.batch, item, cfg) for item in selected],
-                provenance={"domain": scope, "source_revision": self.revision},
+        ids = list(tasks)
+        if cfg.task_indices:
+            if max(cfg.task_indices) >= len(ids):
+                raise ValueError("Task index outside the native inventory")
+            ids = [ids[i] for i in cfg.task_indices]
+        elif cfg.task_ids:
+            if unknown := set(cfg.task_ids) - tasks.keys():
+                raise ValueError(f"Unknown native task IDs: {sorted(unknown)}")
+            ids = list(cfg.task_ids)
+        groups = defaultdict(list)
+        for index, task_id in enumerate(ids):
+            task = tasks[task_id]
+            for trial in range(1, cfg.num_trials + 1):
+                groups[task["domain"]].append(Episode(
+                    execution_id=f"e{index * cfg.num_trials + trial:06d}",
+                    task_id=task_id, scope_id=task["domain"], trial=trial, required=task["required"],
+                ))
+        self.selected = [episode for group in groups.values() for episode in group]
+        return {
+            domain: EvaluationGroup(
+                task_ids=tuple(item.task_id for item in items),
+                factories=[partial(benchmark, self, item) for item in items],
+                provenance={"domain": domain, "source_revision": self.revision},
             )
-        return groups
+            for domain, items in groups.items()
+        }
 
-    def _usage(self, episode: Episode, entries: list[dict]) -> list[dict]:
-        rows = []
-        for entry in entries:
-            role = entry["role"]
-            tokens = entry["tokens"]
-            model = getattr(self.batch.manifest.roles, role)
-            prompt = self.judge_prompt if role == "judge" and self.judge_prompt else self.revision
-            rows.append({
-                "schema_version": 1, "execution_id": episode.execution_id, "role": role,
-                "provider": "codex" if role == "actor" else "litellm",
-                "requested_model": model, "resolved_model": entry.get("resolved_model"),
-                "prompt_version": self.batch.manifest.controller_ref if role == "actor" else prompt,
-                "input_tokens": tokens.get("input_tokens", tokens.get("prompt_tokens")),
-                "output_tokens": tokens.get("output_tokens", tokens.get("completion_tokens")),
-                "latency_seconds": entry.get("latency_seconds"), "cost": entry.get("cost"),
-                "cache_hit": entry.get("cache_hit"), "retries": 0,
-            })
-        return rows
-
-    def export_results(self, rows: list[dict]) -> list[Result]:
-        """Publish a schedule-ordered ledger without AgentFlow's private diagnostics."""
-        m = self.batch.manifest
-        by_id = {row["native_ids"]["schedule_id"]: row for row in rows}
-        if len(rows) != len(self.selected) or set(by_id) != {e.execution_id for e in self.selected}:
-            raise ValueError("Missing, foreign or duplicate attempt")
-        results = []
-        for episode in self.selected:
-            row = by_id[episode.execution_id]
-            diagnostics = row["diagnostics"]["evaluation"]
-            outcome = dict(diagnostics["native"])
-            if not outcome["error_kind"] and (row["status"] != "completed" or outcome["native_score"] is None):
-                error = "infra_error" if diagnostics.get("phase") == "preparation" else "controller_failed"
-                if history := row["artifacts"].get("history"):
-                    entries = json.loads(Path(history).read_bytes())["entries"]
-                    kinds = {item["code"] for item in entries[-1]["errors"]} if entries else set()
-                    if "provider_failure" in kinds:
-                        error = "infra_error"
-                    elif "invalid_output" in kinds:
-                        error = "invalid_output"
-                outcome["error_kind"] = error
-            outcome["usage"] = self._usage(episode, outcome["usage"])
-            results.append(Result(
-                manifest_hash=self.batch.digest, build_id=m.build_id, execution_id=episode.execution_id,
-                task_id=episode.task_id, trial=episode.trial, attempt=self.config.attempt,
-                roles=m.roles, role_config_id=m.role_config_id, scorer_version=self.revision,
-                trace_ref=f"restricted/{episode.execution_id}/{self.config.attempt}", **outcome,
-            ))
-        return results
-
-    def run(self) -> list[dict[str, Any]]:
-        """Require explicit live execution and retain the standard AgentFlow results."""
-        self.validate()
-        cfg = self.config
-        m = self.batch.manifest
-        if not cfg.live or m.method_id == "fixture" or m.retrieval.implementation == "replay":
-            raise ValueError("Live execution requires live=true and a measured schedule")
-        if not os.environ.get("OPENAI_API_KEY"):
-            raise ValueError("Native roles require OPENAI_API_KEY")
-        if cfg.output_dir.exists():
-            raise FileExistsError("Use a fresh evaluation directory")
-        rows = super().run()
-        write_results(self.output_dir, self.export_results(rows))
-        return rows
+    def validate(self) -> dict[str, Any]:
+        """Record the native scorer and judge versions with the selected models."""
+        settings = super().validate()
+        settings.update(scorer_version=self.revision, judge_prompt=self.judge_prompt or self.revision)
+        return settings
 
     def preflight(self) -> None:
-        """Document authorized replacements before starting any worker."""
-        if self.config.attempt > 1:
-            record = {
-                "manifest_hash": self.batch.digest, "attempt": self.config.attempt,
-                "execution_ids": self.settings["execution_ids"],
-                "reason": self.config.replacement_reason, "fresh_environment": True,
-            }
-            (self.output_dir / "replacement.json").write_text(json.dumps(record), encoding="utf-8")
+        """Keep the private grading criteria once per run, outside individual jobs."""
+        tasks = [item.model_dump(mode="json") for item in self.selected]
+        (self.output_dir / "trials.json").write_text(json.dumps(tasks, indent=2), encoding="utf-8")
 
-
-def write_results(directory: Path, results: list[Result]) -> None:
-    """Write only complete validated ledgers for the importing project."""
-    pending = directory / "results.tmp"
-    with pending.open("x", encoding="utf-8") as file:
-        for result in results:
-            print(result.model_dump_json(), file=file)
-    pending.replace(directory / "results.jsonl")
+    def run(self) -> list[dict[str, Any]]:
+        """Require explicit live activation before any provider can be called."""
+        if not self.config.live:
+            raise ValueError("Live execution requires live=true")
+        if not os.environ.get("OPENAI_API_KEY"):
+            raise ValueError("Native roles require OPENAI_API_KEY")
+        try:
+            return super().run()
+        finally:
+            if self.output_dir and (self.output_dir / "summary.json").is_file():
+                write_report(self.output_dir)
