@@ -27,6 +27,12 @@ Interactive cases can use shared `ToolSession` and `ModelConversation` helpers f
 
 [SOPBenchEvaluator](sop_bench/evaluator.py) supports 200 referral-abuse v2 rows and requires only an agent model. Its graph lives under `benchmark/graph/sop_bench/referral_abuse_detection_v2/package`; the checked-in config selects one development case. See [SOP-Bench usage and adaptations](../../docs/benchmarks/sop_bench/README.md).
 
+[BankingEvaluator](tau_banking/evaluator.py) runs the [Banking knowledge suite](../../docs/benchmarks/tau_banking/README.md) under `tau_banking`. The existing `tau2` registration continues to handle retail and telecom.
+
+[CrmEvaluator](crm/evaluator.py) runs [CRM-Agent-Bench](../../docs/benchmarks/crm/README.md) under `crm`. Each CRM domain has its own policy and controller.
+
+Both integrations use AgentFlow's standard evaluator CLI and per-task lifecycle. [Frozen schedules](../../docs/benchmarks/scheduled-runs.md) supply the task handles, controllers and native roles. The shared protocol handles process isolation, retrieval and result export. Each benchmark owns its own inventory, tools, simulator and grader.
+
 ## Offline checks
 
 ```powershell
