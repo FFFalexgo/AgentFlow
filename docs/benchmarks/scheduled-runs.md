@@ -16,7 +16,7 @@ $env:PYTHONPATH = 'src'
 .\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau_banking.toml --set "graph_root='../Policy2Graph/output/graphs/tau_banking'" --dry-run
 ```
 
-Use `retail` for the sample CRM task and `banking_knowledge` for Banking. Select cases with `task_ids` or zero-based `task_indices`. Omit both for the full suite. Each selected domain needs its own package. Set `num_trials` to repeat each task in a fresh native environment. The workflow must use the benchmark's public tools, send replies through `ask_customer` and conclude when the customer session ends. A dry run checks loading only.
+Use `retail` for the sample CRM task and `banking_knowledge` for Banking. Each run accepts one domain. Select cases with `task_ids` or zero-based `task_indices` and run CRM domains separately. Banking can omit both selectors to run the full suite. Set `num_trials` to a positive integer to repeat each task in a fresh native environment. The default is one trial. The workflow must use the benchmark's public tools, send replies through `ask_customer` and conclude when the customer session ends. A dry run checks loading only.
 
 Execution and reports
 ---------------------

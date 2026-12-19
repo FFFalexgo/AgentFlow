@@ -19,8 +19,8 @@ def generate_controllers(output: Path, scopes: tuple[str, ...], lookup: str) -> 
             "policy and use the available tools to verify facts and perform authorized actions. "
             "Never invent a result. Make one tool call at a time. Use ask_customer for every "
             "customer-facing message, including the final answer. It waits for the next public "
-            "reply. Stop calling tools and submit your internal summary once it reports that "
-            "the conversation ended. Never send the summary to the customer."
+            "reply. Once it reports that the conversation ended, submit the node result "
+            "without making any further customer or business calls."
         )
         graph = {
             "graph_metadata": {
@@ -41,7 +41,7 @@ def generate_controllers(output: Path, scopes: tuple[str, ...], lookup: str) -> 
                 "title": title,
                 "category": "process",
                 "prompt": prompt,
-                "result_requirement": "Summarize verified actions after the customer session ends.",
+                "result_requirement": "Submit the node result only after the customer session ends.",
                 "policy_refs": [{"source_id": "protocol", "segment_id": "dialogue"}],
                 "knowledge_refs": [],
                 "skills": [],

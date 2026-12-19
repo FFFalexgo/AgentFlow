@@ -37,14 +37,15 @@ def replay(
     for item in runner.selected:
         commands.append(recorded_worker(benchmark, cfg.interpreter, cfg.dataset_root, item.task_id, "pass"))
         steps = actions(cfg.dataset_root, item.task_id)
-        steps.append(("Submit_Result_serve", {"summary": "Finished."}))
+        steps.append(("Submit_Result_serve", {}))
         responses.extend(
             AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": str(i)}])
             for i, (name, args) in enumerate(steps)
         )
     model = ScriptedModel(responses=responses)
     recorded = iter(commands)
-    with pytest.MonkeyPatch.context() as patch, model_session(patch, model):
+    models = {selection.model: model for selection in runner.model_selections.values()}
+    with pytest.MonkeyPatch.context() as patch, model_session(patch, models=models):
         patch.setattr(benchmark, "command", staticmethod(lambda python, root: next(recorded)))
         rows = Evaluator.run(runner)
     write_report(runner.output_dir)

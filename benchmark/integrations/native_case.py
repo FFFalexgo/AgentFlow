@@ -23,6 +23,7 @@ class ScheduledConfig(EvaluatorConfig):
     provider_config: Path = Path(__file__).resolve().parents[1] / "configs/native_actor.toml"
     agents: tuple[Literal["agentflow"]] = ("agentflow",)
     max_retries: Literal[0] = 0
+    num_trials: int = Field(default=1, strict=True, gt=0)
     live: bool = False
     simulator: str = Field(default="gpt-6.2-sol", min_length=1)
     judge: str = Field(default="gpt-6.2-sol", min_length=1)

@@ -31,6 +31,9 @@ def test_native_selection(monkeypatch, tmp_path, name, other, domain, lookup):
     assert runner.graphs[domain].package_root == graphs / domain / "package"
     assert [(e.task_id, e.trial) for e in runner.selected] == [("b", 1), ("b", 2), ("b", 3)]
     assert len({e.execution_id for e in runner.selected}) == 3
+    assert evaluator({"dataset_root": tmp_path, "graph_root": graphs}).config.num_trials == 1
+    with pytest.raises(ValidationError, match="num_trials"):
+        evaluator({**config, "num_trials": 0})
     with pytest.raises(ValidationError):
         evaluator({**config, "benchmark": other})
     with pytest.raises(ValueError, match="Unknown native"):
