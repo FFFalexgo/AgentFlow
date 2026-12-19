@@ -28,7 +28,11 @@ def close(a, b) -> bool:
     return a == b
 
 
-CASES = [(name, sc["name"]) for name in FOLDERS for sc in json.loads((HERE / "golden" / f"{name}.json").read_text())["scenarios"]]
+CASES = [
+    (name, sc["name"])
+    for name in FOLDERS
+    for sc in json.loads((HERE / "golden" / f"{name}.json").read_text(encoding="utf-8"))["scenarios"]
+]
 
 
 @pytest.mark.parametrize(("name", "scenario"), CASES)

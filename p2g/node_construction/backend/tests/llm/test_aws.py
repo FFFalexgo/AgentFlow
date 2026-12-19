@@ -34,7 +34,7 @@ def write(tmp_path: Path, text: str) -> Path:
 def test_shipped_config_loads() -> None:
     settings = load_settings(DEFAULT_CONFIG)
 
-    assert settings.model.model_id == "global.anthropic.claude-haiku-5-5"
+    assert settings.model.model_id == "us.anthropic.claude-sonnet-5-5"
     assert settings.effective_region == "us-east-1"
     assert settings.model.temperature is None
 

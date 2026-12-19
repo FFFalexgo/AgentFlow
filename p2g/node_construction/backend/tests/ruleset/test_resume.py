@@ -65,6 +65,7 @@ def test_unit_graph_stores_a_features_dict_per_unit():
 
 def test_missing_unit_graph_needs_the_llm():
     dataset = base_dataset("nested")
+    dataset.pop("unit_graph", None)
     dataset["node_json"] = {"schema_version": "1.0", "nodes": []}
 
     outcome = compute_from_files(dataset)

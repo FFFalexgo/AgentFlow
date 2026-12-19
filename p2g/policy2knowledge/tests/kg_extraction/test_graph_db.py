@@ -202,6 +202,22 @@ def test_constraint_may_cite_a_rule_line(tmp_path: Path) -> None:
         load_result(run)
 
 
+def test_ontology_evidence_requires_one_resolvable_source(tmp_path: Path) -> None:
+    run = write_result(tmp_path / "run")
+    path = run / "ontology.json"
+    ontology = json.loads(path.read_bytes())
+    evidence = ontology["constraints"][0]["evidence"][0]
+    evidence["rule_id"] = "R_L9999_01"
+    path.write_text(json.dumps(ontology), encoding="utf-8")
+    with pytest.raises(InvalidResult, match="exactly one"):
+        load_result(run)
+
+    del evidence["information_id"]
+    path.write_text(json.dumps(ontology), encoding="utf-8")
+    with pytest.raises(InvalidResult, match="R_L9999_01 does not exist"):
+        load_result(run)
+
+
 def test_refuses_existing_database(tmp_path: Path) -> None:
     (tmp_path / "graph.lbdb").write_text("")
     with pytest.raises(FileExistsError):

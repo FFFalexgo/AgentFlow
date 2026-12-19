@@ -37,7 +37,7 @@ def _context(tmp_path: Path) -> dict[str, Any]:
 
     root = tmp_path / "out"
     policy = tmp_path / "policy.md"
-    policy.write_text("# Sample Policy\n\nbody\n", encoding="utf-8")
+    policy.write_text("# Sample Policy\n\nbody\n", encoding="utf-8", newline="")
     return {
         "paths": {
             "policy_source": str(policy),

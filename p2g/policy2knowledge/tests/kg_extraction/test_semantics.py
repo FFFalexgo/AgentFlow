@@ -2,6 +2,7 @@
 
 import copy
 import json
+import shutil
 from pathlib import Path
 
 import jsonschema
@@ -22,8 +23,8 @@ from test_graph_db import write_result as write_legacy
 
 
 ROOT = Path(__file__).parents[4]
-SALARY = ROOT / "policy" / "salary_income_prepared_for_extraction.md"
-PAYSTUB = ROOT / "examples" / "dlmlfraud_124_paystub_test_simple" / "package" / "policy.md"
+SALARY = ROOT / "p2g" / "policy_mds" / "000-4002_salaried_income.md"
+PAYSTUB = ROOT / "fixtures" / "dlmlfraud_124_paystub_test" / "package" / "policy.md"
 
 
 def padded(path: Path, numbers: list[int]) -> str:
@@ -633,10 +634,7 @@ def test_schema_25_requires_the_semantic_files_and_valid_references(salary: tupl
     result, manifest, _ = load_result(output)
     assert manifest.schema_version == "2.5" and len(result.entities) == 13
 
-    copy_dir = tmp_path / "copy"
-    copy_dir.mkdir()
-    for path in output.iterdir():
-        (copy_dir / path.name).write_text(path.read_text())
+    copy_dir = shutil.copytree(output, tmp_path / "copy")
     (copy_dir / "entities.json").unlink()
     with pytest.raises(InvalidResult, match="entities.json: missing"):
         load_result(copy_dir)

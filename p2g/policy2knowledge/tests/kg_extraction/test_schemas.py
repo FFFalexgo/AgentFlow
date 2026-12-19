@@ -74,8 +74,9 @@ def test_stale_generated_schema_is_detected(tmp_path: Path, monkeypatch: pytest.
     (copy / "kg_extraction" / "issues.schema.json").write_text("{}\n", encoding="utf-8")
     (copy / "kg_extraction" / "extra.schema.json").write_text("{}\n", encoding="utf-8")
     problems = schema_export.stale("kg_extraction")
-    assert sorted(p.rsplit("/", 1)[1] for p in problems if p.startswith(("stale:", "unexpected:"))) == [
-        "extra.schema.json", "issues.schema.json",
+    assert sorted(problems) == [
+        f"stale: {copy / 'kg_extraction' / 'issues.schema.json'}",
+        f"unexpected: {copy / 'kg_extraction' / 'extra.schema.json'}",
     ]
 
 

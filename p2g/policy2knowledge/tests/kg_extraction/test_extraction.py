@@ -78,7 +78,7 @@ RELATED = {**SECOND, "relations": [SEQUENCE, DEFINES, PARALLEL, GATE]}
 
 def execute(tmp_path: Path, replies: list, batch_size: int = 4, source: str = SOURCE):
     policy = tmp_path / "policy.md"
-    policy.write_text(source, encoding="utf-8")
+    policy.write_bytes(source.encode("utf-8"))
     requests: list[Request] = []
     queue = iter(replies)
 
