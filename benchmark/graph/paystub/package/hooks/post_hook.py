@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from executor.hook.hook import GraphHook, Hook, HookError, HookResult
+from executor.middleware.memory import MemoryDocumentUpdate, MemoryVariable
 from executor.workspace.workspace import ExecutionWorkspace
 
 logger = logging.getLogger(__name__)
@@ -130,19 +131,22 @@ class PostRunHook(GraphHook):
         errors = _validate_result_structure(result_json)
         if errors:
             return HookResult(
-                summary=(
-                    f"Result validation FAILED: {'; '.join(errors)}"
+                memory=MemoryDocumentUpdate(
+                    working_variables_overrides={
+                        "result_validation_errors": MemoryVariable(
+                            definition="Structural errors found when the post-run hook validated the assembled result.",
+                            scope="The paystub under review",
+                            scope_kind="Execution",
+                            type="list",
+                            value=errors,
+                        ),
+                    },
                 ),
             )
 
-        output_path = _save_result(self.workspace, result_json)
+        _save_result(self.workspace, result_json)
 
-        return HookResult(
-            summary=(
-                f"Result validation PASSED. All {len(RULE_KEYS)} rule keys "
-                f"present with correct structure. Saved to {output_path}"
-            ),
-        )
+        return HookResult()
 
 
 def _page_map(workspace: ExecutionWorkspace) -> dict:
@@ -200,10 +204,10 @@ def _extract_results_from_history(history, graph) -> dict:
 
 
 def _normalize_sources(entry: dict) -> dict:
-    """Rename *sources → _sources inside verification (overlay uses * to avoid Pydantic _ restriction)."""
+    """Rename sources → _sources inside verification (the overlay can't declare a leading-underscore key)."""
     verification = entry.get("verification")
-    if isinstance(verification, dict) and "*sources" in verification:
-        verification["_sources"] = verification.pop("*sources")
+    if isinstance(verification, dict) and "sources" in verification:
+        verification["_sources"] = verification.pop("sources")
     return entry
 
 

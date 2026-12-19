@@ -25,6 +25,7 @@ from langgraph.graph import START, StateGraph
 
 import executor.agent.deepagent.builder as deepagent_module
 import executor.node.node_executor as node_executor_module
+import executor.tool.tool_cache as tool_cache_module
 from executor.graph import PolicyGraph
 from executor.middleware.document import DocumentMiddleware
 from executor.node import (
@@ -32,12 +33,12 @@ from executor.node import (
     NodeExecutionSpec,
     NodeExecutionSpecError,
     NodeExecutor,
-    load_node_tools,
 )
 from executor.agent.deepagent.harness import harness_profile_key
 from executor.request import RequestDocument, RunRequest
 from executor.runtime import create_coordinator
-from executor.settings import TrackingSettings
+from executor.settings import ExecutorConfigurationError, TrackingSettings
+from executor.tool.tool_cache import ToolCache
 from executor.tool.tool_utils import ToolConfig, tool_config_of
 from executor.workspace import ExecutionWorkspace
 from provider import ModelHandle, ModelMetadata
@@ -88,7 +89,7 @@ def model_handle(model: Any = None) -> ModelHandle:
 
     return ModelHandle(
         model or FakeMessagesListChatModel(responses=[]),
-        ModelMetadata(profile=None, model_id="test-model", provider="bedrock", parameters={}, region=None),
+        ModelMetadata(alias=None, model_id="test-model", provider="bedrock", parameters={}, region=None),
     )
 
 
@@ -179,7 +180,7 @@ def test_node_execution_spec_rejects_unknown_node(tmp_path: Path) -> None:
         NodeExecutionSpec(workspace=workspace, node_id="missing_node")
 
 
-def test_load_node_tools_resolves_from_package_without_copies(
+def test_tool_cache_resolves_from_package_without_copies(
     tmp_path: Path,
 ) -> None:
     workspace, _ = create_workspace(
@@ -192,14 +193,17 @@ def test_load_node_tools_resolves_from_package_without_copies(
     )
 
     assert not (workspace.audit_directory / "tools").exists()
-    tools = load_node_tools(
-        workspace.source_root, workspace.graph.node_local_tools(NODE_ID)
+    tools = ToolCache(workspace.source_root).local_tools(
+        workspace.graph.node_local_tools(NODE_ID)
     )
 
     assert [tool.name for tool in tools] == ["noop"]
 
 
-def test_load_node_tools_attaches_each_tools_config(tmp_path: Path) -> None:
+def test_node_tools_carry_their_overlay_config_without_leaking_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     reference = "tools/runtime_tools.py:noop"
     workspace, _ = create_workspace(
         tmp_path,
@@ -208,16 +212,11 @@ def test_load_node_tools_attaches_each_tools_config(tmp_path: Path) -> None:
         node_local_tools={NODE_ID: [{"tool_reference": reference, "max_call_cnt": 2}]},
         tools_module=TOOLS_MODULE,
     )
-    graph = workspace.graph
+    (plain,) = ToolCache(workspace.source_root).local_tools(workspace.graph.node_local_tools(NODE_ID))
+    captured = capture_attempt(monkeypatch, workspace)[3]
+    (configured,) = [t for t in captured["tools"] if t.name == "noop"]
 
-    (tool,) = load_node_tools(
-        workspace.source_root,
-        graph.node_local_tools(NODE_ID),
-        tool_configs=graph.node_tool_configs(NODE_ID),
-    )
-    (plain,) = load_node_tools(workspace.source_root, graph.node_local_tools(NODE_ID))
-
-    assert tool_config_of(tool) == ToolConfig(reference, max_call_cnt=2)
+    assert tool_config_of(configured) == ToolConfig(reference, max_call_cnt=2)
     assert tool_config_of(plain) is None
 
 
@@ -332,23 +331,23 @@ def test_preconfigured_chat_model_is_passed_to_deep_agents(
     assert captured["model"] is model
 
 
-@pytest.mark.parametrize("configured_profile", [None, "alternate"])
-def test_node_profile_resolves_its_model_and_harness_key(
+@pytest.mark.parametrize("configured_model", [None, "alternate"])
+def test_node_model_config_resolves_its_model_and_harness_key(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    configured_profile: str | None,
+    configured_model: str | None,
 ) -> None:
     workspace = initialized_workspace(tmp_path)
     default_model = FakeMessagesListChatModel(responses=[])
     alternate_model = FakeMessagesListChatModel(responses=[])
-    selected_model = alternate_model if configured_profile else default_model
+    selected_model = alternate_model if configured_model else default_model
     captured: dict[str, Any] = {}
     registered_profiles: list[str] = []
 
     monkeypatch.setattr(
         PolicyGraph,
-        "node_model_profile",
-        lambda *_: configured_profile,
+        "node_model_config",
+        lambda *_: {"model": configured_model} if configured_model else None,
     )
     monkeypatch.setattr(
         deepagent_module,
@@ -373,8 +372,8 @@ def test_node_profile_resolves_its_model_and_harness_key(
 
     assert captured["model"] is selected_model
     assert registered_profiles == [harness_profile_key(selected_model)]
-    assert execution.node_executor.current_agent_record["profile"] == (
-        configured_profile or "executor"
+    assert execution.node_executor.current_agent_record["model_id"] == (
+        configured_model or "agent"
     )
 
 
@@ -408,15 +407,15 @@ def test_selected_model_survives_tool_and_output_retries(
         node_local_tools={"check": ["tools/runtime_tools.py:noop"]},
         tools_module=TOOLS_MODULE,
     )
-    responses["executor"] = [
+    responses["selected"] = [
         response.model_copy(update={"response_metadata": {"model_usage": {
             "input_tokens": 2, "output_tokens": 1,
         }}}) for response in [
             AIMessage(content="", tool_calls=[{"name": "noop", "args": {}, "id": "domain-call"}]),
             AIMessage("prose nudge"),
-            AIMessage(content="", tool_calls=[{"name": "Submit_Result_check", "args": {}, "id": "invalid"}]),
+            AIMessage(content="", tool_calls=[{"name": "Submit_Result_check", "args": {"unexpected": "field"}, "id": "invalid"}]),
             AIMessage(content="", tool_calls=[{
-                "name": "Submit_Result_check", "args": {"summary": "Done."}, "id": "valid",
+                "name": "Submit_Result_check", "args": {}, "id": "valid",
             }]),
         ]
     ]
@@ -428,7 +427,7 @@ def test_selected_model_survives_tool_and_output_retries(
         assert execution.run() == "completed"
     entry = workspace.history.entries[0]
     assert entry["agent_record"]["model_id"] == "selected"
-    model = models["executor"][0]
+    model = models["selected"][0]
     assert len(model._contexts) == 4
     assert "domain-call" in str(model._contexts[-1])
     assert "invalid" in str(model._contexts[-1])
@@ -750,26 +749,64 @@ def test_node_configured_mcp_tool_reaches_the_agent(
         loaded.append((references, servers))
         return [compute_net_pay]
 
-    monkeypatch.setattr(node_executor_module, "load_mcp_tools", fake_load_mcp_tools)
+    monkeypatch.setattr(tool_cache_module, "load_mcp_tools", fake_load_mcp_tools)
     monkeypatch.setattr(
-        node_executor_module, "load_mcp_servers", lambda _: {"paystub": "http://127.0.0.1:1/mcp"}
+        tool_cache_module, "load_mcp_servers", lambda _: {"paystub": "http://127.0.0.1:1/mcp"}
     )
     captured = capture_attempt(monkeypatch, workspace, node_id="with_tool")[3]
     assert [tool.name for tool in captured["tools"]] == ["compute_net_pay"]
     assert loaded == [(("paystub:compute_net_pay",), {"paystub": "http://127.0.0.1:1/mcp"})]
 
 
-def test_mcp_tool_with_unknown_server_is_a_configuration_error(tmp_path: Path) -> None:
-    config = tmp_path / "mcp.toml"
-    config.write_text('[servers.calc]\nurl = "http://127.0.0.1:1/mcp"\n', encoding="utf-8")
+def test_node_tools_are_loaded_once_per_executor(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["with_tool"],
+        nodes={"with_tool": node("process")},
+        node_mcp_tools={"with_tool": ["paystub:compute_net_pay"]},
+    )
+    loads: list[tuple[str, ...]] = []
+
+    @tool("compute_net_pay")
+    def compute_net_pay() -> str:
+        """Stand-in for the server-side tool."""
+
+        return "ok"
+
+    def fake_load_mcp_tools(references: tuple[str, ...], servers: dict[str, str]) -> Any:
+        loads.append(references)
+        return [compute_net_pay]
+
+    monkeypatch.setattr(tool_cache_module, "load_mcp_tools", fake_load_mcp_tools)
+    monkeypatch.setattr(
+        tool_cache_module, "load_mcp_servers", lambda _: {"paystub": "http://127.0.0.1:1/mcp"}
+    )
+    executor, spec, *_ = capture_attempt(monkeypatch, workspace, node_id="with_tool")
+    executor.run_attempt(node=spec, attempt=2, handle=model_handle(), messages=ATTEMPT_MESSAGES)
+    assert loads == [("paystub:compute_net_pay",)]
+
+
+def test_mcp_tool_with_unknown_server_is_a_configuration_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = create_workspace(
+        tmp_path,
+        entries=["with_tool"],
+        nodes={"with_tool": node("process")},
+        node_mcp_tools={"with_tool": ["paystub:compute_net_pay"]},
+    )
+    monkeypatch.setattr(
+        tool_cache_module, "load_mcp_servers", lambda _: {"calc": "http://127.0.0.1:1/mcp"}
+    )
     with pytest.raises(AgentConfigurationError, match="Unknown MCP server 'paystub'"):
-        load_node_tools(tmp_path, mcp_references=["paystub:compute_net_pay"], mcp_config=config)
+        capture_attempt(monkeypatch, workspace, node_id="with_tool")
 
 
-def test_mcp_tool_without_server_config_is_a_configuration_error(tmp_path: Path) -> None:
-    with pytest.raises(AgentConfigurationError, match="Cannot read MCP server config"):
-        load_node_tools(
-            tmp_path,
-            mcp_references=["paystub:compute_net_pay"],
-            mcp_config=tmp_path / "missing.toml",
-        )
+def test_mcp_tool_without_server_config_fails_to_load(tmp_path: Path) -> None:
+    cache = ToolCache(tmp_path, mcp_config=tmp_path / "missing.toml")
+    with pytest.raises(ExecutorConfigurationError, match="Cannot read MCP server config"):
+        cache.mcp_tools(["paystub:compute_net_pay"])

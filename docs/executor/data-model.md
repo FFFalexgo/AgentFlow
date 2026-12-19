@@ -14,7 +14,7 @@ The executor uses three versioned JSON documents plus two runtime models:
 
 JSON Schema provides structural validation. `executor.validation` adds reference, topology, category, execution-identity, and graph-aware history rules.
 
-Node/hook `agent_record` holds the handle's `ModelMetadata` (`model_id`, provider, parameters, and profile/region when known) once per attempt; see [the history contract](../../schema/NODE_HISTORY_SCHEMA.md#agent-record).
+Node/hook `agent_record` holds the handle's `ModelMetadata` (`model_id`, provider, parameters, and alias/region when known) once per attempt; see [the history contract](../../schema/NODE_HISTORY_SCHEMA.md#agent-record).
 
 ## Entity and relationship view
 
@@ -112,7 +112,7 @@ The executor treats policy references as provenance. They are not added to the m
 | --- | --- | --- | --- | --- |
 | `observe` | Extract or inspect facts. | `next` | Prohibited | At least one reference. |
 | `process` | Transform, prepare, or update state. | `next` | Prohibited | Optional. |
-| `decide` | Select one declared policy outcome. | `branches[decision].next` | Required and must name a branch. | At least one reference. |
+| `decide` | Select one declared policy outcome. | `branches[decision].next` | Required and must name a branch; `not_applicable` only when `reason_codes` contains `missing_input`. | At least one reference. |
 
 ### Control policy
 
@@ -220,7 +220,7 @@ Graph items appear first. Overlay knowledge references are appended only when th
 | `skill_names` | Graph plus overlay | tuple of strings | Workspace-registry lookup and `/skills` backend construction. |
 | `local_tool_references` | Overlay node `local_tools` | tuple of strings | Loaded into `BaseTool` objects by `load_node_tools()` and passed to this node's agent. |
 | `mcp_tool_references` | Overlay node `mcp_tools` | tuple of strings | Loaded from MCP servers into `BaseTool` objects by `load_node_tools()` and passed to this node's agent. |
-| `tool_configs` | Overlay node `local_tools` and `mcp_tools` | dict of tool reference to `ToolConfig` | `max_call_cnt` is enforced per node attempt by `ToolControlMiddleware`; `None` means unlimited. |
+| `local_tool_configs` / `mcp_tool_configs` | Overlay node `local_tools` / `mcp_tools` | dict of tool reference to `ToolConfig` | `max_call_cnt` is enforced per node attempt by `ToolControlMiddleware`; `None` means unlimited. |
 
 The constructor accepts an `ExecutionWorkspace` as an `InitVar`; the workspace itself is not retained as a dataclass field.
 
@@ -271,7 +271,7 @@ Unknown fields are forbidden. List uniqueness is enforced by a model-level valid
 | `started_at`, `completed_at` | date-time strings | Captured around the attempt; interrupted synthetic entries use the same current timestamp for both. |
 | `result` | `NodeResult` or null | Present for completed attempts; runtime writes null on failures. |
 | `next_nodes` | unique node ID array | Graph-derived on success; empty on non-completed entries. |
-| `agent_record` | object or null | Model attribution (`ModelMetadata`: `model_id`, `provider`, `parameters`, and `profile`/`region` when known); null when no model was resolved. |
+| `agent_record` | object or null | Model attribution (`ModelMetadata`: `model_id`, `provider`, `parameters`, and `alias`/`region` when known); null when no model was resolved. |
 | `errors` | array | Only present on non-completed entries; contains one error record describing the failure. Always recorded regardless of tracking settings. |
 | `usage` | object or null | Aggregate input, output, cache-read, and cache-write tokens plus Bedrock model latency for model calls completed during the attempt. Omitted entirely when usage tracking is disabled. |
 | `trajectory` | object or null | Full LLM conversation trace with per-turn messages, tool calls, and token usage. Omitted entirely when trajectory tracking is disabled. |
@@ -326,7 +326,7 @@ A raw, unstructured copy of the same messages is always written to `audit/trajec
 
 ### Nested audit records
 
-Lifecycle-hook entries reuse attempt, timing, status, agent, usage, and error concepts. Their `result` is a `HookResult` containing a summary and an optional complete memory replacement, with a `structured_result` that stays null unless a `no_llm` node's `pre_node` hook supplies one; a `pre_node` hook on a `no_llm` decide node instead returns a `HookResultWithDecision`, which also carries the selected `decision`. They use `hook_class` for the audited `<path>:<class>` reference and omit graph category and routing fields.
+Lifecycle-hook entries reuse attempt, timing, status, agent, usage, and error concepts. Their `result` is a `HookResult` containing an optional complete memory replacement, with a `structured_result` that stays null unless a `no_llm` node's `pre_node` hook supplies one; a `pre_node` hook on a `no_llm` decide node instead returns a `HookResultWithDecision`, which also carries the selected `decision`. They use `hook_class` for the audited `<path>:<class>` reference and omit graph category and routing fields.
 
 Every hook-history entry contains `phase`, `node_id`, `node_attempt`, `hook_class`, `attempt`, `status`, `started_at`, `completed_at`, `result`, `agent_record`, `usage`, and `errors`. `phase` is `pre_run`, `post_run`, `pre_node`, or `post_node`. `node_id` names the target graph node for node hooks and is null for graph hooks; `node_attempt` binds a `post_node` entry to the node attempt it reviewed and is null otherwise. Deterministic hooks store null `agent_record` and `usage` values. Agent-backed hooks record the configured hook model and any collected usage. Completed hooks require a result and no errors; failed hooks require a null result and at least one error.
 
@@ -357,7 +357,7 @@ flowchart TD
 | `validate_history_graph()` | Node exists, category matches, attempts are contiguous and bounded, successful outcome/route matches graph. |
 | `ExecutionCoordinator._rebuild_from_history()` | Entries follow the exact deterministic schedule, retry controls agree with history, and nothing follows a terminal attempt. |
 
-### Atomic append
+### Staged append and atomic finalization
 
 `HistorySession` validates the empty history at initialization. With the bundled schema, each append validates the new node or hook entry, and finalization validates the newly computed execution summary. Loading a saved history checks the complete document and its consistency with the graph. Custom schemas receive full-document validation on updates because they can constrain multiple entries together.
 

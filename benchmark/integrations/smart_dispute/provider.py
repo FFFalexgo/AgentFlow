@@ -35,22 +35,21 @@ bank backend fact, say that you do not know it. Never invent information.
 
 
 class SmartDisputeBenchmark(Benchmark):
-    """Run selected source cases with fresh backend and conversation state per trial."""
+    """Run selected source cases with fresh backend and conversation state."""
 
     def __init__(
         self, cases: Sequence[DisputeCase], *,
         provider_session: ProviderSession, model_selections: Mapping[str, ModelSelection],
-        num_trials: int = 1, max_ask_customer: int = 40,
+        max_ask_customer: int = 40,
     ) -> None:
         super().__init__(provider_session=provider_session, model_selections=model_selections)
         if "simulator" not in self.model_selections:
             raise ValueError("Smart Dispute requires a simulator selection.")
-        if not cases or num_trials < 1:
-            raise ValueError("Select cases and a positive number of trials.")
+        if not cases:
+            raise ValueError("Select at least one case.")
         if type(max_ask_customer) is not int or max_ask_customer < 1:
             raise ValueError("max_ask_customer must be a positive integer.")
         self.tasks = tuple(cases)
-        self.num_trials = num_trials
         self.max_ask_customer = max_ask_customer
         self._baseline_tools = False
 
@@ -62,32 +61,31 @@ class SmartDisputeBenchmark(Benchmark):
         finally:
             self._baseline_tools = False
 
-    def cases(self) -> Iterable[tuple[DisputeCase, int]]:
-        """Enumerate selected cases and independent trials in caller order."""
-        return ((case, trial) for case in self.tasks for trial in range(self.num_trials))
+    def cases(self) -> Iterable[DisputeCase]:
+        """Enumerate selected cases in caller order."""
+        return self.tasks
 
-    def task_id(self, case: tuple[DisputeCase, int]) -> str:
+    def task_id(self, case: DisputeCase) -> str:
         """Keep descriptive source slugs out of agent prompts and workspace paths."""
-        return str(case[0].index)
+        return str(case.index)
 
-    def native_ids(self, case: tuple[DisputeCase, int]) -> dict[str, str | int]:
+    def native_ids(self, case: DisputeCase) -> dict[str, str | int]:
         """Keep source identity and policy version in private result metadata."""
-        task, trial = case
-        return {"benchmark": "smart_dispute", "task_id": str(task.index), "index": task.index,
-                "trial": trial, "source_case_id": task.case_id, "policy_version": task.policy_version}
+        return {"benchmark": "smart_dispute", "task_id": str(case.index), "index": case.index,
+                "source_case_id": case.case_id, "policy_version": case.policy_version}
 
-    def prepare_case(self, case: tuple[DisputeCase, int]) -> "SmartDisputePreparedCase":
-        """Create isolated business state and customer context for one trial."""
+    def prepare_case(self, case: DisputeCase) -> "SmartDisputePreparedCase":
+        """Create isolated business state and customer context for one case."""
         return SmartDisputePreparedCase(
-            case[0],
+            case,
             provider_session=self.provider_session, simulator_selection=self.model_selections["simulator"],
-            scope=f"smart_dispute/{case[0].index}/trial/{case[1]}/simulator",
+            scope=f"smart_dispute/{case.index}/simulator",
             max_ask_customer=self.max_ask_customer,
             expose_direct_tools=self._baseline_tools,
         )
 
     def finalize_result(
-        self, case: tuple[DisputeCase, int], prepared: "SmartDisputePreparedCase | None", result: BenchmarkResult,
+        self, case: DisputeCase, prepared: "SmartDisputePreparedCase | None", result: BenchmarkResult,
     ) -> BenchmarkResult:
         """Retain delivered dialogue, backend evidence, and failure details on every exit."""
         trajectory = prepared.session.trajectory if prepared is not None else ()

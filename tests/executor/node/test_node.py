@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ from executor.node.node import (
     ProcessResult,
     build_node_result_model,
 )
+from executor.settings import NOT_APPLICABLE
 from executor.validation import NodeResultCategoryError, validate_node_result
 from tests.executor.runtime_helpers import create_workspace, node as synthetic_node
 
@@ -62,29 +64,24 @@ REF_SCHEMA = {
 
 def test_node_result_accepts_bounded_unique_fields() -> None:
     result = NodeResult(
-        summary="  Supported result.  ",
         evidence_refs=["  /request/files/case.md#L1  "],
         reason_codes=["supported"],
     )
-    assert result.summary == "Supported result."
     assert result.evidence_refs == ["/request/files/case.md#L1"]
 
 
 @pytest.mark.parametrize(
     "values",
     [
-        {"summary": ""},
-        {"summary": " "},
-        {"summary": "x" * 10_001},
+        {"summary": "Result"},
         {
-            "summary": "Result",
             "evidence_refs": [
                 f"/request/files/case.md#{index}"
                 for index in range(51)
             ],
         },
-        {"summary": "Result", "reason_codes": ["INVALID_CODE"]},
-        {"summary": "Result", "unexpected": "field"},
+        {"reason_codes": ["INVALID_CODE"]},
+        {"unexpected": "field"},
     ],
 )
 def test_node_result_rejects_invalid_bounds(values: dict) -> None:
@@ -94,7 +91,7 @@ def test_node_result_rejects_invalid_bounds(values: dict) -> None:
 
 def test_node_result_has_no_decision_field() -> None:
     with pytest.raises(ValidationError):
-        NodeResult.model_validate({"summary": "Result", "decision": "valid"})
+        NodeResult.model_validate({"decision": "valid"})
 
 
 @pytest.mark.parametrize(
@@ -107,14 +104,21 @@ def test_non_decision_results_reject_decision(
     """Observe/Process results cannot carry `decision`; it isn't in their schema."""
 
     with pytest.raises(ValidationError):
-        model.model_validate({"summary": "Result", "decision": "valid"})
+        model.model_validate({"decision": "valid"})
 
 
 def test_decide_result_rejects_malformed_decision() -> None:
     with pytest.raises(ValidationError):
-        DecideResult.model_validate(
-            {"summary": "Result", "decision": "INVALID_DECISION"}
-        )
+        DecideResult.model_validate({"decision": "INVALID_DECISION"})
+
+
+def test_decide_result_requires_non_null_decision() -> None:
+    with pytest.raises(ValidationError):
+        DecideResult.model_validate({"decision": None})
+
+    schema = DecideResult.model_json_schema()
+    assert "decision" in schema["required"]
+    assert schema["properties"]["decision"]["type"] == "string"
 
 
 @pytest.mark.parametrize(
@@ -125,7 +129,6 @@ def test_node_result_rejects_duplicate_list_values(field: str) -> None:
     with pytest.raises(ValidationError, match=f"{field} must be unique"):
         NodeResult.model_validate(
             {
-                "summary": "Result",
                 field: ["duplicate", "duplicate"],
             }
         )
@@ -134,17 +137,16 @@ def test_node_result_rejects_duplicate_list_values(field: str) -> None:
 def test_observe_result_requires_evidence() -> None:
     node = {"category": "observe"}
     valid = ObserveResult(
-        summary="Observed.",
         evidence_refs=["/request/files/case.md"],
     )
     assert validate_node_result(valid, node) is valid
     with pytest.raises(ValidationError):
-        ObserveResult(summary="Observed.")
+        ObserveResult()
 
 
 def test_process_result_allows_optional_evidence() -> None:
     node = {"category": "process"}
-    valid = ProcessResult(summary="Prepared note.")
+    valid = ProcessResult()
     assert validate_node_result(valid, node) is valid
 
 
@@ -154,22 +156,62 @@ def test_decide_result_requires_evidence_and_declared_decision() -> None:
         "branches": {"valid": ["next"], "invalid": ["next"]},
     }
     valid = DecideResult(
-        summary="The EI rule is valid.",
         decision="valid",
         evidence_refs=["/memory.md#year_to_date_ei"],
     )
     assert validate_node_result(valid, node) is valid
     with pytest.raises(ValidationError):
-        DecideResult(summary="Decision.", decision="valid")
+        DecideResult(decision="valid")
     with pytest.raises(NodeResultCategoryError, match="must be one of"):
         validate_node_result(
             DecideResult(
-                summary="Decision.",
                 decision="undeclared",
                 evidence_refs=["/memory.md#value"],
             ),
             node,
         )
+
+
+def test_decide_model_allows_not_applicable_only_for_missing_input() -> None:
+    model = build_node_result_model(
+        "route", base_model=DecideResult, decision_choices=("yes", "no"),
+    )
+    refs = {"evidence_refs": ["/memory.md#x"]}
+    missing = model.model_validate(
+        {**refs, "decision": NOT_APPLICABLE, "reason_codes": ["missing_input"]}
+    )
+    assert missing.decision == NOT_APPLICABLE
+    assert model.model_validate({**refs, "decision": "yes"}).decision == "yes"
+    with pytest.raises(ValidationError, match="requires reason_codes"):
+        model.model_validate({**refs, "decision": NOT_APPLICABLE})
+    for invalid in ({**refs, "reason_codes": ["missing_input"]}, {**refs, "decision": "maybe"}):
+        with pytest.raises(ValidationError):
+            model.model_validate(invalid)
+
+
+@pytest.mark.parametrize("suffix", ["", "}", " }\n"])
+def test_build_model_decodes_object_text_payloads(suffix: str) -> None:
+    model = build_node_result_model("n", CALC_SCHEMA)
+    payload = {"calculation": "1 = 1", "stated": 1, "valid": True, "sources": {}}
+    memory = {"working_variables_overrides": {}}
+    instance = model.model_validate(
+        {
+            "structured_result": json.dumps(payload) + suffix,
+            "memory": json.dumps(memory) + suffix,
+        }
+    )
+    assert instance.structured_result.valid is True
+    assert instance.memory is not None
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['{"calculation": "1 = 1"}, "reason_codes": []}', "not json", "[1, 2]"],
+)
+def test_build_model_rejects_other_text_payloads(text: str) -> None:
+    model = build_node_result_model("n", CALC_SCHEMA)
+    with pytest.raises(ValidationError):
+        model.model_validate({"structured_result": text})
 
 
 def test_build_model_is_node_result_subclass_enforcing_schema() -> None:
@@ -188,12 +230,11 @@ def test_build_model_is_node_result_subclass_enforcing_schema() -> None:
         "description"
     ] == (
         "Required domain payload matching the node's output schema. Pass this "
-        "object as the top-level structured_result tool argument alongside "
-        "summary; never encode it inside summary."
+        "object as the top-level structured_result tool argument; never encode "
+        "it inside other fields."
     )
     instance = model.model_validate(
         {
-            "summary": "Recomputed.",
             "structured_result": {
                 "calculation": "1 = 1",
                 "stated": "",
@@ -225,7 +266,6 @@ def test_build_model_without_output_schema_keeps_category_contract(
     with pytest.raises(ValidationError):
         model.model_validate(
             {
-                "summary": "Done.",
                 "evidence_refs": ["memory:x"],
                 "structured_result": {"count": 1},
             }
@@ -236,7 +276,6 @@ def test_build_model_accepts_union_typed_stated() -> None:
     model = build_node_result_model("n", CALC_SCHEMA)
     numeric = model.model_validate(
         {
-            "summary": "s",
             "structured_result": {
                 "calculation": "",
                 "stated": 5.0,
@@ -251,14 +290,14 @@ def test_build_model_accepts_union_typed_stated() -> None:
 def test_build_model_requires_structured_result() -> None:
     model = build_node_result_model("n", CALC_SCHEMA)
     with pytest.raises(ValidationError):
-        model.model_validate({"summary": "s"})
+        model.model_validate({})
 
 
 def test_build_model_rejects_missing_required_field() -> None:
     model = build_node_result_model("n", CALC_SCHEMA)
     with pytest.raises(ValidationError):
         model.model_validate(
-            {"summary": "s", "structured_result": {"valid": True}}
+            {"structured_result": {"valid": True}}
         )
 
 
@@ -266,7 +305,6 @@ def test_build_model_resolves_local_refs() -> None:
     model = build_node_result_model("check_ei", REF_SCHEMA)
     instance = model.model_validate(
         {
-            "summary": "s",
             "structured_result": {
                 "Current_EI": {"present": True, "value": "38.65"},
                 "valid": True,

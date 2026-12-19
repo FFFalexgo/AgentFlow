@@ -52,8 +52,8 @@ The supported hook-authoring surface is intentionally small:
 | API | Available on | Purpose |
 | --- | --- | --- |
 | `attempt()` | both | Required method containing the hook behavior. It must return `HookResult`, or `HookResultWithDecision` for a decision hook. |
-| `invoke_agent(instruction, resource_paths=(), include_request=False, tools=(), skills=(), model_profile="hook", agent_type=ExecutorType.deepagent)` | both | Optional helper that invokes one bounded agent and returns `HookResult`. It may be called once per attempt. `model_profile` names the provider profile whose model runs the agent; the hook author chooses it. `agent_type` selects the agent runtime; only `deepagent` is implemented, `reactagent` is a placeholder that raises `HookError`, and `no_llm` is rejected. |
-| `invoke_base_model(messages, output_schema, *, model_profile="hook", max_attempts=1, validate=None)` | both | Calls the profile's model directly, without an agent. The model is forced to call one tool named after the Pydantic `output_schema` (its JSON schema is the tool parameters), and the arguments are validated into an instance. A missing tool call, a validation failure, or an exception from `validate(instance, is_last_attempt)` retries with 1s/2s/4s backoff, up to `max_attempts` calls; `validate` returns the final result (default: the instance). Shares the once-per-attempt limit with `invoke_agent()`; every model call is recorded as the hook attempt's attribution and usage. |
+| `invoke_deep_agent(instruction, resource_paths=(), include_request=False, tools=(), skills=(), model_config=None, agent_type=ExecutorType.deepagent)` | both | Optional helper that invokes one bounded agent and returns `HookResult`. It may be called once per attempt. `model_config` is a `ModelSelection(model_id, alias)` naming the configured model and alias that runs the agent; the hook author chooses it, and `None` uses the hook slot's overlay `model_config`, else the `hook` default. `agent_type` selects the agent runtime; only `deepagent` is implemented, `reactagent` is a placeholder that raises `HookError`, and `no_llm` is rejected. |
+| `invoke_base_model(messages, output_schema, *, model_config=None, max_attempts=1, validate=None)` | both | Calls the selected model directly, without an agent. The model is forced to call one tool named after the Pydantic `output_schema` (its JSON schema is the tool parameters), and the arguments are validated into an instance. A missing tool call, a validation failure, or an exception from `validate(instance, is_last_attempt)` retries with 1s/2s/4s backoff, up to `max_attempts` calls; `validate` returns the final result (default: the instance). Shares the once-per-attempt limit with `invoke_deep_agent()`; every model call is recorded as the hook attempt's attribution and usage. |
 | `self.workspace` | both | Live `ExecutionWorkspace`. Use `list_resources()` and `read_resource()` for graph resources, or `list_request_documents()` and `read_request_document()` for request documents. |
 | `self.phase` | both | `pre_run`, `post_run`, `pre_node`, or `post_node`. |
 | `self.hook_attempt` | both | One-based attempt number for this hook slot. |
@@ -61,7 +61,6 @@ The supported hook-authoring surface is intentionally small:
 | `self.node_attempt` | `NodeHook` | The completed node attempt number for `post_node`; `None` for `pre_node`. |
 | `self.node_result` | `NodeHook` | The recorded node result mapping for `post_node`; `None` for `pre_node`. |
 | `prompt_context()` | both | Overridable list of `(label, value)` facts prefixed to the hook agent's system prompt. |
-| `HookResult.summary` | both | Required summary of what the hook did. |
 | `HookResult.memory` | both | Optional validated memory delta, the same shape a node result carries. |
 
 Model objects, model IDs, harness profile keys, checkpointers, usage callbacks, and underscore-prefixed methods are executor-owned implementation details. Hook code must not depend on them.
@@ -74,7 +73,7 @@ A hook may:
 - Read the completed node result through `self.node_result` in a `post_node` hook.
 - Perform deterministic Python work.
 - Call any number of ordinary helper functions defined in the same file or imported from installed packages.
-- Call `invoke_agent()` once with exact graph resources, optional request access, resolved Python tools, and workspace skill names when model work is required.
+- Call `invoke_deep_agent()` once with exact graph resources, optional request access, resolved Python tools, and workspace skill names when model work is required.
 - Return a memory replacement through `HookResult`.
 - Raise an exception to fail the current hook attempt.
 
@@ -104,13 +103,10 @@ from abc import ABC, abstractmethod
 
 from pydantic import BaseModel, ConfigDict
 
-from executor.node import SummaryText
-
 
 class HookResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    summary: SummaryText
     memory: str | None = None
 
 
@@ -130,7 +126,7 @@ class NodeHook(Hook):
 
 `HookExecutor` constructs the hook and supplies `phase`, `workspace`, and `attempt`, plus `node_id`, `node_attempt`, and `node_result` for node hooks.
 
-The hook returns a summary and may return a memory delta. `HookExecutor` validates the result, applies the delta atomically, and records the result in `node-history.json`.
+The hook may return a memory delta. `HookExecutor` validates the result, applies the delta atomically, and records the result in `node-history.json`.
 
 `memory=None` leaves memory unchanged. A delta sets predefined values, adds or updates working variables, and appends prose; it cannot replace the document, rename or remove a predefined variable, or discard prose another writer recorded. A full replacement used to be accepted and silently deleted every variable it did not render.
 
@@ -146,10 +142,7 @@ class RouteByMemory(NodeHook):
     def attempt(self) -> HookResultWithDecision:
         memory = self.workspace.memory_path.read_text(encoding="utf-8")
         branch = "escalate" if "Amount: over" in memory else "approve"
-        return HookResultWithDecision(
-            summary=f"Routed {self.node_id} to {branch}.",
-            decision=branch,
-        )
+        return HookResultWithDecision(decision=branch)
 ```
 
 Only `no_llm` decide nodes accept a `decision`. A hook on any other node, including a `deepagent` or `reactagent` decide node, validates against plain `HookResult`, so a `decision` fails the hook attempt with `HookError`.
@@ -171,7 +164,7 @@ class CountRecords(NodeHook):
             None,
             self.workspace.graph.output_schema(self.node_id),
         )
-        return model(summary="Counted.", structured_result={"count": 2})
+        return model(structured_result={"count": 2})
 ```
 
 A hook that sets `structured_result` on a node without an `output_schema` fails the hook attempt with `HookError`.
@@ -188,7 +181,6 @@ class PreRunHook(GraphHook):
     def attempt(self) -> HookResult:
         memory = self.workspace.memory_path.read_text(encoding="utf-8")
         return HookResult(
-            summary="Prepared execution memory.",
             memory=f"{memory.rstrip()}\n\n## Preparation\nReady.\n",
         )
 ```
@@ -204,9 +196,7 @@ class VerifyEiResult(NodeHook):
         structured = self.node_result.get("structured_result", {})
         if structured.get("ytd_ei", 0) > 1077.48:
             raise ValueError("Reported YTD EI exceeds the statutory maximum.")
-        return HookResult(
-            summary=f"Verified {self.node_id} attempt {self.node_attempt}.",
-        )
+        return HookResult()
 ```
 
 The overlay references these classes directly. No separate `pre_run` or `pre_node` function or alias is needed.
@@ -221,7 +211,7 @@ from executor.hook import GraphHook, HookResult
 
 class PreRunHook(GraphHook):
     def attempt(self) -> HookResult:
-        return self.invoke_agent(
+        return self.invoke_deep_agent(
             "Extract the paystub values and add them to execution memory.",
             resources=["cpp-limits-2026.csv"],
             include_request=True,
@@ -235,7 +225,7 @@ Resource paths are exact paths relative to workspace `resources/`. Each path sho
 
 `tools` contains already-created LangChain tools, callables, or supported tool dictionaries. The hook passes them directly to Deep Agent. Tools are trusted hook code and are not resolved or sandboxed by `ExecutionWorkspace`.
 
-The base `Hook` constructs this agent itself. It uses `HookResult` as the structured response and gives the model read-only access to permitted workspace and selected skill paths. Its system prompt opens with the labelled facts returned by `prompt_context()`, which `NodeHook` extends with the target node and node attempt. Any memory replacement is returned to `HookExecutor` rather than written by the agent. With a borrowed provider session, it resolves the hook's model profile once, lazily, inside `invoke_agent()`: the `model_profile` the hook author passes (default `hook`); hooks that never call it build no model.
+The base `Hook` constructs this agent itself. It uses `HookResult` as the structured response and gives the model read-only access to permitted workspace and selected skill paths. Its system prompt opens with the labelled facts returned by `prompt_context()`, which `NodeHook` extends with the target node and node attempt. Any memory replacement is returned to `HookExecutor` rather than written by the agent. With a borrowed provider session, it resolves the hook's model once, lazily, inside `invoke_deep_agent()`: the `model_config` selection the hook author passes (default: the slot's overlay `model_config`, else the `hook` default); hooks that never call it build no model.
 
 Agent-backed node hooks multiply model cost by the number of nodes they attach to. Prefer deterministic Python for node hooks unless semantic interpretation is genuinely required.
 
@@ -286,7 +276,6 @@ Hooks are node-like execution records but are not graph nodes. Their attempts ar
       "started_at": "2026-08-07T14:00:00Z",
       "completed_at": "2026-08-07T14:00:01Z",
       "result": {
-        "summary": "Prepared execution memory.",
         "memory": "# Updated memory\n"
       },
       "agent_record": null,
@@ -302,7 +291,7 @@ Hooks are node-like execution records but are not graph nodes. Their attempts ar
       "status": "completed",
       "started_at": "2026-08-07T14:03:00Z",
       "completed_at": "2026-08-07T14:03:00Z",
-      "result": { "summary": "Verified check_ei_cap attempt 2." },
+      "result": {},
       "agent_record": null,
       "usage": null,
       "errors": []

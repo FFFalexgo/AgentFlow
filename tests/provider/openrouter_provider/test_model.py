@@ -28,6 +28,17 @@ from provider.openrouter_provider import (
 from provider.openrouter_provider import model as provider_module
 
 
+@pytest.fixture(autouse=True)
+def fast_retry_backoff(monkeypatch):
+    """Skip real retry backoff (>= 1s); shorter sleeps keep yielding to the event loop."""
+    real_sleep = asyncio.sleep
+
+    async def sleep(seconds, *args):
+        await real_sleep(0 if seconds >= 1 else seconds, *args)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+
+
 @pytest.fixture
 def isolated_credentials_and_client(monkeypatch, tmp_path):
     """Prevent reading real credentials or creating network clients."""
@@ -99,7 +110,7 @@ def completion(*, finish="stop", error=None, tools=None):
     }
 
 
-def test_session_pools_http_across_callers_and_isolates_concurrent_responses(monkeypatch):
+def test_session_pools_http_across_callers_and_isolates_concurrent_responses(monkeypatch, tmp_path):
     from openrouter import OpenRouter
 
     both_started = asyncio.Event()
@@ -135,7 +146,9 @@ def test_session_pools_http_across_callers_and_isolates_concurrent_responses(mon
     monkeypatch.setattr(ChatOpenRouter, "_build_client", build)
     monkeypatch.setenv("OPENROUTER_API_KEY", "fixture-secret")
     spec = ModelSpec("openrouter", "test/model", {})
-    with ModelProvider(config_path=None).open() as session:
+    config = tmp_path / "agents.toml"
+    config.write_text('[models."test/model"]\nprovider = "openrouter"\n', encoding="utf-8")
+    with ModelProvider(config).open() as session:
         agent = session.resolve(spec, scope="agent")
         simulator = session.resolve(spec, scope="simulator")
 
@@ -435,11 +448,9 @@ def test_cancelled_backoff_does_not_spend_node_retry(http_model, monkeypatch, st
 
     async def cancel_first_backoff(seconds):
         nonlocal cancelled
-        if seconds == delay:
-            if not cancelled:
-                cancelled = True
-                raise asyncio.CancelledError
-            return
+        if seconds == delay and not cancelled:
+            cancelled = True
+            raise asyncio.CancelledError
         await sleep(seconds)
 
     def handler(request):
@@ -569,7 +580,7 @@ def test_agentflow_fails_after_request_retries_without_repeating_tools(
         "name": "side_effect", "arguments": "{}",
     }}
     submit = {"id": "result", "type": "function", "function": {
-        "name": "Submit_Result_check", "arguments": json.dumps({"summary": "Done."}),
+        "name": "Submit_Result_check", "arguments": "{}",
     }}
 
     def handler(request):
@@ -636,7 +647,7 @@ def test_node_attempts_have_independent_request_retry_budgets(http_model, tmp_pa
             return httpx.Response(200, json=completion(finish="tool_calls", tools=[{
                 "id": "result", "type": "function", "function": {
                     "name": "Submit_Result_check", "arguments": json.dumps({
-                        "summary": "Missing evidence.", "reason_codes": ["missing_input"],
+                        "reason_codes": ["missing_input"],
                     }),
                 },
             }]))

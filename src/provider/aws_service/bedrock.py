@@ -21,13 +21,14 @@ from provider.usage import model_usage, normalize_latency_ms
 class ProviderChatBedrockConverse(ChatBedrockConverse):
     """Keep LangChain behavior while normalizing AWS request/stream failures.
 
-    When downgrade_any_tool_choice is set, tool_choice "any" is sent as "auto".
+    When downgrade_any_tool_choice is set, any forced tool_choice ("any" or a
+    named tool) is sent as "auto".
     """
 
     downgrade_any_tool_choice: bool = False
 
     def _resolve_tool_choice(self, tool_choice: Any) -> Any:
-        if self.downgrade_any_tool_choice and tool_choice == "any":
+        if self.downgrade_any_tool_choice and tool_choice and tool_choice not in ("auto", "none"):
             tool_choice = "auto"
         return super()._resolve_tool_choice(tool_choice)
 
@@ -114,7 +115,8 @@ def create_bedrock_model(
     lose it. An omitted value sends the model default.
 
     `any_tool_choice_with_thinking` (default false) says whether the model accepts a
-    forced tool_choice while thinking; when it is false, "any" is sent as "auto".
+    forced tool_choice while thinking; when it is false, "any" or a named tool is
+    sent as "auto".
     """
 
     if client is None:

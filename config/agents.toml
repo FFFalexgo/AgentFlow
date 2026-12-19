@@ -1,41 +1,48 @@
 
 
 # Model settings are layered; each layer overrides the one before it:
-#   1. [models."<id>"]                  the model's base settings, defined once (this file)
-#   2. [agents.<profile>.models."<id>"] a profile (executor, hook, others) offers a model.
-#      An empty table inherits the base as is; keys replace base settings, and
-#      `unset = ["key", ...]` removes inherited ones (an unknown key is an error).
-#   3. `model_overrides` in a benchmark config (benchmark/configs/<name>.toml), per role,
-#      using the same keys and `unset` (applies to that run only).
-# Each profile selects its default model with `model`. A model is a model ID (Bedrock) or
-# endpoint name (SageMaker) that is the table key. An entry names only its provider
-# ("bedrock", "sagemaker", "codex", or "openrouter"). Every other key is an
-# inference param sent to the model, except any_tool_choice_with_thinking (see below). An
-# omitted key is not sent. A profile entry with no matching [models] table must still be
-# complete (provider and params), as before.
+#   1. [models."<id>"]                    the model's base config: a template that is never
+#      used directly, only inherited by its aliases (this file)
+#   2. [models."<id>".aliases.<alias>]    a named variant of the base. Keys replace base
+#      settings, and `unset = ["key", ...]` removes inherited ones (an unknown key is an
+#      error). An alias cannot set or unset the provider. An empty table is a plain copy of the base.
+# Everything that runs a model selects a model AND an alias; the base is never selected. The
+# alias is required in `[role_defaults]`, in a benchmark role (`{ model = "<id>", alias = "<alias>" }`)
+# and in hook code. Only a node's overlay may omit it:
+# `"model_config": {"model": "<id>", "alias": "<alias>"}`; an omitted alias is the alias of that
+# node's role default (`[role_defaults.agent]`), so the model must define an alias of that name.
+# Roles without a selection use the `[role_defaults]` table below (agent, hook, others).
+# A model <id> is a model ID (Bedrock) or endpoint name (SageMaker) that is the table key. A
+# table names only its provider ("bedrock", "sagemaker", "codex", or "openrouter"). Every
+# other key is an inference param sent to the model, except any_tool_choice_with_thinking
+# (see below). An omitted key is not sent.
+# Bedrock models define three aliases by thinking level. The base config is the low level,
+# so `low_thinking` is an empty table (a plain copy of the base):
+#   no_thinking    thinking and reasoning keys removed with `unset`
+#   low_thinking   same as the base
+#   high_thinking  larger thinking budget or reasoning_effort = "high"
+# Thinking is turned off by removing the key, not with thinking = { type = "disabled" }:
+# any non-null `thinking` makes the repo downgrade a forced tool_choice ("any" or a named tool) to "auto".
 # Claude models use "thinking" (raw request field; budget_tokens must stay below
-# max_tokens). Claude Sonnet 5 also needs reasoning_effort, which langchain_aws maps to
+# max_tokens, minimum 1024). Claude Sonnet 5 also needs reasoning_effort, which langchain_aws maps to
 # output_config.effort; dropping it silently falls back to the model's default effort.
 # any_tool_choice_with_thinking says whether a Bedrock model accepts a forced tool_choice
-# ("any") while thinking or reasoning is on; when false on a thinking model, the repo sends
-# "auto" instead. The key is not sent to the model; models without thinking ignore it.
+# ("any" or a named tool) while thinking or reasoning is on; when false on a thinking model,
+# the repo sends "auto" instead. The key is not sent to the model; models without thinking ignore it.
 # Checked live 2026-11-04: Sonnet 5 accepts "any" but silently drops thinking (false);
 # Haiku 4.5 rejects "any" with thinking (false); Nova 2 Lite and GPT-5.6-luna keep reasoning
-# under "any" (true). Haiku 5.5 is unverified (no Bedrock access).
-# Nova uses reasoning_effort, which langchain_aws maps to reasoningConfig.
+# under "any" (true). Haiku 5.5 checked live 2026-11-16 (needs langchain-aws >= 1.9.3; 1.8.1
+# ignores reasoning_effort for it): accepts "any" but silently drops thinking (false); with
+# thinking disabled it accepts "any" (true).
+# Nova uses reasoning_effort (low/medium/high), which langchain_aws maps to reasoningConfig;
+# without it Nova runs with no reasoning. GPT-5.6-luna accepts reasoning_effort none through max.
 # Codex and OpenRouter entries accept only reasoning_effort.
 
-# --- 1. Base model definitions ---
+# --- 1. Base model definitions (low thinking) ---
 
-[models."global.anthropic.claude-haiku-4-5-20251001-v1:0"]
+[models."global.anthropic.claude-haiku-5-5"]
 provider = "bedrock"
-max_tokens = 64000
-thinking = { type = "enabled", budget_tokens = 8192 }
-any_tool_choice_with_thinking = false
-
-[models."global.anthropic.claude-sonnet-5"]
-provider = "bedrock"
-reasoning_effort = "high"
+reasoning_effort = "low"
 max_tokens = 64000
 thinking = { type = "adaptive" }
 any_tool_choice_with_thinking = false
@@ -48,16 +55,18 @@ any_tool_choice_with_thinking = true
 
 [models."global.openai.gpt-5.6-luna"]
 provider = "bedrock"
-reasoning_effort = "high"
+reasoning_effort = "low"
 max_tokens = 64000
 any_tool_choice_with_thinking = true
 
-# gemma-vllm-endpoint-* SageMaker deployments cap max_total_tokens at 32768;
+# gemma-vllm-endpoint-* SageMaker deployments cap max_model_len (prompt + output), 
+# refer to scripts/deploy_gemma_endpoint.sh for the specific value of 
+# the cap (SM_VLLM_MAX_MODEL_LEN)
 # reasoning_effort is ignored by the vLLM OpenAI content handler.
-[models."gemma-vllm-endpoint"]
+[models."gemma-vllm-endpoint-1740881c"]
 provider = "sagemaker"
-max_tokens = 4096
-# enable_thinking = true
+max_tokens = 16000
+enable_thinking = true
 
 [models."google/gemma-4-26b-a4b-it"]
 provider = "openrouter"
@@ -67,45 +76,72 @@ reasoning_effort = "high"
 provider = "openrouter"
 reasoning_effort = "high"
 
-# --- 2. Profiles: which models each role offers, and role-specific differences ---
+# --- 2. Aliases: no_thinking, low_thinking (= base), high_thinking for the Bedrock models ---
 
-[agents.executor]
-model = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+# "global.anthropic.claude-haiku-5-5"
 
-[agents.executor.models."global.anthropic.claude-haiku-4-5-20251001-v1:0"]
-[agents.executor.models."global.anthropic.claude-sonnet-5"]
-[agents.executor.models."global.amazon.nova-2-lite-v1:0"]
-[agents.executor.models."global.openai.gpt-5.6-luna"]
-[agents.executor.models."gemma-vllm-endpoint"]
-[agents.executor.models."google/gemma-4-26b-a4b-it"]
-[agents.executor.models."anthropic/claude-sonnet-5"]
+# Haiku 5.5 thinks by default; removing the key does not turn it off, only "disabled" does.
+[models."global.anthropic.claude-haiku-5-5".aliases.no_thinking]
+thinking = { type = "disabled" }
+any_tool_choice_with_thinking = true
+unset = ["reasoning_effort"]
 
-[agents.hook]
-model = "global.amazon.nova-2-lite-v1:0"
+[models."global.anthropic.claude-haiku-5-5".aliases.low_thinking]
+reasoning_effort = "low"
 
-# Hook agents must finish with a structured result, so Haiku 4.5 runs them without thinking:
-# with thinking on, Bedrock downgrades the forced tool choice to "auto" and the model can end
-# its turn in plain text, which fails the hook.
-[agents.hook.models."global.anthropic.claude-haiku-4-5-20251001-v1:0"]
-unset = ["thinking", "any_tool_choice_with_thinking"]
+[models."global.anthropic.claude-haiku-5-5".aliases.high_thinking]
+reasoning_effort = "high"
 
-[agents.hook.models."global.anthropic.claude-sonnet-5"]
-[agents.hook.models."global.amazon.nova-2-lite-v1:0"]
-[agents.hook.models."global.openai.gpt-5.6-luna"]
-[agents.hook.models."gemma-vllm-endpoint"]
-[agents.hook.models."google/gemma-4-26b-a4b-it"]
-[agents.hook.models."anthropic/claude-sonnet-5"]
+# "global.amazon.nova-2-lite-v1:0"
 
-[agents.others]
-model = "global.amazon.nova-2-lite-v1:0"
+[models."global.amazon.nova-2-lite-v1:0".aliases.no_thinking]
+unset = ["reasoning_effort"]
 
-[agents.others.models."global.anthropic.claude-haiku-4-5-20251001-v1:0"]
-[agents.others.models."global.anthropic.claude-sonnet-5"]
-[agents.others.models."global.amazon.nova-2-lite-v1:0"]
-[agents.others.models."global.openai.gpt-5.6-luna"]
-[agents.others.models."gemma-vllm-endpoint"]
-[agents.others.models."google/gemma-4-26b-a4b-it"]
-[agents.others.models."anthropic/claude-sonnet-5"]
+[models."global.amazon.nova-2-lite-v1:0".aliases.low_thinking]
+
+# High thinking on Nova 2 Lite tends to think far too long; DO NOT use it.
+# [models."global.amazon.nova-2-lite-v1:0".aliases.high_thinking]
+# reasoning_effort = "high"
+
+# "global.openai.gpt-5.6-luna"
+
+[models."global.openai.gpt-5.6-luna".aliases.no_thinking]
+reasoning_effort = "none"
+
+[models."global.openai.gpt-5.6-luna".aliases.low_thinking]
+
+[models."global.openai.gpt-5.6-luna".aliases.high_thinking]
+reasoning_effort = "high"
+
+# "gemma-vllm-endpoint-1740881c"
+
+[models."gemma-vllm-endpoint-1740881c".aliases.no_thinking]
+enable_thinking = false
+
+[models."gemma-vllm-endpoint-1740881c".aliases.low_thinking]
+
+# Gemma 4 thinking is only ON/OFF (enable_thinking), so the thinking depth cannot be adjusted;
+# high_thinking would be identical to low_thinking and is commented out.
+# [models."gemma-vllm-endpoint-1740881c".aliases.high_thinking]
+
+# The non-Bedrock models are not tuned yet: the OpenRouter ones expose only their base level
+# (reasoning_effort = "high") as `high_thinking`.
+[models."google/gemma-4-26b-a4b-it".aliases.low_thinking]
+[models."anthropic/claude-sonnet-5".aliases.low_thinking]
+
+# --- 3. Role defaults: the model and alias each role uses when nothing selects one ---
+
+[role_defaults.agent]
+model = "global.anthropic.claude-haiku-5-5"
+alias = "low_thinking"
+
+[role_defaults.hook]
+model = "global.anthropic.claude-haiku-5-5"
+alias = "low_thinking"
+
+[role_defaults.others]
+model = "global.anthropic.claude-haiku-5-5"
+alias = "low_thinking"
 
 
 [tracking]

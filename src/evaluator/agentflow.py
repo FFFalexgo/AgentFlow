@@ -7,9 +7,8 @@ and provider-native state is never placed in the executor request or the report.
 """
 
 from collections.abc import Mapping, Sequence
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import quote
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 from provider import ModelHandle, ProviderSession
@@ -55,9 +54,9 @@ class AgentFlow(Agent):
 
         Args:
             policy_graph_package: Package directory or an already-loaded policy graph.
-            provider_session: Borrowed session with configured executor/hook defaults; workspace node profiles may override the executor profile.
+            provider_session: Borrowed session with configured agent/hook defaults; workspace node model_config selections may override the agent default.
             tracking: Execution tracking settings; defaults to TrackingSettings().
-            workspace_store_root: Parent directory for case and attempt workspaces; defaults to the executor's configured workspace store.
+            workspace_store_root: Directory that receives each run's `<policy_id>/<executor_id>/` workspace; defaults to the executor's configured workspace store. Runs sharing a store must start in different seconds.
             conversation_mode: Public dialogue supplied at each node attempt: full history or the latest user message. Brief task text is always included; messages produced within the attempt stay in its normal model/tool loop.
             node_recursion_limit: Optional positive LangGraph step limit per node attempt. None leaves NodeExecutor's default in effect. This is not a total task or tool-call budget.
             memory_format: Storage format for each case workspace's execution memory; defaults to "json".
@@ -88,7 +87,7 @@ class AgentFlow(Agent):
             request: Agent-visible case inputs and execution identity.
 
         Returns:
-            A validated RunRequest preserving inline bytes or source paths. Case and execution identifiers are used for workspace placement and are not copied into this request.
+            A validated RunRequest preserving inline bytes or source paths. Case and execution identifiers are not copied into this request.
 
         Raises:
             ValueError: Document metadata, size, or request contents fail executor validation.
@@ -118,7 +117,7 @@ class AgentFlow(Agent):
     ) -> AgentReport:
         """Create a fresh attempt workspace and execute its policy graph.
 
-        Creates an exclusive attempt directory under the escaped task ID, initializes the executor workspace, and runs with the supplied case tools. The SQLite checkpointer closes on success or failure; workspace artifacts remain on disk. Model clients stay open for subsequent runs.
+        Initializes the executor workspace directly under the store root and runs with the supplied case tools. The SQLite checkpointer closes on success or failure; workspace artifacts remain on disk. Model clients stay open for subsequent runs.
 
         This method implements the async Agent interface, but coordinator execution is synchronous and blocks the calling thread. Raised setup or execution errors propagate to the caller; the shared evaluator records them when it owns the run.
 
@@ -130,23 +129,10 @@ class AgentFlow(Agent):
             An AgentReport with the request's execution ID, the coordinator's terminal status, and workspace, memory, and history paths. Output and inline history remain empty; their contents are available through the artifacts.
 
         Raises:
-            ValueError: The execution ID is not a portable directory name, or request/tool validation fails.
-            FileExistsError: The task's execution ID already has an attempt directory.
+            ValueError: Request or tool validation fails.
+            WorkspaceError: The executor already created a workspace at the same second in this store.
         """
 
-        case_name = quote(request.task_id, safe="").replace(".", "%2E")
-        if PureWindowsPath(case_name).is_reserved():
-            case_name = f"%{ord(case_name[0]):02X}{case_name[1:]}"
-        case_root = self._workspace_store_root.resolve() / case_name
-        if (
-            request.execution_id in {".", ".."}
-            or request.execution_id.endswith((".", " "))
-            or any(character in '<>:"/\\|?*' or ord(character) < 32 for character in request.execution_id)
-            or PureWindowsPath(request.execution_id).is_reserved()
-        ):
-            raise ValueError("execution_id must be a plain directory name.")
-        attempt_root = case_root / request.execution_id
-        attempt_root.mkdir(parents=True, exist_ok=False)
         run_request = self._to_run_request(request)
         path_backed = bool(run_request.documents) and all(
             isinstance(document.value, Path) for document in run_request.documents
@@ -154,7 +140,7 @@ class AgentFlow(Agent):
         workspace = ExecutionWorkspace.initialize(
             graph=self._graph,
             request=run_request,
-            workspace_store_root=attempt_root,
+            workspace_store_root=self._workspace_store_root,
             copy_graph_files=not path_backed,
             memory_format=self._memory_format,
         )

@@ -314,6 +314,61 @@ def test_overlay_schema_failure_has_stable_issue(
     )
 
 
+def test_overlay_accepts_a_model_config_with_an_optional_alias(
+    overlay_graph: dict,
+    overlay: dict,
+) -> None:
+    for config in ({"model": "m"}, {"model": "m", "alias": "fast"}):
+        overlay["nodes"][OVERLAY_NODE_ID] = {"model_config": config}
+        validate_overlay(overlay, overlay_graph)
+
+
+@pytest.mark.parametrize("invalid", [
+    {"model_profile": "executor"},
+    {"model_config": "m"},
+    {"model_config": {"alias": "fast"}},
+    {"model_config": {"model": "m", "profile": "executor"}},
+    {"model_config": {"model": "m", "alias": ""}},
+])
+def test_overlay_rejects_invalid_model_selection(
+    overlay_graph: dict,
+    overlay: dict,
+    invalid: dict,
+) -> None:
+    overlay["nodes"][OVERLAY_NODE_ID] = invalid
+    with pytest.raises(OverlayValidationError):
+        validate_overlay(overlay, overlay_graph)
+
+
+def test_overlay_accepts_a_hook_model_config(
+    overlay_graph: dict,
+    overlay: dict,
+) -> None:
+    slot = {"hook_class": "hooks/runtime_hooks.py:PreRunHook", "max_attempts": 1}
+    for config in ({"model": "m"}, {"model": "m", "alias": "fast"}):
+        overlay["hooks"] = {"pre_run": {**slot, "model_config": config}}
+        overlay["nodes"][OVERLAY_NODE_ID] = {"hooks": {"pre_node": {**slot, "model_config": config}}}
+        validate_overlay(overlay, overlay_graph)
+
+
+@pytest.mark.parametrize("invalid", [
+    "m",
+    {"alias": "fast"},
+    {"model": "m", "profile": "executor"},
+    {"model": "m", "alias": ""},
+])
+def test_overlay_rejects_invalid_hook_model_config(
+    overlay_graph: dict,
+    overlay: dict,
+    invalid: object,
+) -> None:
+    overlay["hooks"] = {"pre_run": {
+        "hook_class": "hooks/runtime_hooks.py:PreRunHook", "max_attempts": 1, "model_config": invalid,
+    }}
+    with pytest.raises(OverlayValidationError):
+        validate_overlay(overlay, overlay_graph)
+
+
 def test_overlay_rejects_unknown_hook_phase(
     overlay_graph: dict,
     overlay: dict,

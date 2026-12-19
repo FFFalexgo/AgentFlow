@@ -20,15 +20,10 @@ class PersistReferralResults(NodeHook):
         if result is None:
             raise HookError("Referral result persistence requires a node result.")
         schema = self.workspace.graph.output_schema(self.node_id)
-        required_nullable = {
-            name
-            for name in schema["required"]
-            if "null" in schema["properties"][name].get("type", [])
-        }
         values = {
             name: value
             for name, value in result["structured_result"].items()
-            if value is not None or name in required_nullable
+            if value is not None
         }
         Draft202012Validator(schema).validate(values)
         evidence = result["evidence_refs"]
@@ -39,6 +34,5 @@ class PersistReferralResults(NodeHook):
         )
 
         return HookResult(
-            summary=f"Persisted validated referral results through {self.node_id}.",
             memory=MemoryDocumentUpdate(append_notes=note),
         )

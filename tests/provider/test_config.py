@@ -16,31 +16,39 @@ from provider.contracts import thaw_json_value
 
 
 CONFIG = """
-[agents.executor]
-model = "bedrock-default"
-
-[agents.executor.models."bedrock-default"]
+[models."bedrock-default"]
 provider = "bedrock"
 max_tokens = 4096
 thinking = { type = "enabled", budget_tokens = 512 }
 
-[agents.executor.models."sagemaker-endpoint"]
+[models."bedrock-default".aliases.low_thinking]
+
+[models."bedrock-default".aliases.no_thinking]
+max_tokens = 1024
+unset = ["thinking"]
+
+[models."sagemaker-endpoint"]
 provider = "sagemaker"
 max_tokens = 1024
+[models."sagemaker-endpoint".aliases.default]
 
-[agents.openrouter]
-model = "openrouter-model"
-
-[agents.openrouter.models."openrouter-model"]
+[models."openrouter-model"]
 provider = "openrouter"
 reasoning_effort = "high"
+[models."openrouter-model".aliases.default]
 
-[agents.codex]
-model = "codex-model"
-
-[agents.codex.models."codex-model"]
+[models."codex-model"]
 provider = "codex"
 reasoning_effort = "medium"
+[models."codex-model".aliases.default]
+
+[role_defaults.agent]
+model = "bedrock-default"
+alias = "low_thinking"
+
+[role_defaults.hook]
+model = "bedrock-default"
+alias = "no_thinking"
 """
 
 
@@ -50,44 +58,69 @@ def write_config(tmp_path: Path, text: str = CONFIG) -> Path:
     return path
 
 
-def test_loads_all_provider_kinds_and_resolves_default_and_override(
-    tmp_path: Path,
-) -> None:
+def parameters(config, model_id: str, alias: str) -> dict:
+    return thaw_json_value(config.resolve(ModelSelection(model_id, alias)).parameters)
+
+
+def test_loads_all_provider_kinds_and_resolves_aliases(tmp_path: Path) -> None:
     config = load_provider_config(write_config(tmp_path))
 
-    default = config.resolve(ModelSelection("executor"))
-    override = config.resolve(ModelSelection("executor", "sagemaker-endpoint"))
+    low = config.resolve(ModelSelection("bedrock-default", "low_thinking"))
+    none = config.resolve(ModelSelection("bedrock-default", "no_thinking"))
 
-    assert (default.provider, default.model_id) == ("bedrock", "bedrock-default")
-    assert (override.provider, override.model_id) == (
-        "sagemaker",
-        "sagemaker-endpoint",
-    )
-    assert config.resolve(ModelSelection("executor")) is default
-    assert config.resolve(ModelSelection("openrouter")).provider == "openrouter"
-    assert config.resolve(ModelSelection("codex")).provider == "codex"
+    assert (low.provider, low.model_id) == ("bedrock", "bedrock-default")
+    assert (none.provider, none.model_id) == ("bedrock", "bedrock-default")
+    assert config.resolve(ModelSelection("bedrock-default", "low_thinking")) is low
+    assert config.resolve(ModelSelection("sagemaker-endpoint", "default")).provider == "sagemaker"
+    assert config.resolve(ModelSelection("openrouter-model", "default")).provider == "openrouter"
+    assert config.resolve(ModelSelection("codex-model", "default")).provider == "codex"
     validate_selections(
         config,
-        [
-            ModelSelection("executor"),
-            ModelSelection("executor", "sagemaker-endpoint"),
-        ],
+        [ModelSelection("bedrock-default", "low_thinking"), ModelSelection("bedrock-default", "no_thinking")],
     )
 
 
-def test_checked_in_executor_default_resolves_without_loading_connections() -> None:
+def test_alias_inherits_the_base_then_overrides_or_unsets(tmp_path: Path) -> None:
+    config = load_provider_config(write_config(tmp_path))
+
+    assert parameters(config, "bedrock-default", "low_thinking") == {
+        "max_tokens": 4096, "thinking": {"type": "enabled", "budget_tokens": 512},
+    }
+    assert parameters(config, "bedrock-default", "no_thinking") == {"max_tokens": 1024}
+
+
+def test_defaults_select_a_model_and_alias(tmp_path: Path) -> None:
+    config = load_provider_config(write_config(tmp_path))
+
+    assert config.default("agent") == ModelSelection("bedrock-default", "low_thinking")
+    assert config.default("hook") == ModelSelection("bedrock-default", "no_thinking")
+    with pytest.raises(ProviderConfigurationError, match="No default model configured"):
+        config.default("others")
+
+
+def test_select_without_an_alias_uses_the_role_default_alias(tmp_path: Path) -> None:
+    config = load_provider_config(write_config(tmp_path))
+
+    assert config.select("agent", "bedrock-default") == ModelSelection("bedrock-default", "low_thinking")
+    assert config.select("hook", "bedrock-default") == ModelSelection("bedrock-default", "no_thinking")
+    assert config.select("hook", "bedrock-default", "low_thinking") == ModelSelection("bedrock-default", "low_thinking")
+    # The inherited alias must exist on the selected model.
+    with pytest.raises(ProviderConfigurationError, match="no alias 'low_thinking'"):
+        config.resolve(config.select("agent", "sagemaker-endpoint"))
+
+
+def test_checked_in_defaults_resolve_without_loading_connections() -> None:
     config = load_provider_config()
 
-    assert config.resolve(ModelSelection("executor")).model_id == (
-        config.profiles["executor"].default_model
-    )
+    for role in ("agent", "hook", "others"):
+        assert config.resolve(config.default(role)).model_id == config.default(role).model
 
 
 def test_model_parameters_are_deeply_immutable_and_metadata_is_serializable(
     tmp_path: Path,
 ) -> None:
     config = load_provider_config(write_config(tmp_path))
-    model = config.resolve(ModelSelection("executor"))
+    model = config.resolve(ModelSelection("bedrock-default", "low_thinking"))
 
     with pytest.raises(TypeError):
         model.parameters["max_tokens"] = 1  # type: ignore[index]
@@ -95,7 +128,7 @@ def test_model_parameters_are_deeply_immutable_and_metadata_is_serializable(
         model.parameters["thinking"]["type"] = "disabled"  # type: ignore[index]
 
     metadata = ModelMetadata(
-        profile="executor",
+        alias="low_thinking",
         model_id=model.model_id,
         provider=model.provider,
         parameters=model.parameters,
@@ -108,122 +141,65 @@ def test_model_parameters_are_deeply_immutable_and_metadata_is_serializable(
     }
 
 
-LAYERED = """
-[models."base-model"]
-provider = "bedrock"
-max_tokens = 4096
-reasoning_effort = "high"
-thinking = { type = "enabled", budget_tokens = 512 }
-
-[agents.executor]
-model = "base-model"
-[agents.executor.models."base-model"]
-
-[agents.hook]
-model = "base-model"
-[agents.hook.models."base-model"]
-max_tokens = 1024
-unset = ["thinking"]
-"""
-
-
-def parameters(config, profile: str, model_id: str = "base-model") -> dict:
-    return thaw_json_value(config.resolve(ModelSelection(profile, model_id)).parameters)
-
-
-def test_profile_entries_inherit_the_base_then_override_or_unset(tmp_path: Path) -> None:
-    config = load_provider_config(write_config(tmp_path, LAYERED))
-
-    assert parameters(config, "executor") == {
-        "max_tokens": 4096, "reasoning_effort": "high",
-        "thinking": {"type": "enabled", "budget_tokens": 512},
-    }
-    assert parameters(config, "hook") == {"max_tokens": 1024, "reasoning_effort": "high"}
-    assert config.resolve(ModelSelection("hook")).provider == "bedrock"
-
-
 @pytest.mark.parametrize(
     ("entry", "message"),
     [
         ('unset = ["missing"]\n', "cannot unset 'missing'"),
         ('unset = ["provider"]\n', "cannot unset 'provider'"),
         ('max_tokens = 5\nunset = ["max_tokens"]\n', "both set and unset"),
-        ('provider = "sagemaker"\n', "provider cannot differ"),
+        ('provider = "sagemaker"\n', "provider comes from the base"),
         ('unset = "thinking"\n', "unset must be a list"),
         ('model_id = "other"\n', "identity from its table key"),
     ],
 )
-def test_rejects_invalid_layered_entries(tmp_path: Path, entry: str, message: str) -> None:
+def test_rejects_invalid_alias_entries(tmp_path: Path, entry: str, message: str) -> None:
     text = (
         '[models."m"]\nprovider = "bedrock"\nmax_tokens = 1\nthinking = { type = "adaptive" }\n'
-        f'[agents.executor]\nmodel = "m"\n[agents.executor.models."m"]\n{entry}'
+        f'[models."m".aliases.a]\n{entry}'
     )
     with pytest.raises(ProviderConfigurationError, match=message):
         load_provider_config(write_config(tmp_path, text))
 
 
-def test_an_entry_without_a_base_must_be_complete(tmp_path: Path) -> None:
-    unset = '[agents.executor]\nmodel = "m"\n[agents.executor.models."m"]\nprovider = "bedrock"\nunset = ["x"]\n'
-    with pytest.raises(ProviderConfigurationError, match="needs a base definition"):
-        load_provider_config(write_config(tmp_path, unset))
-    no_provider = '[agents.executor]\nmodel = "m"\n[agents.executor.models."m"]\nmax_tokens = 1\n'
-    with pytest.raises(ProviderConfigurationError, match="provider must be one of"):
-        load_provider_config(write_config(tmp_path, no_provider))
-
-
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("[agents.executor]\nmodel='m'\n[agents.executor.models.m]\nprovider='bedrock'\n[models]\nm = 1\n", "one table per model"),
+        ("[role_defaults.agent]\nmodel='m'\n", "requires \\[models\\] tables"),
+        ("[models]\nm = 1\n", "must be a TOML table"),
+        ("[models.m]\nprovider='bedrock'\naliases = 1\n", "aliases must be one"),
+        ("[models.m]\nprovider='bedrock'\n[models.m.aliases]\na = 1\n", "aliases must be one"),
+        ("[models.m]\nprovider='bedrock'\n[role_defaults.agent]\nmodel='x'\nalias='a'\n", "Unknown model 'x'"),
+        (
+            "[models.m]\nprovider='bedrock'\n[role_defaults.agent]\nmodel='m'\nalias='x'\n",
+            "no alias 'x'",
+        ),
+        (
+            "[models.m]\nprovider='bedrock'\n[models.m.aliases.a]\n[role_defaults.agent]\nmodel='m'\n",
+            "alias must be a nonempty string",
+        ),
+        (
+            "[models.m]\nprovider='bedrock'\n[role_defaults.agent]\nmodel='m'\nextra=1\n",
+            "only model and alias",
+        ),
+        ("[models.m]\nprovider='bedrock'\n[role_defaults.agent]\nalias='x'\n", "model must be a nonempty string"),
+        ("[models.m]\nprovider='bedrock'\n[models.m.aliases.a]\n[role_defaults.executor]\nmodel='m'\nalias='a'\n", "role must be one of"),
+        ("[models.m]\nprovider='unknown'\n", "provider must be one of"),
+        ("[models.m]\nmax_tokens=1\n", "provider must be one of"),
+        ("[models.m]\nprovider='sagemaker'\nendpoint_name='other'\n", "identity from its table key"),
+        ("[models.m]\nprovider='openrouter'\nmax_tokens=10\n", "unsupported openrouter parameters"),
+        ("[models.m]\nprovider='bedrock'\napi_key='should-not-be-here'\n", "invalid parameters"),
     ],
 )
-def test_rejects_malformed_base_models_table(tmp_path: Path, text: str, message: str) -> None:
-    with pytest.raises(ProviderConfigurationError, match=message):
-        load_provider_config(write_config(tmp_path, text))
-
-
-@pytest.mark.parametrize(
-    ("text", "message"),
-    [
-        ("[agents.executor]\nmodel='missing'\n", "requires a nonempty models table"),
-        (
-            '[agents.executor]\nmodel="m"\n'
-            '[agents.executor.models.m]\nprovider="unknown"\n',
-            "provider must be one of",
-        ),
-        (
-            '[agents.executor]\nmodel="m"\n'
-            '[agents.executor.models.m]\nprovider="sagemaker"\n'
-            'endpoint_name="other"\n',
-            "identity from its table key",
-        ),
-        (
-            '[agents.executor]\nmodel="m"\n'
-            '[agents.executor.models.m]\nprovider="openrouter"\nmax_tokens=10\n',
-            "unsupported openrouter parameters",
-        ),
-        (
-            '[agents.executor]\nmodel="m"\n'
-            '[agents.executor.models.m]\nprovider="bedrock"\n'
-            'api_key="should-not-be-here"\n',
-            "invalid parameters",
-        ),
-    ],
-)
-def test_rejects_invalid_profile_or_model_configuration(
-    tmp_path: Path,
-    text: str,
-    message: str,
-) -> None:
+def test_rejects_invalid_model_configuration(tmp_path: Path, text: str, message: str) -> None:
     with pytest.raises(ProviderConfigurationError, match=message):
         load_provider_config(write_config(tmp_path, text))
 
 
 @pytest.mark.parametrize(
     "selection",
-    [ModelSelection("missing"), ModelSelection("executor", "missing")],
+    [ModelSelection("missing", "a"), ModelSelection("bedrock-default", "missing")],
 )
-def test_rejects_unknown_profile_or_model(
+def test_rejects_unknown_model_or_alias(
     tmp_path: Path,
     selection: ModelSelection,
 ) -> None:
@@ -240,16 +216,15 @@ def test_does_not_read_unused_aws_settings_or_require_provider_credentials(
         write_config(
             tmp_path,
             """
-[agents.only_openrouter]
-model = "openrouter-model"
-[agents.only_openrouter.models."openrouter-model"]
+[models."openrouter-model"]
 provider = "openrouter"
 reasoning_effort = "high"
+[models."openrouter-model".aliases.default]
 """,
         ),
     )
 
-    assert config.resolve(ModelSelection("only_openrouter")).provider == "openrouter"
+    assert config.resolve(ModelSelection("openrouter-model", "default")).provider == "openrouter"
 
 
 def test_configuration_import_and_validation_do_not_import_provider_sdks(
@@ -286,12 +261,12 @@ load_provider_config(sys.argv[1])
 
 
 @pytest.mark.parametrize(
-    ("profile", "model_id"),
-    [("", None), (" ", None), ("executor", "")],
+    ("model_id", "alias"),
+    [("", "a"), (" ", "a"), ("model", ""), ("model", " "), ("model", None)],
 )
 def test_model_selection_requires_nonempty_identities(
-    profile: str,
-    model_id: str | None,
+    model_id: str,
+    alias: str | None,
 ) -> None:
     with pytest.raises(ValueError):
-        ModelSelection(profile, model_id)
+        ModelSelection(model_id, alias)

@@ -64,7 +64,7 @@ Memory and history are not shared across executions. Any cross-execution or long
 | Graph node prompts and result requirements | Approved graph | Immutable during execution |
 | Overlay guidance, knowledge references, and skill names | Approved overlay | Immutable during execution |
 | Memory metadata | Executor | Initialized once and read only to agents |
-| Predefined variable names, definitions, scopes, and scope kinds | Policy-to-graph generator and human reviewer | Read only to agents |
+| Predefined variable names, definitions, scopes, scope kinds, and types | Policy-to-graph generator and human reviewer | Read only to agents |
 | Predefined variable values | Node agents | May be assigned and revised during execution |
 | Variable notes | Node agents | Execution-time observations; may be replaced during execution |
 | Agent-created structured variables | Node agents | May be created and revised under Agent working memory |
@@ -128,6 +128,8 @@ Definition: <meaning and unit>
 Scope: <the concrete document or subject the value is keyed by>
 
 Scope kind: <Execution, Document, or Subject>
+
+Type: <dict, list, str, int, float, or bool>
 
 Value:
 

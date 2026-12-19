@@ -1,6 +1,6 @@
 """Hook and GraphHook base behavior (src/executor/hook/hook.py).
 
-Exercises invoke_agent() directly on a hand-built hook instance; HookExecutor
+Exercises invoke_deep_agent() directly on a hand-built hook instance; HookExecutor
 orchestration (firing order, retries, resume) lives in test_hook_executor.py.
 """
 
@@ -26,7 +26,7 @@ from executor.middleware.document import DocumentMiddleware
 from executor.hook import GraphHook, HookError, HookResult
 from executor.request import RequestDocument
 from executor.types import ExecutorType
-from provider import ProviderSession
+from provider import ModelSelection, ProviderSession
 from tests.executor.runtime_helpers import create_workspace, node
 from tests.session_helpers import model_session
 
@@ -64,7 +64,7 @@ def test_hook_agent_receives_capabilities(
             captured["input"] = value
             captured["config"] = config
             return {
-                "structured_response": {"summary": "Report prepared."}
+                "structured_response": {}
             }
 
         return RunnableLambda(invoke)
@@ -78,7 +78,7 @@ def test_hook_agent_receives_capabilities(
 
     class AgentHook(GraphHook):
         def attempt(self) -> HookResult:
-            return self.invoke_agent(
+            return self.invoke_deep_agent(
                 "Prepare the report.",
                 resource_paths=["paystub.png"],
                 tools=[employee_lookup],
@@ -93,8 +93,8 @@ def test_hook_agent_receives_capabilities(
         provider_session=session,
     )
 
-    assert hook.attempt().summary == "Report prepared."
-    assert hook.agent_record["model_id"] == "fake-model"
+    assert hook.attempt() == HookResult()
+    assert hook.agent_record["model_id"] == "hook"
     assert captured["model"] is hook._handle.model
     assert isinstance(captured["response_format"], ToolStrategy)
     assert captured["response_format"].schema is HookResult
@@ -113,11 +113,13 @@ def test_hook_agent_receives_capabilities(
     assert len(captured["input"]["messages"][0]["content"]) == 2
 
 
-@pytest.mark.parametrize("model_profile,expected", [(None, "hook"), ("executor", "executor")])
-def test_hook_agent_uses_the_selected_model_profile(
+@pytest.mark.parametrize("model_config,expected", [
+    (None, "hook"), (ModelSelection("agent", "default"), "agent"),
+])
+def test_hook_agent_uses_the_selected_model_config(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    model_profile: str | None,
+    model_config: ModelSelection | None,
     expected: str,
 ) -> None:
     workspace, _ = create_workspace(
@@ -126,22 +128,22 @@ def test_hook_agent_uses_the_selected_model_profile(
         nodes={"process": node("process")},
     )
     models = {
-        "executor": FakeMessagesListChatModel(responses=[]),
+        "agent": FakeMessagesListChatModel(responses=[]),
         "hook": FakeMessagesListChatModel(responses=[]),
     }
     captured: dict[str, Any] = {}
 
     def factory(**kwargs: Any) -> RunnableLambda:
         captured.update(kwargs)
-        return RunnableLambda(lambda value, config: {"structured_response": {"summary": "Done."}})
+        return RunnableLambda(lambda value, config: {"structured_response": {}})
 
     monkeypatch.setattr(hooks_module, "register_harness_profile", lambda *_: None)
     monkeypatch.setattr(hooks_module, "create_deep_agent", factory)
 
     class AgentHook(GraphHook):
         def attempt(self) -> HookResult:
-            options = {} if model_profile is None else {"model_profile": model_profile}
-            return self.invoke_agent("Prepare the report.", **options)
+            options = {} if model_config is None else {"model_config": model_config}
+            return self.invoke_deep_agent("Prepare the report.", **options)
 
     with model_session(monkeypatch, models=models) as session:
         hook = AgentHook(
@@ -151,7 +153,7 @@ def test_hook_agent_uses_the_selected_model_profile(
         hook.attempt()
 
     assert captured["model"] is models[expected]
-    assert hook.agent_record["profile"] == expected
+    assert hook.agent_record["model_id"] == expected
 
 
 class _ToolCallModel:
@@ -179,7 +181,7 @@ class _ToolCallModel:
 def _direct_hook(workspace: Any, session: Any) -> GraphHook:
     class DirectHook(GraphHook):
         def attempt(self) -> HookResult:
-            return HookResult(summary="Done.")
+            return HookResult()
 
     return DirectHook(phase="post_run", workspace=workspace, attempt=1, provider_session=session)
 
@@ -208,7 +210,7 @@ def test_hook_base_model_forces_the_tool_and_records_the_handle(
         assert model.tool_spec["function"]["description"] == "Record the value."
         assert model.tool_spec["function"]["parameters"] == _Record.model_json_schema()
         assert hook.agent_invoked
-        assert hook.agent_record["profile"] == "hook"
+        assert hook.agent_record["model_id"] == "hook"
         with pytest.raises(HookError, match="only once"):
             hook.invoke_base_model([], _Record)
 
@@ -273,11 +275,14 @@ def test_hook_base_model_failed_resolve_does_not_mark_the_agent_invoked(
     )
 
     class BrokenSession:
+        def default(self, role: str) -> ModelSelection:
+            return ModelSelection(role, "default")
+
         def resolve(self, selection: Any, *, scope: str) -> Any:
-            raise RuntimeError("no such profile")
+            raise RuntimeError("no such model")
 
     hook = _direct_hook(workspace, BrokenSession())
-    with pytest.raises(RuntimeError, match="no such profile"):
+    with pytest.raises(RuntimeError, match="no such model"):
         hook.invoke_base_model([], _Record)
     assert not hook.agent_invoked
 
@@ -296,24 +301,24 @@ def test_hook_agent_rejects_unavailable_agent_types(
     hook.checkpointer = InMemorySaver()
 
     with pytest.raises(HookError, match=message):
-        hook.invoke_agent("Prepare the report.", agent_type=agent_type)
+        hook.invoke_deep_agent("Prepare the report.", agent_type=agent_type)
     assert not hook.agent_invoked
 
 
-def test_hook_rejects_an_empty_model_profile(tmp_path: Path, session: ProviderSession) -> None:
+def test_hook_rejects_a_model_config_that_is_not_a_selection(tmp_path: Path, session: ProviderSession) -> None:
     workspace, _ = create_workspace(
         tmp_path, entries=["process"], nodes={"process": node("process")},
     )
 
     class AgentHook(GraphHook):
         def attempt(self) -> HookResult:
-            return self.invoke_agent("Prepare the report.", model_profile=" ")
+            return self.invoke_deep_agent("Prepare the report.", model_config="hook")
 
     hook = AgentHook(
         phase="post_run", workspace=workspace, attempt=1,
         checkpointer=InMemorySaver(), provider_session=session,
     )
-    with pytest.raises(HookError, match="model_profile"):
+    with pytest.raises(HookError, match="model_config"):
         hook.attempt()
     assert hook.agent_record is None
 
@@ -327,7 +332,7 @@ def test_hook_requires_provider_session_and_checkpointer(tmp_path: Path) -> None
 
     class AgentHook(GraphHook):
         def attempt(self) -> HookResult:
-            return self.invoke_agent("Prepare the report.")
+            return self.invoke_deep_agent("Prepare the report.")
 
     hook = AgentHook(phase="post_run", workspace=workspace, attempt=1)
 
@@ -351,7 +356,7 @@ def test_hook_rejects_non_tool_capabilities(
 
     class AgentHook(GraphHook):
         def attempt(self) -> HookResult:
-            return self.invoke_agent(
+            return self.invoke_deep_agent(
                 "Prepare the report.",
                 tools=[employee_lookup],  # type: ignore[list-item]
             )
@@ -405,7 +410,7 @@ def test_hook_recovers_raw_messages_after_invocation_error(
 
     class AgentHook(GraphHook):
         def attempt(self) -> HookResult:
-            return self.invoke_agent("Prepare the report.")
+            return self.invoke_deep_agent("Prepare the report.")
 
     hook = AgentHook(
         phase="post_run",
@@ -434,7 +439,7 @@ def test_hook_rejects_unsafe_resource_path(
 
     class AgentHook(GraphHook):
         def attempt(self) -> HookResult:
-            return self.invoke_agent(
+            return self.invoke_deep_agent(
                 "Read the attachment.",
                 resource_paths=["../paystub.png"],
             )
@@ -473,7 +478,7 @@ def test_hook_adds_request_tools_when_requested(
     def factory(**kwargs: Any) -> RunnableLambda:
         captured.update(kwargs)
         return RunnableLambda(
-            lambda *_: {"structured_response": {"summary": "Checked."}}
+            lambda *_: {"structured_response": {}}
         )
 
     monkeypatch.setattr(hooks_module, "register_harness_profile", lambda *_: None)
@@ -481,7 +486,7 @@ def test_hook_adds_request_tools_when_requested(
 
     class AgentHook(GraphHook):
         def attempt(self) -> HookResult:
-            return self.invoke_agent("Inspect the request.", include_request=True)
+            return self.invoke_deep_agent("Inspect the request.", include_request=True)
 
     result = AgentHook(
         phase="pre_run",
@@ -491,7 +496,7 @@ def test_hook_adds_request_tools_when_requested(
         provider_session=session,
     ).attempt()
 
-    assert result.summary == "Checked."
+    assert result == HookResult()
     assert captured["tools"] == []
     document_middleware = next(
         item for item in captured["middleware"] if isinstance(item, DocumentMiddleware)
@@ -524,7 +529,7 @@ def test_hook_rejects_invalid_or_missing_skill_names(
 
     class AgentHook(GraphHook):
         def attempt(self) -> HookResult:
-            return self.invoke_agent(
+            return self.invoke_deep_agent(
                 "Use the requested skill.",
                 skills=[skill_name],
             )
@@ -547,11 +552,9 @@ def test_decide_hook_result_accepts_only_declared_branches() -> None:
     )
 
     assert model.__name__ == "Hook_Result_pre_node_check"
-    assert model.model_validate(
-        {"summary": "Checked.", "decision": "valid"}
-    ).decision == "valid"
+    assert model.model_validate({"decision": "valid"}).decision == "valid"
     with pytest.raises(ValidationError):
-        model.model_validate({"summary": "Checked.", "decision": "maybe"})
+        model.model_validate({"decision": "maybe"})
 
 
 def test_non_decide_hook_result_is_plain_hook_result() -> None:
@@ -562,11 +565,9 @@ def test_non_decide_hook_result_is_plain_hook_result() -> None:
     # does the rejecting, so the hook's tool schema stays free of a null-only field.
     assert "structured_result" not in model.model_fields
     with pytest.raises(ValidationError):
-        model.model_validate({"summary": "Checked.", "decision": "valid"})
+        model.model_validate({"decision": "valid"})
     with pytest.raises(ValidationError):
-        model.model_validate(
-            {"summary": "Checked.", "structured_result": {"count": 1}}
-        )
+        model.model_validate({"structured_result": {"count": 1}})
 
 
 HOOK_OUTPUT_SCHEMA = {
@@ -584,14 +585,12 @@ def test_hook_result_with_output_schema_requires_structured_result() -> None:
 
     assert model.__name__ == "Hook_Result_post_node_check"
     assert issubclass(model, HookResult)
-    result = model.model_validate(
-        {"summary": "Counted.", "structured_result": {"count": 2}}
-    )
+    result = model.model_validate({"structured_result": {"count": 2}})
     assert result.structured_result.count == 2
     with pytest.raises(ValidationError):
-        model.model_validate({"summary": "Counted."})
+        model.model_validate({})
     with pytest.raises(ValidationError):
-        model.model_validate({"summary": "Counted.", "structured_result": {}})
+        model.model_validate({"structured_result": {}})
 
 
 def test_decide_hook_result_with_output_schema_carries_both() -> None:
@@ -601,7 +600,6 @@ def test_decide_hook_result_with_output_schema_carries_both() -> None:
 
     result = model.model_validate(
         {
-            "summary": "Checked.",
             "decision": "valid",
             "structured_result": {"count": 1},
         }
@@ -609,12 +607,12 @@ def test_decide_hook_result_with_output_schema_carries_both() -> None:
     assert result.decision == "valid"
     assert result.structured_result.count == 1
     with pytest.raises(ValidationError):
-        model.model_validate({"summary": "Checked.", "decision": "valid"})
+        model.model_validate({"decision": "valid"})
 
 
 def test_hook_result_base_rejects_structured_result() -> None:
     with pytest.raises(ValidationError):
-        HookResult(summary="Checked.", structured_result={"count": 1})
+        HookResult(structured_result={"count": 1})
 
 
 def test_decision_hook_without_output_schema_rejects_structured_result() -> None:
@@ -623,11 +621,10 @@ def test_decision_hook_without_output_schema_rejects_structured_result() -> None
     )
 
     assert "structured_result" not in model.model_fields
-    model.model_validate({"summary": "Checked.", "decision": "valid"})
+    model.model_validate({"decision": "valid"})
     with pytest.raises(ValidationError):
         model.model_validate(
             {
-                "summary": "Checked.",
                 "decision": "valid",
                 "structured_result": {"count": 1},
             }

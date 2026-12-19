@@ -1,5 +1,7 @@
 """Shared pytest fixtures for isolation within tests/."""
 
+import itertools
+from datetime import datetime, timedelta, timezone
 from importlib.util import find_spec
 
 import httpx
@@ -36,8 +38,23 @@ def _isolate_harness_profile_registry():
 
 
 @pytest.fixture
+def ticking_clock(monkeypatch):
+    """Give each executor workspace in a shared store a distinct, deterministic second."""
+    import executor.workspace.workspace as workspace_module
+
+    ticks = itertools.count()
+
+    class TickingClock:
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 9, 7, 12, 0, 0, tzinfo=timezone.utc) + timedelta(seconds=next(ticks))
+
+    monkeypatch.setattr(workspace_module, "datetime", TickingClock)
+
+
+@pytest.fixture
 def scripted_model_provider(tmp_path, monkeypatch):
-    """Resolve configured profiles with per-scope scripted models, without SDKs."""
+    """Resolve configured models with per-scope scripted models keyed by model ID, without SDKs."""
     from langchain_core.messages import AIMessage
 
     from provider import ModelHandle, ModelMetadata, ModelProvider, ProviderSession
@@ -45,39 +62,43 @@ def scripted_model_provider(tmp_path, monkeypatch):
 
     config = tmp_path / "models.toml"
     config.write_text("""
-[agents.executor]
-model = "default"
-[agents.executor.models.default]
+[models.default]
 provider = "bedrock"
-[agents.executor.models.selected]
+[models.default.aliases.fast]
+[models.selected]
 provider = "sagemaker"
-[agents.alternate]
-model = "endpoint"
-[agents.alternate.models.endpoint]
+[models.selected.aliases.fast]
+[models.endpoint]
 provider = "sagemaker"
-[agents.hook]
-model = "hook-default"
-[agents.hook.models.hook-default]
+[models.endpoint.aliases.fast]
+[models.hook-default]
 provider = "codex"
-[agents.hook.models.hook-selected]
+[models.hook-default.aliases.fast]
+[models.hook-selected]
 provider = "sagemaker"
+[models.hook-selected.aliases.fast]
+
+[role_defaults.agent]
+model = "selected"
+alias = "fast"
+[role_defaults.hook]
+model = "hook-selected"
+alias = "fast"
 """, encoding="utf-8")
     responses: dict[str, list[AIMessage]] = {}
     models: dict[str, list[ScriptedModel]] = {}
 
-    def build(session, profile, spec):
+    def build(session, alias, spec):
         model = ScriptedModel(
             provider_name="amazon_bedrock" if spec.provider == "bedrock" else spec.provider,
-            responses=list(responses[profile]),
+            responses=list(responses[spec.model_id]),
         )
-        models.setdefault(profile, []).append(model)
+        models.setdefault(spec.model_id, []).append(model)
         session._stack.callback(model.close)
         return ModelHandle(
-            model, ModelMetadata(profile=profile, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None),
+            model, ModelMetadata(alias=alias, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None),
         )
 
     monkeypatch.setattr(ProviderSession, "_build", build)
-    provider = ModelProvider(
-        config, model_params_defaults={"executor": "selected", "hook": "hook-selected"},
-    )
+    provider = ModelProvider(config)
     return provider, responses, models

@@ -5,8 +5,7 @@ from pathlib import Path
 import pytest
 
 from executor.agent.no_llm import build_no_llm
-from executor.agent.no_llm.builder import NO_LLM_SUMMARY
-from executor.hook import HookExecutor
+from executor.hook import HookError, HookExecutor
 from executor.node import DecideResult, NodeExecutionSpec
 from executor.workspace import ExecutionWorkspace
 from tests.executor.runtime_helpers import create_workspace, node
@@ -19,17 +18,17 @@ from executor.utils import format_hook_id
 
 class ProcessHook(NodeHook):
     def attempt(self):
-        return HookResult(summary="Checked the paystub.")
+        return HookResult()
 
 
 class DecideHook(NodeHook):
     def attempt(self):
-        return HookResultWithDecision(summary="Checked the paystub.", decision="valid")
+        return HookResultWithDecision(decision="valid")
 
 
 class DecideWithoutDecisionHook(NodeHook):
     def attempt(self):
-        return HookResultWithDecision(summary="Checked the paystub.")
+        return HookResultWithDecision()
 
 
 class StructuredHook(NodeHook):
@@ -39,7 +38,7 @@ class StructuredHook(NodeHook):
             None,
             self.workspace.graph.output_schema(self.node_id),
         )
-        return model(summary="Checked the paystub.", structured_result={"count": 2})
+        return model(structured_result={"count": 2})
 
 
 class StructuredDecideHook(NodeHook):
@@ -49,9 +48,7 @@ class StructuredDecideHook(NodeHook):
             ("valid", "invalid"),
             self.workspace.graph.output_schema(self.node_id),
         )
-        return model(
-            summary="Checked the paystub.", decision="valid", structured_result={"count": 2}
-        )
+        return model(decision="valid", structured_result={"count": 2})
 '''
 
 COUNT_SCHEMA = {
@@ -89,7 +86,7 @@ def _spec_after_pre_node(
     return workspace, NodeExecutionSpec(workspace=workspace, node_id="check")
 
 
-def test_no_llm_process_node_uses_pre_node_summary(tmp_path: Path) -> None:
+def test_no_llm_process_node_cites_pre_node_hook(tmp_path: Path) -> None:
     workspace, spec = _spec_after_pre_node(
         tmp_path, category="process", hook_class="ProcessHook"
     )
@@ -97,7 +94,6 @@ def test_no_llm_process_node_uses_pre_node_summary(tmp_path: Path) -> None:
     output = build_no_llm(workspace=workspace, node=spec).invoke({"messages": []})
 
     assert output["messages"] == []
-    assert output["structured_response"].summary == "Checked the paystub."
     assert output["structured_response"].evidence_refs == ["pre_node.check"]
 
 
@@ -114,22 +110,20 @@ def test_no_llm_decide_node_uses_pre_node_decision(tmp_path: Path) -> None:
 
 
 def test_no_llm_decide_node_without_pre_node_decision_fails(tmp_path: Path) -> None:
-    workspace, spec = _spec_after_pre_node(
-        tmp_path, category="decide", hook_class="DecideWithoutDecisionHook"
-    )
-
-    with pytest.raises(ValueError, match="needs a decision"):
-        build_no_llm(workspace=workspace, node=spec).invoke({"messages": []})
+    with pytest.raises(HookError, match="decision"):
+        _spec_after_pre_node(
+            tmp_path, category="decide", hook_class="DecideWithoutDecisionHook"
+        )
 
 
-def test_no_llm_without_pre_node_hook_uses_default_summary(tmp_path: Path) -> None:
+def test_no_llm_without_pre_node_hook_has_no_evidence(tmp_path: Path) -> None:
     workspace, spec = _spec_after_pre_node(
         tmp_path, category="process", hook_class=None
     )
 
     output = build_no_llm(workspace=workspace, node=spec).invoke({"messages": []})
 
-    assert output["structured_response"].summary == NO_LLM_SUMMARY
+    assert output["structured_response"].evidence_refs == []
 
 
 def test_no_llm_process_node_loads_structured_result(tmp_path: Path) -> None:

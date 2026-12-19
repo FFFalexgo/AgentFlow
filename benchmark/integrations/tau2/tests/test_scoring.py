@@ -79,7 +79,7 @@ def test_judge_failure_is_incomplete_with_partial_components(response, monkeypat
     with model_session(monkeypatch, models={"others": judge}) as session:
         result = score(
             {"reward_basis":["NL_ASSERTION"], "nl_assertions":["secret"]},
-            provider_session=session, judge_selection=ModelSelection("others"),
+            provider_session=session, judge_selection=ModelSelection("others", "default"),
         )
     assert result.score == 0
     assert result.score_components["communicate_reward"] == 1
@@ -92,7 +92,7 @@ def test_judge_duplicates_and_missing_judge(monkeypatch):
     payload = {"results":[dict(expectedOutcome="same", reasoning="okay", metExpectation=True)]*2}
     model = ScriptedModel(responses=[AIMessage(content=json.dumps(payload))])
     with model_session(monkeypatch, models={"others": model}) as session:
-        assert score(criteria, provider_session=session, judge_selection=ModelSelection("others")).score == 1
+        assert score(criteria, provider_session=session, judge_selection=ModelSelection("others", "default")).score == 1
         assert not score(criteria, provider_session=session).score_components["native_evaluation_complete"]
 
 
@@ -110,10 +110,9 @@ def test_session_judge_retains_native_scores_attribution_and_failure_usage(
 ):
     config = tmp_path / "models.toml"
     config.write_text("""
-[agents.others]
-model = "judge"
-[agents.others.models.judge]
+[models.judge]
 provider = "sagemaker"
+[models.judge.aliases.default]
 """, encoding="utf-8")
     provider = ModelProvider(config)
     content = json.dumps({"results": [{
@@ -123,9 +122,9 @@ provider = "sagemaker"
         content=content, response_metadata={"model_usage": {"input_tokens": 3, "output_tokens": 1}},
     )])
 
-    def build(session, profile, spec):
+    def build(session, alias, spec):
         session._stack.callback(model.close)
-        return ModelHandle(model, ModelMetadata(profile=profile, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
+        return ModelHandle(model, ModelMetadata(alias=alias, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
 
     monkeypatch.setattr(ProviderSession, "_build", build)
     if response == "provider_failure":
@@ -143,12 +142,12 @@ provider = "sagemaker"
         monkeypatch.setattr(session, "resolve", record)
         result = score(
             {"reward_basis": ["NL_ASSERTION"], "nl_assertions": ["same"]},
-            provider_session=session, judge_selection=ModelSelection("others"),
+            provider_session=session, judge_selection=ModelSelection("judge", "default"),
         )
         assert result.score == (1 if response == "valid" else 0)
         assert result.score_components["native_evaluation_complete"] is (response == "valid")
         assert result.diagnostics["judge"]["agent_record"]["model_id"] == "judge"
         assert result.diagnostics["judge"]["usage"]["input_tokens"] == 3
-        assert resolutions == [(ModelSelection("others"), "exec_fixture/judge")]
+        assert resolutions == [(ModelSelection("judge", "default"), "exec_fixture/judge")]
         assert model._closed == 0
     assert model._closed == 1

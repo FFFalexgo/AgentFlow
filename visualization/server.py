@@ -27,10 +27,11 @@ SOURCE_ROOT = PROJECT_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from provider import ModelHandle, ModelMetadata, ModelSelection
+from provider import ModelHandle, ModelMetadata, ModelRole, ModelSelection, ModelSpec, ProviderConfigurationError
 from provider.aws_service.bedrock import create_bedrock_client, create_bedrock_model
 from provider.aws_service.settings import DEFAULT_ENV_FILE, load_aws_settings
-from provider.config import load_provider_config
+from provider.config import ProviderConfig, load_provider_config
+from provider.contracts import thaw_json_value
 from executor.node import NodeExecutor
 from executor.graph import PolicyGraph
 from executor.hook import HookExecutor
@@ -61,15 +62,31 @@ class APIError(ValueError):
 
 
 class _RequestModels:
-    """Resolve the executor/hook profiles to Bedrock models built with this request's credentials."""
+    """Resolve the agent/hook selections to Bedrock models built with this request's credentials."""
 
-    def __init__(self, models: dict[str, tuple[Any, str]]) -> None:
+    def __init__(self, models: dict[ModelSelection, tuple[Any, ModelSpec]], role_defaults: dict[ModelRole, ModelSelection]) -> None:
         self._models = models
+        self._role_defaults = role_defaults
+
+    def default(self, role: ModelRole) -> ModelSelection:
+        return self._role_defaults[role]
+
+    def select(self, role: ModelRole, model: str, alias: str | None = None) -> ModelSelection:
+        return ModelSelection(model, alias or self._role_defaults[role].alias)
 
     def resolve(self, selection: ModelSelection, *, scope: str) -> ModelHandle:
-        model, model_id = self._models[selection.profile]
+        try:
+            model, spec = self._models[selection]
+        except KeyError as error:
+            raise ProviderConfigurationError(
+                f"The visualization runs only its agent and hook models, not {selection.model!r}."
+            ) from error
         return ModelHandle(
-            model, ModelMetadata(profile=selection.profile, model_id=model_id, provider="bedrock", parameters={}, region=None),
+            model,
+            ModelMetadata(
+                alias=selection.alias, model_id=spec.model_id, provider="bedrock",
+                parameters=spec.parameters, region=None,
+            ),
         )
 
 
@@ -127,11 +144,11 @@ class BedrockCredentials:
 
 
 def _configured_agent_models() -> dict[str, str]:
-    """Return each configured agent profile's default model ID."""
+    """Return each configured role's default model ID."""
 
     return {
-        role: profile.default_model
-        for role, profile in load_provider_config().profiles.items()
+        role: selection.model
+        for role, selection in load_provider_config().role_defaults.items()
     }
 
 
@@ -250,7 +267,7 @@ class ExecutionRecord:
     package_path: Path
     graph_document: dict[str, Any]
     mode: str
-    executor_model_id: str | None
+    agent_model_id: str | None
     hook_model_id: str | None
     record_model_calls: bool = False
     status: str = "starting"
@@ -644,12 +661,21 @@ class VisualizationState:
         session_agents = self._validate_agent_models(agents)
         workspace = None
         if mode == "live":
-            executor_model = session_agents.get("executor")
-            if not executor_model or not executor_model.strip():
+            agent_model = session_agents.get("agent")
+            if not agent_model or not agent_model.strip():
                 raise APIError(
-                    "Configure an executor model before a live run.",
+                    "Configure an agent model before a live run.",
                     HTTPStatus.BAD_REQUEST,
                 )
+            config = load_provider_config()
+            agent_choice = self._select_model(config, "agent", agent_model)
+            hook_model = session_agents.get("hook")
+            # A cleared hook model falls back to the [role_defaults.hook] model.
+            hook_choice = self._select_model(
+                config,
+                "hook",
+                hook_model if hook_model and hook_model.strip() else config.role_defaults["hook"].model,
+            )
             workspace = ExecutionWorkspace.initialize(
                 graph=graph,
                 request=request,
@@ -666,7 +692,7 @@ class VisualizationState:
             package_path=package_path,
             graph_document=graph_document,
             mode=mode,
-            executor_model_id=session_agents.get("executor"),
+            agent_model_id=session_agents.get("agent"),
             hook_model_id=session_agents.get("hook"),
             record_model_calls=(
                 record_model_calls if mode == "live" else False
@@ -685,25 +711,16 @@ class VisualizationState:
         )
 
         if mode == "live":
-            executor_model = record.executor_model_id
             _write_request_record(record)
-            hook_model_id = record.hook_model_id or executor_model
-            node_model, _ = self._build_model(
-                executor_model,
-                credentials,
-            )
-            if hook_model_id == executor_model:
-                hook_model = node_model
-            else:
-                hook_model, _ = self._build_model(
-                    hook_model_id,
-                    credentials,
-                )
+            built: dict[ModelSelection, tuple[Any, ModelSpec]] = {}
+            for selection, spec in (agent_choice, hook_choice):
+                if selection not in built:
+                    built[selection] = (self._build_model(spec, credentials), spec)
             checkpointer = InMemorySaver()
-            session = _RequestModels({
-                "executor": (node_model, executor_model),
-                "hook": (hook_model, hook_model_id),
-            })
+            session = _RequestModels(
+                built,
+                {"agent": agent_choice[0], "hook": hook_choice[0]},
+            )
             executor = NodeExecutor(
                 workspace=record.workspace,
                 checkpointer=checkpointer,
@@ -937,18 +954,36 @@ class VisualizationState:
 
     def _build_model(
         self,
-        model_id: str,
+        spec: ModelSpec,
         credentials: BedrockCredentials | None,
-    ) -> tuple[Any, str]:
+    ) -> Any:
         aws_credentials = credentials or BedrockCredentials()
         client = create_bedrock_client(
             load_aws_settings(),
             session=aws_credentials.create_session(),
         )
-        return (
-            create_bedrock_model(model_id=model_id, client=client),
-            "amazon_bedrock",
+        return create_bedrock_model(
+            model_id=spec.model_id,
+            client=client,
+            model_kwargs={name: thaw_json_value(value) for name, value in spec.parameters.items()},
         )
+
+    @staticmethod
+    def _select_model(config: ProviderConfig, role: ModelRole, model_id: str) -> tuple[ModelSelection, ModelSpec]:
+        """Select a model for a role with that role's default alias and resolve its configured parameters."""
+
+        try:
+            selection = config.select(role, model_id)
+            spec = config.resolve(selection)
+        except ProviderConfigurationError as error:
+            raise APIError(
+                f"The {role} model cannot run: {error}", HTTPStatus.BAD_REQUEST,
+            ) from error
+        if spec.provider != "bedrock":
+            raise APIError(
+                f"The {role} model {model_id!r} is not a Bedrock model.", HTTPStatus.BAD_REQUEST,
+            )
+        return selection, spec
 
     def _resolve_package(self, package_text: str) -> Path:
         if not isinstance(package_text, str) or not package_text.strip():
@@ -1034,7 +1069,7 @@ class VisualizationState:
         try:
             document = record.graph_document
             nodes = document["nodes"]
-            configured_model = record.executor_model_id
+            configured_model = record.agent_model_id
             for entry_id in document["entry_nodes"]:
                 node_id: str | None = entry_id
                 visited: set[str] = set()
@@ -1051,12 +1086,7 @@ class VisualizationState:
                     time.sleep(self.simulation_delay)
                     next_nodes, outcome = _preview_route(node)
                     completed_at = _utc_now()
-                    result: dict[str, Any] = {
-                        "summary": (
-                            "Simulation completed this node without invoking "
-                            "a model."
-                        )
-                    }
+                    result: dict[str, Any] = {}
                     if outcome is not None:
                         result["decision"] = outcome
                     with self.lock:

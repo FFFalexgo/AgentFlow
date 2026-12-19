@@ -40,7 +40,7 @@ def test_native_smart_dispute_overlay_tools_and_scoring(tmp_path, monkeypatch):
     customer = ScriptedModel(responses=[AIMessage(content="A card charge.")])
     with model_session(monkeypatch, model, models={"others": customer}) as session:
         benchmark = SmartDisputeBenchmark(
-            load_cases()[:1], provider_session=session, model_selections={"simulator": ModelSelection("others")},
+            load_cases()[:1], provider_session=session, model_selections={"simulator": ModelSelection("others", "default")},
         )
         agent = LLMRoutingAgent(PolicyGraph.load(package), provider_session=session, node_recursion_limit=30)
         run = asyncio.run(benchmark.evaluate(agent))
@@ -49,4 +49,3 @@ def test_native_smart_dispute_overlay_tools_and_scoring(tmp_path, monkeypatch):
     assert score.score_components["native_evaluation_complete"]
     assert score.diagnostics["customer_turns"] == 1
     assert "get_customer_context" in score.diagnostics["successful_events"]
-    assert score.native_ids["trial"] == 0

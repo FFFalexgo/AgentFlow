@@ -38,6 +38,22 @@ def test_write_trajectory_base64_encodes_provider_bytes(tmp_path) -> None:
     assert message.content[0]["reasoning_content"]["redacted_content"] == redacted_content
 
 
+def test_trajectory_shows_reasoning_text_and_keeps_redaction_marker() -> None:
+    message = AIMessage(content=[
+        {"type": "reasoning_content", "reasoning_content": {"text": "Find the name.", "signature": ""}},
+        {"type": "reasoning_content", "reasoning_content": {"type": "redacted_reasoning", "redacted_content": b"opaque"}},
+        {"type": "text", "text": "Acme Corp"},
+    ])
+
+    trajectory = build_trajectory([message])
+
+    assert trajectory["turns"][0]["response_message"]["content"] == [
+        {"type": "text", "text": "Find the name."},
+        {"type": "text", "text": "[reasoning_content]"},
+        {"type": "text", "text": "Acme Corp"},
+    ]
+
+
 def test_trajectory_and_recorder_read_the_same_provider_usage():
     message = AIMessage(
         "done",

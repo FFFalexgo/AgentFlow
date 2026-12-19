@@ -855,7 +855,6 @@ export function GraphPage({
                         const status = hookStatus(phase)
                         const entry = hookEntry(phase)
                         const description =
-                          entry?.result?.summary ??
                           entry?.errors?.[0]?.message ??
                           status.replaceAll("_", " ")
                         return (

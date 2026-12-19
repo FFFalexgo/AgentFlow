@@ -16,11 +16,11 @@ This reference covers the general-purpose classes and functions implemented in `
 
 Model infrastructure lives in [provider/service.py](../../src/provider/service.py); provider construction, configuration, and errors are described in the [provider documentation](../ai-provider/README.md). The shared evaluation loop still accepts caller-created agents and benchmarks.
 
-`Evaluator.validate()` builds `provider.ModelProvider`. It maps `agent` to the `executor` profile, `hook` to the `hook` profile, and every other declared role to `others`. Without `models.hook`, the hook profile defaults to the executor's model, which that profile must offer. Agent and hook selections become profile defaults, and all role selections are validated without creating clients. `model_selections` keeps the role-to-selection mapping. Model provenance is stored once in `settings["models"]`, and result and failure writers reuse it, so benchmark-native fields cannot replace it.
+`Evaluator.validate()` builds `provider.ModelProvider`. It maps `agent` to the `agent` default, `hook` to the `hook` default, and every other declared role to `others`; a role selected in `models` (`{model, alias}`) replaces its default. Agent and hook selections become the provider's role defaults, and all role selections are validated without creating clients. `model_selections` keeps the role-to-selection mapping. Model provenance is stored once in `settings["models"]`, and result and failure writers reuse it, so benchmark-native fields cannot replace it.
 
 Before preflight, `run()` builds every selected role model once, so a model that cannot be built stops the run before any job starts. Benchmarks resolve their own simulator and judge models from the attempt's provider session. Resolved handles collect telemetry automatically through `metadata` and `usage`, and `session.usage` sums usage across the session's handles without changing evaluator reports or executor history.
 
-`BenchmarkFactory` callables receive keyword-only `provider_session` and `model_selections`, which every `Benchmark` accepts through its base constructor, so factories are plain `partial(BenchmarkClass, native_args...)`. Tau2 and Smart Dispute use them to resolve isolated simulator trials and judges. The runner keeps that session open through case scoring, result finalization, and cleanup.
+`BenchmarkFactory` callables receive keyword-only `provider_session` and `model_selections`, which every `Benchmark` accepts through its base constructor, so factories are plain `partial(BenchmarkClass, native_args...)`. Tau2 and Smart Dispute use them to resolve isolated simulators and judges. The runner keeps that session open through case scoring, result finalization, and cleanup.
 
 `PolicyGraph` reexports the [executor graph class](../../src/executor/graph.py). `PolicyGraph.load(Path(source))` loads and validates the graph package, including any overlay binding, without modifying source files. The loaded object can be reused by AgentFlow instances with separate execution workspaces.
 
@@ -48,7 +48,7 @@ Source: [contracts.py](../../src/evaluator/contracts.py).
 | `PreparedCase.conversation()` | No arguments → `Sequence[ConversationMessage]` | Default empty. Optional read-only projection of initial and live public dialogue, valid until cleanup. |
 | `PreparedCase.evaluate(report)` | Abstract method → `BenchmarkResult` | Score the agent using case-owned native state and criteria. |
 | `PreparedCase.close()` | No arguments → `None` | Default no-op; override to release case resources. Called after execution/scoring even on failure. |
-| `Benchmark.task_id(case)` | Native case → nonblank `str` | Required stable source identity, shared across repeated trials. |
+| `Benchmark.task_id(case)` | Native case → nonblank `str` | Required stable source identity. |
 | `Benchmark.native_ids(case)` | Native case → `Mapping[str, JsonValue]` | Optional JSON identity metadata, default empty. Captured before preparation and preserved on all results. |
 | `Benchmark.cases()` | Abstract method → `Iterable[Any]` | Enumerate executions in a stable integration-defined order. |
 | `Benchmark.prepare_case(case)` | Native case → `PreparedCase` | Abstract method for allocating isolated visible inputs and native state. |
@@ -171,7 +171,7 @@ DeepAgent owns the model/tool iteration: multiple customer exchanges can occur i
 
 ## llm_routing.py
 
-`LLMRoutingAgent(graph, *, node_recursion_limit, provider_session)` accepts a policy graph, a positive per-step recursion budget, and a borrowed open provider session. Each run resolves the `executor` profile in an execution-specific scope, and handle metadata supplies model identity. Routing does not close the session.
+`LLMRoutingAgent(graph, *, node_recursion_limit, provider_session)` accepts a policy graph, a positive per-step recursion budget, and a borrowed open provider session. Each run resolves the `agent` default in an execution-specific scope, and handle metadata supplies model identity. Routing does not close the session.
 
 ## results.py
 

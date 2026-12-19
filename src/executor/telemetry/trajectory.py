@@ -390,6 +390,10 @@ def _normalize_content_blocks(blocks: list[Any]) -> list[dict[str, Any]]:
             )
         elif block_type == "text":
             normalized.append({"type": "text", "text": block.get("text", "")})
+        elif block_type == "reasoning_content":
+            # Redacted reasoning has no text, so it keeps the placeholder.
+            text = (block.get("reasoning_content") or {}).get("text")
+            normalized.append({"type": "text", "text": text or "[reasoning_content]"})
         elif block_type == "image":
             source = block.get("source", {})
             normalized.append(

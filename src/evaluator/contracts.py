@@ -117,15 +117,6 @@ class AgentReport(BaseModel):
     agent_record: ModelMetadata | None = None
     usage: UsageTotals | None = None
 
-    def read_scoring_response(self) -> str:
-        """Read explicit output or the last completed summary, without a memory fallback."""
-        output = self.output
-        if not output and self.artifacts.get("history"):
-            history = json.loads(Path(self.artifacts["history"]).read_text(encoding="utf-8"))
-            summaries = [entry["result"]["summary"] for entry in history["entries"] if entry["status"] == "completed" and entry.get("result")]
-            output = summaries[-1] if summaries else ""
-        return output
-
     def read_tool_calls(self) -> list[dict[str, Any]]:
         """Read attempted calls, including rejected arguments and unavailable tool names.
 

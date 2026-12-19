@@ -15,18 +15,17 @@ from pydantic import SecretStr, ValidationError
 from provider.config import (
     DEFAULT_AWS_CONFIG,
     DEFAULT_PROVIDER_CONFIG,
-    ModelProfile,
     ModelSpec,
     ProviderConfig,
     load_openrouter_api_key,
     load_provider_config,
     load_provider_environment,
-    override_model_spec,
     validate_selections,
 )
 from provider.contracts import (
     ModelHandle,
     ModelMetadata,
+    ModelRole,
     ModelSelection,
     thaw_json_value,
 )
@@ -55,68 +54,34 @@ class ModelProvider:
 
     def __init__(
         self,
-        config_path: str | Path | None = DEFAULT_PROVIDER_CONFIG,
+        config_path: str | Path = DEFAULT_PROVIDER_CONFIG,
         *,
-        profiles: Mapping[str, ModelProfile] | None = None,
         aws_config_path: str | Path | None = DEFAULT_AWS_CONFIG,
-        model_params_defaults: Mapping[str, str] | None = None,
-        model_params_overrides: Mapping[str, Mapping[str, Mapping[str, object]]] | None = None,
+        default_overrides: Mapping[ModelRole, ModelSelection] | None = None,
     ) -> None:
         """Load model configuration and environment defaults without clients.
 
         Args:
-            config_path: TOML file containing configured model profiles, or
-                None for Python profiles / explicit specs only.
-            profiles: Python model profiles; requires config_path=None.
+            config_path: TOML file containing configured models and role defaults.
             aws_config_path: Connection file retained for lazy AWS loading; None
                 for runs without AWS models (Bedrock/SageMaker then raise
                 ProviderConfigurationError).
-            model_params_defaults: Configured model IDs overriding profile defaults.
-            model_params_overrides: Per-profile, per-model override tables (parameters to
-                replace, plus an optional `unset` list) applied over the configured
-                entries; the layer a benchmark config uses.
+            default_overrides: Role default selections replacing the configured ones.
 
         Raises:
             ProviderConfigurationError: Model configuration cannot be loaded,
-                contains invalid profiles or entries, has two sources, or an
-                override names an unconfigured profile or model.
+                contains invalid models or aliases, or a default override names an
+                unconfigured model or alias.
         """
-        if config_path is not None:
-            if profiles is not None:
-                raise ProviderConfigurationError(
-                    "Pass config_path=None when supplying Python profiles."
-                )
-            self._config = load_provider_config(config_path)
-        else:
+        self._config = load_provider_config(config_path)
+        self._aws_config_path = None if aws_config_path is None else Path(aws_config_path)
+        if default_overrides:
             try:
-                self._config = ProviderConfig(profiles=profiles or {})
+                self._config = replace(
+                    self._config, role_defaults={**self._config.role_defaults, **default_overrides},
+                )
             except ValueError as error:
                 raise ProviderConfigurationError(str(error)) from error
-        self._aws_config_path = None if aws_config_path is None else Path(aws_config_path)
-        if model_params_defaults:
-            profiles = dict(self._config.profiles)
-            for profile, model_id in model_params_defaults.items():
-                if not isinstance(model_id, str) or not model_id.strip():
-                    raise ProviderConfigurationError("Profile model defaults must be nonempty model IDs.")
-                spec = self._config.resolve(ModelSelection(profile, model_id))
-                profiles[profile] = replace(profiles[profile], default_model=spec.model_id)
-            self._config = replace(self._config, profiles=profiles)
-        if model_params_overrides:
-            profiles = dict(self._config.profiles)
-            for profile_name, overrides in model_params_overrides.items():
-                if profile_name not in profiles:
-                    raise ProviderConfigurationError(f"Unknown model profile {profile_name!r}.")
-                models = dict(profiles[profile_name].models)
-                for model_id, override in overrides.items():
-                    if model_id not in models:
-                        raise ProviderConfigurationError(
-                            f"Profile {profile_name!r} has no configured model {model_id!r}."
-                        )
-                    models[model_id] = override_model_spec(
-                        models[model_id], override, where=f"overrides for {profile_name}.{model_id}",
-                    )
-                profiles[profile_name] = replace(profiles[profile_name], models=models)
-            self._config = replace(self._config, profiles=profiles)
         load_provider_environment()
 
     def validate(self, selections: Sequence[ModelSelection | ModelSpec]) -> None:
@@ -125,10 +90,10 @@ class ModelProvider:
         validate_selections(self._config, selections)
 
     @property
-    def profiles(self) -> tuple[str, ...]:
-        """Return configured profile names without creating clients."""
+    def models(self) -> tuple[str, ...]:
+        """Return configured model IDs without creating clients."""
 
-        return tuple(self._config.profiles)
+        return tuple(self._config.models)
 
     def describe(self, selection: ModelSelection | ModelSpec) -> ModelMetadata:
         """Describe a selection or spec without constructing a model/client."""
@@ -148,7 +113,7 @@ class ModelProvider:
                 else settings.effective_sagemaker_region
             )
         return ModelMetadata(
-            profile=selection.profile if isinstance(selection, ModelSelection) else None,
+            alias=selection.alias if isinstance(selection, ModelSelection) else None,
             model_id=spec.model_id,
             provider=spec.provider,
             parameters=spec.parameters,
@@ -184,10 +149,20 @@ class ProviderSession:
         self._codex_pools: dict[tuple[str, str | None], CodexClientPool] = {}
         self._openrouter_clients: dict[tuple[SecretStr, str | None], tuple[OpenRouter, AbstractEventLoop]] = {}
 
+    def default(self, role: ModelRole) -> ModelSelection:
+        """Return the configured default selection for a role: agent, hook, or others."""
+
+        return self._config.default(role)
+
+    def select(self, role: ModelRole, model: str, alias: str | None = None) -> ModelSelection:
+        """Select a model for a role; an omitted alias is the role default's alias."""
+
+        return self._config.select(role, model, alias)
+
     def resolve(self, selection: ModelSelection | ModelSpec, *, scope: str) -> ModelHandle:
         """Resolve a configured selection or explicit spec for one scope.
 
-        A spec has no profile. Reusing a scope/profile/provider/model identity
+        A spec has no alias. Reusing a scope/model/alias/provider identity
         with different parameters is rejected; use another scope instead.
         """
 
@@ -197,11 +172,11 @@ class ProviderSession:
             if not isinstance(scope, str) or not scope.strip():
                 raise ProviderConfigurationError("scope must be a nonempty string.")
             spec = self._config.resolve(selection)
-            profile = selection.profile if isinstance(selection, ModelSelection) else None
-            key = (scope, profile, spec.provider, spec.model_id)
+            alias = selection.alias if isinstance(selection, ModelSelection) else None
+            key = (scope, alias, spec.provider, spec.model_id)
             handle = self._handles.get(key)
             if handle is None:
-                handle = self._handles[key] = self._build(profile, spec)
+                handle = self._handles[key] = self._build(alias, spec)
             elif handle.metadata.parameters != spec.parameters:
                 raise ProviderConfigurationError(
                     "Scope already has this model with different parameters; use another scope.",
@@ -249,7 +224,7 @@ class ProviderSession:
                 self._aws_clients.clear()
                 self._aws_session = None
 
-    def _build(self, profile: str | None, spec: ModelSpec) -> ModelHandle:
+    def _build(self, alias: str | None, spec: ModelSpec) -> ModelHandle:
         """Construct an uncached model handle and register owned resources.
 
         Called under the session lock. Import only the selected adapter and
@@ -351,7 +326,7 @@ class ProviderSession:
         return ModelHandle(
             model=model,
             metadata=ModelMetadata(
-                profile=profile,
+                alias=alias,
                 model_id=spec.model_id,
                 provider=spec.provider,
                 parameters=spec.parameters,

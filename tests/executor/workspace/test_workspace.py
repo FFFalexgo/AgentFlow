@@ -22,7 +22,7 @@ from executor.hook import GraphHook, HookResult
 
 class PreRunHook(GraphHook):
     def attempt(self):
-        return HookResult(summary="ok")
+        return HookResult()
 '''
 
 TOOLS_MODULE = '''

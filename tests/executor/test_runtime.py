@@ -33,8 +33,9 @@ def test_execution_status_has_one_minimal_mutually_exclusive_vocabulary() -> Non
     }
 
 
-def test_coordinator_uses_session_defaults_and_node_profile_overrides(
-    tmp_path, monkeypatch, scripted_model_provider,
+@pytest.mark.parametrize("node_config", [{"model": "endpoint"}, {"model": "endpoint", "alias": "fast"}])
+def test_coordinator_uses_session_defaults_and_node_model_config_overrides(
+    tmp_path, monkeypatch, scripted_model_provider, node_config,
 ):
     provider, responses, _ = scripted_model_provider
     workspace, _ = create_workspace(
@@ -45,18 +46,18 @@ def test_coordinator_uses_session_defaults_and_node_profile_overrides(
             "from executor.hook import GraphHook\n"
             "class Before(GraphHook):\n"
             "    def attempt(self):\n"
-            "        return self.invoke_agent('Prepare.')\n"
+            "        return self.invoke_deep_agent('Prepare.')\n"
         ),
     )
     monkeypatch.setattr(
-        PolicyGraph, "node_model_profile",
-        lambda self, identity: "alternate" if identity == "second" else None,
+        PolicyGraph, "node_model_config",
+        lambda self, identity: dict(node_config) if identity == "second" else None,
     )
-    for profile, tool_name in (
-        ("executor", "Submit_Result_first"), ("alternate", "Submit_Result_second"), ("hook", "HookResult"),
+    for model_id, tool_name in (
+        ("selected", "Submit_Result_first"), ("endpoint", "Submit_Result_second"), ("hook-selected", "HookResult"),
     ):
-        responses[profile] = [AIMessage(content="", tool_calls=[{
-            "name": tool_name, "args": {"summary": "Done."}, "id": tool_name,
+        responses[model_id] = [AIMessage(content="", tool_calls=[{
+            "name": tool_name, "args": {}, "id": tool_name,
         }])]
     with provider.open() as session:
         execution = create_coordinator(
@@ -64,8 +65,9 @@ def test_coordinator_uses_session_defaults_and_node_profile_overrides(
         )
         assert execution.run() == "completed"
     assert [entry["agent_record"]["model_id"] for entry in workspace.history.entries] == ["selected", "endpoint"]
+    assert [entry["agent_record"].get("alias") for entry in workspace.history.entries] == ["fast", "fast"]
     assert workspace.history.hook_entries[0]["agent_record"]["model_id"] == "hook-selected"
-    assert workspace.history.hook_entries[0]["agent_record"]["profile"] == "hook"
+    assert workspace.history.hook_entries[0]["agent_record"]["alias"] == "fast"
 
 
 def test_coordinator_routes_categories_and_entries_in_declared_order(
@@ -88,18 +90,17 @@ def test_coordinator_routes_categories_and_entries_in_declared_order(
     runner = ScriptedRunner(
         {
             "observe_a": [
-                {"summary": "Observed A.", "evidence_refs": ["/resources/a"]}
+                {"evidence_refs": ["/resources/a"]}
             ],
-            "process_a": [{"summary": "Processed A."}],
+            "process_a": [{}],
             "decide_a": [
                 {
-                    "summary": "Business check failed.",
                     "decision": "failed",
                     "evidence_refs": ["/resources/a"],
                 }
             ],
             "observe_b": [
-                {"summary": "Observed B.", "evidence_refs": ["/resources/b"]}
+                {"evidence_refs": ["/resources/b"]}
             ],
         }
     )
@@ -143,13 +144,12 @@ def test_coordinator_runs_selected_path_through_fan_in(
         {
             "choose": [
                 {
-                    "summary": f"Selected {outcome}.",
                     "decision": outcome,
                     "evidence_refs": ["input://choice"],
                 }
             ],
-            outcome: [{"summary": f"Ran {outcome}."}],
-            "merge": [{"summary": "Merged."}],
+            outcome: [{}],
+            "merge": [{}],
         }
     )
 
@@ -183,12 +183,11 @@ def test_resume_continues_at_fan_in_node(
         {
             "choose": [
                 {
-                    "summary": "Selected left.",
                     "decision": "left",
                     "evidence_refs": ["input://choice"],
                 }
             ],
-            "left": [{"summary": "Ran left."}],
+            "left": [{}],
         }
     )
     execution = coordinator(workspace, initial, monkeypatch)
@@ -199,7 +198,7 @@ def test_resume_continues_at_fan_in_node(
         workspace.root,
         graph=PolicyGraph.load(package),
     )
-    resumed = ScriptedRunner({"merge": [{"summary": "Merged."}]})
+    resumed = ScriptedRunner({"merge": [{}]})
 
     assert coordinator(reloaded, resumed, monkeypatch).resume() == "completed"
     assert resumed.calls == [("merge", 1)]
@@ -221,7 +220,7 @@ def test_coordinator_persists_node_attempt_usage(
     )
     execution = coordinator(
         workspace,
-        ScriptedRunner({"process": [{"summary": "Done."}]}),
+        ScriptedRunner({"process": [{}]}),
         monkeypatch,
     )
     execution.node_executor.current_usage = {
@@ -254,9 +253,9 @@ def test_step_runs_one_node_attempt_at_a_time(
     runner = ScriptedRunner(
         {
             "observe_a": [
-                {"summary": "Observed A.", "evidence_refs": ["input://a"]}
+                {"evidence_refs": ["input://a"]}
             ],
-            "process_a": [{"summary": "Processed A."}],
+            "process_a": [{}],
         }
     )
     execution = coordinator(workspace, runner, monkeypatch)
@@ -286,7 +285,7 @@ def test_coordinator_writes_trajectory_and_records_its_path(
     class _RunnerWithMessages:
         def run_attempt(self, *, node: Any, attempt: int, messages: Any) -> Any:
             return {
-                "structured_response": {"summary": "Done."},
+                "structured_response": {},
                 "messages": [{"type": "human", "content": "hi"}],
             }
 
@@ -318,12 +317,12 @@ def test_node_result_memory_update_is_persisted_without_a_tool_call(
         def run_attempt(self, *, node: Any, attempt: int, messages: Any) -> Any:
             return {
                 "structured_response": {
-                    "summary": "Done.",
                     "memory": {
                         "working_variables_overrides": {
                             "ytd_ei": {
                                 "definition": "Year-to-date EI deduction.",
                                 "scope_kind": "Document",
+                                "type": "dict",
                                 "value": {"document_1": 926.05},
                             }
                         }
@@ -356,8 +355,8 @@ def test_invalid_output_retries_and_preserves_attempt_numbering(
     runner = ScriptedRunner(
         {
             "observe": [
-                {"summary": "Missing evidence."},
-                {"summary": "Valid.", "evidence_refs": ["/resources/case"]},
+                {},
+                {"evidence_refs": ["/resources/case"]},
             ]
         }
     )
@@ -395,7 +394,7 @@ def test_invalid_output_terminal_controls(
         },
     )
 
-    runner = ScriptedRunner({"observe": [{"summary": "No evidence."}]})
+    runner = ScriptedRunner({"observe": [{}]})
     status = coordinator(workspace, runner, monkeypatch).run()
 
     assert status == expected
@@ -430,7 +429,6 @@ def test_missing_input_uses_declared_control(
         {
             "process": [
                 {
-                    "summary": "Required case field is absent.",
                     "reason_codes": ["missing_input"],
                 }
             ]
@@ -461,7 +459,6 @@ def test_missing_input_retry_escalates_for_review_after_exhaustion(
         },
     )
     reported = {
-        "summary": "Required case field is absent.",
         "reason_codes": ["missing_input"],
     }
     runner = ScriptedRunner({"process": [reported, reported, reported]})
@@ -583,7 +580,7 @@ def test_error_code_attribute_does_not_make_an_exception_a_provider_failure(tmp_
         },
     )
     runner = ScriptedRunner({"process": [
-        InvocationError("Ordinary invocation failure."), {"summary": "Recovered."},
+        InvocationError("Ordinary invocation failure."), {},
     ]})
 
     assert coordinator(workspace, runner, monkeypatch).run() == "completed"
@@ -619,11 +616,7 @@ def test_retry_preserves_memory_written_by_failed_attempt(
             assert workspace.memory_path.read_text(encoding="utf-8") == (
                 "Failed-attempt memory.\n"
             )
-            return {
-                "structured_response": {
-                    "summary": "Recovered using current memory."
-                }
-            }
+            return {"structured_response": {}}
 
     status = coordinator(workspace, MemoryRunner(), monkeypatch).run()
 
@@ -767,7 +760,6 @@ def test_history_keeps_null_the_agent_returned_in_structured_result(
         {
             "process": [
                 {
-                    "summary": "Cannot verify the calculation.",
                     "structured_result": {
                         "verification": {"calculation": "", "valid": None}
                     },

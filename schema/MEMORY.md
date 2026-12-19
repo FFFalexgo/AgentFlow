@@ -47,6 +47,8 @@ Scope: <the concrete document or subject the value is keyed by>
 
 Scope kind: <Execution, Document, or Subject>
 
+Type: <dict, list, str, int, float, or bool>
+
 Note: <optional observation recorded during execution>
 
 Value:
@@ -77,12 +79,15 @@ The policy-to-graph generation process derives predefined variables from the pol
 - one canonical heading;
 - one definition;
 - one scope and scope kind;
+- one type;
 - one optional `Note`; and
 - one `Value` or `Values` area.
 
 The heading is the variable name. The definition states its meaning and unit when relevant. The scope kind states the indexing dimension as one of `Execution`, `Document`, or `Subject`. The scope names the concrete document or subject the value is keyed by, such as `The paystub under review` or `paystub.pdf`; it must not restate the dimension, because `Scope: Document ID` says nothing that the scope kind does not already say.
 
-After execution begins, an agent must not rename or delete a predefined variable or change its definition, scope, or scope kind. The agent may edit only its `Value` or `Values` area and its `Note`.
+After execution begins, an agent must not rename or delete a predefined variable or change its definition, scope, scope kind, or type. The agent may edit only its `Value` or `Values` area and its `Note`.
+
+The type is one of `dict`, `list`, `str`, `int`, `float`, or `bool`, and states the shape of the value. A value that does not match its type is rejected; a `float` variable also accepts a whole number, and `bool` is never accepted as a number. A variable with no value yet holds `null`, which fits every type. The type also decides how a write is applied: a `dict` variable takes only the fields the writer gives and keeps its other fields (a given field is overwritten as a whole, and a field cannot be removed), while every other type is replaced whole. This holds for predefined and working variables alike. In an update, a `null` value changes nothing for any type, so a value cannot be cleared back to unset; to clear a note, write an empty note. When one result carries several rejected variable changes, the executor reports all of them at once and applies none.
 
 Example scalar:
 
@@ -94,6 +99,8 @@ Definition: Date used for policy evaluation.
 Scope: The 2026-07-28 policy evaluation run
 
 Scope kind: Execution
+
+Type: str
 
 Value:
 
@@ -110,6 +117,8 @@ Definition: Year-to-date employee EI deduction in CAD.
 Scope: The paystub under review
 
 Scope kind: Document
+
+Type: dict
 
 Note: Labelled "Employment Insurance - EI" in the Employee Taxes table.
 
@@ -129,6 +138,8 @@ Definition: Current policy risk score.
 Scope: The subject under assessment
 
 Scope kind: Subject
+
+Type: dict
 
 Values:
 
@@ -161,6 +172,8 @@ Scope: The paystub under review
 
 Scope kind: Document
 
+Type: dict
+
 Values:
 
 - `document_17`: 74.45
@@ -174,8 +187,8 @@ Memory holds three different kinds of content, and they are not interchangeable:
 
 | Content | Location | Write semantics |
 | --- | --- | --- |
-| A value a later node has to read back | That variable's `Value` or `Values` | Replace |
-| An observation about one variable: how the document labelled it, why it is absent, which reading was chosen | That variable's `Note` | Replace |
+| A value a later node has to read back | That variable's `Value` or `Values` | Replace; a `dict` is merged field by field; `null` leaves it unchanged |
+| An observation about one variable: how the document labelled it, why it is absent, which reading was chosen | That variable's `Note` | Replace; an empty note clears it, and `null` leaves it unchanged |
 | Run-level context belonging to no single variable | Free-form prose | Append |
 
 A `Note` is an execution-time observation, so unlike a `definition` it is not owned by the graph and may be rewritten as work proceeds. Free-form prose is appended instead of replaced, so no writer can erase what another recorded.
@@ -189,7 +202,7 @@ Prose is therefore for context that is genuinely not a value: what was attempted
 | Content | Owner | Agent behavior |
 | --- | --- | --- |
 | Metadata | Executor | Read only |
-| Predefined variable names, definitions, scopes, and scope kinds | Policy-to-graph generator and human reviewer | Read only |
+| Predefined variable names, definitions, scopes, scope kinds, and types | Policy-to-graph generator and human reviewer | Read only |
 | Predefined variable values | Node and hook agents | Read, and write through the structured result |
 | Variable notes | Node and hook agents | Read, and replace through the structured result |
 | Structured variables created in working memory | Node and hook agents | Read, and write through the structured result |
@@ -235,8 +248,8 @@ The node agent reads definitions and scopes before assigning values, creates a c
 Because the memory is not parsed, review is semantic rather than structural. Review should confirm:
 
 1. Metadata still identifies the intended execution and graph.
-2. Predefined variable names, definitions, scopes, and scope kinds remain intact.
-3. Every structured variable created in working memory has a canonical name, definition, scope kind, and value area.
+2. Predefined variable names, definitions, scopes, scope kinds, and types remain intact.
+3. Every structured variable created in working memory has a canonical name, definition, scope kind, type, and value area.
 4. Recorded values match their definitions and scopes.
 5. Near-duplicate variables were not created.
 6. Ambiguous information was not silently assigned.

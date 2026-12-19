@@ -39,7 +39,7 @@ def test_handle_automatically_records_all_invocation_modes_and_preserves_callbac
             "model_usage": {"input_tokens": 2, "output_tokens": 3},
         })],
     )
-    handle = ModelHandle(model, ModelMetadata(profile="executor", model_id="model-one", provider="bedrock", parameters={}, region=None))
+    handle = ModelHandle(model, ModelMetadata(alias="small", model_id="model-one", provider="bedrock", parameters={}, region=None))
     assert handle.usage is None
     handlers = model.callbacks.handlers if isinstance(model.callbacks, CallbackManager) else model.callbacks
     assert handlers.count(handle.telemetry) == 1
@@ -170,16 +170,16 @@ def test_finished_call_without_usage_retains_caller_duration(monkeypatch, failed
 
 def _metadata(**overrides):
     fields = {
-        "profile": "executor", "model_id": "configured-model", "provider": "codex",
+        "alias": "small", "model_id": "configured-model", "provider": "codex",
         "parameters": {"reasoning_effort": "high", "nested": {"items": [1, 2]}}, "region": None,
     }
     return ModelMetadata(**(fields | overrides))
 
 
 def test_metadata_serializes_to_json_and_can_omit_unset_fields():
-    metadata = _metadata(profile=None)
+    metadata = _metadata(alias=None)
     assert metadata.model_dump(mode="json") == {
-        "profile": None, "model_id": "configured-model", "provider": "codex",
+        "alias": None, "model_id": "configured-model", "provider": "codex",
         "parameters": {"reasoning_effort": "high", "nested": {"items": [1, 2]}}, "region": None,
     }
     assert metadata.model_dump(mode="json", exclude_none=True) == {
@@ -204,7 +204,7 @@ def test_metadata_is_deeply_immutable():
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"model_id": " "}, {"profile": ""}, {"region": "  "}, {"provider": "unknown"},
+        {"model_id": " "}, {"alias": ""}, {"region": "  "}, {"provider": "unknown"},
         {"parameters": {"api_key": "x"}}, {"parameters": {"nested": {"token": "x"}}},
         {"parameters": {"value": float("nan")}}, {"unexpected": 1},
     ],

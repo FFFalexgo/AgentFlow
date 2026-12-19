@@ -14,45 +14,44 @@ An existing process environment variable takes precedence over `.env`. The `OPEN
 
 ## Configuration
 
-Configure model entries under each profile, with an optional reasoning effort:
+Configure each model as a base table, with an optional reasoning effort, and point the role defaults at them:
 
 ```toml
-[agents.executor]
+[models."deepseek/deepseek-v4-flash"]
+provider = "openrouter"
+reasoning_effort = "high"
+
+[models."anthropic/claude-sonnet-5"]
+provider = "openrouter"
+reasoning_effort = "high"
+
+[role_defaults.agent]
 model = "deepseek/deepseek-v4-flash"
-[agents.executor.models."deepseek/deepseek-v4-flash"]
-provider = "openrouter"
-reasoning_effort = "high"
 
-[agents.hook]
+[role_defaults.hook]
 model = "anthropic/claude-sonnet-5"
-[agents.hook.models."anthropic/claude-sonnet-5"]
-provider = "openrouter"
-reasoning_effort = "high"
 
-[agents.others]
+[role_defaults.others]
 model = "anthropic/claude-sonnet-5"
-[agents.others.models."anthropic/claude-sonnet-5"]
-provider = "openrouter"
-reasoning_effort = "high"
 ```
 
 Supported configured reasoning values are `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`. Actual support depends on the selected model. Omit `reasoning_effort` to use the model or router default. In particular, dynamic routers such as `openrouter/auto` do not publish configurable reasoning efforts.
 
-Use the centralized provider with the configured profiles above:
+Use the centralized provider with the configured defaults above:
 
 ```python
-from provider import ModelProvider, ModelSelection
+from provider import ModelProvider
 
 provider = ModelProvider()
 with provider.open() as session:
-    agent_model = session.resolve(ModelSelection("executor"), scope="benchmark/agent").model
-    customer_model = session.resolve(ModelSelection("others"), scope="benchmark/simulator").model
-    judge_model = session.resolve(ModelSelection("others"), scope="benchmark/judge").model
+    agent_model = session.resolve(session.default("agent"), scope="benchmark/agent").model
+    customer_model = session.resolve(session.default("others"), scope="benchmark/simulator").model
+    judge_model = session.resolve(session.default("others"), scope="benchmark/judge").model
     # Run model consumers inside this scope.
 ```
 
-The evaluator owns role mapping and accepts configured model IDs through
-`EvaluatorConfig.models`. Direct callers can supply a configured `model_id` in
+The evaluator owns role mapping and accepts configured models and aliases through
+`EvaluatorConfig.models`. Direct callers can supply a configured `model_id` and `alias` in
 `ModelSelection`. Independent scopes get separate models, retry budgets, and usage recorders. The provider session owns one SDK client per credential and API base URL. Synchronous and asynchronous callers share an HTTP connection pool on a dedicated Python `asyncio` event loop. The session closes both HTTP transports and stops the loop on exit. AgentFlow can borrow that session through
 `provider_session=session`; both evaluator and executor use the same provider
 infrastructure. There is no `evaluator.ModelProvider` API.

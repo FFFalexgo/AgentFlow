@@ -17,12 +17,7 @@ class PersistDisputeResults(NodeHook):
         structured_result = self.node_result.get("structured_result")
         if not isinstance(structured_result, dict):
             raise HookError("Dispute persistence requires a structured result.")
-        # model_dump() fills omitted optional fields with None; only a required field's null is an answer.
-        required_nullable = {
-            name
-            for name in schema.get("required", [])
-            if "null" in schema["properties"][name].get("type", [])
-        }
+        # model_dump() fills omitted optional fields with None; skip them.
         predefined_variables = self.workspace.memory_store.read().predefined_variables
         unknown = sorted(set(schema["properties"]) - predefined_variables.keys())
         if unknown:
@@ -33,11 +28,10 @@ class PersistDisputeResults(NodeHook):
         updates = {
             name: MemoryVariableUpdate(value=structured_result.get(name))
             for name in schema["properties"]
-            if structured_result.get(name) is not None or name in required_nullable
+            if structured_result.get(name) is not None
         }
 
         return HookResult(
-            summary=f"Published domain values from {self.node_id}.",
             memory=MemoryDocumentUpdate(
                 predefined_variable_updates=updates,
             ),

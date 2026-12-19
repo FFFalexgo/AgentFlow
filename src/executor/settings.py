@@ -12,6 +12,8 @@ DEFAULT_MCP_CONFIG = PROJECT_ROOT / "config" / "mcp.toml"
 DEFAULT_WORKSPACE_STORE_ROOT = PROJECT_ROOT / "runtime"
 DEFAULT_SKILLS_PATH = "/skills"
 NODE_RECURSION_LIMIT = 50
+# Decide-node decision when the node reports missing_input; never a graph branch.
+NOT_APPLICABLE = "not_applicable"
 
 # Tools deepagents' harness profile excludes for every node and hook agent.
 EXCLUDED_HARNESS_TOOLS = frozenset({

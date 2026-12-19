@@ -10,7 +10,7 @@ Inspect the dataset and its native tools/evaluator before writing an adapter. Re
 
 | Question | Required decision |
 |---|---|
-| What is one case? | Native ID, source location, split, and trial semantics |
+| What is one case? | Native ID, source location, and split |
 | What can the agent see? | Task request, documents, public dialogue, policy, and permitted tools |
 | What remains private? | Expected answers, grading assertions, reference actions/state, and private simulator instructions |
 | What executes tools? | Existing native functions, their arguments/results, state owner, and expected business errors |
@@ -46,8 +46,8 @@ Import the public contracts from `evaluator`. Their source is [contracts.py](../
 
 | Method | What to write |
 |---|---|
-| `Benchmark.cases()` | Return native cases in the selected order. Represent independent trials explicitly if the dataset supports them. |
-| `Benchmark.task_id(case)` | Return the stable source task ID. Multiple trials of the same task share this ID. |
+| `Benchmark.cases()` | Return native cases in the selected order. |
+| `Benchmark.task_id(case)` | Return the stable source task ID. |
 | `Benchmark.prepare_case(case)` | Return a fresh `PreparedCase` with isolated state and bound tools. |
 | `PreparedCase.evaluate(report)` | Calculate native scores and return `BenchmarkResult(execution_id=report.execution_id, ...)`. |
 
@@ -55,7 +55,7 @@ Optional hooks address specific needs:
 
 | Hook | Use it when |
 |---|---|
-| `Benchmark.native_ids(case)` | Persist native task ID, original source index, trial, domain, or other JSON identifiers, including on preparation failure. Do not renumber source indices after filtering. |
+| `Benchmark.native_ids(case)` | Persist native task ID, original source index, domain, or other JSON identifiers, including on preparation failure. Do not renumber source indices after filtering. |
 | `PreparedCase.open()` | Initialization acquires resources or can fail after constructing the case. The shared loop then owns cleanup even if opening fails. |
 | `PreparedCase.conversation()` | Return the current public dialogue as `ConversationMessage` values, without side effects. |
 | `PreparedCase.close()` | Release case-owned resources after success or failure. Do not close caller-supplied model clients. |
@@ -214,8 +214,6 @@ class TextEvaluator(Evaluator):
             tasks = [tasks[index] for index in self.config.task_indices]
         elif self.config.task_ids is not None:
             tasks = [by_id[task_id] for task_id in self.config.task_ids]
-        if self.config.num_trials != 1:
-            raise ValueError("This example implements one trial per task.")
         return {"default": EvaluationGroup(
             task_ids=tuple(task.id for task in tasks),
             factories=[partial(TextBenchmark, (task,)) for task in tasks],
@@ -226,7 +224,7 @@ class TextEvaluator(Evaluator):
 
 The base `model_roles` defaults to `("agent",)`. Interactive benchmarks declare additional roles on the subclass and resolve them in distinct scopes from `self.provider_session` and `self.model_selections`, which the `Benchmark` base constructor stores. Other benchmarks ignore them. Concrete provider construction and client cleanup stay in the base. Add native config fields/validators or narrow permitted shared values in the config subclass. Source/graph paths, selection fields, workers, and common limits are already defined centrally.
 
-`prepare()` must not call models or write artifacts. Override `preflight()` only for an actual native probe, such as Tau2's NL judge check; it runs once after validation and output initialization. Native scoring stays in `PreparedCase.evaluate()`. Each construction function creates fresh state for each architecture/attempt, with one task per function and optional serial trials when retries are disabled.
+`prepare()` must not call models or write artifacts. Override `preflight()` only for an actual native probe, such as Tau2's NL judge check; it runs once after validation and output initialization. Native scoring stays in `PreparedCase.evaluate()`. Each construction function creates fresh state for each architecture/attempt, with one task per function.
 
 Add the class to the user-owned registry:
 
@@ -267,11 +265,11 @@ Use the registered subclass's config path in these commands. Shared settings and
 The existing [Tau2 configuration](../../benchmark/configs/tau2.toml) selects both retail and telecom test splits. The [SOP-Bench configuration](../../benchmark/configs/sop_bench.toml) selects one development case and requires only an agent model. To select particular Tau2 cases:
 
 ```powershell
-.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau2.toml --set "domains=['telecom']" --set "task_indices=[267]" --set max_retries=0
-.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau2.toml --set "domains=['retail']" --set "task_ids=['39','49','60']" --set max_retries=0
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau2.toml --set "domain='telecom'" --set "task_indices=[267]" --set max_retries=0
+.\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/tau2.toml --set "domain='retail'" --set "task_ids=['39','49','60']" --set max_retries=0
 ```
 
-Tau2 task IDs and source indices require one domain and must belong to the selected split. SOP-Bench IDs and indices identify original CSV rows. Omitted selection means all SOP-Bench rows or all tasks in the selected Tau2 domains/split. Changing the CLI task selector clears the other selector from the config file.
+Tau2 task IDs and source indices must belong to the selected domain and split. SOP-Bench IDs and indices identify original CSV rows. Omitted selection means all SOP-Bench rows or all tasks in the selected Tau2 domain/split. Changing the CLI task selector clears the other selector from the config file.
 
 Start with one development case, one worker, and retries disabled for each architecture. Check actual calls and native scores before selecting the full split. Use a new output directory for each experiment. Enable `--set max_retries=2` only when you want up to two extra attempts after execution/scoring failures. A valid completed zero score is not retried automatically.
 
@@ -285,11 +283,11 @@ See the [evaluator instructions](../evaluator/instructions.md) for detailed flag
 
 ## 8. Verify and interpret the saved results
 
-The shared runner writes `summary.json` for terminal outcomes, `first_attempt_summary.json` for original attempts, and `progress.json` for all scheduled jobs and attempts. Each architecture/group has separate `job_N/attempt_N` records. The base class also records resolved `run_settings.json`. Construction failures may have a `failure.json` instead of a normal case record, so inspect progress as well as summary row counts.
+The shared runner writes `summary.json` for terminal outcomes, `first_attempt_summary.json` for original attempts, and `progress.json` for all scheduled jobs and attempts. Each architecture has separate `job_N/attempt_N` records. The base class also records resolved `run_settings.json`. Construction failures may have a `failure.json` instead of a normal case record, so inspect progress as well as summary row counts.
 
 Verify the first live runs against these questions:
 
-- Do saved native IDs match the selected cases and trials for both architectures?
+- Do saved native IDs match the selected cases for both architectures?
 - Are model settings, policy/graph sources, limits, and source/data provenance recorded?
 - Do tool arguments, results, errors, and final state demonstrate that real native functions executed?
 - Can each component and total be explained using the native scoring rules?

@@ -1,7 +1,6 @@
 """Reusable node-agent runtime shared across executor types."""
 
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import Any, cast
 
 from langchain_core.runnables import RunnableConfig
@@ -20,12 +19,9 @@ from executor.settings import (
     DEFAULT_MCP_CONFIG,
     NODE_RECURSION_LIMIT,
     ExecutorConfigurationError,
-    load_mcp_servers,
 )
-from executor.tool.local_tool import load_local_tools
-from executor.tool.mcp_tool import load_mcp_tools
+from executor.tool.tool_cache import ToolCache
 from executor.tool.tool_utils import (
-    ToolConfig,
     ToolLoadError,
     attach_tool_config,
     enable_recoverable_arguments,
@@ -40,40 +36,6 @@ MAX_DOCUMENT_READS_PER_SESSION = 10
 
 class AgentConfigurationError(ValueError):
     """Raised when a node executor cannot be configured safely."""
-
-
-def load_node_tools(
-    snapshot_root: Path,
-    local_references: Sequence[str] = (),
-    mcp_references: Sequence[str] = (),
-    mcp_config: Path = DEFAULT_MCP_CONFIG,
-    tool_configs: Mapping[str, ToolConfig] | None = None,
-) -> list[BaseTool]:
-    """Load configured node tools from audited overlay sources and MCP servers.
-
-    Each tool whose reference has an entry in `tool_configs` carries that
-    config in its metadata.
-    """
-
-    tools: list[BaseTool] = []
-    try:
-        if local_references:
-            split = [reference.rpartition(":") for reference in local_references]
-            tools.extend(load_local_tools(
-                [f"{snapshot_root / path}:{symbol}" for path, _, symbol in split]
-            ))
-        if mcp_references:
-            servers = load_mcp_servers(mcp_config)
-            tools.extend(load_mcp_tools(mcp_references, servers))
-    except (ToolLoadError, ExecutorConfigurationError) as error:
-        raise AgentConfigurationError(str(error)) from error
-    if tool_configs is None:
-        return tools
-    # The loaders return tools in the order of the references they were given.
-    return [
-        attach_tool_config(tool, tool_configs[reference])
-        for tool, reference in zip(tools, [*local_references, *mcp_references], strict=True)
-    ]
 
 
 class NodeExecutor:
@@ -113,6 +75,30 @@ class NodeExecutor:
         # Shared across all node attempts in this session so the per-session
         # document-read cap spans the whole graph run.
         self._session_document_reads: dict[str, int] = {}
+        # Shared by every node of the case, so each tool reference loads once.
+        self._tool_cache = ToolCache(
+            snapshot_root=workspace.source_root,
+            mcp_config=DEFAULT_MCP_CONFIG
+        )
+
+    def _node_tools(self, node: NodeExecutionSpec) -> tuple[list[BaseTool], list[BaseTool]]:
+        """Return the node's local and MCP tools, each carrying this node's config."""
+
+        try:
+            local_tools = self._tool_cache.local_tools(node.local_tool_references)
+            mcp_tools = self._tool_cache.mcp_tools(node.mcp_tool_references)
+        except (ToolLoadError, ExecutorConfigurationError) as error:
+            raise AgentConfigurationError(str(error)) from error
+        return (
+            [
+                attach_tool_config(tool, node.local_tool_configs[reference])
+                for tool, reference in zip(local_tools, node.local_tool_references, strict=True)
+            ],
+            [
+                attach_tool_config(tool, node.mcp_tool_configs[reference])
+                for tool, reference in zip(mcp_tools, node.mcp_tool_references, strict=True)
+            ],
+        )
 
     @property
     def current_usage(self) -> UsageTotals | None:
@@ -182,12 +168,7 @@ class NodeExecutor:
             max_per_node=MAX_DOCUMENT_READS_PER_NODE,
             max_per_session=MAX_DOCUMENT_READS_PER_SESSION,
         )
-        node_tool_list = load_node_tools(
-            self.workspace.source_root,
-            node.local_tool_references,
-            node.mcp_tool_references,
-            tool_configs=node.tool_configs,
-        )
+        local_tool_list, mcp_tool_list = self._node_tools(node)
         agent = AGENT_BUILDERS[agent_type](
             workspace=self.workspace,
             model=model,
@@ -196,7 +177,8 @@ class NodeExecutor:
             builder_state=self.builder_state.setdefault(agent_type, {}),
             node=node,
             tools=enable_recoverable_arguments([
-                *node_tool_list,
+                *local_tool_list,
+                *mcp_tool_list,
                 *self.additional_tool_list,
             ]),
             middleware=[document_middleware],

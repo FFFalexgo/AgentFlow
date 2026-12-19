@@ -1,5 +1,6 @@
 """Node execution contracts and structured semantic results."""
 
+import json
 from collections.abc import Sequence
 from dataclasses import InitVar, dataclass, field
 from typing import Annotated, Any, Literal, Optional
@@ -14,19 +15,12 @@ from pydantic import (
 )
 
 from executor.middleware.memory import MemoryDocumentUpdate
+from executor.settings import NOT_APPLICABLE
 from executor.tool.tool_utils import ToolConfig
-from executor.types import ExecutorType
+from executor.types import ErrorCode, ExecutorType
 from executor.utils import json_schema_to_pydantic_type
 from executor.workspace import ExecutionWorkspace
 
-SummaryText = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True,
-        min_length=1,
-        max_length=2_500,
-    ),
-]
 DecisionText = Annotated[
     str,
     StringConstraints(
@@ -64,14 +58,6 @@ class NodeResult(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    summary: SummaryText = Field(
-        description=(
-            "One to five sentences stating what this node concluded. "
-            "Narrative only — do not embed evidence, reason codes, "
-            "output tags, step-by-step derivations, or any JSON or XML "
-            "markup here; use the dedicated fields instead."
-        )
-    )
     evidence_refs: list[ReferenceText] = Field(
         default_factory=list,
         max_length=50,
@@ -101,6 +87,26 @@ class NodeResult(BaseModel):
         ),
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def decode_object_text(cls, data: Any) -> Any:
+        """Decode structured_result/memory sent as JSON object text (Haiku 5.5 does, often with a stray trailing '}')."""
+
+        if not isinstance(data, dict):
+            return data
+        decoded = dict(data)
+        for key in ("structured_result", "memory"):
+            value = decoded.get(key)
+            if not isinstance(value, str):
+                continue
+            text = value.strip()
+            try:
+                obj, end = json.JSONDecoder().raw_decode(text)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(obj, dict) and text[end:].strip() in ("", "}"):
+                decoded[key] = obj
+        return decoded
 
     @model_validator(mode="after")
     def require_unique_lists(self) -> "NodeResult":
@@ -148,9 +154,18 @@ class DecideResult(NodeResult):
 
     # decision field will be overridden into a literal of nodes in the graph at runtime.
     decision: DecisionText = Field(
-        default=None,
         description="The exact branch name from this node's allowed outcomes.",
     )
+
+    @model_validator(mode="after")
+    def require_missing_input_for_not_applicable(self) -> "DecideResult":
+        """Allow decision `not_applicable` only when the node reports missing input."""
+
+        if self.decision == NOT_APPLICABLE and ErrorCode.missing_input not in self.reason_codes:
+            raise ValueError(
+                f"decision {NOT_APPLICABLE!r} requires reason_codes to contain 'missing_input'"
+            )
+        return self
 
 
 _RESULT_MODEL_BY_CATEGORY: dict[str, type[NodeResult]] = {
@@ -174,10 +189,11 @@ class NodeExecutionSpec:
     skill_names: tuple[str, ...] = field(init=False)
     output_schema: dict[str, Any] | None = field(init=False)
     agent_type: ExecutorType | None = field(init=False)
-    model_profile: str | None = field(init=False)
+    model_config: dict[str, str] | None = field(init=False)
     local_tool_references: tuple[str, ...] = field(init=False)
     mcp_tool_references: tuple[str, ...] = field(init=False)
-    tool_configs: dict[str, ToolConfig] = field(init=False)
+    local_tool_configs: dict[str, ToolConfig] = field(init=False)
+    mcp_tool_configs: dict[str, ToolConfig] = field(init=False)
     result_model: type[NodeResult] = field(init=False)
 
     def __post_init__(
@@ -202,7 +218,7 @@ class NodeExecutionSpec:
         output_schema = workspace.graph.output_schema(self.node_id)
         object.__setattr__(self, "output_schema", output_schema)
         object.__setattr__(self, "agent_type", workspace.graph.agent_type(self.node_id))
-        object.__setattr__(self, "model_profile", workspace.graph.node_model_profile(self.node_id))
+        object.__setattr__(self, "model_config", workspace.graph.node_model_config(self.node_id))
         object.__setattr__(
             self,
             "local_tool_references",
@@ -215,8 +231,13 @@ class NodeExecutionSpec:
         )
         object.__setattr__(
             self,
-            "tool_configs",
-            workspace.graph.node_tool_configs(self.node_id),
+            "local_tool_configs",
+            workspace.graph.node_local_tool_configs(self.node_id),
+        )
+        object.__setattr__(
+            self,
+            "mcp_tool_configs",
+            workspace.graph.node_mcp_tool_configs(self.node_id),
         )
 
         base_model = _RESULT_MODEL_BY_CATEGORY[node["category"]]
@@ -248,7 +269,8 @@ def build_node_result_model(
     the category-specific NodeResult subclass to extend (defaults to the
     bare NodeResult for callers that do not track category); decision_choices --
     for decide-category nodes, the graph's declared branch names. When given,
-    `decision` is constrained to exactly those values via a `Literal` type, so
+    `decision` is constrained to exactly those values (plus `not_applicable`
+    for missing input) via a `Literal` type, so
     an undeclared decision fails structured-output validation instead of
     reaching `validate_node_result`.
     Output: a uniquely named base_model subclass, requiring a schema-typed
@@ -261,12 +283,13 @@ def build_node_result_model(
     overrides: dict[str, Any] = {}
     if decision_choices:
         overrides["decision"] = (
-            Literal[tuple(decision_choices)],
+            Literal[(*decision_choices, NOT_APPLICABLE)],
             Field(
                 description=(
                     "The exact branch name from this node's allowed outcomes: "
-                    + ", ".join(decision_choices) + "."
-                )
+                    + ", ".join(decision_choices) + ". Use not_applicable only "
+                    "when reason_codes contains 'missing_input'."
+                ),
             ),
         )
     if output_schema is None:
@@ -299,7 +322,7 @@ def build_node_result_model(
                 description=(
                     "Required domain payload matching the node's output schema. "
                     "Pass this object as the top-level structured_result tool "
-                    "argument alongside summary; never encode it inside summary."
+                    "argument; never encode it inside other fields."
                 )
             ),
         ),

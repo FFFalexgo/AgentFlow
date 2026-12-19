@@ -25,7 +25,7 @@ from executor.hook import HookResult, NodeHook
 
 class PreNodeHook(NodeHook):
     def attempt(self):
-        return HookResult(summary="ok")
+        return HookResult()
 '''
 TOOLS_MODULE = '''
 from langchain_core.tools import tool
@@ -196,13 +196,36 @@ def test_node_tool_configs_default_to_unlimited(tmp_path: Path) -> None:
         node_mcp_tools={NODE_ID: [{"tool_reference": "calc:add", "max_call_cnt": None}]},
     )
 
-    configs = PolicyGraph.load(package).node_tool_configs(NODE_ID)
+    graph = PolicyGraph.load(package)
 
-    assert configs == {
+    assert graph.node_local_tool_configs(NODE_ID) == {
         "tools/runtime_tools.py:noop": ToolConfig("tools/runtime_tools.py:noop"),
         "tools/runtime_tools.py:other": ToolConfig("tools/runtime_tools.py:other", 2),
-        "calc:add": ToolConfig("calc:add"),
     }
+    assert graph.node_mcp_tool_configs(NODE_ID) == {"calc:add": ToolConfig("calc:add")}
+
+
+def test_node_model_config_reads_the_model_and_optional_alias(
+    tmp_path: Path,
+    graph: dict,
+    overlay: dict,
+) -> None:
+    overlay["nodes"] = {
+        NODE_ID: {"model_config": {"model": "m", "alias": "fast"}},
+    }
+    package_root = write_graph_package(tmp_path / "with_alias", graph)
+    write_overlay(package_root, overlay)
+    assert PolicyGraph.load(package_root).node_model_config(NODE_ID) == {"model": "m", "alias": "fast"}
+
+    overlay["nodes"] = {NODE_ID: {"model_config": {"model": "m"}}}
+    package_root = write_graph_package(tmp_path / "base", graph)
+    write_overlay(package_root, overlay)
+    assert PolicyGraph.load(package_root).node_model_config(NODE_ID) == {"model": "m"}
+
+    overlay["nodes"] = {NODE_ID: {"guidance": "Only guidance."}}
+    package_root = write_graph_package(tmp_path / "none", graph)
+    write_overlay(package_root, overlay)
+    assert PolicyGraph.load(package_root).node_model_config(NODE_ID) is None
 
 
 def test_overlay_loader_rejects_non_object_json(

@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "required": [
     "history_metadata",
+    "hook_entries",
     "entries"
   ],
   "properties": {
@@ -446,12 +447,7 @@
     "HookResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["summary"],
       "properties": {
-        "summary": {
-          "$ref": "#/$defs/NonEmptyString",
-          "maxLength": 10000
-        },
         "memory": {
           "description": "Execution-memory changes this hook requested, or null when it left memory unchanged. The same delta a node result carries: a hook cannot replace the whole document, so it cannot drop the predefined variables the graph declared.",
           "oneOf": [
@@ -469,12 +465,7 @@
     "HookResultWithDecision": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["summary"],
       "properties": {
-        "summary": {
-          "$ref": "#/$defs/NonEmptyString",
-          "maxLength": 10000
-        },
         "memory": {
           "description": "Execution-memory changes this hook requested, or null when it left memory unchanged.",
           "oneOf": [
@@ -499,12 +490,7 @@
     "NodeResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["summary"],
       "properties": {
-        "summary": {
-          "$ref": "#/$defs/NonEmptyString",
-          "maxLength": 10000
-        },
         "decision": {
           "$ref": "#/$defs/Identifier",
           "maxLength": 128
@@ -558,12 +544,9 @@
             "properties": {
               "value": true,
               "note": {
-                "description": "Observation about this variable, or null/absent to keep any note already recorded. Context only, never a value a later node reads.",
+                "description": "Observation about this variable, or null/absent to keep any note already recorded; an empty string clears it. Context only, never a value a later node reads.",
                 "oneOf": [
-                  {
-                    "$ref": "#/$defs/NonEmptyString",
-                    "maxLength": 500
-                  },
+                  { "type": "string", "maxLength": 500 },
                   { "type": "null" }
                 ]
               }
@@ -571,7 +554,7 @@
           }
         },
         "working_variables_overrides": {
-          "description": "Working variables to create or replace, keyed by name. Each entry is the whole variable, definition and scope_kind included.",
+          "description": "Working variables to create or replace, keyed by name. Each entry is the whole variable, definition, scope_kind and type included.",
           "type": "object",
           "propertyNames": {
             "$ref": "#/$defs/Identifier",
@@ -598,14 +581,15 @@
               "scope_kind": {
                 "enum": ["Execution", "Document", "Subject"]
               },
+              "type": {
+                "description": "Type of the value. The executor requires it on every new variable; it stays optional here so histories recorded before it existed remain valid.",
+                "enum": ["dict", "list", "str", "int", "float", "bool"]
+              },
               "value": true,
               "note": {
-                "description": "Observation about this variable, or null/absent to keep any note already recorded. Context only, never a value a later node reads.",
+                "description": "Observation about this variable, or null/absent to keep any note already recorded; an empty string clears it. Context only, never a value a later node reads.",
                 "oneOf": [
-                  {
-                    "$ref": "#/$defs/NonEmptyString",
-                    "maxLength": 500
-                  },
+                  { "type": "string", "maxLength": 500 },
                   { "type": "null" }
                 ]
               }
@@ -626,14 +610,14 @@
     },
 
     "ModelMetadata": {
-      "description": "Serialized provider ModelMetadata; profile and region are omitted when null.",
+      "description": "Serialized provider ModelMetadata; alias and region are omitted when null.",
       "type": "object",
       "additionalProperties": false,
       "required": ["model_id", "provider", "parameters"],
       "properties": {
         "model_id": { "$ref": "#/$defs/NonEmptyString" },
         "provider": { "enum": ["bedrock", "sagemaker", "openrouter", "codex"] },
-        "profile": { "$ref": "#/$defs/NonEmptyString" },
+        "alias": { "$ref": "#/$defs/NonEmptyString" },
         "parameters": { "type": "object" },
         "region": { "$ref": "#/$defs/NonEmptyString" }
       }

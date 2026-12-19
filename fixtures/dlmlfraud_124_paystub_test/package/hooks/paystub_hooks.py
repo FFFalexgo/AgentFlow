@@ -65,7 +65,7 @@ class IngestPaystub(GraphHook):
     """Record the request paystub's fields into execution memory."""
 
     def attempt(self) -> HookResult:
-        return self.invoke_agent(INGEST_INSTRUCTION, include_request=True)
+        return self.invoke_deep_agent(INGEST_INSTRUCTION, include_request=True)
 
 
 class LoadEiCap(NodeHook):
@@ -89,7 +89,6 @@ class LoadEiCap(NodeHook):
         # A value the EI check reads back, so it belongs in a variable rather
         # than in free-form notes.
         return HookResult(
-            summary=f"Preloaded EI reference data for {self.node_id}.",
             memory=MemoryDocumentUpdate(
                 working_variables_overrides={
                     "ei_cap_reference": MemoryVariable(
@@ -98,6 +97,7 @@ class LoadEiCap(NodeHook):
                             "for the EI annual limit check."
                         ),
                         scope_kind="Execution",
+                        type="str",
                         value=reference,
                     )
                 }
@@ -119,11 +119,10 @@ class CheckPayDateRecorded(NodeHook):
         verdict = check_pay_date_recorded(
             payment_date=payment_date
         )
-
+        
         is_decide = self.workspace.graph.node(self.node_id)["category"] == "decide"
-
+        
         return HookResultWithDecision(
-            summary=f"Checked payment_date: {verdict}.",
             decision=verdict if is_decide else None,
         )
 
@@ -143,10 +142,7 @@ class ResolvePaymentYear(NodeHook):
         structured_result = {
             "payment_year": year
         }
-        return model(
-            summary=f"Resolved the payment year {year}.",
-            structured_result=structured_result,
-        )
+        return model(structured_result=structured_result)
 
 
 class RecordCppResult(NodeHook):
@@ -161,7 +157,6 @@ class RecordCppResult(NodeHook):
             f"Reason codes: {reason_codes}"
         )
         return HookResult(
-            summary=f"Recorded the {self.node_id} outcome.",
             memory=MemoryDocumentUpdate(
                 working_variables_overrides={
                     "cpp_qpp_cap_outcome": MemoryVariable(
@@ -170,6 +165,7 @@ class RecordCppResult(NodeHook):
                             "for the run summary."
                         ),
                         scope_kind="Execution",
+                        type="str",
                         value=outcome,
                     )
                 }
@@ -185,7 +181,6 @@ class SummarizeRun(GraphHook):
         # Run narrative rather than a value any node reads back, so it goes to
         # the free-form notes.
         return HookResult(
-            summary="Closed execution memory.",
             memory=MemoryDocumentUpdate(
                 append_notes=(
                     f"Execution {self.workspace.execution_id} finished at "

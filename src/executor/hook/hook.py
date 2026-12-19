@@ -6,7 +6,7 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Any, Literal, Optional
+from typing import Any, Literal, Optional
 
 from deepagents import (
     create_deep_agent,
@@ -18,7 +18,7 @@ from langchain_core.messages import BaseMessage
 from langchain_core.tools import BaseTool
 from langchain.agents.middleware.types import AgentMiddleware
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_model
+from pydantic import BaseModel, ConfigDict, Field, create_model
 from provider import ModelHandle, ModelSelection, ProviderSession
 
 from executor.middleware.document import DocumentMiddleware
@@ -41,16 +41,6 @@ MAX_HOOK_ATTACHMENTS = 10
 MAX_HOOK_ATTACHMENT_BYTES = 20 * 1024 * 1024
 
 
-SummaryText = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True,
-        min_length=1,
-        max_length=10_000,
-    ),
-]
-
-
 class HookError(RuntimeError):
     """Raised when a lifecycle hook cannot be loaded or executed safely."""
 
@@ -60,9 +50,6 @@ class HookResult(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    summary: SummaryText = Field(
-        description="Prose account of what this hook attempt did."
-    )
     memory: Optional[MemoryDocumentUpdate] = Field(
         default=None,
         description=(
@@ -96,7 +83,7 @@ def build_hook_result_model(
 ) -> type[HookResult]:
     """Return the result model for one hook slot.
 
-    Pass decision_choices only for a no_llm decide node's pre_node hook; its `decision` is limited to those branch names.
+    Pass decision_choices only for a no_llm decide node's pre_node hook; its `decision` is required and limited to those branch names.
     Pass output_schema only for a no_llm node's pre_node hook; it makes `structured_result` required and typed, as build_node_result_model does for nodes.
     """
     if not decision_choices and output_schema is None:
@@ -105,11 +92,8 @@ def build_hook_result_model(
     overrides: dict[str, Any] = {}
     if decision_choices:
         overrides["decision"] = (
-            Literal[tuple(decision_choices)] | None,
-            Field(
-                default=None,
-                description="Branch name of this decide node's branches, or null.",
-            ),
+            Literal[tuple(decision_choices)],
+            Field(description="Branch name of this decide node's branches."),
         )
     if output_schema is not None:
         overrides["structured_result"] = (
@@ -117,8 +101,7 @@ def build_hook_result_model(
             Field(
                 description=(
                     "Required domain payload matching this hook's output schema. "
-                    "Set it as the top-level structured_result field alongside "
-                    "summary; never encode it inside summary."
+                    "Set it as the top-level structured_result field."
                 )
             ),
         )
@@ -140,12 +123,15 @@ class Hook(ABC):
         attempt: int,
         checkpointer: BaseCheckpointSaver[Any] | None = None,
         provider_session: ProviderSession | None = None,
+        model_selection: ModelSelection | None = None,
     ) -> None:
         self.phase = phase
         self.workspace = workspace
         self.hook_attempt = attempt
         self.checkpointer = checkpointer
         self.provider_session = provider_session
+        # The overlay-configured model for this hook slot; None uses the `hook` role default.
+        self.model_selection = model_selection
         self._agent_invoked = False
         self._handle: ModelHandle | None = None
         self._raw_messages: list[Any] = []
@@ -193,11 +179,11 @@ class Hook(ABC):
         messages: Sequence[BaseMessage],
         output_schema: type[BaseModel],
         *,
-        model_profile: str = "hook",
+        model_config: ModelSelection | None = None,
         max_attempts: int = 1,
         validate: Callable[[Any, bool], Any] | None = None,
     ) -> Any:
-        """Call the profile's model directly, without an agent, for structured output.
+        """Call the selected model directly, without an agent, for structured output.
 
         The model is forced to call one tool named after `output_schema` (a
         Pydantic model, whose JSON schema defines the tool parameters), and the
@@ -207,21 +193,21 @@ class Hook(ABC):
         `max_attempts` calls. `validate(instance, is_last_attempt)` may check or
         transform the instance and returns the final result; without it the
         instance is returned. Shares the once-per-attempt limit with
-        `invoke_agent`; every model call is recorded as this hook attempt's
+        `invoke_deep_agent`; every model call is recorded as this hook attempt's
         attribution and usage.
         """
 
         if self._agent_invoked:
             raise HookError("A hook attempt may use its model only once.")
-        if not isinstance(model_profile, str) or not model_profile.strip():
-            raise HookError("model_profile must be a nonempty profile name.")
+        if model_config is not None and not isinstance(model_config, ModelSelection):
+            raise HookError("model_config must be a ModelSelection or None.")
         if not (isinstance(output_schema, type) and issubclass(output_schema, BaseModel)):
             raise HookError("output_schema must be a Pydantic model class.")
         if not isinstance(max_attempts, int) or max_attempts < 1:
             raise HookError("max_attempts must be a positive integer.")
         if self.provider_session is None:
             raise HookError("Hook model resources are not configured.")
-        self._handle = self._resolve_handle(model_profile)
+        self._handle = self._resolve_handle(model_config)
         self._agent_invoked = True
         tool_name = output_schema.__name__
         tool_spec = {
@@ -251,13 +237,13 @@ class Hook(ABC):
             f"Model call failed after {max_attempts} attempts: {last_error}"
         ) from last_error
 
-    def _resolve_handle(self, model_profile: str) -> ModelHandle:
+    def _resolve_handle(self, model_config: ModelSelection | None) -> ModelHandle:
         return self.provider_session.resolve(
-            ModelSelection(model_profile),
+            model_config or self.model_selection or self.provider_session.default("hook"),
             scope=f"{self.workspace.execution_id}/hook/{self.hook_id}/attempt/{self.hook_attempt}",
         )
 
-    def invoke_agent(
+    def invoke_deep_agent(
         self,
         instruction: str,
         *,
@@ -265,13 +251,13 @@ class Hook(ABC):
         include_request: bool = False,
         tools: Sequence[BaseTool] = (),
         skills: Sequence[str] = (),
-        model_profile: str = "hook",
+        model_config: ModelSelection | None = None,
         agent_type: ExecutorType = ExecutorType.deepagent,
     ) -> HookResult:
         """Invoke one bounded agent for this hook attempt.
 
-        `model_profile` names the provider profile whose model runs the agent;
-        the hook author chooses it, defaulting to the `hook` profile.
+        `model_config` selects the configured model and alias that runs
+        the agent; the hook author chooses it, defaulting to the `hook` default.
         `agent_type` selects the agent runtime; only `deepagent` is implemented.
         """
 
@@ -281,8 +267,8 @@ class Hook(ABC):
             raise HookError("A hook agent must use a model; no_llm is not allowed.")
         if agent_type != ExecutorType.deepagent:
             raise HookError(f"Hook agent type is not implemented: {agent_type}")
-        if not isinstance(model_profile, str) or not model_profile.strip():
-            raise HookError("model_profile must be a nonempty profile name.")
+        if model_config is not None and not isinstance(model_config, ModelSelection):
+            raise HookError("model_config must be a ModelSelection or None.")
         if self.provider_session is None or self.checkpointer is None:
             raise HookError("Hook agent resources are not configured.")
         if not instruction.strip():
@@ -309,7 +295,7 @@ class Hook(ABC):
                 raise HookError(f"Hook skill does not exist: {name!r}")
             selected_skills[name] = directory
 
-        self._handle = self._resolve_handle(model_profile)
+        self._handle = self._resolve_handle(model_config)
         register_harness_profile(
             harness_profile_key(self._handle.model),
             EXECUTOR_HARNESS,

@@ -82,6 +82,7 @@ def _memory_path(tmp_path: Path, **fields) -> Path:
         "Definition: Test fixture.\n\n"
         "Scope: The paystub under review\n\n"
         "Scope kind: Document\n\n"
+        "Type: dict\n\n"
         "Values:\n\n"
         f"{values}\n\n"
         "## Agent working memory\n",
@@ -124,12 +125,14 @@ def _memory_path_with_ei_cap_reference(
         "Definition: Test fixture.\n\n"
         "Scope: The paystub under review\n\n"
         "Scope kind: Document\n\n"
+        "Type: dict\n\n"
         "Values:\n\n"
         f"{bullets(document_fields)}\n\n"
         "### `ei_cap_reference`\n\n"
         "Definition: Test fixture.\n\n"
         "Scope: The paystub under review\n\n"
         "Scope kind: Document\n\n"
+        "Type: dict\n\n"
         "Values:\n\n"
         f"{bullets(ei_cap_reference)}\n\n"
         "## Agent working memory\n",
@@ -515,7 +518,7 @@ def test_ei_check_current_nonzero_is_always_valid(tmp_path):
         "verification": {
             "Pay_Date": "20250314",
             "EI": {"Current": "67.54", "YTD": "202.62", "Cap": "1077.48", "valid": True},
-            "*sources": {"Pay_Date": "20250314", "Current_EI": "67.54", "YTD_EI": "202.62"},
+            "sources": {"Pay_Date": "20250314", "Current_EI": "67.54", "YTD_EI": "202.62"},
         },
         "rule": m.EI_RULE,
     }
@@ -583,7 +586,7 @@ def test_ei_check_zero_and_ytd_nonzero_reads_within_cap_fact_true(tmp_path):
         "verification": {
             "Pay_Date": "20241130",
             "EI": {"Current": "", "YTD": "1049.12", "Cap": "1049.12", "valid": True},
-            "*sources": {"Pay_Date": "20241130", "Current_EI": "", "YTD_EI": "1049.12"},
+            "sources": {"Pay_Date": "20241130", "Current_EI": "", "YTD_EI": "1049.12"},
         },
         "rule": m.EI_RULE,
     }
@@ -680,7 +683,7 @@ def test_cpp_check_no_pension_row_outside_quebec(tmp_path):
             "Province": "AB",
             "Pay_Date": "20230101",
             "YTD_Gross_Pay": "",
-            "*sources": {"Pay_Date": "20230101", "Province": "AB", "YTD_Gross_Pay": ""},
+            "sources": {"Pay_Date": "20230101", "Province": "AB", "YTD_Gross_Pay": ""},
             "CPP": {"Current": "", "YTD": "", "Cap": "3754.45", "valid": False, "note": None},
         },
         "rule": m.CPP_RULE,

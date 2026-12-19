@@ -13,7 +13,7 @@ This documentation describes the implementation in `src/executor` at repository 
 
 ## Scope
 
-The executor loads an already-authored policy graph package, creates or reloads an isolated execution workspace, invokes a bounded agent for one node at a time, validates the structured result, routes deterministically, and atomically records finalized attempts.
+The executor loads an already-authored policy graph package, creates or reloads an isolated execution workspace, invokes a bounded agent for one node at a time, validates the structured result, routes deterministically, stages finalized attempts, and atomically publishes the completed history.
 
 Graph authoring and policy-to-graph translation are outside this package. Workspace initialization is available through the Python API but is not currently exposed as a CLI subcommand.
 
@@ -24,11 +24,11 @@ Graph authoring and policy-to-graph translation are outside this package. Worksp
 | Python APIs | Import each symbol from its defining module below. |
 | CLI | `src/executor/__main__.py`, `src/executor/cli.py` |
 | Graph package | `src/executor/graph.py` |
-| Workspace and persistence | `src/executor/workspace.py`, `src/executor/history.py` |
+| Workspace and persistence | `src/executor/workspace/`, `src/executor/workspace/history.py` |
 | Node contracts and prompt | `src/executor/node/`, `src/executor/prompt/` |
 | Scheduling | `src/executor/runtime.py` |
 | Shared coordinator assembly | `src/executor/runtime.py` |
-| Agent boundary | `src/executor/node_executor.py` |
+| Agent boundary | `src/executor/node/node_executor.py` |
 | Validation | `src/executor/validation.py` |
 | Runtime agent instructions | `src/executor/prompt/executor.md` |
 | Data contracts | `schema/graph.schema.json`, `schema/overlay.schema.json`, `schema/node-history.schema.json` |

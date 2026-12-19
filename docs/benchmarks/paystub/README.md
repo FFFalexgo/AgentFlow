@@ -4,9 +4,9 @@ Integration test suite for the `benchmark/graph/paystub` (`paystub_standard`) po
 
 ## Prerequisites
 
-Live runs drive the graph's pre-run hook, which calls AWS Textract directly and uses the hook model for knowledge extraction. The benchmark config selects Nova 2 Lite for the agent (`models.agent`) and Haiku 4.5 for the hook (`models.hook`); both values are entry keys in `config/agents.toml`, and the `hook` profile entry for Haiku 4.5 runs without thinking so the forced tool choice is honored. If `models.hook` is omitted, the hook runs on the agent's model, which the `hook` profile must offer; validation fails otherwise. Set these up once.
+Live runs drive the graph's pre-run hook, which calls AWS Textract directly and uses the hook model for knowledge extraction. The benchmark config selects Nova 2 Lite for both the agent (`models.agent`) and the hook (`models.hook`); both values are `{ model = "...", alias = "..." }` from `config/agents.toml`. A hook model that must force a tool call can use a no-thinking alias, for example the `no_thinking` alias of Haiku 4.5 (`models.hook = { model = "global.anthropic.claude-haiku-4-5-20251001-v1:0", alias = "no_thinking" }`), so the forced tool choice is honored. If `models.hook` is omitted, the hook uses the `[role_defaults.hook]` model. Set these up once.
 
-Knowledge extraction calls the hook model directly: `Hook.invoke_base_model(...)` forces the model to call `extract_paystub_fields`, a Pydantic schema that advertises every field as a required string (the hook model comes from the `hook` profile), and the masked page images are sent as base64 image blocks with the OCR/table prompt. A missing tool call, a non-string value, or missing fields is retried up to three times with 1s/2s backoff; the last attempt accepts still-missing fields as empty strings. Python normalizes the fields and returns the memory update. The hook's handle records attribution and usage for every attempt.
+Knowledge extraction calls the hook model directly: `Hook.invoke_base_model(...)` forces the model to call `extract_paystub_fields`, a Pydantic schema that advertises every field as a required string (the hook model comes from `models.hook`, or the `[role_defaults.hook]` model when unset), and the masked page images are sent as base64 image blocks with the OCR/table prompt. A missing tool call, a non-string value, or missing fields is retried up to three times with 1s/2s backoff; the last attempt accepts still-missing fields as empty strings. Python normalizes the fields and returns the memory update. The hook's handle records attribution and usage for every attempt.
 
 **1. Python dependencies.** The graph hook needs Amazon Textractor and Pillow on top of the project's dependencies:
 
@@ -70,7 +70,7 @@ Native metric: **binary case judgement**, modeled on the Smart Dispute benchmark
 | `ei_check` | `EI` | `verification.EI.valid` |
 | `cpp_check` | `CPP` | all plan `valid` flags (CPP/CPP2/QPP/…) |
 | `expected_fields_check` | `Expected_Fields` | all per-field `valid` flags |
-| `numerical_fields_check` | `Numerical_Fields` | valid iff no issue fields are listed |
+| `numerical_fields_check` | `Numerical_Fields` | valid iff no issue fields are listed (top-level `tolerated_cells` is ignored) |
 
 A case's `score` is `1.0` only when **all** of the following hold — the same "correct case" shape as Smart Dispute, with no partial credit on the primary metric:
 

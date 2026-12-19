@@ -12,7 +12,7 @@ from provider import ModelSelection
 benchmark = Tau2Benchmark(
     Tau2Config(domain="retail", task_ids=("0", "1"), task_split="base"),
     provider_session=session,
-    model_selections={"simulator": ModelSelection("others"), "judge": ModelSelection("others", "judge-model")},
+    model_selections={"simulator": ModelSelection("customer-model", "low_thinking"), "judge": ModelSelection("judge-model", "low_effort")},
 )
 agent = AgentFlow(package, provider_session=session)
 run = await benchmark.evaluate(agent)
@@ -21,9 +21,9 @@ save_run_results(run, output_dir, provenance)
 
 The agent, customer simulator, and judge all run on models from one open provider session (`provider_session=session`), kept open through scoring. The simulator selection is required; the judge selection is required for active, nonempty NL assertions. Telecom customer models must support `bind_tools` when the selected task permits customer tools.
 
-The registered evaluator passes its session and role selections to every factory. Each simulator trial and each scoring judge resolves its model once, in its own scope. Model records and usage are retained separately under simulator/judge benchmark diagnostics. Preflight resolves only the judge and writes a separate attributed `judge_probe.json`, including invalid response usage before propagating failure.
+The registered evaluator passes its session and role selections to every factory. Each simulator and each scoring judge resolves its model once, in its own scope. Model records and usage are retained separately under simulator/judge benchmark diagnostics. Preflight resolves only the judge and writes a separate attributed `judge_probe.json`, including invalid response usage before propagating failure.
 
-Tau2 always initializes domain state, exposes benchmark tools, and computes native reward. A quick run selects fewer tasks through the same native path. `max_ask_customer` defaults to 40; `max_user_tool_turns` defaults to 20 per customer response; `num_trials` defaults to 1. Task selection preserves source indices and requested ID order. AgentFlow separately allows 80 internal graph steps per node attempt, including model and middleware steps; this is not a budget of 80 domain calls.
+Tau2 always initializes domain state, exposes benchmark tools, and computes native reward. A quick run selects fewer tasks through the same native path. `max_ask_customer` defaults to 40; `max_user_tool_turns` defaults to 20 per customer response. Task selection preserves source indices and requested ID order. AgentFlow separately allows 80 internal graph steps per node attempt, including model and middleware steps; this is not a budget of 80 domain calls.
 
 ## Execution and scoring
 
@@ -65,7 +65,7 @@ Reward follows `reward_basis`: DB, environment assertions, actions, communicatio
 
 `BenchmarkResult` holds the score directly. `score_task` returns calculated component rewards, ordered checks, completeness, and scoring diagnostics. `Tau2Benchmark.finalize_result` completes every outcome, including success: it fills unevaluated components with null, attaches the active `reward_basis`, and serializes the available trajectory. Calculated values and partial checks override defaults. Direct scorer calls do not produce the complete persisted record; use `benchmark.evaluate(agent)` to include shared identity and finalization.
 
-A scoring failure has a zero placeholder, `evaluation_error`, and completeness false; it is not a valid native zero. Premature termination is a valid native zero and stays complete after finalization. `Tau2Benchmark.native_ids` supplies task ID, source index, and trial before preparation. The shared loop opens each returned case, finalizes its result once, and closes it. Opening failures retain the available conversation; preparation failures have an empty trajectory without reading invalid criteria. Tau2 inherits `Benchmark.evaluate`; neither the benchmark nor its runners track attempts or repair a completed batch. Direct callers of `prepare_case` must call `prepared.open()` before interaction and `prepared.close()` afterward.
+A scoring failure has a zero placeholder, `evaluation_error`, and completeness false; it is not a valid native zero. Premature termination is a valid native zero and stays complete after finalization. `Tau2Benchmark.native_ids` supplies task ID and source index before preparation. The shared loop opens each returned case, finalizes its result once, and closes it. Opening failures retain the available conversation; preparation failures have an empty trajectory without reading invalid criteria. Tau2 inherits `Benchmark.evaluate`; neither the benchmark nor its runners track attempts or repair a completed batch. Direct callers of `prepare_case` must call `prepared.open()` before interaction and `prepared.close()` afterward.
 
 Native scoring diagnostics include the versioned conversation/tool trajectory and failure phase/type. They exclude reference databases, reference-action arguments, assertion text, judge explanations, raw provider errors, and private simulator prompts. The bridge and built-in baseline capture exceptions as phase/type without exception text. Custom agents must return diagnostics safe to persist; their reports remain agent-owned. Caller provenance should identify source/data revision, model settings, graph package, split/IDs, and limits.
 
@@ -103,7 +103,7 @@ batch = Tau2Evaluator({
         "simulator": "global.anthropic.claude-sonnet-5",
         "judge": "global.amazon.nova-2-lite-v1:0",
     },
-    "domains": ["retail"],
+    "domain": "retail",
     "split": "base",
     "agents": ["agentflow", "baseline"],
     "workers": 2,
@@ -114,9 +114,9 @@ batch.validate()  # Reads settings, tasks, and graphs without model calls or wri
 summary = batch.run()
 ```
 
-The typed `Tau2EvaluatorConfig` adds domains, split, and customer limits to shared `EvaluatorConfig`. Supply task IDs or source indices for a subset; explicit selection requires one domain. Model IDs are supplied in `models`, keyed by the declared roles `agent`, `simulator`, and `judge`. Each value is an entry key in `config/agents.toml`, whose entry sets the provider and inference settings; there is no `provider` option. The agent uses the `executor` profile and the simulator and judge use `others`. A role left out uses its profile's default model, and `model_overrides` adjusts a selected role's settings for one run.
+The typed `Tau2EvaluatorConfig` adds domain (one of `retail` or `telecom`, default `retail`), split, and customer limits to shared `EvaluatorConfig`. Supply task IDs or source indices for a subset. Model IDs are supplied in `models`, keyed by the declared roles `agent`, `simulator`, and `judge`. Each value is a model ID in `config/agents.toml` (or `{ model, alias }` to use one of its aliases), whose table sets the provider and inference settings; there is no `provider` option. A role left out uses its `[role_defaults]` model (`agent` default for the agent, `others` for the simulator and judge).
 
-AgentFlow loads `graph_root/<domain>/package`; baseline receives tau2's native agent instructions and complete domain policy from `load_baseline_prompt()`. Telecom combines the main and technical-support policies in distinct policy sections. Both architectures use the integration's native domain tools, customer simulator, and adapted tau2 scoring. One worker pool spans all architectures/domains, preserving saved selection order. Every attempt has private models and fresh case state; independent trials remain serial within a task.
+AgentFlow loads `graph_root/<domain>/package`; baseline receives tau2's native agent instructions and complete domain policy from `load_baseline_prompt()`. Telecom combines the main and technical-support policies in distinct policy sections. Both architectures use the integration's native domain tools, customer simulator, and adapted tau2 scoring. One worker pool spans all architectures, preserving saved selection order. Every attempt has private models and fresh case state.
 
 The retail and telecom baseline runs through [`BaselineDeepAgent`](../../../src/evaluator/baseline.py) in one continuous DeepAgent invocation with `tool_choice="auto"`. Only native agent tools are exposed. Assistant speech is delivered automatically to the customer simulator, and its public reply continues the same invocation. Unavailable tool calls return a tool error and allow continuation. Customer-device tools remain private to the simulator.
 
@@ -128,9 +128,9 @@ Required NL assertions trigger one judge probe before scheduling, saved separate
 .\.venv\Scripts\python.exe -m pytest tests/evaluator benchmark/integrations/tau2/tests -q --show-capture=no
 ```
 
-Use the existing development dependencies: `.\.venv\Scripts\python.exe -m pip install --group dev`. Tau2 adds no dependency group or extra runtime requirements. The default suite is offline. [Evaluator tests](../../../tests/evaluator/test_evaluator.py) cover role selection, private provider sessions, and cleanup on success and failure. [Tau2 evaluator tests](../../../benchmark/integrations/tau2/tests/test_evaluator.py) cover trials, graph loading, native tools, judge preflight, and ordered persistence using scripted models.
+Use the existing development dependencies: `.\.venv\Scripts\python.exe -m pip install --group dev`. Tau2 adds no dependency group or extra runtime requirements. The default suite is offline. [Evaluator tests](../../../tests/evaluator/test_evaluator.py) cover role selection, private provider sessions, and cleanup on success and failure. [Tau2 evaluator tests](../../../benchmark/integrations/tau2/tests/test_evaluator.py) cover graph loading, native tools, judge preflight, and ordered persistence using scripted models.
 
-Live experiments use the CLI or Python API above, with model entries from `config/agents.toml` selected through `models`. Select domains through `Tau2EvaluatorConfig.domains`. Inspect the saved summary for all requested outcomes, including failures; agent success on every task is not required. Report scripted reference tests and live agent outcomes separately.
+Live experiments use the CLI or Python API above, with model entries from `config/agents.toml` selected through `models`. Select the domain through `Tau2EvaluatorConfig.domain`. Inspect the saved summary for all requested outcomes, including failures; agent success on every task is not required. Report scripted reference tests and live agent outcomes separately.
 
 [evaluator.py](../../../benchmark/integrations/tau2/evaluator.py) records `SOURCE_REVISION` for provenance. Test case IDs belong in the tests; experiment selections come from the caller.
 

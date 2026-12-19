@@ -16,7 +16,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 import executor.agent.deepagent.builder as deepagent_module
 import provider.aws_service.bedrock as bedrock_module
 from executor.runtime import create_coordinator
-from provider import ModelProfile, ModelProvider, ModelSpec
+from provider import ModelProvider
 from provider.aws_service.bedrock import create_bedrock_client, create_bedrock_model
 from provider.aws_service.settings import AWSSettings, load_aws_settings
 from provider.config import load_provider_config
@@ -192,6 +192,33 @@ def test_forced_tool_choice_matches_model_support(
     assert not [w for w in caught if "is not supported when thinking" in str(w.message)]
 
 
+@pytest.mark.parametrize(
+    ("accepts_forced", "expected_choice"),
+    [(False, "auto"), (True, "tool")],
+)
+def test_named_tool_choice_follows_forced_choice_support(
+    accepts_forced: bool,
+    expected_choice: str,
+) -> None:
+    """A named tool (as hooks force) is downgraded like "any"; langchain_aws keeps it for Haiku 5.5."""
+
+    model = create_bedrock_model(
+        model_id="global.anthropic.claude-haiku-5-5",
+        settings=AWSSettings(aws_default_region="us-east-1"),
+        client=object(),
+        model_kwargs={
+            "max_tokens": 64000,
+            "reasoning_effort": "low",
+            "thinking": {"type": "adaptive"},
+            "any_tool_choice_with_thinking": accepts_forced,
+        },
+    )
+
+    bound = model.bind_tools([lookup], tool_choice="lookup")
+
+    assert list(bound.kwargs["tool_choice"]) == [expected_choice]
+
+
 def test_reasoning_effort_sets_claude_sonnet_effort() -> None:
     """Sonnet 5 needs reasoning_effort for its effort and keeps a forced tool_choice."""
 
@@ -220,8 +247,8 @@ def test_one_bounded_node_runs_live_through_bedrock(
 ) -> None:
     if os.getenv("P2G_RUN_LIVE_AWS") != "1":
         pytest.skip("Set P2G_RUN_LIVE_AWS=1 to enable the live Bedrock gate.")
-    executor = load_provider_config().profiles.get("executor")
-    model_id = executor.default_model if executor else None
+    provider_config = load_provider_config()
+    model_id = provider_config.default("agent").model if "agent" in provider_config.role_defaults else None
     if not model_id or not model_id.strip():
         pytest.skip("No executor Bedrock model_id is configured.")
 
@@ -242,8 +269,13 @@ def test_one_bounded_node_runs_live_through_bedrock(
         "register_harness_profile",
         capture_profile,
     )
-    spec = ModelSpec("bedrock", model_id.strip(), {})
-    profile = ModelProfile(spec.model_id, {spec.model_id: spec})
+    quoted = json.dumps(model_id.strip())
+    config_path = tmp_path / "agents.toml"
+    config_path.write_text(
+        f'[models.{quoted}]\nprovider = "bedrock"\n[models.{quoted}.aliases.default]\n'
+        + "".join(f'[role_defaults.{role}]\nmodel = {quoted}\nalias = "default"\n' for role in ("agent", "hook")),
+        encoding="utf-8",
+    )
     checkpointer = SqliteSaver(
         sqlite3.connect(
             workspace.raw_checkpoints_path,
@@ -251,9 +283,7 @@ def test_one_bounded_node_runs_live_through_bedrock(
         )
     )
     started = time.perf_counter()
-    with ModelProvider(
-        config_path=None, profiles={"executor": profile, "hook": profile},
-    ).open() as session:
+    with ModelProvider(config_path).open() as session:
         status = create_coordinator(
             workspace=workspace, checkpointer=checkpointer, provider_session=session,
         ).run()
@@ -263,7 +293,7 @@ def test_one_bounded_node_runs_live_through_bedrock(
     assert len(workspace.history.entries) == 1
     entry = workspace.history.entries[0]
     assert entry["status"] == "completed"
-    assert entry["result"]["summary"]
+    assert entry["result"] is not None
     assert entry["agent_record"]["model_id"] == model_id.strip()
     assert registered
     assert registered[0].excluded_tools == frozenset(

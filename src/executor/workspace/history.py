@@ -3,10 +3,10 @@
 import copy
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock, RLock
 from typing import Any, BinaryIO
 
 from executor.utils import atomic_write_text
@@ -22,7 +22,19 @@ from executor.validation import (
 )
 
 
-_history_writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="executor-history")
+_history_lock_registry_lock = Lock()
+_history_locks: dict[str, RLock] = {}
+
+
+def _history_lock_for(path: Path) -> RLock:
+    """Return the process-wide re-entrant lock for one history path."""
+    key = str(path.resolve())
+    with _history_lock_registry_lock:
+        lock = _history_locks.get(key)
+        if lock is None:
+            lock = RLock()
+            _history_locks[key] = lock
+        return lock
 
 
 def _read_history(path: Path) -> tuple[dict[str, Any], int | None]:
@@ -72,7 +84,6 @@ class HistorySession:
     execution_id: str
     graph: PolicyGraph
     _document: dict[str, Any]
-    schema_path: Path = DEFAULT_HISTORY_SCHEMA
     _staged_bytes: int | None = field(default=None, init=False, repr=False, compare=False)
 
     @classmethod
@@ -81,7 +92,6 @@ class HistorySession:
         path: Path,
         execution_id: str,
         graph: PolicyGraph,
-        schema_path: Path = DEFAULT_HISTORY_SCHEMA,
         created_at: datetime | None = None,
     ) -> "HistorySession":
         """Create and persist empty history for a new execution."""
@@ -89,9 +99,9 @@ class HistorySession:
         timestamp = created_at or datetime.now(timezone.utc)
         if timestamp.tzinfo is None:
             raise ValueError("created_at must include timezone information.")
-        schema = load_json_object(schema_path)
+        schema = load_json_object(DEFAULT_HISTORY_SCHEMA)
         properties = schema["$defs"]["HistoryMetadata"]["properties"]
-        document = {
+        document: dict[str, Any] = {
             "history_metadata": {
                 "schema_version": properties["schema_version"]["const"],
                 "execution_id": execution_id,
@@ -111,10 +121,11 @@ class HistorySession:
             graph_id=graph.graph_id,
             graph_version=graph.graph_version,
             graph_hash=graph.graph_hash,
-            schema_path=schema_path,
+            schema_path=DEFAULT_HISTORY_SCHEMA,
         )
-        session = cls(path, execution_id, graph, document, schema_path)
-        _history_writer.submit(session._stage).result()
+        session = cls(path, execution_id, graph, document)
+        with _history_lock_for(path):
+            session._stage()
         return session
 
     @classmethod
@@ -123,22 +134,21 @@ class HistorySession:
         path: Path,
         execution_id: str,
         graph: PolicyGraph,
-        schema_path: Path = DEFAULT_HISTORY_SCHEMA,
     ) -> "HistorySession":
         """Load and validate history once for an execution session."""
 
-        document, staged_bytes = _history_writer.submit(_read_history, path).result()
+        with _history_lock_for(path):
+            document, staged_bytes = _read_history(path)
         validate_history(
             document,
             execution_id,
             graph_id=graph.graph_id,
             graph_version=graph.graph_version,
             graph_hash=graph.graph_hash,
-            schema_path=schema_path,
+            schema_path=DEFAULT_HISTORY_SCHEMA,
         )
         validate_history_graph(document, graph)
-        document.setdefault("hook_entries", [])
-        session = cls(path, execution_id, graph, document, schema_path)
+        session = cls(path, execution_id, graph, document)
         session._staged_bytes = staged_bytes
         return session
 
@@ -156,19 +166,37 @@ class HistorySession:
 
     def find_entry(
         self,
+        node_id: str,
+        attempt: int | None = None,
+        status: str | None = None,
+        *,
+        fields: tuple[str, ...] | None = None,
+    ) -> dict[str, Any] | None:
+        """Copy selected fields from the latest matching node entry."""
+        for entry in reversed(self._document["entries"]):
+            if entry["node_id"] != node_id:
+                continue
+            if attempt is not None and entry["attempt"] != attempt:
+                continue
+            if status is not None and entry["status"] != status:
+                continue
+            if fields is not None:
+                entry = {key: entry[key] for key in fields}
+            return copy.deepcopy(entry)
+        return None
+
+    def find_hook_entry(
+        self,
+        phase: HookPhase,
         node_id: str | None = None,
         attempt: int | None = None,
         status: str | None = None,
         *,
         fields: tuple[str, ...] | None = None,
-        hook_phase: HookPhase | None = None,
     ) -> dict[str, Any] | None:
-        """Copy selected fields from the latest matching node entry or hook slot."""
-        collection = "entries" if hook_phase is None else "hook_entries"
-        for entry in reversed(self._document[collection]):
-            if hook_phase is not None and entry["phase"] != hook_phase:
-                continue
-            if (node_id is not None or hook_phase is not None) and entry["node_id"] != node_id:
+        """Copy selected fields from the latest matching hook entry."""
+        for entry in reversed(self._document["hook_entries"]):
+            if entry["phase"] != phase or entry["node_id"] != node_id:
                 continue
             if attempt is not None and entry["attempt"] != attempt:
                 continue
@@ -182,25 +210,31 @@ class HistorySession:
     def append(self, entry: dict[str, Any]) -> None:
         """Validate and atomically persist one finalized history entry."""
 
-        _history_writer.submit(self._append, "entries", copy.deepcopy(entry)).result()
+        with _history_lock_for(self.path):
+            self._append("entries", copy.deepcopy(entry))
 
     def append_hook(self, entry: dict[str, Any]) -> None:
         """Validate and atomically persist one finalized hook attempt."""
 
-        _history_writer.submit(self._append, "hook_entries", copy.deepcopy(entry)).result()
+        with _history_lock_for(self.path):
+            self._append("hook_entries", copy.deepcopy(entry))
 
     def finalize(self) -> None:
         """Compute, validate, and atomically persist the execution summary."""
 
-        _history_writer.submit(self._finalize).result()
+        with _history_lock_for(self.path):
+            self._finalize()
 
     def _finalize(self) -> None:
         summary = build_execution_summary(
             self._document["entries"],
             self._document["hook_entries"],
         )
-        document = {**self._document, "execution_graph_summary": summary}
-        self._validate_update(document, "execution_graph_summary")
+        document: dict[str, Any] = {
+            **self._document,
+            "execution_graph_summary": summary,
+        }
+        validate_history_update(document, "execution_graph_summary")
         stage = Path(str(self.path).removesuffix(".json") + ".jsonl")
         if self._staged_bytes is None:
             if summary == self._document.get("execution_graph_summary"):
@@ -217,10 +251,18 @@ class HistorySession:
 
     def _append(self, collection: str, entry: dict[str, Any]) -> None:
         # Keep readers on the previous snapshot until the append reaches disk.
-        document = {**self._document, collection: [*self._document[collection], entry]}
+        document: dict[str, Any] = {
+            **self._document,
+            collection: [*self._document[collection], entry],
+        }
         document.pop("execution_graph_summary", None)
-        self._validate_update(document, collection)
-        previous = self.find_entry(entry["node_id"], entry["attempt"], hook_phase=entry.get("phase"))
+        validate_history_update(document, collection)
+        if collection == "entries":
+            previous = self.find_entry(entry["node_id"], entry["attempt"])
+        else:
+            previous = self.find_hook_entry(
+                entry["phase"], entry["node_id"], entry["attempt"]
+            )
         if previous is not None:
             if previous != entry:
                 raise ValueError(f"Conflicting finalized history attempt: {entry['node_id']}, {entry['attempt']}")
@@ -228,24 +270,9 @@ class HistorySession:
         self._stage((collection, entry))
         self._document = document
 
-    def _validate_update(self, document: dict[str, Any], field: str) -> None:
-        if self.schema_path == DEFAULT_HISTORY_SCHEMA:
-            validate_history_update(document, field)
-        else:
-            # A custom schema may constrain several entries together.
-            validate_history(
-                document,
-                self.execution_id,
-                graph_id=self.graph.graph_id,
-                graph_version=self.graph.graph_version,
-                graph_hash=self.graph.graph_hash,
-                schema_path=self.schema_path,
-            )
-
     def _check_saved_json(self) -> None:
         """Check for newer history before extending a previously exported JSON."""
         saved, staged_bytes = _read_history(self.path)
-        saved.setdefault("hook_entries", [])
         if staged_bytes is not None or saved != self._document:
             raise RuntimeError("Node history changed since it was loaded.")
 

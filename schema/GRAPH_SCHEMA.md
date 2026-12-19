@@ -136,9 +136,9 @@ Every node has one category. The category confines its semantic result and routi
 
 | Category | Primary responsibility | Successful result behavior | Routing |
 | --- | --- | --- | --- |
-| `observe` | Acquire facts or evidence from documents, systems, or tools | Requires a summary and at least one evidence reference | Follow the node IDs in `next` |
-| `process` | Calculate, transform, populate, consolidate, or prepare information | Requires a summary; evidence and reason codes are optional | Follow the node IDs in `next` |
-| `decide` | Apply policy criteria and choose one bounded policy outcome | Requires a decision, summary, and evidence; decision must equal a key in `branches` | Follow the node IDs in the selected branch’s `next` |
+| `observe` | Acquire facts or evidence from documents, systems, or tools | Requires at least one evidence reference | Follow the node IDs in `next` |
+| `process` | Calculate, transform, populate, consolidate, or prepare information | Evidence and reason codes are optional | Follow the node IDs in `next` |
+| `decide` | Apply policy criteria and choose one bounded policy outcome | Requires a decision and evidence; decision must equal a key in `branches` | Follow the node IDs in the selected branch’s `next` |
 
 The category describes the node’s primary behavior. Incidental calculation inside an Observe node does not change its category when its principal output is still an observation. A Decide node may calculate intermediate values while its defining behavior remains the selection of a policy outcome.
 
@@ -175,7 +175,7 @@ Example:
 
 It is not a memory schema, a declaration of variables to write, or a separate arbitrary response schema. Category rules provide the stable structural envelope; `result_requirement` supplies node-specific meaning.
 
-Every completed semantic result is recorded in node history. For Observe and Process nodes, the requirement normally describes the summary, evidence, or explanation that must be retained. For Decide nodes, it also describes the policy-grounded explanation accompanying the bounded `decision`; that decision selects one key in `branches`.
+Every completed semantic result is recorded in node history. For Observe and Process nodes, the requirement normally describes the evidence or explanation that must be retained. For Decide nodes, it also describes the policy-grounded explanation accompanying the bounded `decision`; that decision selects one key in `branches`.
 
 ### `knowledge_refs`
 
@@ -202,12 +202,11 @@ Common result fields:
 
 | Key | Meaning and use |
 | --- | --- |
-| `summary` | Free-form explanation of what the node observed, performed, or concluded |
 | `decision` | Decide-only bounded value used to select one key in `branches` |
 | `evidence_refs` | References supporting the result |
 | `reason_codes` | Optional normalized explanation codes |
 
-Result fields are bounded consistently with node history: `summary` is at most 10,000 characters, `decision` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
+Result fields are bounded consistently with node history: `decision` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
 
 The result is stored in the executor-owned node-history file. Durable values or findings needed by later nodes belong in the per-run memory.
 
@@ -307,7 +306,6 @@ The graph does not declare a per-node subset of memory. Every node receives the 
 ```json
 {
   "result": {
-    "summary": "...",
     "evidence_refs": [],
     "reason_codes": []
   }
@@ -322,7 +320,6 @@ A Decide response additionally contains:
 {
   "result": {
     "decision": "<one key from node.branches>",
-    "summary": "...",
     "evidence_refs": [
       "..."
     ]

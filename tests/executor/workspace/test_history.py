@@ -3,7 +3,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
-from threading import Event, current_thread
+from threading import Barrier, Event
 from unittest.mock import Mock, call, patch
 
 import pytest
@@ -61,7 +61,6 @@ def completed_entry(graph: PolicyGraph) -> dict:
         "started_at": "2026-07-29T12:00:01Z",
         "completed_at": "2026-07-29T12:00:02Z",
         "result": {
-            "summary": "Prepared the requested comparison.",
             "evidence_refs": [],
             "reason_codes": [],
         },
@@ -146,6 +145,7 @@ def test_history_accepts_a_result_carrying_variable_notes(
                     "definition": "Difference between YTD EI and the cap.",
                     "scope": "The paystub under review",
                     "scope_kind": "Document",
+                    "type": "float",
                     "value": 74.45,
                     "note": "Cap taken from CPP.csv.",
                 }
@@ -186,7 +186,7 @@ def test_load_rejects_old_history_without_changing_the_file(
     assert history_path.read_bytes() == original_bytes
 
 
-def test_load_defaults_optional_hooks_without_changing_version(
+def test_load_rejects_history_without_required_hook_entries(
     history_path: Path,
     graph: PolicyGraph,
 ) -> None:
@@ -195,32 +195,10 @@ def test_load_defaults_optional_hooks_without_changing_version(
     history_path.write_text(json.dumps(document), encoding="utf-8")
     original_bytes = history_path.read_bytes()
 
-    session = HistorySession.load(
-        history_path,
-        execution_id="execution_001",
-        graph=graph,
-    )
+    with pytest.raises(HistoryValidationError, match="hook_entries"):
+        HistorySession.load(history_path, "execution_001", graph)
 
-    assert session.hook_entries == ()
-    assert session.document["history_metadata"] == document["history_metadata"]
     assert history_path.read_bytes() == original_bytes
-
-
-def test_initialize_uses_selected_schema_version(
-    tmp_path: Path,
-    graph: PolicyGraph,
-) -> None:
-    schema = json.loads(DEFAULT_HISTORY_SCHEMA.read_text(encoding="utf-8"))
-    properties = schema["$defs"]["HistoryMetadata"]["properties"]
-    properties["schema_version"]["const"] = "test-version"
-    schema_path = tmp_path / "history.schema.json"
-    schema_path.write_text(json.dumps(schema), encoding="utf-8")
-
-    session = HistorySession.initialize(
-        tmp_path / "history.json", "execution_001", graph, schema_path=schema_path,
-    )
-
-    assert session.document["history_metadata"]["schema_version"] == "test-version"
 
 
 def test_missing_history_is_reported_without_creating_a_file(
@@ -236,22 +214,6 @@ def test_missing_history_is_reported_without_creating_a_file(
         )
     assert raised.value.issues[0].code == "invalid_json"
     assert not path.exists()
-
-
-def test_custom_schema_enforces_collection_limit(tmp_path: Path, graph: PolicyGraph, completed_entry: dict) -> None:
-    schema = json.loads(DEFAULT_HISTORY_SCHEMA.read_text(encoding="utf-8"))
-    schema["properties"]["entries"]["maxItems"] = 1
-    schema_path = tmp_path / "custom.json"
-    schema_path.write_text(json.dumps(schema), encoding="utf-8")
-    session = HistorySession.initialize(tmp_path / "history.json", "execution_001", graph, schema_path)
-    session.append(completed_entry)
-    stage = session.path.with_suffix(".jsonl")
-    before = stage.read_bytes()
-
-    with pytest.raises(HistoryValidationError, match="schema_maxItems"):
-        session.append(completed_entry)
-    assert stage.read_bytes() == before
-    assert session.entries == (completed_entry,)
 
 
 def test_invalid_hook_and_summary_preserve_checkpoint(
@@ -284,7 +246,7 @@ def test_append_does_not_retain_caller_entry_object(
         graph=graph,
     )
     session.append(completed_entry)
-    completed_entry["result"]["summary"] = "Changed by caller."
+    completed_entry["result"]["evidence_refs"].append("changed_by_caller")
     assert session.entries[0] == entry_before
 
 
@@ -355,7 +317,6 @@ def test_load_rejects_graph_inconsistent_attempt_gap(
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        ("summary", "x" * 10_001),
         ("evidence_refs", ["x" * 2_049]),
         ("evidence_refs", [f"evidence_{index}" for index in range(51)]),
         ("reason_codes", ["INVALID_CODE"]),
@@ -496,7 +457,6 @@ def test_stage_is_appended_in_place_until_final_export(tmp_path, graph, complete
     fsync = utils_module.os.fsync
 
     def paused_fsync(fd):
-        assert current_thread().name.startswith("executor-history")
         started.set()
         assert release.wait(10)
         fsync(fd)
@@ -536,6 +496,30 @@ def test_parallel_appends_and_retries_preserve_history(tmp_path, graph, complete
     with pytest.raises(RuntimeError, match="changed since"):
         stale.finalize()
     assert HistorySession.load(path, "run", graph).document == session.document
+
+
+def test_different_history_paths_can_write_concurrently(
+    tmp_path: Path,
+    graph: PolicyGraph,
+    completed_entry: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sessions = [
+        HistorySession.initialize(tmp_path / f"history-{index}.json", "run", graph)
+        for index in range(2)
+    ]
+    barrier = Barrier(2)
+    fsync = history_module.os.fsync
+
+    def synchronized_fsync(fd: int) -> None:
+        barrier.wait(timeout=5)
+        fsync(fd)
+
+    monkeypatch.setattr(history_module.os, "fsync", synchronized_fsync)
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda session: session.append(completed_entry), sessions))
+
+    assert all(len(session.entries) == 1 for session in sessions)
 
 
 def test_resume_after_partial_line_and_failed_append(tmp_path, graph, completed_entry, monkeypatch):

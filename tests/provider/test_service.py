@@ -23,33 +23,39 @@ from provider import (
 
 BEDROCK_ID = "global.amazon.nova-2-lite-v1:0"
 CONFIG = f"""
-[agents.executor]
-model = "{BEDROCK_ID}"
-[agents.executor.models."{BEDROCK_ID}"]
+[models."{BEDROCK_ID}"]
 provider = "bedrock"
 max_tokens = 4096
-[agents.executor.models.endpoint]
-provider = "sagemaker"
-max_tokens = 1024
 
-[agents.other]
-model = "{BEDROCK_ID}"
-[agents.other.models."{BEDROCK_ID}"]
-provider = "bedrock"
+[models."{BEDROCK_ID}".aliases.standard]
+
+[models."{BEDROCK_ID}".aliases.small]
 max_tokens = 2048
 
-[agents.openrouter]
-model = "test/model"
-[agents.openrouter.models."test/model"]
+[models.endpoint]
+provider = "sagemaker"
+max_tokens = 1024
+[models.endpoint.aliases.standard]
+
+[models."test/model"]
 provider = "openrouter"
 reasoning_effort = "high"
+[models."test/model".aliases.standard]
 
-[agents.codex]
-model = "codex-model"
-[agents.codex.models."codex-model"]
+[models."codex-model"]
 provider = "codex"
 reasoning_effort = "medium"
+[models."codex-model".aliases.standard]
+
+[role_defaults.agent]
+model = "{BEDROCK_ID}"
+alias = "standard"
 """
+EXECUTOR = ModelSelection(BEDROCK_ID, "standard")
+SMALL = ModelSelection(BEDROCK_ID, "small")
+ENDPOINT = ModelSelection("endpoint", "standard")
+OPENROUTER = ModelSelection("test/model", "standard")
+CODEX = ModelSelection("codex-model", "standard")
 
 
 def sdk_failure(status: int = 503) -> ClientError:
@@ -167,46 +173,39 @@ def configured_provider(tmp_path, monkeypatch):
 
 def test_validation_and_empty_sessions_create_no_transports(configured_provider):
     provider, clients, aws_sessions = configured_provider
-    provider.validate([
-        ModelSelection("executor"), ModelSelection("executor", "endpoint"),
-        ModelSelection("openrouter"), ModelSelection("codex"),
-    ])
+    provider.validate([EXECUTOR, SMALL, ENDPOINT, OPENROUTER, CODEX])
     with provider.open() as session:
         assert session.usage is None
         assert clients == aws_sessions == []
     assert clients == aws_sessions == []
     with pytest.raises(ProviderConfigurationError):
-        provider.validate([ModelSelection("executor", "missing")])
+        provider.validate([ModelSelection(BEDROCK_ID, "missing")])
 
 
-def test_session_usage_sums_handles_across_scopes_profiles_models_and_not_sessions(configured_provider):
+def test_session_usage_sums_handles_across_scopes_aliases_models_and_not_sessions(configured_provider):
     provider, _, _ = configured_provider
     with provider.open() as first, provider.open() as second:
-        review = first.resolve(ModelSelection("executor"), scope="flow/node/review/attempt/1")
-        alias = first.resolve(
-            ModelSelection("executor", BEDROCK_ID), scope="flow/node/review/attempt/1",
-        )
-        extract = first.resolve(
-            ModelSelection("executor", "endpoint"), scope="flow/node/review/attempt/1",
-        )
-        other_profile = first.resolve(ModelSelection("other"), scope="flow/node/review/attempt/1")
-        uncalled = first.resolve(ModelSelection("executor"), scope="flow/node/review/attempt/2")
-        other_session = second.resolve(ModelSelection("executor"), scope="flow/node/review/attempt/1")
-        assert alias is review
+        review = first.resolve(EXECUTOR, scope="flow/node/review/attempt/1")
+        same = first.resolve(ModelSelection(BEDROCK_ID, "standard"), scope="flow/node/review/attempt/1")
+        extract = first.resolve(ENDPOINT, scope="flow/node/review/attempt/1")
+        other_alias = first.resolve(SMALL, scope="flow/node/review/attempt/1")
+        uncalled = first.resolve(EXECUTOR, scope="flow/node/review/attempt/2")
+        other_session = second.resolve(EXECUTOR, scope="flow/node/review/attempt/1")
+        assert same is review
         assert review.usage is uncalled.usage is None
 
         review.model.bind_tools([{
             "name": "noop", "description": "Do nothing.",
             "parameters": {"type": "object", "properties": {}},
         }]).invoke("Review.")
-        asyncio.run(alias.model.ainvoke("Review again."))
+        asyncio.run(same.model.ainvoke("Review again."))
         extract.model.invoke("Extract.")
-        other_profile.model.invoke("Other settings.")
+        other_alias.model.invoke("Other settings.")
         other_session.model.invoke("Independent execution.")
 
         assert review.usage["input_tokens"] == 4
         assert review.usage["output_tokens"] == 2
-        assert other_profile.usage["input_tokens"] == 2
+        assert other_alias.usage["input_tokens"] == 2
         assert other_session.usage["input_tokens"] == 2
         assert first.usage["input_tokens"] == 6
         assert first.usage["output_tokens"] == 3
@@ -221,47 +220,48 @@ def test_session_usage_sums_handles_across_scopes_profiles_models_and_not_sessio
         first.usage
 
 
-def test_model_params_defaults_are_validated_isolated_and_used_by_sessions(configured_provider, tmp_path):
+def test_default_overrides_are_validated_isolated_and_used_by_sessions(configured_provider, tmp_path):
     original, clients, aws_sessions = configured_provider
     configured = ModelProvider(
         tmp_path / "agents.toml", aws_config_path=tmp_path / "aws.toml",
-        model_params_defaults={"executor": "endpoint"},
+        default_overrides={"agent": ENDPOINT},
     )
-    assert configured.describe(ModelSelection("executor")).model_id == "endpoint"
-    assert original.describe(ModelSelection("executor")).model_id == BEDROCK_ID
+    with original.open() as session:
+        assert session.default("agent") == EXECUTOR
     assert (tmp_path / "agents.toml").read_text(encoding="utf-8") == CONFIG
     assert clients == aws_sessions == []
     with configured.open() as session:
-        selected = session.resolve(ModelSelection("executor"), scope="attempt")
+        selected = session.resolve(session.default("agent"), scope="attempt")
         assert selected.metadata.model_id == "endpoint"
-        assert session.resolve(ModelSelection("executor", "endpoint"), scope="attempt") is selected
-        explicit = session.resolve(ModelSelection("executor", BEDROCK_ID), scope="attempt")
+        assert session.resolve(ENDPOINT, scope="attempt") is selected
+        explicit = session.resolve(EXECUTOR, scope="attempt")
         assert explicit.metadata.model_id == BEDROCK_ID
-        assert session.resolve(ModelSelection("other"), scope="other").metadata.model_id == BEDROCK_ID
+        assert session.resolve(SMALL, scope="other").metadata.alias == "small"
     assert all(client.closes == 1 for client in clients)
     with configured.open() as session:
-        assert session.resolve(ModelSelection("executor"), scope="next").metadata.model_id == "endpoint"
-    assert original.describe(ModelSelection("executor")).model_id == BEDROCK_ID
+        assert session.resolve(session.default("agent"), scope="next").metadata.model_id == "endpoint"
+    with original.open() as session:
+        assert session.default("agent") == EXECUTOR
     assert all(client.closes == 1 for client in clients)
 
 
-@pytest.mark.parametrize("model_params_defaults", [
-    {"executor": "missing"}, {"missing": BEDROCK_ID},
-    {"executor": ""}, {"executor": None},
+@pytest.mark.parametrize("default_overrides", [
+    {"agent": ModelSelection("missing", "standard")},
+    {"agent": ModelSelection(BEDROCK_ID, "missing")},
 ])
-def test_invalid_model_params_defaults_fail_before_client_creation(
-    configured_provider, tmp_path, model_params_defaults,
+def test_invalid_default_overrides_fail_before_client_creation(
+    configured_provider, tmp_path, default_overrides,
 ):
     _, clients, aws_sessions = configured_provider
     with pytest.raises(ProviderConfigurationError):
-        ModelProvider(tmp_path / "agents.toml", model_params_defaults=model_params_defaults)
+        ModelProvider(tmp_path / "agents.toml", default_overrides=default_overrides)
     assert clients == aws_sessions == []
 
 
 def test_on_demand_mixed_provider_example_and_canonical_cache(configured_provider):
     provider, clients, _ = configured_provider
-    default = ModelSelection("executor")
-    override = ModelSelection("executor", "endpoint")
+    default = EXECUTOR
+    override = ENDPOINT
     provider.validate([default, override])
     with provider.open() as session:
         review = session.resolve(default, scope="flow-1/review/attempt-1")
@@ -269,13 +269,10 @@ def test_on_demand_mixed_provider_example_and_canonical_cache(configured_provide
         assert review.model.invoke("Review.").content == "done"
         assert extract.model.invoke("Extract.").content == "done"
         assert session.resolve(default, scope="flow-1/review/attempt-1") is review
-        assert session.resolve(
-            ModelSelection("executor", BEDROCK_ID), scope="flow-1/review/attempt-1",
-        ) is review
         assert session.resolve(override, scope="flow-1/extract/attempt-1") is extract
         assert all(client.closes == 0 for client in clients)
         assert review.metadata.model_dump(mode="json") == {
-            "profile": "executor", "model_id": BEDROCK_ID, "provider": "bedrock",
+            "alias": "standard", "model_id": BEDROCK_ID, "provider": "bedrock",
             "parameters": {"max_tokens": 4096}, "region": "us-east-1",
         }
         assert extract.metadata.region == "us-west-2"
@@ -284,19 +281,20 @@ def test_on_demand_mixed_provider_example_and_canonical_cache(configured_provide
     assert all(client.closes == 1 for client in clients)
 
 
-def test_alternating_selections_scopes_profiles_and_sessions_are_isolated(configured_provider):
+def test_alternating_selections_scopes_aliases_and_sessions_are_isolated(configured_provider):
     provider, clients, _ = configured_provider
     with provider.open() as first, provider.open() as second:
-        default = first.resolve(ModelSelection("executor"), scope="one")
-        override = first.resolve(ModelSelection("executor", "endpoint"), scope="one")
-        assert first.resolve(ModelSelection("executor"), scope="one") is default
-        assert first.resolve(ModelSelection("executor", "endpoint"), scope="one") is override
-        other_scope = first.resolve(ModelSelection("executor"), scope="two")
-        other_profile = first.resolve(ModelSelection("other"), scope="one")
-        other_session = second.resolve(ModelSelection("executor"), scope="one")
-        assert len({id(h.model) for h in (default, override, other_scope, other_profile, other_session)}) == 5
-        assert default.model.client is other_scope.model.client is other_profile.model.client
-        assert other_profile.model.max_tokens == 2048
+        default = first.resolve(EXECUTOR, scope="one")
+        override = first.resolve(ENDPOINT, scope="one")
+        assert first.resolve(EXECUTOR, scope="one") is default
+        assert first.resolve(ENDPOINT, scope="one") is override
+        other_scope = first.resolve(EXECUTOR, scope="two")
+        other_alias = first.resolve(SMALL, scope="one")
+        other_session = second.resolve(EXECUTOR, scope="one")
+        assert len({id(h.model) for h in (default, override, other_scope, other_alias, other_session)}) == 5
+        assert default.model.client is other_scope.model.client is other_alias.model.client
+        assert other_alias.model.max_tokens == 2048
+        assert other_alias.metadata.alias == "small"
         assert other_session.model.client is not default.model.client
         assert len(clients) == 3
     assert all(client.closes == 1 for client in clients)
@@ -306,8 +304,8 @@ def test_independent_providers_really_invoke_concurrently(configured_provider):
     provider, clients, _ = configured_provider
     with provider.open() as session:
         handles = [
-            session.resolve(ModelSelection("executor"), scope="review"),
-            session.resolve(ModelSelection("executor", "endpoint"), scope="extract"),
+            session.resolve(EXECUTOR, scope="review"),
+            session.resolve(ENDPOINT, scope="extract"),
         ]
         barrier = Barrier(2)
         for client in clients:
@@ -331,7 +329,7 @@ def test_concurrent_first_resolution_constructs_shared_clients_once(configured_p
 
         def resolve(index):
             barrier.wait(timeout=5)
-            selection = ModelSelection("executor", "endpoint" if index % 2 else None)
+            selection = ENDPOINT if index % 2 else EXECUTOR
             return session.resolve(selection, scope=f"agent-{index}")
 
         with ThreadPoolExecutor(max_workers=8) as pool:
@@ -344,7 +342,7 @@ def test_concurrent_first_resolution_constructs_shared_clients_once(configured_p
         }
         with ThreadPoolExecutor(max_workers=8) as pool:
             same = list(pool.map(
-                lambda _: session.resolve(ModelSelection("executor"), scope="same"), range(8),
+                lambda _: session.resolve(EXECUTOR, scope="same"), range(8),
             ))
         assert all(handle is same[0] for handle in same)
     assert all(client.closes == 1 for client in clients)
@@ -355,10 +353,10 @@ def test_bad_scope_and_closed_session_fail_publicly(configured_provider, scope):
     provider, clients, _ = configured_provider
     with provider.open() as session:
         with pytest.raises(ProviderConfigurationError, match="scope"):
-            session.resolve(ModelSelection("executor"), scope=scope)
+            session.resolve(EXECUTOR, scope=scope)
     session.close()
     with pytest.raises(ProviderUnavailableError, match="closed"):
-        session.resolve(ModelSelection("executor"), scope="valid")
+        session.resolve(EXECUTOR, scope="valid")
     assert not clients
 
 
@@ -374,10 +372,10 @@ def test_partial_model_initialization_and_interruption_close_clients(configured_
     provider, clients, _ = configured_provider
     with pytest.raises(KeyboardInterrupt):
         with provider.open() as session:
-            review = session.resolve(ModelSelection("executor"), scope="review")
+            review = session.resolve(EXECUTOR, scope="review")
             with patch.object(sagemaker, "create_sagemaker_chat_model", side_effect=invalid.value):
                 with pytest.raises(ProviderConfigurationError) as caught:
-                    session.resolve(ModelSelection("executor", "endpoint"), scope="extract")
+                    session.resolve(ENDPOINT, scope="extract")
             assert caught.value.__cause__ is invalid.value
             assert "private-value" not in str(caught.value)
             assert review.model.invoke("Still usable.").content == "done"
@@ -392,10 +390,10 @@ def test_initialization_sdk_failure_is_safe_and_attributed(configured_provider):
     provider, clients, _ = configured_provider
     error = NoCredentialsError()
     with provider.open() as session:
-        session.resolve(ModelSelection("executor"), scope="one")
+        session.resolve(EXECUTOR, scope="one")
         with patch.object(sagemaker, "create_sagemaker_client", side_effect=error):
             with pytest.raises(ProviderUnavailableError) as caught:
-                session.resolve(ModelSelection("executor", "endpoint"), scope="two")
+                session.resolve(ENDPOINT, scope="two")
         assert caught.value.__cause__ is error
         assert caught.value.provider == "sagemaker"
         assert caught.value.model_id == "endpoint"
@@ -407,7 +405,7 @@ def test_missing_selected_aws_settings_fail_publicly(configured_provider, tmp_pa
     (tmp_path / "aws.toml").unlink()
     with provider.open() as session:
         with pytest.raises(ProviderConfigurationError) as caught:
-            session.resolve(ModelSelection("executor"), scope="one")
+            session.resolve(EXECUTOR, scope="one")
         assert caught.value.model_id == BEDROCK_ID
         assert caught.value.provider == "bedrock"
     assert not clients
@@ -416,12 +414,12 @@ def test_missing_selected_aws_settings_fail_publicly(configured_provider, tmp_pa
 def test_aws_config_path_none_only_fails_for_aws_models(configured_provider, tmp_path):
     _, clients, _ = configured_provider
     provider = ModelProvider(tmp_path / "agents.toml", aws_config_path=None)
-    assert provider.describe(ModelSelection("openrouter")).provider == "openrouter"
+    assert provider.describe(OPENROUTER).provider == "openrouter"
     with pytest.raises(ProviderConfigurationError):
-        provider.describe(ModelSelection("executor"))
+        provider.describe(EXECUTOR)
     with provider.open() as session:
         with pytest.raises(ProviderConfigurationError) as caught:
-            session.resolve(ModelSelection("executor"), scope="one")
+            session.resolve(EXECUTOR, scope="one")
         assert caught.value.provider == "bedrock"
     assert not clients
 
@@ -433,7 +431,7 @@ def test_sdk_request_and_stream_errors_are_public_safe_and_cleaned(
 ):
     provider, clients, _ = configured_provider
     with provider.open() as session:
-        handle = session.resolve(ModelSelection("executor", identity), scope="agent")
+        handle = session.resolve(ENDPOINT if identity else EXECUTOR, scope="agent")
         client = clients[0]
         if operation in {"stream", "astream"}:
             client.stream_failure = True
@@ -471,7 +469,7 @@ def test_sdk_request_and_stream_errors_are_public_safe_and_cleaned(
 def test_caller_errors_are_not_misclassified(configured_provider, identity):
     provider, clients, _ = configured_provider
     with provider.open() as session:
-        model = session.resolve(ModelSelection("executor", identity), scope="agent").model
+        model = session.resolve(ENDPOINT if identity else EXECUTOR, scope="agent").model
         error = ValueError("Caller failure")
         clients[0].error = error
         with pytest.raises(ValueError) as caught:
@@ -484,7 +482,7 @@ def test_caller_errors_are_not_misclassified(configured_provider, identity):
 def test_permanent_aws_request_failure_is_not_retryable(configured_provider, identity):
     provider, clients, _ = configured_provider
     with provider.open() as session:
-        model = session.resolve(ModelSelection("executor", identity), scope="agent").model
+        model = session.resolve(ENDPOINT if identity else EXECUTOR, scope="agent").model
         error = ClientError({
             "Error": {"Code": "AccessDeniedException", "Message": "fixture-secret"},
             "ResponseMetadata": {"HTTPStatusCode": 403},
@@ -528,12 +526,12 @@ from provider import ModelProvider, ModelSelection, ProviderUnavailableError
 import provider.config as config
 config.DEFAULT_ENV_FILE = config.Path(sys.argv[1]).parent / ".env"
 provider = ModelProvider(sys.argv[1], aws_config_path="missing-aws.toml")
-provider.validate([ModelSelection(sys.argv[2])])
+provider.validate([ModelSelection(sys.argv[5], "standard")])
 with provider.open() as session:
     assert not any(name.startswith(("provider.aws_service", "boto3", "openai_codex",
         "langchain_openrouter", "executor", "deepagents")) for name in sys.modules)
     try:
-        session.resolve(ModelSelection(sys.argv[2]), scope="one")
+        session.resolve(ModelSelection(sys.argv[5], "standard"), scope="one")
     except ProviderUnavailableError as error:
         assert sys.argv[4] == "True"
         assert error.provider == sys.argv[2]
@@ -546,8 +544,9 @@ with provider.open() as session:
     else:
         raise AssertionError("Missing import succeeded")
 """
+    model_id = {"openrouter": "test/model", "codex": "codex-model"}[selected]
     result = subprocess.run(
-        [sys.executable, "-c", script, str(path), selected, missing, str(normalized)],
+        [sys.executable, "-c", script, str(path), selected, missing, str(normalized), model_id],
         cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True, timeout=45,
     )
     assert result.returncode == 0, result.stderr
@@ -574,11 +573,11 @@ def test_openrouter_credentials_metadata_invocation_and_cleanup(configured_provi
     monkeypatch.setattr(openrouter, "load_dotenv", lambda *a, **k: pytest.fail("Adapter loaded .env"))
     with provider.open() as session:
         with pytest.raises(ProviderUnavailableError) as caught:
-            session.resolve(ModelSelection("openrouter"), scope="one")
+            session.resolve(OPENROUTER, scope="one")
         assert caught.value.model_id == "test/model"
         monkeypatch.setenv("OPEN_ROUTER_APIKEY", "fixture-secret")
-        first = session.resolve(ModelSelection("openrouter"), scope="one")
-        second = session.resolve(ModelSelection("openrouter"), scope="two")
+        first = session.resolve(OPENROUTER, scope="one")
+        second = session.resolve(OPENROUTER, scope="two")
         assert first.model is not second.model
         assert first.model.client is second.model.client
         assert first.model.openrouter_api_key.get_secret_value() == "fixture-secret"
@@ -591,17 +590,17 @@ def test_openrouter_credentials_metadata_invocation_and_cleanup(configured_provi
             openrouter.BenchmarkChatOpenRouter, "_create_chat_result", return_value=result,
         ):
             assert first.model.invoke("Work.").content == "done"
-        assert session.resolve(ModelSelection("openrouter"), scope="one") is first
+        assert session.resolve(OPENROUTER, scope="one") is first
         with provider.open() as independent:
-            other = independent.resolve(ModelSelection("openrouter"), scope="one")
+            other = independent.resolve(OPENROUTER, scope="one")
             assert other.model.client is not first.model.client
         assert all(transport.is_closed for transport in resources[1])
         assert all(not transport.is_closed for transport in resources[0])
         monkeypatch.setenv("OPENROUTER_API_BASE", "https://alternate.invalid")
-        alternate = session.resolve(ModelSelection("openrouter"), scope="alternate")
+        alternate = session.resolve(OPENROUTER, scope="alternate")
         assert alternate.model.client is not first.model.client
         monkeypatch.setenv("OPEN_ROUTER_APIKEY", "another-fixture-secret")
-        rotated = session.resolve(ModelSelection("openrouter"), scope="rotation")
+        rotated = session.resolve(OPENROUTER, scope="rotation")
         assert rotated.model.client is not alternate.model.client
     assert not clients
     assert len(resources) == 4
@@ -647,8 +646,8 @@ def test_codex_is_lazy_scoped_and_cleans_up_partial_startup(
 
     monkeypatch.setattr(codex, "Codex", Client)
     with provider.open() as session:
-        first = session.resolve(ModelSelection("codex"), scope="one")
-        second = session.resolve(ModelSelection("codex"), scope="two")
+        first = session.resolve(CODEX, scope="one")
+        second = session.resolve(CODEX, scope="two")
         assert first.model is not second.model
         assert first.model.reasoning_effort == "medium"
         assert first.metadata.provider == "codex"
@@ -709,7 +708,7 @@ def test_openrouter_partial_context_initialization_is_normalized_and_closed(
     monkeypatch.setenv("OPENROUTER_API_KEY", "fixture-secret")
     with provider.open() as session:
         with pytest.raises(ProviderUnavailableError) as caught:
-            session.resolve(ModelSelection("openrouter"), scope="one")
+            session.resolve(OPENROUTER, scope="one")
         assert caught.value.__cause__ is failure
         assert caught.value.provider == "openrouter"
         assert caught.value.model_id == "test/model"
@@ -717,58 +716,3 @@ def test_openrouter_partial_context_initialization_is_normalized_and_closed(
         assert resources[0].exits == resources[0].async_exits == 1
     assert resources[0].exits == resources[0].async_exits == 1
     assert not clients
-
-
-OVERRIDE_CONFIG = """
-[models."m"]
-provider = "openrouter"
-reasoning_effort = "high"
-
-[agents.executor]
-model = "m"
-[agents.executor.models."m"]
-
-[agents.hook]
-model = "m"
-[agents.hook.models."m"]
-"""
-
-
-def test_model_params_overrides_change_only_the_named_profile_entry(tmp_path):
-    path = tmp_path / "agents.toml"
-    path.write_text(OVERRIDE_CONFIG, encoding="utf-8")
-
-    provider = ModelProvider(
-        path, model_params_overrides={"hook": {"m": {"reasoning_effort": "low"}}},
-    )
-
-    assert provider.describe(ModelSelection("hook")).parameters == {"reasoning_effort": "low"}
-    assert provider.describe(ModelSelection("executor")).parameters == {"reasoning_effort": "high"}
-    # The unmodified source is unchanged and a second provider is unaffected.
-    assert ModelProvider(path).describe(ModelSelection("hook")).parameters == {"reasoning_effort": "high"}
-
-
-def test_model_params_overrides_can_unset_inherited_parameters(tmp_path):
-    path = tmp_path / "agents.toml"
-    path.write_text(OVERRIDE_CONFIG, encoding="utf-8")
-
-    provider = ModelProvider(
-        path, model_params_overrides={"executor": {"m": {"unset": ["reasoning_effort"]}}},
-    )
-
-    assert provider.describe(ModelSelection("executor")).parameters == {}
-
-
-@pytest.mark.parametrize("overrides", [
-    {"missing": {"m": {"reasoning_effort": "low"}}},
-    {"hook": {"missing": {"reasoning_effort": "low"}}},
-    {"hook": {"m": {"unset": ["not_set"]}}},
-    {"hook": {"m": {"max_tokens": 5}}},
-    {"hook": {"m": {"provider": "bedrock"}}},
-])
-def test_invalid_model_params_overrides_are_rejected(tmp_path, overrides):
-    path = tmp_path / "agents.toml"
-    path.write_text(OVERRIDE_CONFIG, encoding="utf-8")
-
-    with pytest.raises(ProviderConfigurationError):
-        ModelProvider(path, model_params_overrides=overrides)

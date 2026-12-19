@@ -57,7 +57,7 @@ session = ToolSession({"agent": agent_tools, "customer": customer_tools})
 exposed = [session.wrap_tool("agent", tool.name) for tool in agent_tools]
 conversation = ModelConversation(
     customer_prompt, process_turn=session.process_turn,
-    provider_session=provider_session, model_selection=ModelSelection("others"), scope="customer",
+    provider_session=provider_session, model_selection=ModelSelection("customer-model", "low_thinking"), scope="customer",
     tools=customer_tools, speaker="customer", partner="agent", max_tool_turns=20,
 )
 reply = conversation.respond_to("Please describe the issue.")
@@ -73,10 +73,8 @@ Override `ModelConversation.is_stop(text)` to recognize native stop rules. Stop 
 ## Model setup and graph loading
 
 `provider.ModelProvider` handles model setup and client cleanup. The `Evaluator`
-owns role mapping: `agent` selects from `agents.executor.models`, `hook` from
-`agents.hook.models`, and every other declared role from `agents.others.models`.
-A role uses its profile's default unless `EvaluatorConfig.models` supplies an
-override. Provider and inference parameters come only from `config/agents.toml`.
+owns role mapping: `agent` uses the `agent` default, `hook` the `hook` default, and every other declared role the `others` default from `[role_defaults]`.
+A role uses its default unless `EvaluatorConfig.models` supplies a model and alias. Provider and inference parameters come only from `config/agents.toml`.
 The evaluator's old `ModelProvider` export and `providers.py` module are removed.
 Direct Python callers use the centralized provider:
 
@@ -85,7 +83,7 @@ from pathlib import Path
 from evaluator import AgentFlow, PolicyGraph
 from provider import ModelProvider, ModelSelection
 
-provider = ModelProvider(model_params_defaults={"executor": "global.anthropic.claude-sonnet-5"})
+provider = ModelProvider(default_overrides={"agent": ModelSelection("global.anthropic.claude-sonnet-5", "low_thinking")})
 graph = PolicyGraph.load(Path("path/to/policy/package"))
 with provider.open() as session:
     agent = AgentFlow(graph, provider_session=session)
@@ -148,7 +146,7 @@ The shared loop preserves identifiers supplied by `native_ids(case)` on failures
 
 `create_eval_run_dir(policy_id, *, results_root=DEFAULT_RESULTS_ROOT, eval_run_id=None)` validates directory names, reserves `benchmark/results/<policy_id>/eval_YYYYMMDD_HHMMSS_NNNN/`, and creates an empty `cases/` subtree. The timestamp is UTC; a local integer starts at one and increments when exclusive directory creation encounters a collision. Explicit IDs are used exactly and fail if occupied. This function arranges workspace storage independently of serialization. The default results root is relative to the caller's working directory.
 
-AgentFlow exclusively creates `cases/<escaped_task_id>/<execution_id>/` and passes it as the executor's existing `workspace_store_root`. The executor creates its normal `<policy_id>/<executor_id>/` subtree beneath that attempt directory. Reports preserve the evaluator-assigned attempt ID and reference the executor's files through artifact paths. The executor's default layout, timestamp naming, and history format remain unchanged. Task IDs are reversibly percent-escaped for portable directory names; duplicate attempt directories are rejected.
+AgentFlow passes its `workspace_store_root` (here `cases/`) directly to the executor, which creates its normal `<policy_id>/<executor_id>/` subtree there. Reports preserve the evaluator-assigned attempt ID and reference the executor's files through artifact paths. The executor's default layout, timestamp naming, and history format remain unchanged. Task IDs never appear in workspace paths, and runs sharing a store must start in different seconds. The shared evaluator gives each attempt its own `workspace/` store.
 
 Evaluation itself creates no result files. Baselines and preparation failures need no attempt directory. A baseline can be evaluated without reserving a directory and saved afterward. The writer accepts an existing output directory containing workspaces, but rejects an existing case record directory. It never moves or copies workspaces. An empty run writes an empty summary list.
 

@@ -26,11 +26,11 @@ class SOPBenchEvaluator(Evaluator):
         """Select original CSV rows, the public SOP, and fresh per-task constructors."""
         config = self.config
         ids = tuple(str(index) for index in config.task_indices) if config.task_indices is not None else config.task_ids
-        selection = SOPBench(task_ids=ids, num_trials=config.num_trials, dataset_root=config.dataset_root)
+        selection = SOPBench(task_ids=ids, dataset_root=config.dataset_root)
         revision = SOURCE_REVISION if selection.dataset_root == DATASET_ROOT.resolve() else None
         return {BENCHMARK_NAME: EvaluationGroup(
             task_ids=selection.task_ids,
-            factories=[partial(SOPBench, task_ids=(task_id,), num_trials=config.num_trials, dataset_root=config.dataset_root) for task_id in selection.task_ids],
+            factories=[partial(SOPBench, task_ids=(task_id,), dataset_root=config.dataset_root) for task_id in selection.task_ids],
             baseline_prompt=selection.sop,
             provenance={"benchmark": BENCHMARK_NAME, "task_ids": selection.task_ids,
                         "dataset_root": str(selection.dataset_root), "source_revision": revision,

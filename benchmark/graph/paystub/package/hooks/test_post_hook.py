@@ -6,6 +6,7 @@ from pathlib import Path
 
 import post_hook as m
 import pytest
+from executor.node.node import build_node_result_model
 
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
 
@@ -116,7 +117,7 @@ def test_cpp_result_is_found_under_its_real_b1_node_id():
             "status": "completed",
             "result": {
                 "structured_result": {
-                    "verification": {"Province": "AB", "*sources": {}},
+                    "verification": {"Province": "AB", "sources": {}},
                     "rule": "some rule",
                 }
             },
@@ -189,3 +190,21 @@ def test_numerical_validation_treats_null_sources_as_absent():
     assert m._validate_numerical_dynamic_fields({"_sources": "bad"}) == [
         "Numerical_Fields.verification._sources must be dict"
     ]
+
+
+def test_numerical_tolerated_cells_stay_outside_verification():
+    overlay = json.loads((PACKAGE_DIR / "overlay.json").read_text(encoding="utf-8"))
+    model = build_node_result_model(
+        "numerical_fields_check", overlay["nodes"]["numerical_fields_check"]["output_schema"]
+    )
+    tolerated = [{"field": "Overtime_Adjustment", "value": "(45.00)", "reason": "Negative amount."}]
+    structured = {"verification": {"sources": {}}, "tolerated_cells": tolerated, "rule": "r"}
+    model(structured_result=structured)
+    with pytest.raises(ValueError):
+        model(structured_result={"verification": {"sources": {}}, "rule": "r"})
+
+    entries = [{"node_id": "numerical_fields_check", "status": "completed", "result": {"structured_result": structured}}]
+    result = m._extract_results_from_history(_FakeHistory(entries), _GraphNoSchema())
+
+    assert result["Numerical_Fields"]["verification"] == {"_sources": {}}
+    assert result["Numerical_Fields"]["tolerated_cells"] == tolerated

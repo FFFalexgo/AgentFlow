@@ -19,8 +19,9 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from evaluator.contracts import Agent, AgentReport, AgentRequest, ConversationTurn, Tool
 from evaluator.tools import build_base_tools
 from executor.graph import PolicyGraph
-from executor.node.node_executor import load_node_tools
-from provider import ModelHandle, ModelSelection, ProviderSession
+from executor.settings import DEFAULT_MCP_CONFIG
+from executor.tool.tool_cache import ToolCache
+from provider import ModelHandle, ProviderSession
 
 
 class LLMRouterStepResult(BaseModel):
@@ -128,7 +129,14 @@ class LLMRoutingAgent(Agent):
         local_references = list(dict.fromkeys(ref for node_id in self.node_ids for ref in self.graph.node_local_tools(node_id)))
         mcp_references = list(dict.fromkeys(ref for node_id in self.node_ids for ref in self.graph.node_mcp_tools(node_id)))
         # Case-owned implementations take precedence over package tools with the same name.
-        all_tools = {tool.name: tool for tool in load_node_tools(self.graph.package_root, local_references, mcp_references)}
+        tool_cache = ToolCache(self.graph.package_root, DEFAULT_MCP_CONFIG)
+        all_tools = {
+            tool.name: tool
+            for tool in (
+                *tool_cache.local_tools(local_references),
+                *tool_cache.mcp_tools(mcp_references),
+            )
+        }
         all_tools.update({tool.name: tool for tool in build_base_tools(tools)})
         handle: ModelHandle | None = None
         messages = []
@@ -138,7 +146,7 @@ class LLMRoutingAgent(Agent):
         status = "max_steps"
         diagnostics = {"steps": steps, "max_node_steps": self.max_node_steps}
         try:
-            handle = self.provider_session.resolve(ModelSelection("executor"), scope=f"{request.execution_id}/llm-routing")
+            handle = self.provider_session.resolve(self.provider_session.default("agent"), scope=f"{request.execution_id}/llm-routing")
             agent = create_deep_agent(
                 model=handle.model, tools=list(all_tools.values()), system_prompt=self.prompt,
                 middleware=[

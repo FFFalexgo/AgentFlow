@@ -46,18 +46,15 @@ class SOPBench(Benchmark):
 
     Args:
         task_ids: Original CSV row IDs in requested order, or all rows when omitted.
-        num_trials: Positive number of independent trials per selected row.
         dataset_root: Download root containing src/amazon_sop_bench; defaults to the repository snapshot.
     """
 
     def __init__(
-        self, *, task_ids: Sequence[str] | None = None, num_trials: int = 1, dataset_root: Path = DATASET_ROOT,
+        self, *, task_ids: Sequence[str] | None = None, dataset_root: Path = DATASET_ROOT,
         provider_session: ProviderSession | None = None,
         model_selections: Mapping[str, ModelSelection] | None = None,
     ) -> None:
         super().__init__(provider_session=provider_session, model_selections=model_selections)
-        if num_trials < 1:
-            raise ValueError("num_trials must be positive.")
         self.dataset_root = Path(dataset_root).resolve()
         self.folder = self.dataset_root / "src/amazon_sop_bench/benchmarks/data" / BENCHMARK_NAME
         metadata = json.loads((self.folder / "metadata.json").read_text(encoding="utf-8"))
@@ -74,24 +71,22 @@ class SOPBench(Benchmark):
         if not self.task_ids or len(set(self.task_ids)) != len(self.task_ids) or set(self.task_ids) - available.keys():
             raise ValueError("Task IDs must be distinct original CSV row IDs.")
         self.tasks = tuple(available[task_id] for task_id in self.task_ids)
-        self.num_trials = num_trials
         self.sop = (self.folder / "sop.txt").read_text(encoding="utf-8")
 
-    def cases(self) -> Iterable[tuple[SOPTask, int]]:
-        """Keep source row and trial order independent of execution IDs."""
-        return ((task, trial) for task in self.tasks for trial in range(self.num_trials))
+    def cases(self) -> Iterable[SOPTask]:
+        """Keep source row order independent of execution IDs."""
+        return self.tasks
 
-    def task_id(self, case: tuple[SOPTask, int]) -> str:
-        return str(case[0].index)
+    def task_id(self, case: SOPTask) -> str:
+        return str(case.index)
 
-    def native_ids(self, case: tuple[SOPTask, int]) -> dict[str, str | int]:
-        task, trial = case
-        return {"benchmark": BENCHMARK_NAME, "task_id": str(task.index), "index": task.index, "trial": trial, **task.inputs}
+    def native_ids(self, case: SOPTask) -> dict[str, str | int]:
+        return {"benchmark": BENCHMARK_NAME, "task_id": str(case.index), "index": case.index, **case.inputs}
 
-    def prepare_case(self, case: tuple[SOPTask, int]) -> "SOPPreparedCase":
-        return SOPPreparedCase(case[0], self.dataset_root)
+    def prepare_case(self, case: SOPTask) -> "SOPPreparedCase":
+        return SOPPreparedCase(case, self.dataset_root)
 
-    def finalize_result(self, case: tuple[SOPTask, int], prepared: "SOPPreparedCase | None", result: BenchmarkResult) -> BenchmarkResult:
+    def finalize_result(self, case: SOPTask, prepared: "SOPPreparedCase | None", result: BenchmarkResult) -> BenchmarkResult:
         """Retain native call evidence and completeness even on failed executions."""
         trajectory = prepared.session.trajectory if prepared is not None else ()
         results = [message for message in trajectory if message.role == "tool"]

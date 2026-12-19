@@ -38,10 +38,10 @@ def write_graph_root(root: Path) -> Path:
 
 
 @pytest.mark.parametrize("benchmark,overrides,group,expected,roles", [
-    ("sop_bench", ["--set", "task_indices=[3, 1]"], "referral_abuse_detection_v2", ["3", "1"], {"agent"}),
-    ("sop_bench", ["--benchmark=sop_bench", "--set", "task_indices=[3]"], "referral_abuse_detection_v2", ["3"], {"agent"}),
-    ("smart_dispute", ["--set", "task_indices=[3, 1]"], "cce0001", ["3", "1"], {"agent", "simulator"}),
-    ("smart_dispute", ["--set", 'task_ids=["p06_us_authorized_user_end"]'], "cce0001", ["5"], {"agent", "simulator"}),
+    ("sop_bench", ["--set", "task_indices=[3, 1]"], "referral_abuse_detection_v2", ["3", "1"], {"agent", "hook"}),
+    ("sop_bench", ["--benchmark=sop_bench", "--set", "task_indices=[3]"], "referral_abuse_detection_v2", ["3"], {"agent", "hook"}),
+    ("smart_dispute", ["--set", "task_indices=[3, 1]"], "cce0001", ["3", "1"], {"agent", "hook", "simulator"}),
+    ("smart_dispute", ["--set", 'task_ids=["p06_us_authorized_user_end"]'], "cce0001", ["5"], {"agent", "hook", "simulator"}),
 ])
 def test_dry_run_resolves_tasks_and_roles_without_clients_or_output(monkeypatch, tmp_path, capsys, benchmark, overrides, group, expected, roles):
     def forbidden(*args, **kwargs):
@@ -69,11 +69,14 @@ def test_cli_uses_explicit_provider_config_without_clients(monkeypatch, tmp_path
     monkeypatch.setattr(runtime.ModelProvider, "open", forbidden)
     provider_path = tmp_path / "models.toml"
     provider_path.write_text(f"""
-[agents.executor]
-model = "test/model"
-[agents.executor.models."test/model"]
+[models."test/model"]
 provider = "{provider}"
 reasoning_effort = "high"
+[models."test/model".aliases.standard]
+
+[role_defaults.agent]
+model = "test/model"
+alias = "standard"
 """, encoding="utf-8")
     assignment = f"provider_config={json.dumps(str(provider_path))}"
     config_path = Path("benchmark/configs/sop_bench.toml")
@@ -88,7 +91,8 @@ reasoning_effort = "high"
 
     assert cli.main([
         "--config", str(config_path), *overrides,
-        "--set", 'agents=["baseline"]', "--set", 'models.agent="test/model"',
+        "--set", 'agents=["baseline"]', "--set", 'models.agent={model="test/model", alias="standard"}',
+        "--set", 'models.hook={model="test/model", alias="standard"}',
         "--set", f"output_dir={json.dumps(str(output))}", "--dry-run",
     ]) == 0
 
@@ -176,12 +180,12 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
 
     class Agent:
         def __init__(self, *, provider_session, **kwargs):
-            self.model = provider_session.resolve(ModelSelection("executor"), scope="test/baseline").model
+            self.model = provider_session.resolve(provider_session.default("agent"), scope="test/baseline").model
 
         async def run(self, request, tools):
             assert self.model.owner == get_ident()
             assert runtime.current_runtime_event_context().startswith(
-                f"baseline/{request.text}/{request.text} (attempt "
+                f"baseline/example/{request.text} (attempt "
             )
             if request.text == "retry" and counts["retry"] == 1:
                 raise RuntimeError("Scripted agent failure")
@@ -189,16 +193,16 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
 
     monkeypatch.setattr(runtime, "BaselineDeepAgent", Agent)
     provider = role_provider(open_models)
-    groups = {name: [lambda name=name, **_: Example(name)] for name in ("retry", "zero")}
+    names = ("retry", "zero")
     monkeypatch.setattr(runtime, "ModelProvider", lambda *args, **kwargs: provider)
 
     class Batch(Evaluator):
         def prepare(self):
             return {
-                name: EvaluationGroup((name,), factories, provenance={
+                "example": EvaluationGroup(names, [lambda name=name, **_: Example(name) for name in names], provenance={
                     "models": {"agent": {"model": "not-the-selected-model"}},
-                    "native_source": name,
-                }) for name, factories in groups.items()
+                    "native_source": "example",
+                }),
             }
 
         def preflight(self):
@@ -218,15 +222,15 @@ def test_global_workers_preserve_attempts_and_do_not_retry_valid_zero(monkeypatc
     if use_cli:
         assert "Batch finished: 2/2 tasks finished" in printed
         assert printed.count(" completed | score=") == 2
-        assert "baseline/retry/retry completed | score=100.00%" in printed
-        assert "baseline/zero/zero completed | score=0.00%" in printed
+        assert "baseline/example/retry completed | score=100.00%" in printed
+        assert "baseline/example/zero completed | score=0.00%" in printed
     else:
         assert printed == ""
     assert [row["score"] for row in rows] == [1, 0]
     assert counts == {"retry": 3, "zero": 1}
     # One pre-run model check session plus four job attempts.
     assert len(opened) == len(closed) == 5
-    records = [json.loads(path.read_text()) for path in tmp_path.glob("baseline/*/job_0/attempt_*/execution_*/result.json")]
+    records = [json.loads(path.read_text()) for path in tmp_path.glob("baseline/job_*/attempt_*/execution_*/result.json")]
     assert len(records) == len({record["execution_id"] for record in records}) == 4
     settings = json.loads((tmp_path / "run_settings.json").read_text())
     for record in records:
@@ -338,7 +342,7 @@ def test_runner_failure_is_saved_and_not_reported_as_success(monkeypatch, tmp_pa
         batch.run()
     progress = json.loads((tmp_path / "progress.json").read_text())
     assert progress["phase"] == "failed" and len(progress["jobs"][0]["attempts"]) == 2
-    failures = list(tmp_path.glob("baseline/broken/job_0/attempt_*/failure.json"))
+    failures = list(tmp_path.glob("baseline/job_0/attempt_*/failure.json"))
     assert len(failures) == 2
     for path in failures:
         failure = json.loads(path.read_text())
@@ -588,7 +592,7 @@ def test_evaluator_runs_generated_package_with_real_agentflow(monkeypatch, tmp_p
             yield {"agent": ScriptedModel(responses=[])}
             return
         responses = [AIMessage(content="", tool_calls=[{
-            "name": f"Submit_Result_{name}", "args": {"summary": "Done."}, "id": name,
+            "name": f"Submit_Result_{name}", "args": {}, "id": name,
         }]) for name in ("first", "second")]
         if arms[len(models)] == "baseline":
             responses = [AIMessage(content="Done.")]
@@ -609,13 +613,13 @@ def test_evaluator_runs_generated_package_with_real_agentflow(monkeypatch, tmp_p
 
     class Example(Benchmark):
         def cases(self):
-            return [0, 1]
+            return [0]
 
         def task_id(self, case):
             return "example"
 
         def native_ids(self, case):
-            return {"index": 0, "trial": case}
+            return {"index": 0}
 
         def prepare_case(self, case):
             return Case(text="Check.", tools=[EvaluatorTool(name="shared", func=lambda: "fact", description="Shared fact.")])
@@ -626,15 +630,15 @@ def test_evaluator_runs_generated_package_with_real_agentflow(monkeypatch, tmp_p
 
     batch = Batch({
         "agents": arms, "graph_root": tmp_path / "graphs", "output_dir": tmp_path / "run",
-        "workers": 1, "num_trials": 2, "node_recursion_limit": 12, "conversation_mode": "latest",
+        "workers": 1, "node_recursion_limit": 12, "conversation_mode": "latest",
     })
     batch.validate()
     assert not (tmp_path / "run").exists()
     policy_path.write_text("Updated policy.", encoding="utf-8")
     rows = batch.run()
-    assert [(row["agent"], row["trial"]) for row in rows] == [(arm, trial) for arm in arms for trial in (0, 1)]
+    assert [row["agent"] for row in rows] == list(arms)
     assert all(row["score"] == 1 for row in rows)
-    generated = tmp_path / "run" / "agentflow_full_policy" / "example" / "package"
+    generated = tmp_path / "run" / "agentflow_full_policy" / "package"
     for arm, model in zip(arms, models, strict=True):
         records = [row for row in rows if row["agent"] == arm]
         if arm == "baseline":
@@ -645,7 +649,7 @@ def test_evaluator_runs_generated_package_with_real_agentflow(monkeypatch, tmp_p
         if arm == "agentflow_llm_routing":
             assert all(row["node_recursion_limit"] == 12 and row["conversation_mode"] == "full" for row in records)
             assert {"shared", "lookup", "LLMRouterStepResult"} == model._tool_names
-            assert not (tmp_path / "run" / arm / "example" / "package").exists()
+            assert not (tmp_path / "run" / arm / "package").exists()
             continue
         assert all(row["node_recursion_limit"] == 12 and row["conversation_mode"] == "latest" for row in records)
         for messages in model._contexts:
@@ -655,42 +659,46 @@ def test_evaluator_runs_generated_package_with_real_agentflow(monkeypatch, tmp_p
             assert "Original policy." not in prompt
         assert {"shared", "lookup"} <= model._tool_names
     assert "Updated policy." not in (source / "graph.json").read_text(encoding="utf-8")
-    assert len(list((tmp_path / "run" / "agentflow_full_policy").glob("*/package/graph.json"))) == 1
+    assert len(list((tmp_path / "run" / "agentflow_full_policy").glob("package/graph.json"))) == 1
 
 
 MODEL_CONFIG = """
-[agents.executor]
-model = "global.amazon.nova-2-lite-v1:0"
-[agents.executor.models."global.amazon.nova-2-lite-v1:0"]
+[models."global.amazon.nova-2-lite-v1:0"]
 provider = "bedrock"
 max_tokens = 1
-[agents.executor.models."gemma-endpoint"]
+[models."global.amazon.nova-2-lite-v1:0".aliases.standard]
+[models."global.amazon.nova-2-lite-v1:0".aliases.others]
+max_tokens = 3
+
+[models.gemma-endpoint]
 provider = "sagemaker"
 max_tokens = 4
+[models.gemma-endpoint.aliases.standard]
 
-[agents.hook]
-model = "global.amazon.nova-2-lite-v1:0"
-[agents.hook.models."global.amazon.nova-2-lite-v1:0"]
-provider = "bedrock"
-max_tokens = 2
-[agents.hook.models."hook-endpoint"]
+[models.hook-endpoint]
 provider = "sagemaker"
 max_tokens = 2
-[agents.hook.models."gemma-endpoint"]
-provider = "sagemaker"
-max_tokens = 5
+[models.hook-endpoint.aliases.standard]
 
-[agents.others]
-model = "global.amazon.nova-2-lite-v1:0"
-[agents.others.models."global.amazon.nova-2-lite-v1:0"]
-provider = "bedrock"
-max_tokens = 3
-[agents.others.models."global.anthropic.claude-sonnet-5"]
+[models."global.anthropic.claude-sonnet-5"]
 provider = "bedrock"
 thinking = { type = "adaptive" }
-[agents.others.models."openai/gpt-5.6-luna"]
+[models."global.anthropic.claude-sonnet-5".aliases.standard]
+
+[models."openai/gpt-5.6-luna"]
 provider = "openrouter"
 reasoning_effort = "high"
+[models."openai/gpt-5.6-luna".aliases.standard]
+
+[role_defaults.agent]
+model = "global.amazon.nova-2-lite-v1:0"
+alias = "standard"
+[role_defaults.hook]
+model = "global.amazon.nova-2-lite-v1:0"
+alias = "standard"
+[role_defaults.others]
+model = "global.amazon.nova-2-lite-v1:0"
+alias = "others"
 """
 
 
@@ -737,7 +745,7 @@ def write_model_config(tmp_path, text=MODEL_CONFIG):
     return path
 
 
-def create_evaluator(tmp_path, *, roles=("agent", "simulator", "judge"), models=None, config_text=MODEL_CONFIG, model_overrides=None):
+def create_evaluator(tmp_path, *, roles=("agent", "simulator", "judge"), models=None, config_text=MODEL_CONFIG):
     class Example(Evaluator):
         model_roles = roles
 
@@ -746,12 +754,24 @@ def create_evaluator(tmp_path, *, roles=("agent", "simulator", "judge"), models=
 
     batch = Example({
         "provider_config": write_model_config(tmp_path, config_text),
-        "models": models or {},
-        "model_overrides": model_overrides or {},
+        "models": {
+            role: {"model": choice, "alias": "standard"} if isinstance(choice, str) else choice
+            for role, choice in (models or {}).items()
+        },
         "agents": ("baseline",),
     })
     batch.validate()
     return batch
+
+
+def test_validate_rejects_multiple_groups(tmp_path):
+    class Example(Evaluator):
+        def prepare(self):
+            return {name: EvaluationGroup(("task",), [lambda **_: None]) for name in ("a", "b")}
+
+    batch = Example({"provider_config": write_model_config(tmp_path), "agents": ("baseline",)})
+    with pytest.raises(ValueError, match="exactly one group"):
+        batch.validate()
 
 
 def resolve_roles(service, session):
@@ -765,11 +785,17 @@ def resolve_roles(service, session):
 def test_non_aws_selection_does_not_import_optional_providers(tmp_path, provider):
     root = Path(__file__).resolve().parents[2]
     config = write_model_config(tmp_path, f"""
-[agents.executor]
-model = "test/model"
-[agents.executor.models."test/model"]
+[models."test/model"]
 provider = "{provider}"
 reasoning_effort = "high"
+[models."test/model".aliases.standard]
+
+[role_defaults.agent]
+model = "test/model"
+alias = "standard"
+[role_defaults.hook]
+model = "test/model"
+alias = "standard"
 """)
     probe = """
 import importlib.abc
@@ -793,7 +819,7 @@ class Example(Evaluator):
         return {"example": EvaluationGroup(("task",), [lambda **_: None])}
 
 service = Example({"provider_config": sys.argv[1], "agents": ["baseline"]})
-assert set(service.validate()["models"]) == {"agent"}
+assert set(service.validate()["models"]) == {"agent", "hook"}
 """
     result = subprocess.run(
         [sys.executable, "-c", probe, str(config)],
@@ -823,11 +849,17 @@ def test_evaluator_resolves_openrouter_role_with_configured_reasoning(monkeypatc
         lambda *args: pytest.fail("OpenRouter must not load AWS settings."),
     )
     config = """
-[agents.executor]
-model = "google/gemma-4-26b-a4b-it"
-[agents.executor.models."google/gemma-4-26b-a4b-it"]
+[models."google/gemma-4-26b-a4b-it"]
 provider = "openrouter"
 reasoning_effort = "high"
+[models."google/gemma-4-26b-a4b-it".aliases.standard]
+
+[role_defaults.agent]
+model = "google/gemma-4-26b-a4b-it"
+alias = "standard"
+[role_defaults.hook]
+model = "google/gemma-4-26b-a4b-it"
+alias = "standard"
 """
     service = create_evaluator(
         tmp_path,
@@ -835,27 +867,27 @@ reasoning_effort = "high"
         config_text=config,
     )
 
-    assert service.settings["models"] == {
-        "agent": {
-            "model": "google/gemma-4-26b-a4b-it",
-            "provider": "openrouter",
-            "model_id": "google/gemma-4-26b-a4b-it",
-            "params": {"reasoning_effort": "high"},
-            "region": None,
-        },
+    agent = {
+        "model": "google/gemma-4-26b-a4b-it",
+        "alias": "standard",
+        "provider": "openrouter",
+        "model_id": "google/gemma-4-26b-a4b-it",
+        "params": {"reasoning_effort": "high"},
+        "region": None,
     }
+    assert service.settings["models"] == {"agent": agent, "hook": agent}
     with service.provider.open() as session:
         resolve_roles(service, session)
-    assert calls == [("google/gemma-4-26b-a4b-it", "high")]
+    assert calls == [("google/gemma-4-26b-a4b-it", "high")] * 2
 
 
-def test_each_role_uses_its_own_section_entry(aws, tmp_path):
+def test_each_role_uses_its_default_model_and_alias(aws, tmp_path):
     service = create_evaluator(tmp_path, roles=("agent", "judge"))
     assert not aws
     assert isinstance(service.provider, ModelProvider)
     assert service.settings["models"]["judge"] == {
-        "model": "global.amazon.nova-2-lite-v1:0", "provider": "bedrock", "model_id": "global.amazon.nova-2-lite-v1:0",
-        "params": {"max_tokens": 3}, "region": "us-east-1",
+        "model": "global.amazon.nova-2-lite-v1:0", "alias": "others", "provider": "bedrock",
+        "model_id": "global.amazon.nova-2-lite-v1:0", "params": {"max_tokens": 3}, "region": "us-east-1",
     }
     with service.provider.open() as session:
         models = resolve_roles(service, session)
@@ -864,19 +896,21 @@ def test_each_role_uses_its_own_section_entry(aws, tmp_path):
             for role, model in models.items()
         } == {
             "agent": ("global.amazon.nova-2-lite-v1:0", "bedrock", {"max_tokens": 1}),
+            "hook": ("global.amazon.nova-2-lite-v1:0", "bedrock", {"max_tokens": 1}),
             "judge": ("global.amazon.nova-2-lite-v1:0", "bedrock", {"max_tokens": 3}),
         }
         assert models["agent"] is not models["judge"]
     assert len(aws) == 1 and aws[0].closed
 
 
-def test_selections_pick_entries_and_mixed_providers_get_separate_clients(aws, tmp_path):
+def test_selections_pick_models_and_mixed_providers_get_separate_clients(aws, tmp_path):
     service = create_evaluator(
         tmp_path,
         roles=("agent", "simulator"), models={"agent": "gemma-endpoint", "simulator": "global.anthropic.claude-sonnet-5"},
     )
     assert {role: value["model_id"] for role, value in service.settings["models"].items()} == {
-        "agent": "gemma-endpoint", "simulator": "global.anthropic.claude-sonnet-5",
+        "agent": "gemma-endpoint", "hook": "global.amazon.nova-2-lite-v1:0",
+        "simulator": "global.anthropic.claude-sonnet-5",
     }
     assert service.settings["models"]["agent"]["region"] == "us-west-2"
     with service.provider.open() as session:
@@ -904,62 +938,47 @@ def test_openrouter_selection_does_not_change_aws_provenance(aws, tmp_path):
     assert service.settings["models"]["judge"]["region"] is None
 
 
-def test_hooks_reuse_the_executor_model_unless_a_hook_model_is_selected(aws, tmp_path):
+def test_hooks_use_the_hook_default_unless_a_hook_model_is_selected(aws, tmp_path):
     default = create_evaluator(tmp_path, roles=("agent",), models={"agent": "gemma-endpoint"})
-    assert default.provider.describe(ModelSelection("hook")).model_id == "gemma-endpoint"
-    assert "hook" not in default.settings["models"]
+    assert default.settings["models"]["hook"]["model_id"] == "global.amazon.nova-2-lite-v1:0"
 
     selected = create_evaluator(
         tmp_path, roles=("agent",), models={"agent": "gemma-endpoint", "hook": "hook-endpoint"},
     )
-    assert selected.provider.describe(ModelSelection("hook")).model_id == "hook-endpoint"
     assert selected.settings["models"]["hook"]["model_id"] == "hook-endpoint"
     with selected.provider.open() as session:
-        for profile, model_id in (("executor", "gemma-endpoint"), ("hook", "hook-endpoint")):
-            assert session.resolve(ModelSelection(profile), scope=f"run/{profile}").metadata.model_id == model_id
+        for role, model_id in (("agent", "gemma-endpoint"), ("hook", "hook-endpoint")):
+            assert session.resolve(session.default(role), scope=f"run/{role}").metadata.model_id == model_id
     assert all(client.closed for client in aws)
 
 
-def test_hook_profile_must_offer_the_executor_model_when_no_hook_model_is_selected(aws, tmp_path):
-    text = MODEL_CONFIG.replace(
-        '[agents.hook.models."gemma-endpoint"]\nprovider = "sagemaker"\nmax_tokens = 5\n', "",
-    )
-    with pytest.raises(ProviderConfigurationError, match="select models.hook"):
-        create_evaluator(tmp_path, roles=("agent",), models={"agent": "gemma-endpoint"}, config_text=text)
-    # Selecting a hook model avoids the requirement.
-    create_evaluator(
-        tmp_path, roles=("agent",), models={"agent": "gemma-endpoint", "hook": "hook-endpoint"}, config_text=text,
-    )
-
-
-def test_model_overrides_apply_to_the_roles_they_name(aws, tmp_path):
+def test_a_role_selects_a_model_and_an_alias(aws, tmp_path):
+    nova = "global.amazon.nova-2-lite-v1:0"
     service = create_evaluator(
-        tmp_path, roles=("agent", "judge"), models={"hook": "hook-endpoint"},
-        model_overrides={"agent": {"max_tokens": 9}, "judge": {"unset": ["max_tokens"]}, "hook": {"max_tokens": 7}},
+        tmp_path, roles=("agent",),
+        models={"agent": {"model": nova, "alias": "others"}, "hook": {"model": nova, "alias": "standard"}},
     )
-
-    assert service.settings["models"]["agent"]["params"] == {"max_tokens": 9}
-    assert service.settings["models"]["judge"]["params"] == {}
-    assert service.settings["models"]["hook"]["params"] == {"max_tokens": 7}
+    assert service.settings["models"]["agent"]["alias"] == "others"
+    assert service.settings["models"]["agent"]["params"] == {"max_tokens": 3}
+    assert service.settings["models"]["hook"]["alias"] == "standard"
+    assert service.settings["models"]["hook"]["params"] == {"max_tokens": 1}
     with service.provider.open() as session:
-        models = resolve_roles(service, session)
-    assert models["agent"].parameters == {"max_tokens": 9}
+        assert session.resolve(session.default("agent"), scope="run/agent").metadata.alias == "others"
+        assert session.resolve(session.default("hook"), scope="run/hook").metadata.alias == "standard"
 
 
-@pytest.mark.parametrize("options", [
-    {"model_overrides": {"simulator": {"max_tokens": 1}}},
-    {"model_overrides": {"hook": {"max_tokens": 1}}},
-    {"model_overrides": {"agent": {"unset": ["not_set"]}}},
-    {
-        "roles": ("agent", "simulator", "judge"),
-        "models": {"simulator": "global.amazon.nova-2-lite-v1:0", "judge": "global.amazon.nova-2-lite-v1:0"},
-        "model_overrides": {"simulator": {"max_tokens": 1}, "judge": {"max_tokens": 2}},
-    },
-])
-def test_invalid_model_overrides_rejected(aws, tmp_path, options):
-    options = {"roles": ("agent",), **options}
-    with pytest.raises((ValueError, ProviderConfigurationError)):
-        create_evaluator(tmp_path, **options)
+@pytest.mark.parametrize("choice", ["global.amazon.nova-2-lite-v1:0", {"model": "global.amazon.nova-2-lite-v1:0"}])
+def test_a_role_must_name_an_alias(choice):
+    with pytest.raises(ValueError):
+        Evaluator({"models": {"agent": choice}})
+
+
+def test_unknown_alias_is_rejected(aws, tmp_path):
+    with pytest.raises(ProviderConfigurationError, match="no alias 'missing'"):
+        create_evaluator(
+            tmp_path, roles=("agent",),
+            models={"agent": {"model": "global.amazon.nova-2-lite-v1:0", "alias": "missing"}},
+        )
 
 
 def test_unbuildable_role_model_stops_the_run_before_any_job(monkeypatch, tmp_path):
@@ -982,10 +1001,10 @@ def test_unbuildable_role_model_stops_the_run_before_any_job(monkeypatch, tmp_pa
     assert (tmp_path / "run" / "preflight_failure.json").exists()
 
 
-def test_no_hook_model_without_hook_section(aws, tmp_path):
-    text = MODEL_CONFIG.split("[agents.hook]")[0] + "[agents.others]" + MODEL_CONFIG.split("[agents.others]")[1]
-    service = create_evaluator(tmp_path, roles=("agent",), config_text=text)
-    assert set(service.settings["models"]) == {"agent"}
+def test_a_hook_default_is_required_when_no_hook_model_is_selected(aws, tmp_path):
+    text = MODEL_CONFIG.replace('[role_defaults.hook]\nmodel = "global.amazon.nova-2-lite-v1:0"\nalias = "standard"\n', "")
+    with pytest.raises(ProviderConfigurationError, match="role 'hook'"):
+        create_evaluator(tmp_path, roles=("agent",), config_text=text)
 
 
 @pytest.mark.parametrize("options", [

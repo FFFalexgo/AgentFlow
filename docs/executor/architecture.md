@@ -66,7 +66,7 @@ flowchart LR
 
 Checkpoint storage is shared by `NodeExecutor` and `HookExecutor`. The CLI and evaluator both use `executor.runtime.create_coordinator` to assemble these components with a supplied saver. They open SQLite through LangGraph's `SqliteSaver.from_conn_string` context manager, which closes the connection on every context exit, including construction and execution errors. Workspaces, models, and checkpoint lifetime remain caller-owned. Other callers can supply a different saver; the visualization uses an in-memory saver for each execution.
 
-Node models use the `executor` profile unless the workspace node sets `model_profile`; hooks use the `hook` profile unless the hook author passes `model_profile=` to `invoke_agent()` or `invoke_base_model()`. The coordinator resolves each node attempt's handle and hooks resolve theirs lazily, and each handle is kept through tool turns and retries.
+Node models use the `agent` default unless the workspace node sets `model_config` (`{model, alias}`; an omitted alias is the `agent` default's alias); hooks use their slot's overlay `model_config` (same shape; an omitted alias is the `hook` default's alias), else the `hook` default, unless the hook author passes `model_config=` to `invoke_deep_agent()` or `invoke_base_model()`. The coordinator resolves each node attempt's handle and hooks resolve theirs lazily, and each handle is kept through tool turns and retries.
 
 ## Policy package lifecycle
 
@@ -217,11 +217,11 @@ The system prompt is the stable workspace copy of `prompt/executor.md` followed 
 
 The harness disables the `execute` tool and general-purpose subagents. No explicit tools or subagents are passed to the agent. The response format is the Pydantic `NodeResult` model.
 
-A hook subclass may run deterministic Python or call its inherited `invoke_agent()` method. The base `Hook` creates its own Deep Agent with `HookResult` as the response format and read-only workspace permissions. Exact graph resources are selected with `resources`; selections are hook-authored and are not deduplicated. `include_request=True` adds bounded request-document tools. Requested skill names are looked up in the initialized workspace registry and mounted under `/skills`; already-created Python tools are passed directly. The invocation thread ID is `<execution_id>:<hook_id>:<attempt>`, where `hook_id` is the phase for graph hooks and `<phase>.<node_id>` for node hooks. `HookExecutor` owns hook execution and history; `NodeExecutor` remains limited to graph-node attempts.
+A hook subclass may run deterministic Python or call its inherited `invoke_deep_agent()` method. The base `Hook` creates its own Deep Agent with `HookResult` as the response format and read-only workspace permissions. Exact graph resources are selected with `resources`; selections are hook-authored and are not deduplicated. `include_request=True` adds bounded request-document tools. Requested skill names are looked up in the initialized workspace registry and mounted under `/skills`; already-created Python tools are passed directly. The invocation thread ID is `<execution_id>:<hook_id>:<attempt>`, where `hook_id` is the phase for graph hooks and `<phase>.<node_id>` for node hooks. `HookExecutor` owns hook execution and history; `NodeExecutor` remains limited to graph-node attempts.
 
 ### Result and routing
 
-The coordinator parses `raw["structured_response"]` into `NodeResult`. A result containing reason code `missing_input` is classified as a missing-input failure before category validation.
+The coordinator parses `raw["structured_response"]` into `NodeResult`. A `structured_result` or `memory` sent as JSON object text (optionally followed by one stray `}`) is decoded first. A result containing reason code `missing_input` is classified as a missing-input failure before category validation.
 
 For a successful result:
 
@@ -320,6 +320,6 @@ These points describe present behavior rather than intended future behavior:
 - Effective `knowledge_refs` are resolved into `NodeExecutionSpec`, but `NodeExecutor` does not independently fetch them. Knowledge must be present in copied graph resources or another bound resource.
 - History fields `skill_calls`, `tool_calls`, and `approvals` are part of the schema, but the coordinator currently writes empty lists. It does not extract detailed call records from the Deep Agent response.
 - Each finalized attempt stores one compact usage aggregate. Session usage is derived from finalized entries plus the running attempt, and wall-clock latency is derived from attempt timestamps.
-- Nodes resolve provider handles from their overlay `model_profile` (falling back to `executor`); hooks use the `hook` profile. `agent_record` stores the handle's `ModelMetadata` once per attempt; any reasoning effort appears in its `parameters`.
+- Nodes resolve provider handles from their overlay `model_config` (falling back to the `agent` default); hooks use the `hook` default. `agent_record` stores the handle's `ModelMetadata` once per attempt; any reasoning effort appears in its `parameters`.
 - Raw LangGraph checkpoints record interruptions. The executor reconstructs scheduling state from staged or finalized history.
 - The graph hash covers `graph.json` only. Audit snapshots preserve the original overlay, memory template, and hook sources for inspection without blocking workspace reload when package files change.

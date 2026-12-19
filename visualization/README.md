@@ -4,18 +4,24 @@ AgentFlow is a local shadcn-based interface over the repository's validated poli
 
 ## Run
 
-No Node.js or npm installation is required. From the project root:
+Start the local visualization server from the project root. No Node.js or npm installation is required:
 
 ```powershell
-& '.\.venv\Scripts\python.exe' -m visualization.server
+./.venv/bin/python -m visualization.server
 ```
 
-Open [http://127.0.0.1:8766](http://127.0.0.1:8766).
+Leave that terminal running, then open [http://127.0.0.1:8766](http://127.0.0.1:8766).
+
+Open [http://127.0.0.1:8766/blocks.html](http://127.0.0.1:8766/blocks.html) to review block registrations discovered under `graph/`. The viewer shows exact policy lines, task and information boundaries, source ranges, and inherited parent-section context.
+
+If `python` in your shell points to the system interpreter instead of the repo venv, `python -m visualization.server` can fail with `ModuleNotFoundError: No module named 'boto3'`. Use the explicit `./.venv/bin/python` command above.
+
+To stop the server, press `Ctrl+C` in the terminal.
 
 Use a different local port when needed:
 
 ```powershell
-& '.\.venv\Scripts\python.exe' -m visualization.server --port 9000
+./.venv/bin/python -m visualization.server --port 9000
 ```
 
 ## Frontend development
@@ -34,6 +40,8 @@ npm run build
 - Typed run requests with text and session-only documents for images, JSON, Markdown, and other evidence files.
 - A collapsed AgentFlow sidebar with Policy, Graph, and Settings pages.
 - GitHub-style rendering of the original package policy markdown.
+- Block-reference review for labeled graph artifacts: read-only policy blocks with stable source line numbers, referenced/unreferenced states, node-to-block highlighting, and block-to-node reverse references.
+- Source-line block registration review with task/info boundaries and inherited-context indicators.
 - A D3 DAG canvas with pan, zoom, node status, active-node lighting, and click-through details.
 - Compact graph context and run-request cards.
 - A two-step Settings page for AWS Bedrock, OpenRouter, and Codex app-server: connect and fetch the provider catalog, then choose agent models and save the provider as active.

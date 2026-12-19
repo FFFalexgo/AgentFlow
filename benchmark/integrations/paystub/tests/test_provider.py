@@ -87,15 +87,15 @@ def _history(tmp_path: Path, results: dict[str, dict]) -> Path:
 
 
 @pytest.mark.parametrize("check,verification,expected", [
-    ("Current_Base_Pay", {"valid": True, "*sources": {}}, True),
+    ("Current_Base_Pay", {"valid": True, "sources": {}}, True),
     ("Current_Base_Pay", {"valid": False}, False),
     ("Current_Base_Pay", {"calculation": ""}, None),
     ("Numerical_Fields", {"_sources": {}}, True),
-    ("Numerical_Fields", {"YTD_CPP": "text", "*sources": {}}, False),
+    ("Numerical_Fields", {"YTD_CPP": "text", "sources": {}}, False),
     ("EI", {"EI": {"valid": False}}, False),
     ("CPP", {"Province": "BC", "CPP": {"valid": True}, "CPP2": {"valid": False}, "_sources": {}}, False),
     ("CPP", {"Province": "BC", "CPP": {"valid": True}, "_sources": {}}, True),
-    ("Expected_Fields", {"A": {"valid": True}, "B": {"valid": True}, "*sources": {}}, True),
+    ("Expected_Fields", {"A": {"valid": True}, "B": {"valid": True}, "sources": {}}, True),
     ("Expected_Fields", {"A": {"valid": True}, "B": {"valid": False}}, False),
 ])
 def test_verification_verdict(check, verification, expected):
@@ -146,10 +146,10 @@ def test_values_match(check, produced, expected, match):
 
 def test_selection_documents_and_native_ids(tmp_path):
     dataset = _dataset(tmp_path)
-    benchmark = PaystubBenchmark(dataset_path=dataset, task_ids=("1",), num_trials=2)
+    benchmark = PaystubBenchmark(dataset_path=dataset, task_ids=("1",))
     cases = list(benchmark.cases())
-    assert [trial for _, trial in cases] == [0, 1]
-    assert benchmark.native_ids(cases[1]) == {"task_id": "1", "application_id": "app-1", "page_id": "page_1", "trial": 1}
+    assert len(cases) == 1
+    assert benchmark.native_ids(cases[0]) == {"task_id": "1", "application_id": "app-1", "page_id": "page_1"}
     prepared = benchmark.prepare_case(cases[0])
     prepared.open()
     try:
@@ -196,7 +196,7 @@ def test_scoring_agreement_and_missing_verdict(tmp_path):
             "current_net_pay_calc": _calc(True),
             "ytd_net_pay_calc": _calc(True),
             "expected_fields_check": GROUND_TRUTH["Expected_Fields"],
-            "numerical_fields_check": {"verification": {"*sources": {}}, "rule": "r"},
+            "numerical_fields_check": {"verification": {"sources": {}}, "rule": "r"},
             "ei_check_current_zero_and_ytd_nonzero_b3": GROUND_TRUTH["EI"],
             # cpp_check_post_2024_separate_b3 omitted -> missing verdict
         }

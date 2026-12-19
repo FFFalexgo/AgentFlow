@@ -36,9 +36,9 @@ def _history_report(tmp_path, entries):
 
 
 def test_source_selection_and_case_owned_native_tools():
-    benchmark = SOPBench(task_ids=("1", "0"), num_trials=2)
+    benchmark = SOPBench(task_ids=("1", "0"))
     assert len(SOPBench().tasks) == 200
-    assert [(task.index, trial) for task, trial in benchmark.cases()] == [(1, 0), (1, 1), (0, 0), (0, 1)]
+    assert [task.index for task in benchmark.cases()] == [1, 0]
     task = list(benchmark.cases())[-1]
     first, second = benchmark.prepare_case(task), benchmark.prepare_case(task)
     try:
@@ -107,21 +107,15 @@ def test_native_decision_uses_baseline_output(prepared_sop_case, output, score):
     assert prepared_sop_case.evaluate(report.model_copy(update={"status": "blocked"})).score == 0
 
 
-@pytest.mark.parametrize("summary", [
-    "The account decision is ready.",
-    "<final_decision>No Action</final_decision>",
-    "",
-])
 @pytest.mark.parametrize("decision,score", [("Account Closure", 1), ("No Action", 0)])
-def test_agentflow_scores_terminal_structured_decision(prepared_sop_case, tmp_path, summary, decision, score):
+def test_agentflow_scores_terminal_structured_decision(prepared_sop_case, tmp_path, decision, score):
     report = _history_report(tmp_path, [
         {"node_id": "emit_final_decision_xml", "status": "failed", "result": None},
         {"node_id": "emit_final_decision_xml", "status": "completed", "result": {
-            "summary": summary,
             "structured_result": {"final_decision_xml": f"<final_decision>{decision}</final_decision>"},
         }},
         {"node_id": "another_node", "status": "completed", "result": {
-            "summary": "<final_decision>Account Closure</final_decision>",
+            "structured_result": {"final_decision_xml": "<final_decision>Account Closure</final_decision>"},
         }},
     ])
     report = report.model_copy(update={"output": "<final_decision>Account Closure</final_decision>"})
@@ -138,10 +132,10 @@ def test_agentflow_scores_terminal_structured_decision(prepared_sop_case, tmp_pa
     {"final_decision_xml": "<final_decision> </final_decision>"},
     {"final_decision_xml": "<final_decision>Account Closure</final_decision> trailing text"},
 ])
-def test_agentflow_rejects_invalid_decision_without_summary_fallback(prepared_sop_case, tmp_path, structured):
+def test_agentflow_rejects_invalid_decision_without_output_fallback(prepared_sop_case, tmp_path, structured):
     report = _history_report(tmp_path, [{
         "node_id": "emit_final_decision_xml", "status": "completed",
-        "result": {"summary": "<final_decision>Account Closure</final_decision>", "structured_result": structured},
+        "result": {"structured_result": structured},
     }])
     report = report.model_copy(update={"output": "<final_decision>Account Closure</final_decision>"})
     with pytest.raises(ValueError, match="structured_result.final_decision_xml"):
@@ -174,13 +168,12 @@ def test_incomplete_agentflow_is_not_scored(prepared_sop_case, tmp_path, status)
     assert not result.score_components["native_evaluation_complete"]
 
 
-def test_package_terminal_result_scores_with_narrative_summary(prepared_sop_case, tmp_path):
+def test_package_terminal_result_scores_from_structured_result(prepared_sop_case, tmp_path):
     root = Path(__file__).resolve().parents[4]
     graph = PolicyGraph.load(root / "benchmark/graph/sop_bench/referral_abuse_detection_v2/package")
     node_id = "emit_final_decision_xml"
     model = build_node_result_model(node_id, graph.output_schema(node_id))
     result = model(
-        summary="The account meets the criteria for closure.",
         structured_result={"final_decision_xml": "<final_decision>Account Closure</final_decision>"},
     )
     report = _history_report(tmp_path, [{
@@ -193,7 +186,6 @@ def test_native_decision_reads_final_node_structured_result(tmp_path):
     benchmark = SOPBench(task_ids=("0",))
     prepared = benchmark.prepare_case(next(iter(benchmark.cases())))
     entries = [{"node_id": "emit_final_decision_xml", "status": "completed", "result": {
-        "summary": "Formatted the decision.",
         "structured_result": {"final_decision_xml": "<final_decision>Account Closure</final_decision>"},
     }}]
     history = tmp_path / "node-history.json"
@@ -202,7 +194,7 @@ def test_native_decision_reads_final_node_structured_result(tmp_path):
     try:
         report = AgentReport(execution_id="graph", status="completed", artifacts={"history": str(history)})
         assert prepared.evaluate(report).score == 1
-        entries[0]["result"] = {"summary": "<final_decision>Account Closure</final_decision>", "structured_result": {}}
+        entries[0]["result"] = {"structured_result": {}}
         history.write_text(json.dumps({"entries": entries}), encoding="utf-8")
         with pytest.raises(ValueError, match="structured_result.final_decision_xml"):
             prepared.evaluate(report)
@@ -228,7 +220,7 @@ def test_agent_failure_preserves_native_evidence_and_closes_case(monkeypatch):
     run = asyncio.run(SOPBench(task_ids=("0",)).evaluate(Agent()))
     result = run.benchmark_results[0]
     assert result.score == 0 and not result.score_components["native_evaluation_complete"]
-    assert result.native_ids["index"] == 0 and result.native_ids["trial"] == 0
+    assert result.native_ids["index"] == 0
     assert result.diagnostics["exception_type"] == "RuntimeError"
     assert result.score_components["tool_call_count"] == result.score_components["successful_tool_calls"] == 1
     assert len(result.diagnostics["trajectory"]) == 2

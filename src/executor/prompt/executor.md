@@ -24,7 +24,7 @@
 - Match variables by meaning and scope.
 - Update an existing matching variable instead of creating a duplicate.
 - Create a structured working-memory variable only when no existing variable matches.
-- Record memory changes in the `memory` field of your structured result; do not restate them in `summary`.
+- Record memory changes in the `memory` field of your structured result.
 
 ## Workspace boundaries
 
@@ -39,7 +39,7 @@
 - Return only the structured semantic result.
 - When the current request is complete, call the provided `Submit_Result_*` tool exactly once.
 - A successful submission ends the run. Do not call working tools after submitting the result.
-- If required information is unavailable, explain what is missing in `summary`, return `reason_codes: ["missing_input"]`, and omit `decision`. Process nodes may leave `evidence_refs` empty; Observe and Decide nodes must cite the inspected memory variable or document location that establishes the missing input.
+- If required information is unavailable, return `reason_codes: ["missing_input"]`; Decide nodes set `decision` to `not_applicable`. Process nodes may leave `evidence_refs` empty; Observe and Decide nodes must cite the inspected memory variable or document location that establishes the missing input.
 - For Decide nodes, return exactly one allowed outcome in `decision`.
 - For Observe and Process nodes, do not return a `decision`.
 - Never return a next-node ID.

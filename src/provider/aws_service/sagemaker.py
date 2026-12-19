@@ -80,14 +80,47 @@ def _to_openai_block(block: dict[str, Any]) -> dict[str, Any]:
     raise ValueError(f"Unsupported content block type for SageMaker endpoint: {block_type!r}")
 
 
+def _reasoning_block(text: str) -> dict[str, Any]:
+    """Build the reasoning block shape Bedrock uses for its thinking content."""
+
+    return {"type": "reasoning_content", "reasoning_content": {"text": text, "signature": ""}}
+
+
+def _is_reasoning_block(block: Any) -> bool:
+    return isinstance(block, dict) and block.get("type") == "reasoning_content"
+
+
+def _index_thinking_blocks(message: AIMessageChunk) -> AIMessageChunk:
+    """Express streamed reasoning and answer text as indexed content blocks.
+
+    LangChain merges list content by block index, so reasoning (index 0) and
+    answer text (index 1) stay separate across chunks. Mixing plain-string and
+    list chunks would leave bare strings that trajectory normalization skips.
+    """
+
+    blocks: list[dict[str, Any]] = []
+    reasoning = message.additional_kwargs.get("reasoning_content")
+    if reasoning:
+        blocks.append({**_reasoning_block(reasoning), "index": 0})
+    if message.content:
+        blocks.append({"type": "text", "text": message.content, "index": 1})
+    return message.model_copy(update={"content": blocks, "additional_kwargs": {}})
+
+
 def _to_openai_content(content: str | list[Any]) -> Any:
-    """Preserve plain text or convert each structured content block."""
+    """Preserve plain text or convert each structured content block.
+
+    Reasoning blocks are not sent back to the model.
+    """
 
     if isinstance(content, str):
         return content
+    kept = [block for block in content if not _is_reasoning_block(block)]
+    if content and not kept:
+        return ""
     return [
         block if isinstance(block, str) else _to_openai_block(block)
-        for block in content
+        for block in kept
     ]
 
 
@@ -297,8 +330,14 @@ class SagemakerOpenAIContentHandler(ChatModelContentHandler):
             ) from error
         usage = openai_usage_metadata(body.get("usage"))
         metrics = model_usage(usage)
+        content: Any = message.get("content") or ""
+        reasoning = message.get("reasoning")
+        if reasoning:
+            content = [_reasoning_block(reasoning)]
+            if message.get("content"):
+                content.append({"type": "text", "text": message["content"]})
         return AIMessage(
-            content=message.get("content") or "",
+            content=content,
             tool_calls=self._parse_tool_calls(message.get("tool_calls")),
             id=body.get("id"),
             usage_metadata=usage,
@@ -333,8 +372,10 @@ class SagemakerOpenAIContentHandler(ChatModelContentHandler):
             )
             for raw in delta.get("tool_calls") or []
         ]
+        reasoning = delta.get("reasoning")
         return AIMessageChunk(
             content=delta.get("content") or "", tool_call_chunks=tool_call_chunks,
+            additional_kwargs={"reasoning_content": reasoning} if reasoning else {},
             id=body.get("id"), usage_metadata=openai_usage_metadata(body.get("usage")),
         )
 
@@ -451,6 +492,7 @@ class ChatSagemakerOpenAI(ChatSagemakerEndpoint):
         """
 
         invocation_params = self._format_messages_request(messages=messages, **kwargs)
+        thinking = bool({**(self.model_kwargs or {}), **kwargs}.get("enable_thinking"))
         usage: UsageMetadata | None = None
         with aws_invocation_errors("sagemaker", self.endpoint_name):
             resp = self.client.invoke_endpoint_with_response_stream(**invocation_params)
@@ -460,6 +502,8 @@ class ChatSagemakerOpenAI(ChatSagemakerEndpoint):
                     message = self.content_handler.transform_output(line)
                     if not isinstance(message, AIMessageChunk):
                         message = AIMessageChunk(content=message.content or "")
+                    if thinking:
+                        message = _index_thinking_blocks(message)
                     if not (message.content or message.tool_call_chunks or message.usage_metadata):
                         continue
                     if message.usage_metadata is not None:

@@ -3,20 +3,17 @@
 import asyncio
 import builtins
 import json
-from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import unquote
 
 import pytest
 from langchain_core.messages import AIMessage
 
 from evaluator import PolicyGraph
-import executor.workspace.workspace as workspace_module
 from evaluator.agentflow import AgentFlow
 from evaluator.contracts import AgentRequest, Benchmark, BenchmarkResult, ConversationMessage, PreparedCase, RequestDocumentSpec
 from evaluator.results import create_eval_run_dir, save_run_results
 from evaluator.tools import EvaluatorTool
-from provider import ModelProvider
+from provider import ModelProvider, ModelSelection
 from tests.evaluator.model_helpers import ScriptedModel
 from tests.executor.runtime_helpers import control, create_workspace, node
 from tests.session_helpers import model_session
@@ -43,7 +40,6 @@ def scripted_model() -> ScriptedModel:
         AIMessage(content="", tool_calls=[{
             "name": "Submit_Result_check",
             "args": {
-                "summary": "Customer contacted.",
                 "memory": {
                     "working_variables_overrides": {
                         "customer_contact_note": {
@@ -51,6 +47,7 @@ def scripted_model() -> ScriptedModel:
                                 "Free-form note recorded during execution."
                             ),
                             "scope_kind": "Execution",
+                            "type": "str",
                             "value": "Customer contacted.",
                         },
                     },
@@ -61,67 +58,6 @@ def scripted_model() -> ScriptedModel:
     ])
 
 
-@pytest.mark.parametrize("provider_name", ["amazon_bedrock", "codex"])
-def test_other_providers_retry_normally_without_openrouter(
-    tmp_path, monkeypatch, provider_name,
-):
-    original_import = builtins.__import__
-
-    def guarded_import(name, *args, **kwargs):
-        if name.startswith(
-            ("provider.openrouter_provider", "langchain_openrouter", "openrouter")
-        ):
-            raise AssertionError(f"Unrelated provider imported {name}")
-        return original_import(name, *args, **kwargs)
-
-    class RetryingModel(ScriptedModel):
-        def node_scope(self, *args):
-            raise AssertionError("Unrelated provider entered an OpenRouter node scope")
-
-        def _generate(self, messages, **kwargs):
-            if not self._contexts:
-                self._contexts.append(list(messages))
-                raise RuntimeError("Ordinary invocation failure.")
-            return super()._generate(messages, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", guarded_import)
-    _, package = create_workspace(
-        tmp_path,
-        entries=["check"],
-        nodes={"check": node(
-            "process",
-            node_control=control(error="retry", max_attempts=2),
-        )},
-    )
-    model = RetryingModel(
-        provider_name=provider_name,
-        responses=[AIMessage(
-            content="",
-            tool_calls=[{
-                "name": "Submit_Result_check",
-                "args": {"summary": "Done."},
-                "id": "result",
-            }],
-        )],
-    )
-    with model_session(monkeypatch, model) as session:
-        agent = AgentFlow(
-            package,
-            provider_session=session,
-            workspace_store_root=tmp_path / "runs",
-        )
-        report = asyncio.run(agent.run(
-            AgentRequest(task_id="task", execution_id="case", text="Check."),
-            [],
-        ))
-
-    assert report.status == "completed"
-    assert "retryable" not in report.diagnostics
-    entries = json.loads(Path(report.artifacts["history"]).read_text())["entries"]
-    assert [entry["attempt"] for entry in entries] == [1, 2]
-    assert entries[0]["errors"][0]["code"] == "invocation_error"
-    assert entries[0]["errors"][0]["retryable"] is True
-
 
 @pytest.mark.parametrize("provider_name,preloaded", [
     ("aws", False),
@@ -131,15 +67,9 @@ def test_other_providers_retry_normally_without_openrouter(
     ("openrouter", True),
 ])
 def test_run_uses_real_tools_isolated_workspaces_and_artifacts(
-    policy_package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    policy_package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ticking_clock: None,
     provider_name: str, preloaded: bool,
 ) -> None:
-    class FrozenClock:
-        @classmethod
-        def now(cls, tz=None):
-            return datetime(2026, 9, 7, 12, 0, 0, tzinfo=timezone.utc)
-
-    monkeypatch.setattr(workspace_module, "datetime", FrozenClock)
     model = scripted_model()
     model.provider_name = provider_name
     calls = []
@@ -183,13 +113,12 @@ def test_run_uses_real_tools_isolated_workspaces_and_artifacts(
     assert [report.execution_id for report in reports] == expected_ids
     roots = [Path(report.artifacts["workspace"]) for report in reports]
     assert roots[0] != roots[1]
-    assert roots[0].name == roots[1].name == "exec_20260907_120000"
     assert [case_id for case_id, _ in calls] == expected_ids
     assert "ask_customer" in model._tool_names
     assert not {"execute", "task", "ls", "glob", "grep"} & model._tool_names
     assert model._closed == 0
     for report, root in zip(reports, roots):
-        assert root.parent.parent == tmp_path / "runs" / "task" / report.execution_id
+        assert root.parent.parent == tmp_path / "runs"
         assert "Customer contacted." in report.read_output()
         assert Path(report.artifacts["memory"]).is_relative_to(root)
         history = json.loads(
@@ -199,7 +128,6 @@ def test_run_uses_real_tools_isolated_workspaces_and_artifacts(
         assert len(history["entries"]) == 1
         entry = history["entries"][0]
         assert entry["status"] == "completed"
-        assert entry["result"]["summary"] == "Customer contacted."
         assert "ask_customer" in json.dumps(entry["trajectory"])
         assert secret not in report.model_dump_json()
         for path in root.rglob("*"):
@@ -267,8 +195,8 @@ def test_live_dialogue_reaches_nodes_and_retries_without_pruning_tool_exchanges(
 
     model = RetryingModel(responses=[
         AIMessage(content="", tool_calls=[{"name": "ask_customer", "args": {"message": question}, "id": "ask"}]),
-        AIMessage(content="", tool_calls=[{"name": "Submit_Result_collect", "args": {"summary": "Collected."}, "id": "collect"}]),
-        AIMessage(content="", tool_calls=[{"name": "Submit_Result_finish", "args": {"summary": "Finished."}, "id": "finish"}]),
+        AIMessage(content="", tool_calls=[{"name": "Submit_Result_collect", "args": {}, "id": "collect"}]),
+        AIMessage(content="", tool_calls=[{"name": "Submit_Result_finish", "args": {}, "id": "finish"}]),
     ])
     with model_session(monkeypatch, model) as session:
         agent = AgentFlow(package, provider_session=session, workspace_store_root=tmp_path / "runs", conversation_mode=mode)
@@ -289,8 +217,8 @@ def test_live_dialogue_reaches_nodes_and_retries_without_pruning_tool_exchanges(
         assert all(any(message.content == text for message in context) for context in model._contexts)
 
 
-@pytest.mark.parametrize("task_id", ["simple-case", "../escape", "a\\b", "NUL", "name.", "a%3Ab"])
-def test_case_directory_is_reversible_and_repeated_runs_are_isolated(policy_package, tmp_path, monkeypatch, task_id):
+@pytest.mark.parametrize("task_id", ["simple-case", "../escape", "a\\b", "NUL", "name.", "a%3Ab", "x" * 300])
+def test_workspace_path_does_not_depend_on_task_id(policy_package, tmp_path, monkeypatch, task_id):
     store = tmp_path / "runs"
 
     async def execute(session):
@@ -298,23 +226,14 @@ def test_case_directory_is_reversible_and_repeated_runs_are_isolated(policy_pack
             request = AgentRequest(task_id=task_id, execution_id="exec_fixture_0001", text="Run.")
             report = await agent.run(request, [])
             root = Path(report.artifacts["workspace"])
-            original = Path(report.artifacts["memory"]).read_bytes()
-            with pytest.raises(FileExistsError):
-                await agent.run(request, [])
-            second_request = AgentRequest(task_id=task_id, execution_id="exec_fixture_0002", text="Run.")
-            second = await agent.run(second_request, [])
-            assert second.execution_id != report.execution_id
-            assert Path(second.artifacts["workspace"]).parents[2] == root.parents[2]
-            assert Path(report.artifacts["memory"]).read_bytes() == original
-            assert root.parents[3] == store
-            assert unquote(root.parents[2].name) == task_id
+            assert root.parent.parent == store.resolve()
             assert report.execution_id == request.execution_id
 
     with model_session(monkeypatch, scripted_model()) as session:
         asyncio.run(execute(session))
 
 
-def test_real_agentflow_evaluation_persists_in_one_run_directory(policy_package, tmp_path, monkeypatch):
+def test_real_agentflow_evaluation_persists_in_one_run_directory(policy_package, tmp_path, monkeypatch, ticking_clock):
     output = create_eval_run_dir("policy", results_root=tmp_path, eval_run_id="fixed")
 
     class Case(PreparedCase):
@@ -364,11 +283,11 @@ def test_real_agentflow_evaluation_persists_in_one_run_directory(policy_package,
         assert record["history"] == json.loads(Path(report.artifacts["history"]).read_text())
         assert "task_id" not in report.model_dump()
         assert result.native_ids["task_id"] == "native-task"
-        case_root = output / "cases" / result.native_ids["task_id"]
-        assert Path(report.artifacts["workspace"]).parent.parent == case_root / report.execution_id
+        workspaces = output / "cases"
+        assert Path(report.artifacts["workspace"]).parent.parent == workspaces
         for artifact in report.artifacts.values():
             assert Path(artifact).exists()
-            assert Path(artifact).is_relative_to(case_root)
+            assert Path(artifact).is_relative_to(workspaces)
 
 
 @pytest.mark.parametrize("failure,separate_hook_model", [
@@ -412,14 +331,14 @@ def test_nodes_and_hooks_use_their_caller_supplied_models(tmp_path, monkeypatch)
             "from executor.hook import GraphHook\n"
             "class Before(GraphHook):\n"
             "    def attempt(self):\n"
-            "        return self.invoke_agent('Prepare.')\n"
+            "        return self.invoke_deep_agent('Prepare.')\n"
         ),
     )
     model = ScriptedModel(responses=[AIMessage("", tool_calls=[{
-        "name": "Submit_Result_check", "args": {"summary": "Node completed."}, "id": "node-result",
+        "name": "Submit_Result_check", "args": {}, "id": "node-result",
     }])])
     hook_model = ScriptedModel(responses=[AIMessage("", tool_calls=[{
-        "name": "HookResult", "args": {"summary": "Hook prepared."}, "id": "hook-result",
+        "name": "HookResult", "args": {}, "id": "hook-result",
     }])])
     with model_session(monkeypatch, model, hook_model=hook_model) as session:
         agent = AgentFlow(
@@ -432,19 +351,18 @@ def test_nodes_and_hooks_use_their_caller_supplied_models(tmp_path, monkeypatch)
 
     assert report.status == "completed", report.diagnostics
     history = json.loads(Path(report.artifacts["history"]).read_text())
-    assert history["entries"][0]["result"]["summary"] == "Node completed."
-    assert history["hook_entries"][0]["result"]["summary"] == "Hook prepared."
+    assert history["hook_entries"][0]["status"] == "completed"
     assert model._contexts and hook_model._contexts
 
 
-@pytest.mark.parametrize("unknown_profile", [False, True])
+@pytest.mark.parametrize("unknown_model", [False, True])
 @pytest.mark.parametrize("hook_model", ["hook-selected", "hook-default"])
-def test_session_defaults_and_node_profiles_reach_execution_history(
-    tmp_path, monkeypatch, scripted_model_provider, unknown_profile, hook_model,
+def test_session_defaults_and_node_model_configs_reach_execution_history(
+    tmp_path, monkeypatch, scripted_model_provider, unknown_model, hook_model,
 ):
     _, responses, models = scripted_model_provider
     provider = ModelProvider(
-        tmp_path / "models.toml", model_params_defaults={"executor": "selected", "hook": hook_model},
+        tmp_path / "models.toml", default_overrides={"hook": ModelSelection(hook_model, "fast")},
     )
     _, package = create_workspace(
         tmp_path, entries=["first"],
@@ -454,18 +372,18 @@ def test_session_defaults_and_node_profiles_reach_execution_history(
             "from executor.hook import GraphHook\n"
             "class Before(GraphHook):\n"
             "    def attempt(self):\n"
-            "        return self.invoke_agent('Prepare.')\n"
+            "        return self.invoke_deep_agent('Prepare.')\n"
         ),
     )
-    monkeypatch.setattr(PolicyGraph, "node_model_profile", lambda self, identity: (
-        ("missing" if unknown_profile else "alternate") if identity == "second" else None
+    monkeypatch.setattr(PolicyGraph, "node_model_config", lambda self, identity: (
+        {"model": "missing" if unknown_model else "endpoint"} if identity == "second" else None
     ))
-    for profile, tool_name in (
-        ("executor", "Submit_Result_first"), ("alternate", "Submit_Result_second"), ("hook", "HookResult"),
+    for model_id, tool_name in (
+        ("selected", "Submit_Result_first"), ("endpoint", "Submit_Result_second"), (hook_model, "HookResult"),
     ):
-        responses[profile] = [AIMessage(
+        responses[model_id] = [AIMessage(
             content="", tool_calls=[{
-                "name": tool_name, "args": {"summary": "Done."}, "id": tool_name,
+                "name": tool_name, "args": {}, "id": tool_name,
             }],
             response_metadata={"model_usage": {"input_tokens": 2, "output_tokens": 1}},
         )]
@@ -483,7 +401,7 @@ def test_session_defaults_and_node_profiles_reach_execution_history(
     assert history["entries"][0]["agent_record"]["model_id"] == "selected"
     assert history["entries"][0]["agent_record"]["provider"] == "sagemaker"
     assert history["hook_entries"][0]["agent_record"]["model_id"] == hook_model
-    assert history["hook_entries"][0]["agent_record"]["profile"] == "hook"
+    assert history["hook_entries"][0]["agent_record"]["alias"] == "fast"
     entries = history["entries"] + history["hook_entries"]
     for entry in entries:
         if entry["agent_record"] is None:
@@ -492,11 +410,11 @@ def test_session_defaults_and_node_profiles_reach_execution_history(
         assert entry["trajectory"]["turns"][0]["usage"]["input_tokens"] == 2
     assert session_usage["input_tokens"] == sum(
         entry["usage"]["input_tokens"] for entry in entries if entry["agent_record"] is not None
-    ) == (4 if unknown_profile else 6)
+    ) == (4 if unknown_model else 6)
     assert {entry["agent_record"]["provider"] for entry in entries if entry["agent_record"]} == (
         {"sagemaker", "codex"} if hook_model == "hook-default" else {"sagemaker"}
     )
-    if unknown_profile:
+    if unknown_model:
         assert report.status == "failed"
         assert history["entries"][1]["errors"][0]["code"] == "provider_failure"
         assert history["entries"][1]["agent_record"] is None

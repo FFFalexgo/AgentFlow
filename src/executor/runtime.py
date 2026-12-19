@@ -9,7 +9,7 @@ from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.errors import NodeCancelledError
 
-from provider import ModelHandle, ModelSelection, ProviderError, ProviderSession
+from provider import ModelHandle, ModelRole, ProviderError, ProviderSession
 from executor.hook import HookExecutor
 from executor.node import (
     DecideResult,
@@ -24,8 +24,8 @@ from executor.types import ErrorCode, ExecutionStatus, ExecutorType
 from executor.validation import validate_node_result
 from executor.workspace import ExecutionWorkspace
 
-# Model profile used by nodes that do not set their own model_profile.
-DEFAULT_MODEL_PROFILE = "executor"
+# Provider default role used by nodes that do not set their own model_config.
+DEFAULT_MODEL_ROLE: ModelRole = "agent"
 
 ControlName = Literal[
     "on_broken_workspace",
@@ -273,7 +273,7 @@ class ExecutionCoordinator:
                 self._record_failure(
                     started_at=started_at,
                     error_code=ErrorCode.missing_input,
-                    error_message=result.summary,
+                    error_message="Node reported missing input.",
                     raw_messages=raw_messages,
                 )
                 return
@@ -331,8 +331,14 @@ class ExecutionCoordinator:
         agent_type = spec.agent_type or self.node_executor.default_executor_agent_type
         if agent_type == ExecutorType.no_llm:
             return None
-        return self.provider_session.resolve(
-            ModelSelection(spec.model_profile or DEFAULT_MODEL_PROFILE),
+        config = spec.model_config
+        session = self.provider_session
+        selection = (
+            session.default(DEFAULT_MODEL_ROLE) if config is None
+            else session.select(DEFAULT_MODEL_ROLE, config["model"], config.get("alias"))
+        )
+        return session.resolve(
+            selection,
             scope=f"{self.workspace.execution_id}/node/{node_id}/attempt/{attempt}",
         )
 

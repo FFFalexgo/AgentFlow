@@ -87,7 +87,7 @@ Each bill contains:
 - line items (charges, fees, credits)
 - status
 
-There are five bill status types: **Draft**, **Issued**, **Paid**, **Overdue**, **Awaiting Payment**, and **Disputed**.
+There are six bill status types: **Draft**, **Issued**, **Paid**, **Overdue**, **Awaiting Payment**, and **Disputed**.
 
 ## Customer Lookup
 

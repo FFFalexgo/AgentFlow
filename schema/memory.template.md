@@ -16,6 +16,8 @@ Scope: The paystub under review
 
 Scope kind: Document
 
+Type: dict
+
 Values:
 
 ### `year_to_date_ei`
@@ -25,6 +27,8 @@ Definition: Year-to-date employee EI deduction in CAD.
 Scope: The paystub under review
 
 Scope kind: Document
+
+Type: dict
 
 Values:
 

@@ -41,10 +41,24 @@ ScopeText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
 ]
 VariableNoteText = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+    str, StringConstraints(strip_whitespace=True, max_length=500)
 ]
 
 ScopeKind = Literal["Execution", "Document", "Subject"]
+
+MemoryType = Literal["dict", "list", "str", "int", "float", "bool"]
+MemoryValue = dict[str, Any] | list[Any] | str | int | float | bool | None
+
+# bool is an int subclass, so the numeric types exclude it explicitly. A float
+# variable also accepts an int, which JSON does not distinguish from a whole float.
+_TYPE_CHECKS: dict[str, Callable[[Any], bool]] = {
+    "dict": lambda value: isinstance(value, dict),
+    "list": lambda value: isinstance(value, list),
+    "str": lambda value: isinstance(value, str),
+    "int": lambda value: isinstance(value, int) and not isinstance(value, bool),
+    "float": lambda value: isinstance(value, (int, float)) and not isinstance(value, bool),
+    "bool": lambda value: isinstance(value, bool),
+}
 
 NotesText = Annotated[str, StringConstraints(max_length=20_000)]
 
@@ -60,6 +74,17 @@ class MemoryError(ToolRecoverableException):
     runtime records as `invalid_output` so the node attempt is retried rather
     than crashing the execution.
     """
+
+
+def _type_error(memory_type: str, value: Any) -> str | None:
+    """Return why `value` does not fit `memory_type`, or None when it does.
+
+    None is the unset state and fits every type.
+    """
+
+    if value is None or _TYPE_CHECKS[memory_type](value):
+        return None
+    return f"expected {memory_type}, got {type(value).__name__}"
 
 
 class MemoryVariable(BaseModel):
@@ -89,12 +114,16 @@ class MemoryVariable(BaseModel):
             "the value is keyed by scope."
         ),
     )
-    value: Any = Field(
-        default=None,
+    type: MemoryType = Field(
         description=(
-            "Current value: a scalar if scope_kind is 'Execution', else an "
-            "object keyed by identifier."
+            "Type of the value: dict, list, str, int, float, or bool. Fixed "
+            "at creation. A dict is updated field by field; every other type "
+            "is replaced whole."
         ),
+    )
+    value: MemoryValue = Field(
+        default=None,
+        description="Current value. Must match `type`.",
     )
     note: Optional[VariableNoteText] = Field(
         default=None,
@@ -102,10 +131,18 @@ class MemoryVariable(BaseModel):
             "Optional observation about this variable recorded during "
             "execution, such as how the source document labelled the value or "
             "why it is absent. Unlike `definition`, which the graph fixes at "
-            "creation, this may be replaced as work proceeds. Context only: "
-            "never put a value another node has to read here."
+            "creation, this may be replaced as work proceeds. An empty string "
+            "clears it. Context only: never put a value another node has to "
+            "read here."
         ),
     )
+
+    @model_validator(mode="after")
+    def _check_value_matches_type(self) -> "MemoryVariable":
+        problem = _type_error(self.type, self.value)
+        if problem is not None:
+            raise ValueError(problem)
+        return self
 
 
 class MemoryMetadata(BaseModel):
@@ -163,6 +200,16 @@ class MemoryDocument(BaseModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def _check_notes_are_non_empty(self) -> "MemoryDocument":
+        """A stored note is absent or non-empty; "" only clears a note in an update."""
+
+        for variables in (self.predefined_variables, self.working_variables):
+            for name, variable in variables.items():
+                if variable.note == "":
+                    raise ValueError(f"{name!r}: a stored note must be non-empty or null")
+        return self
+
     def _replace(self, **changes: Any) -> "MemoryDocument":
         """Return a validated copy with the given top-level fields replaced."""
 
@@ -171,12 +218,25 @@ class MemoryDocument(BaseModel):
         return type(self).model_validate(data)
 
     def set_predefined_value(self, name: str, value: Any) -> "MemoryDocument":
-        """Return a copy with one existing predefined variable's value replaced."""
+        """Return a copy with one existing predefined variable updated.
+
+        None leaves the variable unchanged for every type. A dict variable
+        takes `value` as the fields to change and keeps its other fields;
+        every other type is replaced whole.
+        """
 
         if name not in self.predefined_variables:
             raise MemoryError(f"Unknown predefined memory variable: {name!r}")
+        if value is None:
+            return self
+        variable = self.predefined_variables[name]
+        problem = _type_error(variable.type, value)
+        if problem is not None:
+            raise MemoryError(f"{name!r}: {problem}")
+        if variable.type == "dict" and variable.value is not None:
+            value = {**variable.value, **value}
         updated = dict(self.predefined_variables)
-        updated[name] = updated[name].model_copy(update={"value": value})
+        updated[name] = variable.model_copy(update={"value": value})
         return self._replace(predefined_variables=updated)
 
     def set_working_variable(
@@ -186,6 +246,7 @@ class MemoryDocument(BaseModel):
         definition: str,
         scope: str | None = None,
         scope_kind: ScopeKind,
+        type: MemoryType,
         value: Any,
         note: str | None = None,
     ) -> "MemoryDocument":
@@ -194,8 +255,12 @@ class MemoryDocument(BaseModel):
         A working variable belongs to the agents, not the graph, so restating
         it with a different definition or scope overrides it rather than
         failing: rejecting the drift discarded the whole node result that
-        carried it. Keeps an existing note when `note` is None, so overriding
-        a value does not silently drop the observation recorded with it.
+        carried it. The type is the exception: it fixes how the value is
+        written, so an existing variable keeps the type it was created with.
+        Keeps an existing value when `value` is None, and merges a dict value
+        into an existing dict field by field, as set_predefined_value does.
+        Keeps an existing note when `note` is None, so overriding a value does
+        not silently drop the observation recorded with it; an empty note clears it.
         """
 
         if name in self.predefined_variables:
@@ -204,32 +269,50 @@ class MemoryDocument(BaseModel):
                 "with set_predefined_value instead."
             )
         existing = self.working_variables.get(name)
+        if existing is not None and existing.type != type:
+            raise MemoryError(
+                f"{name!r} is an existing working variable of type "
+                f"{existing.type}; it cannot be restated as {type}."
+            )
+        if existing is not None and value is None:
+            value = existing.value
+        elif existing is not None and existing.type == "dict" and isinstance(value, dict):
+            value = {**(existing.value or {}), **value}
+        if note is None:
+            stored_note = existing.note if existing is not None else None
+        else:
+            stored_note = note.strip() or None
         updated = dict(self.working_variables)
         updated[name] = MemoryVariable(
             definition=definition,
             scope=scope,
             scope_kind=scope_kind,
+            type=type,
             value=value,
-            note=note if note is not None else (existing.note if existing else None),
+            note=stored_note,
         )
         return self._replace(working_variables=updated)
 
     def set_variable_note(self, name: str, note: str | None) -> "MemoryDocument":
-        """Return a copy with one variable's note replaced, or cleared by None.
+        """Return a copy with one variable's note replaced.
 
-        Works for predefined and working variables alike: a note is an
-        execution-time observation, so unlike a definition it is not owned by
-        the graph. Replaces rather than appends, matching how a value is set;
-        run-level prose that must accumulate belongs in `append_notes`.
+        None leaves the note unchanged; an empty note clears it. Works for
+        predefined and working variables alike: a note is an execution-time
+        observation, so unlike a definition it is not owned by the graph.
+        Replaces rather than appends, matching how a value is set; run-level
+        prose that must accumulate belongs in `append_notes`.
         """
 
+        if note is None:
+            return self
+        stored = note.strip() or None
         if name in self.predefined_variables:
             updated = dict(self.predefined_variables)
-            updated[name] = updated[name].model_copy(update={"note": note})
+            updated[name] = updated[name].model_copy(update={"note": stored})
             return self._replace(predefined_variables=updated)
         if name in self.working_variables:
             updated = dict(self.working_variables)
-            updated[name] = updated[name].model_copy(update={"note": note})
+            updated[name] = updated[name].model_copy(update={"note": stored})
             return self._replace(working_variables=updated)
         raise MemoryError(
             f"Unknown memory variable: {name!r}. Create the working variable "
@@ -375,6 +458,7 @@ def _render_variable_block(name: str, variable: MemoryVariable) -> str:
     if variable.scope is not None:
         header += f"\n\nScope: {variable.scope}"
     header += f"\n\nScope kind: {variable.scope_kind}"
+    header += f"\n\nType: {variable.type}"
     if variable.note is not None:
         header += f"\n\nNote: {variable.note}"
     if isinstance(variable.value, dict):
@@ -396,6 +480,7 @@ _VARIABLE_BLOCK_RE = re.compile(
     r"Definition: (?P<definition>[^\n]+)\n\n"
     r"(?:Scope: (?P<scope>[^\n]+)\n\n)?"
     r"Scope kind: (?P<scope_kind>[^\n]+)\n\n"
+    r"Type: (?P<type>[^\n]+)\n\n"
     r"(?:Note: (?P<note>[^\n]+)\n\n)?"
     r"(?P<label>Value|Values):"
     # The body must not start at the next variable header. Without this
@@ -437,18 +522,27 @@ def _parse_scalar(text: str) -> Any:
 
 def _variable_from_match(match: re.Match[str]) -> MemoryVariable:
     body = (match["body"] or "").strip()
+    memory_type = match["type"].strip()
     if match["label"] == "Values":
         value: Any = {
             key: _parse_scalar(entry) for key, entry in _VALUES_BULLET_RE.findall(body)
         }
+    elif not body:
+        value = None
+    elif memory_type == "str":
+        # Declared strings stay strings; guessing would turn "0.00" into a float.
+        value = body
+    elif memory_type == "list":
+        value = json.loads(body)
     else:
-        value = _parse_scalar(body) if body else None
+        value = _parse_scalar(body)
     scope = match["scope"]
     note = match["note"]
     return MemoryVariable(
         definition=match["definition"].strip(),
         scope=scope.strip() if scope else None,
         scope_kind=match["scope_kind"].strip(),
+        type=memory_type,
         value=value,
         note=note.strip() if note else None,
     )
@@ -574,20 +668,21 @@ class MemoryVariableUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", revalidate_instances="always")
 
-    value: Any = Field(
+    value: MemoryValue = Field(
         default=None,
         description=(
-            "Current value: a scalar if the variable's scope_kind is "
-            "'Execution', else an object keyed by identifier."
+            "New value, matching the variable's `type`. null leaves the value "
+            "unchanged. For a dict variable, give only the fields to change; "
+            "its other fields are kept."
         ),
     )
     note: Optional[VariableNoteText] = Field(
         default=None,
         description=(
             "Optional observation about this variable, such as how the source "
-            "document labelled the value or why it is absent. Replaces any "
-            "note already on the variable. Context only: a value a later node "
-            "has to read belongs in `value`."
+            "document labelled the value or why it is absent. null leaves the "
+            "note unchanged; an empty string clears it. Context only: a value a "
+            "later node has to read belongs in `value`."
         ),
     )
 
@@ -611,11 +706,12 @@ class MemoryDocumentUpdate(BaseModel):
     working_variables_overrides: dict[VariableName, MemoryVariable] = Field(
         default_factory=dict,
         description=(
-            "Working variables to create or replace, keyed by "
+            "Working variables to create or update, keyed by "
             "lower_snake_case name (not a PascalCase field name). Each entry "
-            "is the whole variable, so state its definition and scope_kind "
-            "every time; an entry naming a variable that already exists "
-            "replaces it."
+            "is the whole variable, so state its definition, scope_kind and "
+            "type every time; an entry naming an existing variable must repeat "
+            "the type it was created with. A null value keeps the existing "
+            "value, and a dict value merges into it field by field."
         ),
     )
 
@@ -638,25 +734,47 @@ class MemoryDocumentUpdate(BaseModel):
         )
 
     def apply_to(self, document: MemoryDocument) -> MemoryDocument:
-        """Return `document` with every requested change applied."""
+        """Return `document` with every requested change applied.
+
+        Collects every rejected change and raises once, so the writer can fix
+        them all in one retry. Nothing is applied when any change is rejected.
+        """
 
         updated = document
+        problems: list[str] = []
         for name, update in self.predefined_variable_updates.items():
-            updated = updated.set_predefined_value(name, update.value)
-            if update.note is not None:
+            try:
+                updated = updated.set_predefined_value(name, update.value)
                 updated = updated.set_variable_note(name, update.note)
+            except ValueError as error:
+                problems.append(str(error))
         for name, variable in self.working_variables_overrides.items():
-            updated = updated.set_working_variable(
-                name,
-                definition=variable.definition,
-                scope=variable.scope,
-                scope_kind=variable.scope_kind,
-                value=variable.value,
-                note=variable.note,
-            )
+            try:
+                updated = updated.set_working_variable(
+                    name,
+                    definition=variable.definition,
+                    scope=variable.scope,
+                    scope_kind=variable.scope_kind,
+                    type=variable.type,
+                    value=variable.value,
+                    note=variable.note,
+                )
+            except ValueError as error:
+                # MemoryError already names the variable; a validation error does not.
+                problems.append(
+                    str(error) if isinstance(error, MemoryError) else f"{name!r}: {error}"
+                )
         addition = (self.append_notes or "").strip()
         if addition:
-            updated = updated.append_notes(addition)
+            try:
+                updated = updated.append_notes(addition)
+            except ValueError as error:
+                problems.append(f"notes: {error}")
+        if problems:
+            raise MemoryError(
+                "Memory update rejected and nothing was saved: "
+                + "; ".join(problems)
+            )
         return updated
 
 
@@ -665,8 +783,10 @@ _MEMORY_PROMPT_TEMPLATE = (
     "The above <agent_memory> is shared memory for this task, loaded once "
     "and already current - there is no tool to re-read it. To change it, "
     "fill in the memory field of the structured result you already return; "
-    "those changes are saved automatically. Each variable's definition and "
-    "scope are fixed, so only its value can change."
+    "those changes are saved automatically. Each variable's definition, type "
+    "and scope are fixed, so only its value can change. A null value leaves a "
+    "variable unchanged; for a dict variable, give just the fields to change "
+    "and the others are kept."
 )
 
 

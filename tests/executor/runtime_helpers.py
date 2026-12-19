@@ -92,13 +92,17 @@ def _tool_entry(tool: str | dict[str, Any]) -> dict[str, Any]:
     return {"tool_reference": tool} if isinstance(tool, str) else tool
 
 
+def _hook_entry(slot: str | dict[str, Any]) -> dict[str, Any]:
+    return {"hook_class": slot, "max_attempts": 3} if isinstance(slot, str) else {"max_attempts": 3, **slot}
+
+
 def write_package(
     tmp_path: Path,
     *,
     nodes: dict[str, dict[str, Any]],
     entries: list[str],
-    hook_classes: dict[str, str] | None = None,
-    node_hook_classes: dict[str, dict[str, str]] | None = None,
+    hook_classes: dict[str, str | dict[str, Any]] | None = None,
+    node_hook_classes: dict[str, dict[str, str | dict[str, Any]]] | None = None,
     hook_module: str | None = None,
     node_local_tools: dict[str, list[str | dict[str, Any]]] | None = None,
     node_mcp_tools: dict[str, list[str | dict[str, Any]]] | None = None,
@@ -159,17 +163,17 @@ def write_package(
                 tools_module or "",
                 encoding="utf-8",
             )
-        # Convert hook class strings to HookConfig objects.
+        # A hook value is a class reference, or a slot dict such as one with a model_config.
         hooks_config = {
-            phase: {"hook_class": cls_ref, "max_attempts": 3}
-            for phase, cls_ref in (hook_classes or {}).items()
+            phase: _hook_entry(slot)
+            for phase, slot in (hook_classes or {}).items()
         }
         # Merge node hook and node tool configuration by node ID.
         nodes_config: dict[str, dict[str, Any]] = {}
         for node_id, phases in (node_hook_classes or {}).items():
             nodes_config.setdefault(node_id, {})["hooks"] = {
-                phase: {"hook_class": cls_ref, "max_attempts": 3}
-                for phase, cls_ref in phases.items()
+                phase: _hook_entry(slot)
+                for phase, slot in phases.items()
             }
         # A bare string is shorthand for an unlimited tool config.
         for node_id, tool_refs in (node_local_tools or {}).items():
@@ -259,8 +263,8 @@ def create_workspace(
     *,
     nodes: dict[str, dict[str, Any]],
     entries: list[str],
-    hook_classes: dict[str, str] | None = None,
-    node_hook_classes: dict[str, dict[str, str]] | None = None,
+    hook_classes: dict[str, str | dict[str, Any]] | None = None,
+    node_hook_classes: dict[str, dict[str, str | dict[str, Any]]] | None = None,
     hook_module: str | None = None,
     node_local_tools: dict[str, list[str | dict[str, Any]]] | None = None,
     node_mcp_tools: dict[str, list[str | dict[str, Any]]] | None = None,
@@ -368,5 +372,5 @@ def coordinator(
         workspace=workspace,
         node_executor=executor,  # type: ignore[arg-type]
         hook_executor=HookExecutor(workspace=workspace),
-        provider_session=SimpleNamespace(resolve=lambda *_, **__: None),  # type: ignore[arg-type]
+        provider_session=SimpleNamespace(default=lambda *_: None, select=lambda *_: None, resolve=lambda *_, **__: None),  # type: ignore[arg-type]
     )

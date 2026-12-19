@@ -44,7 +44,7 @@ class SmartDisputeEvaluator(Evaluator):
         policy = (config.graph_root / "cce0001/package/policy.md").read_text(encoding="utf-8")
         return {"cce0001": EvaluationGroup(
             task_ids=tuple(str(case.index) for case in cases),
-            factories=[partial(SmartDisputeBenchmark, (case,), num_trials=config.num_trials, max_ask_customer=config.max_ask_customer) for case in cases],
+            factories=[partial(SmartDisputeBenchmark, (case,), max_ask_customer=config.max_ask_customer) for case in cases],
             baseline_prompt=policy,
             provenance={
                 "benchmark": "smart_dispute",

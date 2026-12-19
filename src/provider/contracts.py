@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 ProviderKind: TypeAlias = Literal["bedrock", "sagemaker", "openrouter", "codex"]
 SUPPORTED_PROVIDERS = ("bedrock", "sagemaker", "openrouter", "codex")
+ModelRole: TypeAlias = Literal["agent", "hook", "others"]
+MODEL_ROLES = ("agent", "hook", "others")
 
 type FrozenJSONValue = (
     None
@@ -190,28 +192,27 @@ def _nonempty_identity(value: str, field_name: str) -> None:
 
 @dataclass(frozen=True)
 class ModelSelection:
-    """A caller-selected profile and optional configured model identity."""
+    """A configured model and one of its aliases; the base config is never selected directly."""
 
-    profile: str
-    model_id: str | None = None
+    model: str
+    alias: str
 
     def __post_init__(self) -> None:
-        """Validate the profile and optional model ID as nonblank strings."""
+        """Validate the model and alias as nonblank strings."""
 
-        _nonempty_identity(self.profile, "profile")
-        if self.model_id is not None:
-            _nonempty_identity(self.model_id, "model_id")
+        _nonempty_identity(self.model, "model")
+        _nonempty_identity(self.alias, "alias")
 
 
 class ModelMetadata(BaseModel):
-    """Safe, immutable attribution for one model handle; profile is None for explicit specs.
+    """Safe, immutable attribution for one model handle; alias is None for explicit specs.
 
     Serialize with ``model_dump(mode="json")``; add ``exclude_none=True`` for history records.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    profile: str | None
+    alias: str | None
     model_id: str
     provider: ProviderKind
     parameters: Annotated[
@@ -221,7 +222,7 @@ class ModelMetadata(BaseModel):
     ]
     region: str | None
 
-    @field_validator("profile", "model_id", "region")
+    @field_validator("alias", "model_id", "region")
     @classmethod
     def _nonblank(cls, value: str | None, info: ValidationInfo) -> str | None:
         if value is not None:

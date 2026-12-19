@@ -28,7 +28,7 @@ from provider import ModelSelection, ProviderSession
 DATASET_ROOT = Path(__file__).resolve().parents[2] / "dataset/paystub"
 DEFAULT_DATASET = DATASET_ROOT / "paystubs.json"
 
-_SOURCES_KEYS = {"_sources", "*sources"}
+_SOURCES_KEYS = {"_sources", "sources"}
 _CPP_META_KEYS = {"Province", "Pay_Date", "YTD_Gross_Pay"} | _SOURCES_KEYS
 _REQUIRED_FIELDS = ("application_id", "masked_jpg", "masked_tsv", "ground_truth")
 
@@ -290,7 +290,6 @@ class PaystubBenchmark(Benchmark):
     Args:
         dataset_path: Dataset JSON keyed by task ID; defaults to the repository snapshot.
         task_ids: Source task IDs in requested order, or all pages when omitted.
-        num_trials: Positive number of independent trials per selected page.
     """
 
     def __init__(
@@ -298,39 +297,33 @@ class PaystubBenchmark(Benchmark):
         *,
         dataset_path: Path = DEFAULT_DATASET,
         task_ids: Sequence[str] | None = None,
-        num_trials: int = 1,
         provider_session: ProviderSession | None = None,
         model_selections: Mapping[str, ModelSelection] | None = None,
     ) -> None:
         super().__init__(provider_session=provider_session, model_selections=model_selections)
-        if num_trials < 1:
-            raise ValueError("num_trials must be positive.")
         self.dataset_path = Path(dataset_path).resolve()
         available = load_tasks(self.dataset_path)
         self.task_ids = tuple(available) if task_ids is None else tuple(task_ids)
         if not self.task_ids or len(set(self.task_ids)) != len(self.task_ids) or set(self.task_ids) - available.keys():
             raise ValueError("Task IDs must be distinct source page IDs from the dataset.")
         self.tasks = tuple(available[task_id] for task_id in self.task_ids)
-        self.num_trials = num_trials
 
-    def cases(self) -> Iterable[tuple[PaystubTask, int]]:
-        """Keep source page and trial order independent of execution IDs."""
-        return ((task, trial) for task in self.tasks for trial in range(self.num_trials))
+    def cases(self) -> Iterable[PaystubTask]:
+        """Keep source page order independent of execution IDs."""
+        return self.tasks
 
-    def task_id(self, case: tuple[PaystubTask, int]) -> str:
-        return case[0].task_id
+    def task_id(self, case: PaystubTask) -> str:
+        return case.task_id
 
-    def native_ids(self, case: tuple[PaystubTask, int]) -> dict[str, str | int]:
-        task, trial = case
+    def native_ids(self, case: PaystubTask) -> dict[str, str | int]:
         return {
-            "task_id": task.task_id,
-            "application_id": task.application_id,
-            "page_id": task.page_id,
-            "trial": trial,
+            "task_id": case.task_id,
+            "application_id": case.application_id,
+            "page_id": case.page_id,
         }
 
-    def prepare_case(self, case: tuple[PaystubTask, int]) -> "PaystubPreparedCase":
-        return PaystubPreparedCase(case[0])
+    def prepare_case(self, case: PaystubTask) -> "PaystubPreparedCase":
+        return PaystubPreparedCase(case)
 
 
 class PaystubPreparedCase(PreparedCase):

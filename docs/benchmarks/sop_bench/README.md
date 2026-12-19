@@ -12,7 +12,7 @@ $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe -m evaluator.cli --config benchmark/configs/sop_bench.toml
 ```
 
-The configuration runs source row `0` once through AgentFlow on Bedrock `global.openai.gpt-5.6-luna`, with ten workers and one retry. It is a development acceptance case. Select other rows with `--set "task_ids=['3','1']"` or `--set "task_indices=[3,1]"`; both refer to original zero-based CSV row numbers and preserve requested order. `account_id` remains a separate native identifier. Independent repetitions use `--set num_trials=N --set max_retries=0`.
+The configuration runs source row `0` once through AgentFlow on Bedrock `global.openai.gpt-5.6-luna`, with ten workers and one retry. It is a development acceptance case. Select other rows with `--set "task_ids=['3','1']"` or `--set "task_indices=[3,1]"`; both refer to original zero-based CSV row numbers and preserve requested order. `account_id` remains a separate native identifier.
 
 To run all rows, omit task selection entirely, including the example configuration that selects row `0`:
 
@@ -20,7 +20,7 @@ To run all rows, omit task selection entirely, including the example configurati
 .\.venv\Scripts\python.exe -m evaluator.cli --benchmark sop_bench --set "models.agent='global.openai.gpt-5.6-luna'" --set workers=5 --set max_retries=2
 ```
 
-Use `--set "agents=['baseline']"` for a continuous baseline agent supplied with the same native SOP and tools. `models.agent` is an entry key in `config/agents.toml` (for example `global.openai.gpt-5.6-luna`); that entry sets the provider and inference settings, so there is no `provider` option. Use `--set "models.agent='ENTRY_KEY'"` to change the agent model, and `model_overrides` to adjust its settings for one run. SOP-Bench declares only the `agent` model role, so only that role is selected, and a `hook` model is selected only when `models.hook` is set. `graph_root` selects a root containing `referral_abuse_detection_v2/package/`; it applies to AgentFlow. `dataset_root` selects another download with the same layout and native contract; its source/data revisions are recorded as unknown rather than claiming the bundled revision.
+Use `--set "agents=['baseline']"` for a continuous baseline agent supplied with the same native SOP and tools. `models.agent` is a model ID in `config/agents.toml` (for example `global.openai.gpt-5.6-luna`, or `{ model, alias }`); that table sets the provider and inference settings, so there is no `provider` option. Use `--set "models.agent='MODEL_ID'"` to change the agent model, and add an alias in `config/agents.toml` to adjust its settings. SOP-Bench declares only the `agent` model role, so only that role is selected, and a `hook` model is selected only when `models.hook` is set. `graph_root` selects a root containing `referral_abuse_detection_v2/package/`; it applies to AgentFlow. `dataset_root` selects another download with the same layout and native contract; its source/data revisions are recorded as unknown rather than claiming the bundled revision.
 
 The shared command saves a new timestamped run directory, prints each attempt's outcome, and reports progress every 120 seconds. `--status PATH_TO_RUN` reads saved progress. See [batch configuration and artifacts](../../evaluator/instructions.md). No SOP-specific batch driver or monitoring script is needed.
 
@@ -30,7 +30,7 @@ The shared command saves a new timestamped run directory, prints each attempt's 
 
 ```python
 from evaluator import AgentFlow, save_run_results
-from provider import ModelProvider, ModelSelection
+from provider import ModelProvider
 from benchmark.integrations.sop_bench import SOPBench
 
 benchmark = SOPBench(task_ids=("0",))
@@ -41,13 +41,13 @@ with provider.open() as session:
         provider_session=session,
     )
     run = await benchmark.evaluate(agent)
-provenance = {"model": provider.describe(ModelSelection("executor")).model_dump(mode="json")}
+provenance = {"model": provider.describe(provider.default("agent")).model_dump(mode="json")}
 save_run_results(run, output_dir, provenance)
 ```
 
 The async caller supplies `output_dir`. For a baseline, supply `benchmark.sop` as its system prompt. The shared CLI adds source, data, selection, graph, limit, and model provenance automatically.
 
-`SOPBench.cases()` yields a source row and trial. Public request text and `task.json` contain only `account_id`; expected `final_decision` stays private. `PreparedCase.open()` constructs a fresh native manager, binds methods named by `toolspecs.json`, and exposes them through `ToolSession`. Each case has its own dataframe and transcript. No manual list of tool names or separate dispatch loop is maintained.
+`SOPBench.cases()` yields one source row per selected task. Public request text and `task.json` contain only `account_id`; expected `final_decision` stays private. `PreparedCase.open()` constructs a fresh native manager, binds methods named by `toolspecs.json`, and exposes them through `ToolSession`. Each case has its own dataframe and transcript. No manual list of tool names or separate dispatch loop is maintained.
 
 The native tools return account facts and generic enforcement guidance; they do not return the gold decision. Their CSV contains labels internally, but neither the dataframe nor that file is supplied to the agent. Model and workspace tools belong to the executor and are distinct from the six native benchmark tools.
 
@@ -57,7 +57,7 @@ Package version 1.2.0 returns domain fields directly in each node's `structured_
 
 Every node configures the package-local [PersistReferralResults hook](../../../benchmark/graph/sop_bench/referral_abuse_detection_v2/package/hooks/memory.py) through `overlay.json`. After the executor validates and records the node result, this deterministic hook validates the domain fields against the package's JSON Schema and returns a memory update through the existing `HookResult.memory` contract. It makes no model calls. The executor persists the updated memory before advancing, using JSON by default, and supplies it in the next node's `<agent_memory>` block. Executor and evaluator code are unchanged.
 
-The hook rebuilds its marked memory section from completed node results, including evidence references, while preserving text before the marker. Rebuilding makes replay idempotent and preserves earlier node sections without trusting model edits to generated memory. Required nullable fields are published as null; optional fields the agent omitted are left out. This preserves null violation dates and non-applicable severity; the rehabilitation enum `"None"` remains a string. Invalid domain values or memory-write failures stop execution before the next node.
+The hook rebuilds its marked memory section from completed node results, including evidence references, while preserving text before the marker. Rebuilding makes replay idempotent and preserves earlier node sections without trusting model edits to generated memory. Optional fields the agent omitted are left out. "No value" is the explicit string `not_applicable` (`last_violation_date` when there is no prior violation, `risk_severity` for No Violation or INCONCLUSIVE), not JSON null; see [Representing "no value"](../../executor/dev-guide-output-schema.md#representing-no-value-not_applicable). The hook skips only omitted optional fields; the rehabilitation enum `"None"` remains a string. Invalid domain values or memory-write failures stop execution before the next node.
 
 Nodes return outputs instead of editing memory themselves. Downstream nodes use the relevant source-node entries in the `notes` field of the `<agent_memory>` block; no tool call is needed to access them. Package version 1.2.0 places terminal XML only in `structured_result.final_decision_xml`; the outer `summary` stays a narrative explanation. The terminal prompt and overlay describe this scoring contract explicitly.
 

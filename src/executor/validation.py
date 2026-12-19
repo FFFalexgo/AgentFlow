@@ -338,7 +338,11 @@ def validate_history(
 
 @lru_cache(maxsize=3)
 def _history_part_validator(field: str) -> Draft202012Validator:
-    """Select a bundled history subschema while retaining its root reference scope."""
+    """Select a bundled history subschema while retaining its root reference scope.
+
+    For `entries` and `hook_entries`, the item schema is returned, so callers
+    validate a single entry rather than the list.
+    """
     root = _load_schema(DEFAULT_HISTORY_SCHEMA)
     schema = root["properties"][field]
     if field in ("entries", "hook_entries"):
@@ -347,7 +351,11 @@ def _history_part_validator(field: str) -> Draft202012Validator:
 
 
 def validate_history_update(history: dict[str, Any], field: str) -> None:
-    """Validate a new entry or final summary in an already validated bundled history."""
+    """Validate a new entry or final summary in an already validated bundled history.
+
+    For `entries` and `hook_entries`, only the newly appended last item is validated
+    (reported at its indexed path, e.g. `$.hook_entries[2]`), not the whole list.
+    """
     value = history[field]
     path = f"$.{field}"
     if field in ("entries", "hook_entries"):

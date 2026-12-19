@@ -9,7 +9,7 @@ from langchain_core.language_models.fake_chat_models import (
 )
 
 import executor.cli as cli_module
-from provider import ModelHandle, ModelMetadata
+from provider import ModelHandle, ModelMetadata, ModelSelection
 from executor.node import NodeExecutor
 from executor.cli import main
 from tests.executor.runtime_helpers import create_workspace, node, write_package
@@ -20,13 +20,22 @@ def cli_provider(monkeypatch):
     class Session:
         provenance = {"profiles": {}}
 
+        def default(self, role):
+            return ModelSelection(role, "default")
+
+        def select(self, role, model_id, alias=None):
+            return ModelSelection(model_id, alias or "default")
+
         def resolve(self, selection, *, scope):
             return ModelHandle(
                 FakeMessagesListChatModel(responses=[]),
-                ModelMetadata(profile=selection.profile, model_id=f"test-{selection.profile}", provider="bedrock", parameters={}, region=None),
+                ModelMetadata(alias=selection.alias, model_id=f"test-{selection.model}", provider="bedrock", parameters={}, region=None),
             )
 
     class Provider:
+        def default(self, role):
+            return ModelSelection(role, "default")
+
         def validate(self, selections):
             pass
 
@@ -90,7 +99,6 @@ def test_run_resume_and_inspect_commands_are_deterministic(
     ) -> dict[str, Any]:
         return {
             "structured_response": {
-                "summary": "Completed from deterministic CLI evidence.",
                 "evidence_refs": ["/resources/case.txt"],
             }
         }

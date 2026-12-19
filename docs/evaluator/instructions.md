@@ -50,30 +50,17 @@ The named class must already exist and inherit `Evaluator`. Reading or listing r
 | Shared fields | Purpose |
 |---|---|
 | `benchmark` | Registered name and automatic output-directory prefix |
-| `provider_config`, `models`, `model_overrides` | Agent model file (default `config/agents.toml`), per-role model IDs, and optional per-role overrides of that model's settings for this run; base settings live in that file |
+| `provider_config`, `models` | Agent model file (default `config/agents.toml`) and per-role `{model, alias}` selections; settings live in that file's aliases |
 | `agents`, `conversation_mode` | Architectures and AgentFlow dialogue selection; baseline keeps its continuous conversation |
 | `dataset_root`, `graph_root` | Source location and graph packages at `graph_root/<group>/package` |
-| `task_ids`, `task_indices`, `num_trials` | Ordered native selection and independent trials; the integration resolves source identities |
+| `task_ids`, `task_indices` | Ordered native selection; the integration resolves source identities |
 | `workers`, `max_retries` | Global concurrency and fresh failure retries |
 | `max_steps`, `node_recursion_limit` | Baseline budget and LangGraph step limit per AgentFlow node attempt |
 | `output_dir` | Optional artifact directory; otherwise allocate a timestamped directory |
 
-`models.agent` and `models.hook` replace the provider's `executor` and `hook` profile defaults once during configuration. AgentFlow, baseline, and LLM-routing receive the resulting session, not extra selection arguments. A node's workspace `model_profile` still selects that profile's own default; an executor override is not applied to another profile. A hook chooses its own profile with `invoke_agent(..., model_profile="hook")` (the default); the run config chooses which model that profile uses. Without `models.hook`, the `hook` profile defaults to the executor's model, so `[agents.hook.models]` must offer every executor model.
+Each `models.<role>` is `{ model = "<id>", alias = "<alias>" }` from `config/agents.toml`; both keys are required because the base config is never selected directly. `models.agent` and `models.hook` replace the provider's `agent` and `hook` role defaults once during configuration. AgentFlow, baseline, and LLM-routing receive the resulting session, not extra selection arguments. A node's workspace `model_config` still selects its own model and alias; an agent selection is not applied to it. A hook chooses its own model with `invoke_deep_agent(..., model_config=ModelSelection(...))` (default: the `hook` default); the run config chooses what that default is. Without `models.hook`, the hook uses the `[role_defaults.hook]` model. Select `models.hook` (for example with the agent's model and alias) to choose it per run.
 
-`model_overrides.<role>` is the benchmark-level layer on top of `config/agents.toml` (base `[models]`, then the profile entry). Each table replaces parameters of the model that role selects, and `unset = [...]` removes inherited ones, for this run only:
-
-```toml
-[models]
-hook = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
-
-[model_overrides.hook]
-unset = ["thinking", "any_tool_choice_with_thinking"]
-max_tokens = 32000
-```
-
-The role must be selected (`hook` only when `models.hook` is set), each parameter must be accepted by the provider, and each `unset` key must be set below it. Two roles that select the same model must give the same override. From the CLI: `--set model_overrides.hook.max_tokens=32000`.
-
-Paths resolve from the working directory. The base class loads and validates graphs for AgentFlow. `node_recursion_limit` passes through AgentFlow to NodeExecutor and controls each node attempt's LangGraph steps, not total task steps or tool calls. Omit it to use the executor default (currently 80). Resolved settings and AgentFlow results record the effective value; baseline results record null for this field. Use `num_trials=1` with retries, or `max_retries=0` for independent trials.
+Paths resolve from the working directory. The base class loads and validates graphs for AgentFlow. `node_recursion_limit` passes through AgentFlow to NodeExecutor and controls each node attempt's LangGraph steps, not total task steps or tool calls. Omit it to use the executor default (currently 80). Resolved settings and AgentFlow results record the effective value; baseline results record null for this field.
 
 Example run configuration for the hypothetical registration above:
 
@@ -85,7 +72,7 @@ workers = 5
 max_retries = 0
 
 [models]
-agent = "openai/gpt-5.6-luna"  # model ID in [agents.executor.models]
+agent = "openai/gpt-5.6-luna"  # model ID in [models]
 ```
 
 `Evaluator` uses `provider.ModelProvider` directly to resolve unspecified IDs from `config/agents.toml`, or the configured `provider_config` path. Role mapping stays in `Evaluator`; the subclass declares required `model_roles`, and overrides for other roles fail. Each attempt opens a private provider session and closes it after scoring. Switching providers requires corresponding model IDs and credentials.
@@ -104,10 +91,10 @@ Use `--set KEY=TOML` for any common or native setting. Strings need TOML quotes;
 | `config_type` | Settings model extending `EvaluatorConfig`; defaults to the shared model |
 | `model_roles` | Required role names; defaults to `("agent",)` |
 | `metrics` | Native numeric score-component names for progress; defaults to none |
-| `prepare()` | Return a mapping of group names to `EvaluationGroup`; read/validate native data and public policies without model calls or artifact writes |
+| `prepare()` | Return a mapping with exactly one group name to its `EvaluationGroup`; read/validate native data and public policies without model calls or artifact writes |
 | `preflight()` | Optional native model probe after output initialization, before scheduling; default does nothing |
 
-`EvaluationGroup` contains ordered `task_ids`, one fresh benchmark construction function per task, the baseline policy prompt, and native provenance. Each function (normally `partial(MyBenchmark, native_args...)`) is called with keyword-only `provider_session` and `model_selections`, which every `Benchmark` accepts through its base constructor, and returns an independent `Benchmark`. Benchmarks resolve the role models they need in distinct scopes and never change a model inside a tool loop. Its trials run serially through the existing evaluator loop. Groups use portable directory names, also used for graph selection. The session stays open through scoring, finalization, and cleanup.
+`EvaluationGroup` contains ordered `task_ids`, one fresh benchmark construction function per task, the baseline policy prompt, and native provenance. Each function (normally `partial(MyBenchmark, native_args...)`) is called with keyword-only `provider_session` and `model_selections`, which every `Benchmark` accepts through its base constructor, and returns an independent `Benchmark`. Benchmarks resolve the role models they need in distinct scopes and never change a model inside a tool loop. Groups use portable directory names, also used for graph selection. A run evaluates exactly one group. The session stays open through scoring, finalization, and cleanup.
 
 Use [Tau2Evaluator](../../benchmark/integrations/tau2/evaluator.py) or [SOPBenchEvaluator](../../benchmark/integrations/sop_bench/evaluator.py) as examples. The [integration guide](../benchmarks/developing.md#6-register-an-evaluator-subclass) includes a small subclass. No evaluator source changes are needed when adding a registration.
 
@@ -117,7 +104,7 @@ Python callers can instantiate a subclass with a settings dictionary and call `v
 
 ## Outputs and failures
 
-One worker pool covers all architectures and groups. A job is one selected task, including any serial trials. Fresh retries recreate models, case state, conversations, and workspaces after execution/scoring failures. Completed zero scores are retained without retry. All attempts remain available; first-attempt and terminal summaries measure different things.
+One worker pool covers all architectures and groups. A job is one selected task. Fresh retries recreate models, case state, conversations, and workspaces after execution/scoring failures. Completed zero scores are retained without retry. All attempts remain available; first-attempt and terminal summaries measure different things.
 
 | Artifact | Contents |
 |---|---|
@@ -125,7 +112,7 @@ One worker pool covers all architectures and groups. A job is one selected task,
 | `progress.json` | Jobs, attempts, native outcome identities, metrics, and result paths |
 | `first_attempt_summary.json` | First outcomes before fresh retries |
 | `summary.json` | Terminal outcomes in requested order |
-| `agent/group/job_N/attempt_N/` | Shared case records and attempt-owned workspaces |
+| `agent/job_N/attempt_N/` | Shared case records and the attempt's `workspace/` |
 | `failure.json` inside an attempt | Construction failure type/settings when no evaluator record exists |
 | `preflight_failure.json` | Native preflight failure type |
 

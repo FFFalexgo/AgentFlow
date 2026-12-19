@@ -50,13 +50,17 @@ The closed `hooks` object permits at most one class reference for each graph-lev
 ```json
 {
   "hooks": {
-    "pre_run": "hooks/runtime_hooks.py:PreRunHook",
-    "post_run": "hooks/runtime_hooks.py:PostRunHook"
+    "pre_run": {
+      "hook_class": "hooks/runtime_hooks.py:PreRunHook",
+      "max_attempts": 3,
+      "model_config": {"model": "global.anthropic.claude-sonnet-5", "alias": "high_thinking"}
+    },
+    "post_run": {"hook_class": "hooks/runtime_hooks.py:PostRunHook", "max_attempts": 3}
   }
 }
 ```
 
-Both fields are optional. Each value uses `<relative-python-path>:<class-name>` and must name a concrete `GraphHook` subclass. The executor validates that the path stays inside the policy package, snapshots the source file into the execution workspace, and loads the class at runtime. Hooks add execution behavior without changing graph topology or routing.
+Both fields are optional. Each value is an object with a required `hook_class` (`<relative-python-path>:<class-name>`, naming a concrete `GraphHook` subclass), a required `max_attempts` (integer, at least 1) and an optional `model_config` (see `model_config` below), which selects the model for that hook's agent. The executor validates that the path stays inside the policy package, snapshots the source file into the execution workspace, and loads the class at runtime. Hooks add execution behavior without changing graph topology or routing.
 
 The root object is closed. Unsupported keys are rejected.
 
@@ -140,7 +144,7 @@ An overlay node may contain:
 | `skills` | Additional skills made available to this node |
 | `output_schema` | JSON Schema describing the structured result this node must return |
 | `agent_type` | Which agent runtime executes this node: `no_llm`, `deepagent`, or `reactagent` |
-| `model_profile` | Which configured model this node uses: an `[agents.<name>]` key from `config/agents.toml` |
+| `model_config` | Which configured model this node uses, and optionally its alias, from `config/agents.toml` |
 | `local_tools` | Additional Python tools (config objects) made available to this node's agent |
 | `mcp_tools` | Additional MCP tools (config objects) made available to this node's agent |
 
@@ -155,15 +159,19 @@ The closed `hooks` object inside a node overlay permits at most one class refere
   "nodes": {
     "check_ei_cap": {
       "hooks": {
-        "pre_node": "hooks/ei.py:PrepareEiInputs",
-        "post_node": "hooks/ei.py:VerifyEiResult"
+        "pre_node": {"hook_class": "hooks/ei.py:PrepareEiInputs", "max_attempts": 3},
+        "post_node": {
+          "hook_class": "hooks/ei.py:VerifyEiResult",
+          "max_attempts": 3,
+          "model_config": {"model": "global.anthropic.claude-sonnet-5"}
+        }
       }
     }
   }
 }
 ```
 
-Both fields are optional. Each value uses `<relative-python-path>:<class-name>` and must name a concrete `NodeHook` subclass. `pre_node` runs once before the node's first attempt; `post_node` runs once after the node records a completed attempt and before routing advances. Neither may change routing, attempt counters, or execution status.
+Both fields are optional. Each value has the same object shape as a graph-level hook (`hook_class`, `max_attempts`, optional `model_config`) and must name a concrete `NodeHook` subclass. `pre_node` runs once before the node's first attempt; `post_node` runs once after the node records a completed attempt and before routing advances. Neither may change routing, attempt counters, or execution status.
 
 ## Node local tools
 
@@ -258,16 +266,19 @@ An empty or absent `output_schema` leaves the node result unconstrained beyond t
 
 `agent_type` is an optional switch selecting which agent runtime executes this node: `no_llm` (no LLM invocation), `deepagent` (the Deep Agents runtime), or `reactagent` (a LangChain ReAct agent). An absent `agent_type` uses the executor's default (`deepagent`). It does not change the node's category, prompt, or routing; it only selects which agent implementation runs the node's instructions. A `no_llm` decide node has no agent to choose its outcome, so its `pre_node` hook must return the branch key as `decision`.
 
-## `model_profile`
+## `model_config`
 
-`model_profile` is an optional string naming an `[agents.<name>]` entry in
-`config/agents.toml` (for example `pii`). With a live `ProviderSession`, the
-executor resolves that profile's configured default in the node attempt's scope,
-including its provider (`bedrock`, `sagemaker`), model,
-and inference parameters. An absent `model_profile` uses the `executor` profile.
-A profile override without a provider session is a configuration error; a raw
-injected model does not resolve profiles. The selected model's identifier is
-recorded per node in `agent_record.model_id`.
+`model_config` is an optional object `{"model": "<id>", "alias": "<alias>"}`
+selecting a model from `config/agents.toml`: `model` is a `[models."<id>"]` key and
+`alias` is optional, naming a `[models."<id>".aliases.<alias>]` variant of that model.
+Without `alias` the node uses the alias of the `agent` default in `[role_defaults]`, so the model must define an alias of that name; the base config is never used directly. With a live `ProviderSession`, the
+executor resolves the selection in the node attempt's scope, including its provider
+(`bedrock`, `sagemaker`) and inference parameters. An absent `model_config` uses the
+`agent` default from `[role_defaults]`. An unknown model or alias is a configuration error;
+a raw injected model does not resolve selections. The selected model's identifier and alias
+are recorded per node in `agent_record.model_id` and `agent_record.alias`.
+
+A hook slot (`hooks.pre_run`, `hooks.post_run`, `pre_node`, `post_node`) accepts the same `model_config`. It selects the model of that hook's agent: an omitted `alias` is the alias of the `hook` default, and an absent `model_config` uses the `hook` default. A model the hook author passes to `invoke_deep_agent()` or `invoke_base_model()` takes precedence.
 
 ## Permitted changes
 
@@ -332,7 +343,7 @@ For a touched node, the executor conceptually resolves:
     "<merged skill names>"
   ],
   "output_schema": "<overlay JSON Schema or absent>",
-  "agent_type": "<overlay agent_type, or the executor default>",
+  "agent_type": "<overlay agent_type, or the agent default>",
   "control": "<unchanged graph control>",
   "routing": "<unchanged graph next or branches>"
 }

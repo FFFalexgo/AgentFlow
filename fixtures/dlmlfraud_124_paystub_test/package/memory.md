@@ -16,6 +16,8 @@ Scope: The paystub under review
 
 Scope kind: Document
 
+Type: str
+
 Value:
 
 ### `paystub_header`
@@ -25,6 +27,8 @@ Definition: Identifying fields from the paystub header: employer name, employer 
 Scope: The paystub under review
 
 Scope kind: Document
+
+Type: dict
 
 Value:
 
@@ -36,6 +40,8 @@ Scope: The paystub under review
 
 Scope kind: Document
 
+Type: list
+
 Value:
 
 ### `deduction_lines`
@@ -46,6 +52,8 @@ Scope: The paystub under review
 
 Scope kind: Document
 
+Type: dict
+
 Value:
 
 ### `summary_totals`
@@ -55,6 +63,8 @@ Definition: The reported paystub summary totals, each with its current and year-
 Scope: The paystub under review
 
 Scope kind: Document
+
+Type: dict
 
 Value:
 

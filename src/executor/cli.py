@@ -10,7 +10,7 @@ from typing import Any
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from provider import ModelProvider, ModelSelection, ProviderSession
+from provider import ModelProvider, ProviderSession
 from executor.graph import PolicyGraph
 from executor.request import (
     RequestDocument,
@@ -170,7 +170,6 @@ def _execute_workspace(
     action: Callable[[ExecutionCoordinator], str],
 ) -> None:
     provider = ModelProvider()
-    provider.validate([ModelSelection("executor"), ModelSelection("hook")])
     conn_string = str(workspace.raw_checkpoints_path)
     with provider.open() as session, SqliteSaver.from_conn_string(conn_string) as checkpointer:
         status = action(_coordinator(workspace, checkpointer, session))

@@ -1,11 +1,8 @@
 """Lifecycle hook execution orchestration for one workspace."""
 
-import importlib.util
-import inspect
 import asyncio
 from collections.abc import Mapping
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -19,45 +16,11 @@ from executor.hook.hook import (
     NodeHook,
     build_hook_result_model,
 )
+from executor.hook.hook_cache import HookCache
 from executor.telemetry.trajectory import build_trajectory, write_trajectory
 from executor.types import ErrorCode, ExecutionStatus, ExecutorType, HookPhase
 from executor.utils import format_hook_id
 from executor.workspace import ExecutionWorkspace
-
-
-def load_hook_class(
-    snapshot_root: Path,
-    class_reference: str,
-    expected_base: type[Hook] = Hook,
-) -> type[Hook]:
-    """Load one concrete hook subclass from an audited source file."""
-
-    path_text, _, symbol = class_reference.rpartition(":")
-    path = snapshot_root / Path(*path_text.split("/"))
-    if not path.is_file():
-        raise HookError(
-            "Hook source does not exist in the audit snapshot: "
-            f"{path_text}"
-        )
-
-    module_name = f"_executor_hook_{symbol}"
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    if spec is None or spec.loader is None:
-        raise HookError(f"Cannot load hook module: {path}")
-
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    candidate = getattr(module, symbol, None)
-    if (
-        not isinstance(candidate, type)
-        or not issubclass(candidate, expected_base)
-        or inspect.isabstract(candidate)
-    ):
-        raise HookError(
-            f"Hook class reference must name a concrete "
-            f"{expected_base.__name__} subclass: {class_reference}"
-        )
-    return candidate
 
 
 class HookExecutor:
@@ -78,6 +41,8 @@ class HookExecutor:
         self.track_trajectory = track_trajectory
         self.provider_session = provider_session
         self._current_hook_id: str | None = None
+        # Hook classes load once per workspace; instances stay per run.
+        self._hook_cache = HookCache(snapshot_root=workspace.source_root)
 
     @property
     def current_hook_id(self) -> str | None:
@@ -110,7 +75,9 @@ class HookExecutor:
 
         if self.workspace.graph.hook_class(phase, node_id) is None:
             return False
-        previous = self.workspace.history.find_entry(node_id, hook_phase=phase, fields=("status",))
+        previous = self.workspace.history.find_hook_entry(
+            phase, node_id, fields=("status",)
+        )
         return previous is None or previous["status"] != ExecutionStatus.completed
 
     def _run(
@@ -119,13 +86,15 @@ class HookExecutor:
         *,
         node_id: str | None = None,
     ) -> None:
-        hook_class_reference = self.workspace.graph.hook_class(phase, node_id)
-        if hook_class_reference is None:
+        if not self.is_pending(phase, node_id):
             return
-        previous = self.workspace.history.find_entry(node_id, hook_phase=phase, fields=("attempt", "status"))
-        if previous is not None and previous["status"] == ExecutionStatus.completed:
-            return
+
+        previous = self.workspace.history.find_hook_entry(
+            phase, node_id, fields=("attempt", "status")
+        )
         attempt = 1 if previous is None else previous["attempt"] + 1
+
+        hook_class_reference = self.workspace.graph.hook_class(phase, node_id)
         self._reject_late_pre_hook(phase, node_id)
 
         hook_id = format_hook_id(phase, node_id)
@@ -139,12 +108,7 @@ class HookExecutor:
         node_attempt: int | None = None
         node_result: Mapping[str, Any] | None = None
         if phase == HookPhase.post_node:
-            node_entry = self.workspace.history.find_entry(
-                str(node_id), status=ExecutionStatus.completed, fields=("attempt", "result"),
-            )
-            if node_entry is None:
-                raise HookError(f"Node {node_id!r} has no completed attempt.")
-            node_attempt, node_result = node_entry["attempt"], node_entry["result"]
+            node_attempt, node_result = self._completed_node_context(str(node_id))
 
         self._current_hook_id = hook_id
         hook: Hook | None = None
@@ -162,10 +126,9 @@ class HookExecutor:
         if self.track_usage:
             entry["usage"] = None
         try:
-            hook_class = load_hook_class(
-                self.workspace.source_root,
+            hook_class = self._hook_cache.get(
                 hook_class_reference,
-                expected_base=GraphHook if node_id is None else NodeHook,
+                GraphHook if node_id is None else NodeHook,
             )
             arguments: dict[str, Any] = {
                 "phase": phase,
@@ -181,6 +144,11 @@ class HookExecutor:
                     "node_attempt": node_attempt,
                     "node_result": node_result,
                 }
+            config = self.workspace.graph.hook_model_config(phase, node_id)
+            if config is not None and self.provider_session is not None:
+                arguments["model_selection"] = self.provider_session.select(
+                    "hook", config["model"], config.get("alias"),
+                )
             hook = hook_class(**arguments)
             result_model = build_hook_result_model(
                 hook_id,
@@ -218,6 +186,16 @@ class HookExecutor:
         self._record_invocation(entry, hook, hook_id, attempt)
         self.workspace.history.append_hook(entry=entry)
 
+    def _completed_node_context(self, node_id: str) -> tuple[int, Mapping[str, Any]]:
+        """Return the attempt number and result of a node's completed attempt."""
+
+        node_entry = self.workspace.history.find_entry(
+            node_id, status=ExecutionStatus.completed
+        )
+        if node_entry is None:
+            raise HookError(f"Node {node_id!r} has no completed attempt.")
+        return node_entry["attempt"], node_entry["result"]
+
     def _reject_late_pre_hook(
         self,
         phase: HookPhase,
@@ -225,18 +203,20 @@ class HookExecutor:
     ) -> None:
         """Reject a pre hook whose guarded work has already happened."""
 
-        if phase not in (HookPhase.pre_run, HookPhase.pre_node):
-            return
-        if self.workspace.history.find_entry(node_id, fields=("node_id",)) is None:
-            return
         if phase == HookPhase.pre_run:
-            raise HookError(
-                "Cannot run a missing pre_run hook after graph nodes exist."
-            )
-        raise HookError(
-            f"Cannot run a missing pre_node hook after node {node_id!r} "
-            "has attempts."
-        )
+            assert node_id is None
+            if self.workspace.history.entries:
+                raise HookError(
+                    "Cannot run a missing pre_run hook after graph nodes exist."
+                )
+            return
+        if phase == HookPhase.pre_node:
+            assert node_id is not None
+            if self.workspace.history.find_entry(node_id) is not None:
+                raise HookError(
+                    f"Cannot run a missing pre_node hook after node {node_id!r} "
+                    "has attempts."
+                )
 
     def _decision_choices(self, phase: HookPhase, node_id: str | None) -> tuple[str, ...] | None:
         """Return a no_llm decide node's branch names for its pre_node hook, or None when no decision is allowed."""

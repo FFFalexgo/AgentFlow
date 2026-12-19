@@ -18,7 +18,7 @@ from tests.session_helpers import model_session
 from ..provider import Tau2Benchmark, Tau2Case, Tau2Config
 from ..usersim import OUT_OF_SCOPE, STOP, TRANSFER
 
-SELECTIONS = {"simulator": ModelSelection("others"), "judge": ModelSelection("judge")}
+SELECTIONS = {"simulator": ModelSelection("others", "default"), "judge": ModelSelection("judge", "default")}
 
 CASE_IDS = {
     "retail": ("0", "1", "2", "3", "4"),
@@ -54,7 +54,7 @@ def prepare(monkeypatch):
     def open_case(task, customer, **limits):
         session = sessions.enter_context(model_session(monkeypatch, models={"others": customer}))
         benchmark = Tau2Benchmark(Tau2Config(domain=task.domain, **limits), provider_session=session, model_selections=SELECTIONS)
-        case = benchmark.prepare_case(Tau2Case(task, 0))
+        case = benchmark.prepare_case(Tau2Case(task))
         cases.append(case)
         case.open()
         return case
@@ -105,7 +105,7 @@ def test_agentflow_tools_remain_bound_to_the_prepared_case(tmp_path, monkeypatch
         AIMessage(content="", tool_calls=[dict(id="lookup", name="get_order_details", args={"order_id": arguments["order_id"]})]),
         AIMessage(content="", tool_calls=[dict(id="exchange", name=action["name"], args=arguments)]),
         AIMessage(content="", tool_calls=[dict(id="ask", name="ask_customer", args={"message": "Your exchange is arranged."})]),
-        AIMessage(content="", tool_calls=[dict(id="result", name="Submit_Result_exchange", args={"summary": "Exchange arranged."})]),
+        AIMessage(content="", tool_calls=[dict(id="result", name="Submit_Result_exchange", args={})]),
     ])
     customer = ScriptedModel(responses=[AIMessage(content="Please help."), AIMessage(content="Thank you.")])
     source = _DEFAULT_DATASET_ROOT / "domains/retail/db.json"
@@ -170,7 +170,7 @@ def test_reference_actions_execute_through_exposed_tools(domain, task_id, benchm
     assert result.score == 1, result
     assert result.score_components["db_match"] is True
     assert all(c["met"] for c in result.score_components["checks"])
-    assert result.native_ids == {"index": task.index, "task_id": task.id, "trial": 0}
+    assert result.native_ids == {"index": task.index, "task_id": task.id}
     assert result.score_components["scoring_mode"] == "native"
     assert result.score_components["reward_basis"] == task.raw["evaluation_criteria"]["reward_basis"]
     assert result.diagnostics["trajectory_version"] == 1
@@ -212,7 +212,7 @@ def test_failures_preserve_identity_and_private_inputs(tmp_path, phase, benchmar
             return AgentReport(execution_id=request.execution_id, status="completed", output="Delivered")
     run = asyncio.run(benchmark.evaluate(Agent()))
     result = run.benchmark_results[0]
-    assert result.native_ids == {"index": 2, "task_id": "2", "trial": 0}
+    assert result.native_ids == {"index": 2, "task_id": "2"}
     assert not result.score_components["native_evaluation_complete"]
     assert result.terminal_reason == ("preparation_error" if phase == "opening" else phase + "_error")
     assert result.diagnostics["trajectory_version"] == 1
@@ -359,7 +359,7 @@ def test_invalid_native_criteria_still_produces_identified_preparation_failure(t
     benchmark = benchmark_for(Tau2Config(domain="retail", dataset_root=tmp_path), model)
     result = asyncio.run(benchmark.evaluate(object())).benchmark_results[0]
     assert result.terminal_reason == "preparation_error"
-    assert result.native_ids == {"index":0, "task_id":"fixture", "trial":0}
+    assert result.native_ids == {"index":0, "task_id":"fixture"}
     assert result.score_components["reward_basis"] is None
     assert not result.score_components["native_evaluation_complete"]
     assert result.score_components["checks"] == []

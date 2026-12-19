@@ -27,21 +27,19 @@ class Tau2Config:
     """Task selection and bounded customer conversation settings."""
     domain: str
     task_ids: tuple[str, ...] | None = None
-    num_trials: int = 1
     dataset_root: Path | None = None
     max_ask_customer: int = 40
     task_split: str | None = None
     max_user_tool_turns: int = 20
 
     def __post_init__(self):
-        if any(type(n) is not int or n < 1 for n in (self.num_trials, self.max_ask_customer, self.max_user_tool_turns)):
-            raise ValueError("Trial and conversation limits must be positive integers.")
+        if any(type(n) is not int or n < 1 for n in (self.max_ask_customer, self.max_user_tool_turns)):
+            raise ValueError("Conversation limits must be positive integers.")
 
 
 @dataclass(frozen=True, slots=True)
 class Tau2Case:
     task: Tau2Task
-    trial: int
 
 
 def initialize_state(task: Tau2Task, dataset_root: Path) -> dict[str, object]:
@@ -134,7 +132,7 @@ class Tau2PreparedCase(PreparedCase):
             tools=customer_tools, max_tool_turns=config.max_user_tool_turns,
             provider_session=provider_session,
             model_selection=self._model_selections["simulator"],
-            scope=f"tau2/{case.task.domain}/{case.task.id}/trial/{case.trial}/simulator",
+            scope=f"tau2/{case.task.domain}/{case.task.id}/simulator",
         )
         self._user.prefill((case.task.raw.get("initial_state") or {}).get("message_history") or [])
         ask_customer = EvaluatorTool(
@@ -313,15 +311,14 @@ class Tau2Benchmark(Benchmark):
             task_ids=self._config.task_ids, task_split=self._config.task_split,
         )
         for task in tasks:
-            for trial in range(self._config.num_trials):
-                yield Tau2Case(task, trial)
+            yield Tau2Case(task)
 
     def task_id(self, case: Tau2Case) -> str:
         return case.task.id
 
     def native_ids(self, case: Tau2Case) -> dict[str, str | int | None]:
         """Preserve source identity even if case preparation fails."""
-        return {"index": case.task.index, "task_id": case.task.id, "trial": case.trial}
+        return {"index": case.task.index, "task_id": case.task.id}
 
     def prepare_case(self, case: Tau2Case) -> PreparedCase:
         return Tau2PreparedCase(

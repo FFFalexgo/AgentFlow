@@ -7,7 +7,7 @@ Run from the repository root:
 from pathlib import Path
 
 from langchain_core.messages import AIMessage
-from provider import ModelHandle, ModelMetadata
+from provider import ModelHandle, ModelMetadata, ModelSelection
 
 import pre_hook as m
 
@@ -31,9 +31,12 @@ class _Session:
         self.model = model
         self.scopes: list[str] = []
 
+    def default(self, role: str) -> ModelSelection:
+        return ModelSelection("fake", "default")
+
     def resolve(self, selection, *, scope: str) -> ModelHandle:
         self.scopes.append(scope)
-        return ModelHandle(self.model, ModelMetadata(profile=selection.profile, model_id="fake", provider="bedrock", parameters={}, region=None))
+        return ModelHandle(self.model, ModelMetadata(alias=selection.alias, model_id="fake", provider="bedrock", parameters={}, region=None))
 
 
 def _hook(model: "_FakeModel | None" = None) -> m.PreRunHook:
@@ -96,7 +99,7 @@ def test_knowledge_extraction_forces_tool_and_uses_the_hook_handle():
     assert model.tool_choice == m.EXTRACTION_TOOL_NAME
     assert hook.provider_session.scopes == ["exec/hook/pre_run/attempt/1"]
     assert hook.agent_invoked
-    assert hook.agent_record["profile"] == "hook"
+    assert hook.agent_record["alias"] == "default"
 
 
 def test_knowledge_extraction_retries_on_missing_fields(monkeypatch):
@@ -144,6 +147,20 @@ def test_knowledge_extraction_strips_negative_sign_from_monetary_fields():
     assert knowledge["Employer_Name"] == "-Acme Inc."
 
 
+def test_knowledge_extraction_turns_quoted_empty_strings_into_empty_values():
+    fields = _full_fields()
+    fields["YTD_Net_Pay"] = '""'
+    fields["Employee_Address"] = "''"
+    fields["Current_EI"] = "35.82"
+    model = _FakeModel([fields])
+
+    knowledge = _hook(model)._knowledge_extraction({}, "")
+
+    assert knowledge["YTD_Net_Pay"] == ""
+    assert knowledge["Employee_Address"] == ""
+    assert knowledge["Current_EI"] == "35.82"
+
+
 def test_knowledge_extraction_includes_cpp2_qpp2_label_field():
     fields = _full_fields()
     fields["CPP2_QPP2_Label"] = "CPP Second Contrib. EE"
@@ -152,3 +169,53 @@ def test_knowledge_extraction_includes_cpp2_qpp2_label_field():
     knowledge = _hook(model)._knowledge_extraction({}, "")
 
     assert knowledge["CPP2_QPP2_Label"] == "CPP Second Contrib. EE"
+
+
+def test_reconcile_table_numbers_follows_ocr_separator_placement():
+    html = '<table><tr><td>MMA</td><td>16.</td><td>161,49</td><td rowspan="2">1,348.54</td></tr></table>'
+    ocr = {".16", "161.49", "1,348.54"}
+
+    fixed = m._reconcile_table_numbers(html, ocr)
+
+    assert fixed == '<table><tr><td>MMA</td><td>.16</td><td>161.49</td><td rowspan="2">1,348.54</td></tr></table>'
+
+
+def test_reconcile_table_numbers_leaves_ambiguous_or_unknown_tokens():
+    html = "<table><tr><td>1,23</td><td>7.50</td><td>5.</td><td>12345</td></tr></table>"
+    # "1,23" matches two OCR words; "7.50" matches none; "5." and "12345" have no separator-bearing OCR match.
+    ocr = {"1.23", "12.3", "5", "123.45"}
+
+    assert m._reconcile_table_numbers(html, ocr) == html
+
+
+def test_normalize_numeric_cells_strips_formatting_marks():
+    html = (
+        "<table><tr>"
+        "<td>20260227 Y/A M/M D/J</td><td>= 5,527.82 +</td><td>1,487.62 -</td>"
+        "<td>1,280.29 CAD</td>"
+        "</tr></table>"
+    )
+
+    assert m._normalize_numeric_cells(html) == (
+        "<table><tr>"
+        "<td>20260227</td><td>5,527.82</td><td>-1,487.62</td>"
+        "<td>1,280.29</td>"
+        "</tr></table>"
+    )
+
+
+def test_normalize_numeric_cells_keeps_text_and_plain_values():
+    cells = [
+        "amount", "Hourly", "Regular @ 25.17/Hr", "BMO DC Core Employee 36.06", "131.84 1,348.54",
+        "1,234.56", "(45.00)", "-45.00", "2026-05-28", "28-May-2026", "$23.98 Hourly",
+    ]
+    html = "<table><tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr></table>"
+
+    assert m._normalize_numeric_cells(html) == html
+
+
+def test_ocr_number_tokens_reads_text_column(tmp_path):
+    tsv = tmp_path / "page.tsv"
+    tsv.write_text("text\n$161.49\nHourly\n2026/03/08\n", encoding="utf-8")
+
+    assert "161.49" in m._ocr_number_tokens(str(tsv))

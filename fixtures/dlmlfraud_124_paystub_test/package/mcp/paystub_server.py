@@ -18,7 +18,7 @@ from executor.settings import load_mcp_servers
 
 mcp = FastMCP("paystub-mcp")
 
-PAGE_SIZE = 1  # tools per page;
+PAGE_SIZE = 1  # tools per page; 
 # PAGE_SIZE = 0  # disables pagination
 
 

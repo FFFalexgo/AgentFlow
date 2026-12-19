@@ -16,6 +16,8 @@ Scope: The authenticated user for this conversation
 
 Scope kind: Execution
 
+Type: str
+
 Value:
 
 ## Agent working memory

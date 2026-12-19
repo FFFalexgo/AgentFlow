@@ -143,7 +143,7 @@ export type HookHistoryEntry = {
   status: string
   started_at: string
   completed_at: string
-  result: { summary?: string; memory?: string | null } | null
+  result: { memory?: string | null } | null
   agent_record: {
     provider?: string
     model_id?: string

@@ -2,6 +2,7 @@
 
 from executor.tool.local_tool import load_local_tools
 from executor.tool.mcp_tool import load_mcp_tools
+from executor.tool.tool_cache import ToolCache
 from executor.tool.tool_utils import (
     ToolConfig,
     ToolLoadError,
@@ -13,6 +14,7 @@ from executor.tool.tool_utils import (
 )
 
 __all__ = [
+    "ToolCache",
     "ToolConfig",
     "ToolLoadError",
     "ToolNonRecoverableException",

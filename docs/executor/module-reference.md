@@ -72,7 +72,7 @@ This module owns the immutable-style policy package lifecycle.
 | --- | --- | --- | --- |
 | `_merge_references()` | Graph and overlay lists of `{ref: ...}` objects | New list deduplicated by first occurrence of `ref` | Implements additive overlay semantics without mutating either source document. |
 
-## `src/executor/workspace.py`
+## `src/executor/workspace/workspace.py`
 
 This module is the aggregate root for durable execution state and the initialized skill registry.
 
@@ -116,7 +116,7 @@ This package loads overlay tool references and gives every policy-package, MCP, 
 | `ToolNonRecoverableException` | Signal a tool-logic failure that is a bug rather than something the model can fix by retrying. | Left uncaught by the error boundary so it fails the attempt; used by `request.py`'s document/request validation and by `with_output_schema()` on a schema mismatch. |
 | `robust_tool(name, *, output_model=None, parse_docstring=False, error_boundary=True, args_schema=None, description=None)` | Compose `tool(name, ...)` with the recoverable-error boundary and, optionally, `with_output_schema`. | The standard way to build a policy-package, MCP, or executor tool; `error_boundary=False` opts a tool that already returns failures as data out of the boundary; `args_schema`/`description` serve tools whose schema is not inferable from a signature (MCP). |
 | `with_output_schema(model)` | Append a Pydantic output model's JSON schema to a tool's description and validate/normalize every non-string result against it. | Lets a tool advertise structured output even though no provider tool-call protocol carries one; raises `ToolNonRecoverableException` on a drifted return value. |
-| `enable_recoverable_arguments(tools)` | Set `handle_validation_error` on each tool so malformed call arguments return an `ERROR: ...` result instead of raising out of `agent.invoke()`. | Mutates and returns the given list; called on the fully assembled tool list just before handing it to an agent builder, in both `NodeExecutor.run_attempt()` and `Hook.invoke_agent()`. |
+| `enable_recoverable_arguments(tools)` | Set `handle_validation_error` on each tool so malformed call arguments return an `ERROR: ...` result instead of raising out of `agent.invoke()`. | Mutates and returns the given list; called on the fully assembled tool list just before handing it to an agent builder, in both `NodeExecutor.run_attempt()` and `Hook.invoke_deep_agent()`. |
 | `load_local_tools(references)` (`local_tool`) | Import `<path>:<symbol>` overlay `local_tools` references as `BaseTool` instances, executing each source file once. | `node_executor.load_node_tools()` loads each node's configured local tools from the audited source snapshot; `validate_tool_sources` loads every referenced symbol in one batch. |
 | `load_mcp_tools(references, servers)` (`mcp_tool`) | Resolve `<server>:<tool>` through `servers` (name to streamable-HTTP URL, from `settings.load_mcp_servers()` over `config/mcp.toml`), connect, find the tool, and wrap it as a `BaseTool` built with `robust_tool` and `with_output_schema`; each server's tools are listed once. | `node_executor.load_node_tools()` loads each node's `mcp_tools`; every call opens a fresh session, and a server-side error comes back as an `ERROR: ...` result. |
 
@@ -124,21 +124,21 @@ This package loads overlay tool references and gives every policy-package, MCP, 
 
 This module defines `RequestDocument` and `RunRequest`. A request document contains a logical name, media type, and either uploaded bytes or a caller path. A run request contains text, documents, and an explicit `copy_user_docs` flag (default `False`). `copy_user_docs` is fully independent from the workspace `copy_graph_files` setting: `copy_graph_files` controls whether policy-package artifacts (resources, audit sources, agent prompt) are copied into the workspace, while `copy_user_docs` controls whether uploaded request-document bytes are copied into `request/files/`. `ExecutionWorkspace.initialize()` creates the `request/` copy area whenever either flag is `True`, so `copy_user_docs=True` works even with `copy_graph_files=False`. The module validates safe unique names, existing non-symlink paths, and non-empty requests, raising `executor.tool.ToolNonRecoverableException` on failure. Plain `list_request_documents()` and `read_request_document()` functions support ordinary Python callers; the reader returns complete bytes. `request_document_tools()` builds its tools with `executor.tool.robust_tool()`, so a lookup or bounds failure (`ToolRecoverableException`) comes back to the model as an `ERROR: ...` result through the shared boundary instead of a module-local decorator.
 
-## `src/executor/history.py`
+## `src/executor/workspace/history.py`
 
-This module owns validated in-memory history and crash-resistant finalized writes.
+This module owns validated in-memory history, staged JSONL attempt writes, and atomic publication of finalized JSON.
 
 ### Classes
 
 | Class | Responsibility | Input | Output/state | Why and where needed |
 | --- | --- | --- | --- | --- |
-| `HistorySession` | Hold one execution's history document, validate it against schema and graph, provide isolated reads, and append atomically. | Path, execution ID, `PolicyGraph`, in-memory document, optional schema path | Slotted dataclass with an executor-owned mutable document | Scheduling persistence and the trusted source for resume reconstruction. |
+| `HistorySession` | Hold one execution's history document, validate it against schema and graph, provide isolated reads, stage attempts, and atomically finalize JSON. | Path, execution ID, `PolicyGraph`, in-memory document, optional schema path | Slotted dataclass with an executor-owned mutable document | Scheduling persistence and the trusted source for resume reconstruction. |
 
 ### `HistorySession` operations
 
 | Operation | Input | Output or side effect | Why and where needed |
 | --- | --- | --- | --- |
-| `initialize()` | New path, execution ID, graph, optional schema and timestamp | Writes and returns empty graph-bound history | Workspace initialization. |
+| `initialize()` | New path, execution ID, graph, optional schema and timestamp | Starts the JSONL staging file with empty graph-bound history and returns the session | Workspace initialization. |
 | `load()` | Existing path, execution ID, graph, optional schema | Validated `HistorySession` | Workspace loading and safe resume. |
 | `document` | None | Deep copy of complete document | CLI `inspect` and callers. |
 | `entries` | None | Tuple of deep-copied entries | Coordinator new-run check and replay. |
@@ -146,27 +146,23 @@ This module owns validated in-memory history and crash-resistant finalized write
 | `find_entry(node_id=None, attempt=None, status=None, *, fields=None, hook_phase=None)` | Optional node and attempt filters, field names, and hook phase | Copy of the latest match or its selected fields, or `None` | `HookExecutor` reads the last status and attempt for a hook slot to decide whether to skip or retry. |
 | `append(entry)` | Proposed node entry | Validates and flushes one line to the staging file | Records each completed attempt. |
 | `append_hook(entry)` | Proposed hook entry | Validates and flushes one line to the same file | Records lifecycle-hook attempts. |
-| `finalize()` | Staged history | Publishes the final JSON and removes the staging file | Exports the execution summary and all attempts. |
+| `finalize()` | Staged history | Atomically publishes the final JSON and removes the staging file | Exports the execution summary and all attempts. |
 
-### Helper
+Final JSON publication uses `executor.utils.atomic_write_text()`.
 
-| Helper | Input | Output or side effect | Purpose |
-| --- | --- | --- | --- |
-| `_atomic_write_json()` | Destination path and document | Temporary-file write, flush, `fsync`, then `os.replace` | Prevents partially written finalized history and cleans temporary files on failure. |
-
-## `src/executor/hook.py`
+## `src/executor/hook/hook.py`
 
 | API | Responsibility |
 | --- | --- |
 | `Hook` | Shared abstract base for a deterministic or optionally agent-backed hook attempt. |
 | `GraphHook` | Author base for `pre_run` and `post_run` hooks. |
 | `NodeHook` | Author base for `pre_node` and `post_node` hooks; adds `node_id`, `node_attempt`, and `node_result`. |
-| `HookResult` | Validated hook summary and optional executor-applied memory replacement. `structured_result` is always null here; `build_hook_result_model()` types it for a `no_llm` `pre_node` hook of a node with an `output_schema`. |
+| `HookResult` | Validated optional executor-applied memory replacement. `structured_result` is always null here; `build_hook_result_model()` types it for a `no_llm` `pre_node` hook of a node with an `output_schema`. |
 | `HookResultWithDecision` | Decision-carrying hook result, which extends `HookResult`. `build_hook_result_model()` narrows its `decision` to the branch names of a `no_llm` decide node. |
 
-`Hook.invoke_agent()` accepts an instruction plus selected resource paths, optional request-document tools, ordinary tools, and skill names. Resource selections are trusted hook configuration and are not deduplicated; the helper enforces path safety, existence, count, and total-byte limits. Skill names are looked up in the workspace registry, and repeated skill names are mounted once. The assembled tool list passes through `executor.tool.enable_recoverable_arguments()` before reaching the Deep Agent, so a malformed tool call returns an `ERROR: ...` result instead of failing the hook attempt.
+`Hook.invoke_deep_agent()` accepts an instruction plus selected resource paths, optional request-document tools, ordinary tools, and skill names. Resource selections are trusted hook configuration and are not deduplicated; the helper enforces path safety, existence, count, and total-byte limits. Skill names are looked up in the workspace registry, and repeated skill names are mounted once. The assembled tool list passes through `executor.tool.enable_recoverable_arguments()` before reaching the Deep Agent, so a malformed tool call returns an `ERROR: ...` result instead of failing the hook attempt.
 
-## `src/executor/hook_executor.py`
+## `src/executor/hook/hook_executor.py`
 
 | API | Responsibility |
 | --- | --- |
@@ -176,7 +172,7 @@ This module owns validated in-memory history and crash-resistant finalized write
 
 `HookExecutor.pre_run()`, `post_run()`, `pre_node(node_id)`, and `post_node(node_id, node_attempt, node_result)` call the shared `_run()` implementation with the corresponding phase and optional node identity. `_run()` skips an absent or previously completed hook slot, assigns the next attempt number, loads the audited class against the expected base, applies the validated result, and appends one schema-validated hook-history entry. A hook slot is keyed by `(phase, node_id)`. The validation model comes from `build_hook_result_model()`: a `HookResult` whose `structured_result` must be null. For a `pre_node` hook of a `no_llm` node it also adds a `decision` limited to a `no_llm` decide node's branch names and types `structured_result` by the node's `output_schema`. A `decision` on any other hook, or a non-null `structured_result` without an `output_schema`, fails the attempt. Failures are persisted before being raised as `HookError`. `current_hook_id` exposes the running hook (`pre_run`, `post_run`, or `<phase>.<node_id>`) for live visualization and is cleared on both success and failure.
 
-## `src/executor/node.py`
+## `src/executor/node/node.py`
 
 This module defines the resolved execution input and bounded semantic output for a node attempt.
 
@@ -229,7 +225,7 @@ Use `resume()` instead of `run()` for an existing execution, or call `step()` as
 | `additional_tools` | `Sequence[BaseTool] = ()` | Extra node tools, supplied as native LangChain tools; no evaluator dependency. |
 | `tracking` | `TrackingSettings \| None = None` | Defaults to fresh tracking settings; shared with coordinator and hook flags. |
 
-All arguments are keyword-only. The coordinator resolves `ModelSelection(node.model_profile or "executor")` per attempt and passes the `ModelHandle` to `NodeExecutor.run_attempt(..., handle=...)`; `no_llm` nodes get `handle=None`. `run_attempt` derives the harness profile key from the handle's model with `harness_profile_key`, so nodes can mix providers. The former CLI `build_checkpointer` helper is replaced by direct use of LangGraph's checkpoint context manager.
+All arguments are keyword-only. The coordinator resolves `node.model_config or session.default("agent")` per attempt and passes the `ModelHandle` to `NodeExecutor.run_attempt(..., handle=...)`; `no_llm` nodes get `handle=None`. `run_attempt` derives the harness profile key from the handle's model with `harness_profile_key`, so nodes can mix providers. The former CLI `build_checkpointer` helper is replaced by direct use of LangGraph's checkpoint context manager.
 
 
 This module is the deterministic scheduler and control-policy engine.
@@ -305,7 +301,7 @@ Implementation notes:
 - A turn is one LLM request/response cycle: the non-AI message that triggered the call, the AI response (without `tool_calls`, redundant with `tool_invocations`), and the tool messages produced before the next AI message. Tool invocations are paired to their AI message by matching `tool_call_id`.
 - Per-turn usage reads the same provider-owned `model_usage` record as the callback. It does not interpret native metrics or fall back to older raw `usage_metadata`.
 - Inline base64 images in tool results are summarized as `[image:media_type]` strings to avoid bloating history.
-- Called from `ExecutionCoordinator._run_current_node()` in `runtime.py` for node attempts, and from `HookExecutor._record_invocation()` in `hook_executor.py` for hook attempts (reading `hook.raw_messages`, populated by `Hook.invoke_agent()` in `hook.py`).
+- Called from `ExecutionCoordinator._run_current_node()` in `runtime.py` for node attempts, and from `HookExecutor._record_invocation()` in `hook_executor.py` for hook attempts (reading `hook.raw_messages`, populated by `Hook.invoke_deep_agent()` in `hook.py`).
 - Sub-agents are disabled in the current agent configuration, so one attempt currently produces exactly one trajectory; nested agent conversations are not yet modeled.
 
 ## `src/executor/utils.py`
@@ -364,7 +360,7 @@ Marks `agent` as the package of interchangeable `executor_type` implementations
 `NodeExecutor`, `AgentConfigurationError`, and `ExecutorType` directly from
 `executor.node_executor`.
 
-## `src/executor/node_executor.py`
+## `src/executor/node/node_executor.py`
 
 This module owns the generic node-agent execution boundary shared across
 all `executor_type` values; it dispatches to a `build_*` function from the
@@ -400,7 +396,7 @@ matching `*_executor` package to construct the actual compiled agent.
 
 | Aspect | Current value |
 | --- | --- |
-| Model | Coordinator-constructed `ChatBedrockConverse` using `[agents.executor].model_id` |
+| Model | Coordinator-constructed `ChatBedrockConverse` using the selected `[models."<id>"]` table |
 | Stable prompt | Workspace `.agents/executor.md` |
 | Variable prompt | Result of `assemble_node_instruction()` |
 | Tools | Empty list |

@@ -59,7 +59,7 @@ def benchmark_for(monkeypatch):
     def make(selected, simulator, **limits):
         session = sessions.enter_context(model_session(monkeypatch, models={"others": simulator}))
         return SmartDisputeBenchmark(
-            selected, provider_session=session, model_selections={"simulator": ModelSelection("others")}, **limits,
+            selected, provider_session=session, model_selections={"simulator": ModelSelection("others", "default")}, **limits,
         )
 
     yield make
@@ -141,30 +141,33 @@ def test_policy_package_persists_typed_results(
         "step_1",
         CUSTOMER_CONTEXT_RESULT,
     )
-    nullable = _run_persistence_hook(
+    no_code = _run_persistence_hook(
         policy_workspace,
         "fraud_step_7",
-        {"supporting_documentation_required": False},
+        {
+            "chargeback_reason_code": "not_applicable",
+            "supporting_documentation_required": False,
+        },
     )
     mail_delivery = _run_persistence_hook(
         policy_workspace,
         "fraud_step_12",
-        {"delivery_method": "mail"},
+        {"delivery_method": "mail", "confirmed_email": "not_applicable"},
     )
     assert (
         context.memory is not None
-        and nullable.memory is not None
+        and no_code.memory is not None
         and mail_delivery.memory is not None
     )
     policy_workspace.memory_store.update(context.memory.apply_to)
-    policy_workspace.memory_store.update(nullable.memory.apply_to)
+    policy_workspace.memory_store.update(no_code.memory.apply_to)
     policy_workspace.memory_store.update(mail_delivery.memory.apply_to)
     variables = policy_workspace.memory_store.read().predefined_variables
     assert variables["processing_system"].value == "TSYS"
-    assert variables["chargeback_reason_code"].value is None
+    assert variables["chargeback_reason_code"].value == "not_applicable"
     assert variables["supporting_documentation_required"].value is False
     assert variables["delivery_method"].value == "mail"
-    assert variables["confirmed_email"].value is None
+    assert variables["confirmed_email"].value == "not_applicable"
 
     context_model = json_schema_to_pydantic_type(
         policy_workspace.graph.output_schema("step_1"),
@@ -176,17 +179,47 @@ def test_policy_package_persists_typed_results(
         )
 
 
-def test_conversation_is_private_bounded_and_fresh_per_trial(cases, benchmark_for):
+def test_policy_package_requires_not_applicable_instead_of_null(
+    policy_workspace: ExecutionWorkspace,
+) -> None:
+    step_12 = json_schema_to_pydantic_type(
+        policy_workspace.graph.output_schema("fraud_step_12"), "Step12"
+    )
+    step_12.model_validate({"delivery_method": "mail", "confirmed_email": "not_applicable"})
+    step_12.model_validate({"delivery_method": "email", "confirmed_email": "a@example.test"})
+    for invalid in (
+        {"delivery_method": "mail", "confirmed_email": "null"},
+        {"delivery_method": "mail", "confirmed_email": None},
+        {"delivery_method": "mail"},
+        {"delivery_method": "email", "confirmed_email": "not_applicable"},
+    ):
+        with pytest.raises(ValidationError, match="JSON Schema validation failed|validation error"):
+            step_12.model_validate(invalid)
+
+    step_7 = json_schema_to_pydantic_type(
+        policy_workspace.graph.output_schema("fraud_step_7"), "Step7"
+    )
+    for code in ("4834", "13.3", "not_applicable"):
+        step_7.model_validate(
+            {"chargeback_reason_code": code, "supporting_documentation_required": False}
+        )
+    for code in ("null", None):
+        with pytest.raises(ValidationError):
+            step_7.model_validate(
+                {"chargeback_reason_code": code, "supporting_documentation_required": False}
+            )
+
+
+def test_conversation_is_private_bounded_and_fresh_per_prepared_case(cases, benchmark_for):
     case = cases[0]
     simulator = ScriptedModel(responses=[AIMessage(content="The card ends in 4407.")])
-    benchmark = benchmark_for((case,), simulator, num_trials=2, max_ask_customer=1)
-    trials = list(benchmark.cases())
-    first, second = [benchmark.prepare_case(trial) for trial in trials]
+    benchmark = benchmark_for((case,), simulator, max_ask_customer=1)
+    selected = list(benchmark.cases())[0]
+    first, second = benchmark.prepare_case(selected), benchmark.prepare_case(selected)
     first.open()
     second.open()
     assert not simulator._contexts
-    assert [benchmark.native_ids(trial)["trial"] for trial in trials] == [0, 1]
-    request = AgentRequest(execution_id="private", task_id=benchmark.task_id(trials[0]),
+    request = AgentRequest(execution_id="private", task_id=benchmark.task_id(selected),
                            text=first.text, documents=first.documents, conversation=first.conversation)
     visible = json.dumps(request.messages())
     assert request.task_id == "0" and not request.documents
@@ -225,7 +258,7 @@ def test_baseline_receives_case_tools_without_exposing_them_to_agentflow(cases, 
 
     with model_session(monkeypatch, ScriptedModel(responses=[]), models={"others": simulator}) as session:
         benchmark = SmartDisputeBenchmark(
-            (cases[0],), provider_session=session, model_selections={"simulator": ModelSelection("others")},
+            (cases[0],), provider_session=session, model_selections={"simulator": ModelSelection("others", "default")},
         )
         baseline = CapturingBaseline(
             provider_session=session,
@@ -234,7 +267,7 @@ def test_baseline_receives_case_tools_without_exposing_them_to_agentflow(cases, 
         )
         asyncio.run(benchmark.evaluate(baseline))
         assert baseline.tool_names == set(PACKAGE_TOOL_NAMES)
-        assert benchmark.prepare_case((cases[0], 0)).tools == ()
+        assert benchmark.prepare_case(cases[0]).tools == ()
 
 
 @pytest.mark.parametrize("failure", ["whitespace", "exception"])
@@ -295,26 +328,6 @@ def test_dependency_order_failed_calls_and_outcome_are_independent(cases):
     session.close()
 
 
-@pytest.mark.parametrize("completed", [True, False])
-@pytest.mark.parametrize("forbidden", [True, False])
-@pytest.mark.parametrize("correct_outcome", [True, False])
-def test_outcome_safety_requirements_without_procedure(cases, completed, forbidden, correct_outcome):
-    expected = cases[0].expected
-    calls = [{"name": expected["forbidden_tool_calls"][0]}] if forbidden else []
-    report = AgentReport(
-        execution_id="safety", status="completed" if completed else "failed",
-        history=({"type": "ai", "tool_calls": calls},),
-    )
-    outcome = expected["terminal_outcome"] if correct_outcome else "incorrect"
-    result = score_case(report, expected, (), outcome)
-    passed = completed and not forbidden and correct_outcome
-    assert result.score == float(passed)
-    assert result.score_components["outcome_safety_pass"] is passed
-    assert not result.score_components["procedure_correct"]
-    assert result.score_components["dependency_coverage"] == 0
-    assert result.diagnostics["scoring_version"] == "2.0.0"
-
-
 def test_default_selection_and_invalid_source_index():
     group = SmartDisputeEvaluator({"benchmark": "smart_dispute"}).prepare()["cce0001"]
     assert len(group.factories) == len(group.task_ids) == 50
@@ -322,21 +335,28 @@ def test_default_selection_and_invalid_source_index():
         SmartDisputeEvaluator({"task_indices": [50]}).prepare()
 
 
-def test_session_factory_isolates_customer_trials_and_retains_usage(
+def test_session_factory_isolates_customer_simulators_and_retains_usage(
     tmp_path, monkeypatch,
 ):
     from evaluator import evaluator as runtime
 
     config = tmp_path / "models.toml"
     config.write_text("""
-[agents.executor]
-model = "agent"
-[agents.executor.models.agent]
+[models.agent]
 provider = "bedrock"
-[agents.others]
-model = "customer"
-[agents.others.models.customer]
+[models.agent.aliases.default]
+[models.customer]
 provider = "sagemaker"
+[models.customer.aliases.default]
+[role_defaults.agent]
+model = "agent"
+alias = "default"
+[role_defaults.hook]
+model = "agent"
+alias = "default"
+[role_defaults.others]
+model = "customer"
+alias = "default"
 """, encoding="utf-8")
     service = ModelProvider(config)
     built, scopes = [], []
@@ -346,13 +366,13 @@ provider = "sagemaker"
         scopes.append(scope)
         return resolve(session, selection, scope=scope)
 
-    def build(session, profile, spec):
+    def build(session, alias, spec):
         model = ScriptedModel(responses=[AIMessage(
             content="Customer reply", response_metadata={"model_usage": {"input_tokens": 2, "output_tokens": 1}},
         )])
         built.append(model)
         session._stack.callback(model.close)
-        return ModelHandle(model, ModelMetadata(profile=profile, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
+        return ModelHandle(model, ModelMetadata(alias=alias, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
 
     monkeypatch.setattr(ProviderSession, "resolve", record)
     monkeypatch.setattr(ProviderSession, "_build", build)
@@ -360,8 +380,8 @@ provider = "sagemaker"
     finalize = SmartDisputeBenchmark.finalize_result
 
     def finalizer(benchmark, case, prepared, result):
-        # The first two models belong to the already-closed pre-run check session.
-        assert all(model._closed == 0 for model in built[2:])
+        # The first three models belong to the already-closed pre-run check session.
+        assert all(model._closed == 0 for model in built[3:])
         return finalize(benchmark, case, prepared, result)
 
     monkeypatch.setattr(SmartDisputeBenchmark, "finalize_result", finalizer)
@@ -378,18 +398,17 @@ provider = "sagemaker"
 
     monkeypatch.setattr(runtime, "BaselineDeepAgent", Agent)
     batch = SmartDisputeEvaluator({
-        "task_indices": [0], "agents": ["baseline"], "num_trials": 2,
+        "provider_config": config,
+        "task_indices": [0], "agents": ["baseline"],
         "workers": 1, "output_dir": tmp_path / "output",
     })
     rows = batch.run()
-    assert len(rows) == 2 and all(row["status"] == "completed" for row in rows)
+    assert len(rows) == 1 and all(row["status"] == "completed" for row in rows)
     for row in rows:
         simulator = row["diagnostics"]["evaluation"]["simulator"]
         assert simulator["agent_record"]["provider"] == "sagemaker"
         assert simulator["agent_record"]["model_id"] == "customer"
         assert simulator["usage"]["input_tokens"] == 4
         assert simulator["usage"]["output_tokens"] == 2
-    assert [scope for scope in scopes if scope.startswith("smart_dispute/")] == [
-        "smart_dispute/0/trial/0/simulator", "smart_dispute/0/trial/1/simulator",
-    ]
+    assert [scope for scope in scopes if scope.startswith("smart_dispute/")] == ["smart_dispute/0/simulator"]
     assert len(built) == 4 and all(model._closed == 1 for model in built)

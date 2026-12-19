@@ -74,7 +74,7 @@ Optional `PreparedCase.conversation()` defaults to an empty sequence. Conversati
 | `history` | `tuple[dict[str, Any], ...] = ()` | Inline serialized message history, used by the baseline. |
 | `artifacts` | `Mapping[str, str] = {}` | Named paths to files/directories already created by the agent. |
 | `diagnostics` | `Mapping[str, Any] = {}` | Execution diagnostics; bridge/baseline caught failures use `phase` and `exception_type`. |
-| `agent_record` | `provider.ModelMetadata \| None = None` | Standalone baseline/routing model attribution: `model_id`, provider, parameters, and profile/region when known. |
+| `agent_record` | `provider.ModelMetadata \| None = None` | Standalone baseline/routing model attribution: `model_id`, provider, parameters, and alias/region when known. |
 | `usage` | `dict[str, int] \| None = None` | Standalone aggregate token counts and latency. |
 
 `read_output()` returns nonempty `output`; otherwise it reads the UTF-8 file at `artifacts["memory"]`. Missing memory or an `OSError` returns an empty string. This method does not derive a final answer from chat history.
@@ -139,7 +139,7 @@ output_with_trials/
 | `diagnostics.agent` | Agent report diagnostics. |
 | `diagnostics.evaluation` | Benchmark result diagnostics. |
 
-Tau2 and Smart Dispute resolve their simulators from the borrowed provider session, one scope per trial. Each simulator's `ModelMetadata` (`agent_record`) and aggregate `usage` (`provider.telemetry.UsageTotals`) are stored in `diagnostics.evaluation.simulator`. Tau2 scoring stores the judge's record under `diagnostics.evaluation.judge`. Simulator and judge usage is kept separate from the agent's total.
+Tau2 and Smart Dispute resolve their simulators from the borrowed provider session, one scope per case. Each simulator's `ModelMetadata` (`agent_record`) and aggregate `usage` (`provider.telemetry.UsageTotals`) are stored in `diagnostics.evaluation.simulator`. Tau2 scoring stores the judge's record under `diagnostics.evaluation.judge`. Simulator and judge usage is kept separate from the agent's total.
 
 Tau2's `judge_probe.json` records `valid_response`, `outcomes`, `agent_record` and `usage` for the preflight judge call, including an invalid response before the error propagates. Probe usage does not enter task scoring.
 

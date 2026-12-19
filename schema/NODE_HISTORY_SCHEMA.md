@@ -38,7 +38,7 @@ Every attempt produces its own immutable entry. A later retry never replaces or 
 | Key | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `history_metadata` | object | yes | Pins the history to one execution and one exact graph |
-| `hook_entries` | array | no | Stores finalized graph-hook and node-hook attempts |
+| `hook_entries` | array | yes | Stores finalized graph-hook and node-hook attempts; empty when no hook has run |
 | `entries` | array | yes | Stores finalized node attempts in append order |
 | `execution_graph_summary` | object | no | Aggregate statistics across the entire execution (written at finalize) |
 
@@ -92,7 +92,7 @@ The pair `(node_id, attempt)` uniquely identifies one attempt within the history
 
 ## Agent record
 
-Each node or hook attempt that resolved a model has one `agent_record`, independent of usage and trajectory tracking. It is the provider's `ModelMetadata` for the model used: `model_id`, `provider`, and `parameters`, plus `profile` and `region` when known. `profile` is omitted for a model resolved from an explicit `ModelSpec`, and `region` for providers without one. The record is `null` when no model was resolved, such as a `no_llm` node or a hook that never invokes an agent. The model stays fixed through all tool turns and retries of an attempt.
+Each node or hook attempt that resolved a model has one `agent_record`, independent of usage and trajectory tracking. It is the provider's `ModelMetadata` for the model used: `model_id`, `provider`, and `parameters`, plus `alias` and `region` when known. `alias` is omitted for an explicit `ModelSpec`, and `region` for providers without one. The record is `null` when no model was resolved, such as a `no_llm` node or a hook that never invokes an agent. The model stays fixed through all tool turns and retries of an attempt.
 
 ## Tracking configuration
 
@@ -222,23 +222,22 @@ The common result fields are:
 
 | Key | Meaning |
 | --- | --- |
-| `summary` | Explanation of what the node observed, performed, or concluded |
 | `decision` | Decide-only branch key selected by the agent |
 | `evidence_refs` | Evidence supporting the result |
 | `reason_codes` | Optional normalized explanation codes |
 | `memory` | Optional execution-memory delta the executor applied, or null when memory was left unchanged |
 
-Result fields are bounded as part of the persistence contract: `summary` is at most 10,000 characters, `decision` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
+Result fields are bounded as part of the persistence contract: `decision` and each reason code are at most 128 characters, each evidence reference is at most 2,048 characters, and the evidence-reference and reason-code arrays contain at most 50 items. Outcomes and reason codes use the lowercase identifier format `^[a-z][a-z0-9_]*$`.
 
-`memory` carries only the changes this attempt requested, never a copy of the complete memory file. It holds `predefined_values` for existing predefined variables, `working_variables` for new or updated working variables, each with a `definition` of at most 500 characters, an optional `scope` of at most 200 characters, and a `scope_kind` of `Execution`, `Document`, or `Subject`, and `append_notes` for free-form prose that is added to the existing notes rather than replacing them. Variable names use the identifier format `^[a-z][a-z0-9_]*$`. The executor validates and persists the delta against the fixed memory schema, so recording a value costs no additional model call; a rejected delta fails the attempt as `invalid_output`.
+`memory` carries only the changes this attempt requested, never a copy of the complete memory file. It holds `predefined_values` for existing predefined variables, `working_variables` for new or updated working variables, each with a `definition` of at most 500 characters, an optional `scope` of at most 200 characters, and a `scope_kind` of `Execution`, `Document`, or `Subject`, and a `type` of `dict`, `list`, `str`, `int`, `float`, or `bool` (optional in the schema so histories recorded before it existed stay valid, required by the executor on every new variable), and `append_notes` for free-form prose that is added to the existing notes rather than replacing them. Variable names use the identifier format `^[a-z][a-z0-9_]*$`. The executor validates and persists the delta against the fixed memory schema, so recording a value costs no additional model call; a rejected delta fails the attempt as `invalid_output`.
 
 Completed category requirements are:
 
 | Category | Result contract |
 | --- | --- |
-| Observe | Requires `summary` and at least one evidence reference; forbids `decision` |
-| Process | Requires `summary`; forbids `decision` |
-| Decide | Requires `summary`, `decision`, and at least one evidence reference |
+| Observe | Requires at least one evidence reference; forbids `decision` |
+| Process | Forbids `decision` |
+| Decide | Requires `decision` and at least one evidence reference |
 
 An invalid candidate response is not stored as a valid `result`. The executor records `result: null` and the validation failure in the trajectory. A separately retained trace or raw response may provide deeper diagnostics without becoming part of this history contract.
 
@@ -263,7 +262,7 @@ An empty `next_nodes` array means that the completed path terminates. Arrays pre
 | --- | --- |
 | `model_id` | Model used for the attempt |
 | `provider` | Provider kind that served the model |
-| `profile` | Configured profile; omitted for an explicit `ModelSpec` |
+| `alias` | Configured alias of the model; omitted for an explicit `ModelSpec` |
 | `parameters` | Non-secret model settings, including any `reasoning_effort` |
 | `region` | Effective region when the provider has one; otherwise omitted |
 

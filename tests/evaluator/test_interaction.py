@@ -115,7 +115,7 @@ def test_conversation_uses_supplied_roles_prompt_and_single_execution_owner(exha
     with model_session(monkeypatch, models={"reviewer": Model(responses=[])}) as provider_session:
         conversation = ModelConversation(
             "Caller-owned instructions", process_turn=session.process_turn,
-            provider_session=provider_session, model_selection=ModelSelection("reviewer"), scope="conversation/reviewer",
+            provider_session=provider_session, model_selection=ModelSelection("reviewer", "default"), scope="conversation/reviewer",
             tools=[tool], max_tool_turns=1, speaker="reviewer", partner="operator",
         )
         conversation.prefill([TrajectoryMessage(role="reviewer", content="Ready")])
@@ -137,7 +137,7 @@ def test_session_conversation_resolves_and_binds_once_across_tool_turns(
 ):
     provider, responses, models = scripted_model_provider
     usage = {"model_usage": {"input_tokens": 2, "output_tokens": 1}}
-    responses["alternate"] = [
+    responses["endpoint"] = [
         AIMessage(content="Working", tool_calls=[{"id": "save-1", "name": "save", "args": {"value": 7}}], response_metadata=usage),
         AIMessage(content="Finished", response_metadata=usage),
         AIMessage(content="Still finished", response_metadata=usage),
@@ -161,7 +161,7 @@ def test_session_conversation_resolves_and_binds_once_across_tool_turns(
             return resolve(selection, scope=scope)
 
         monkeypatch.setattr(session, "resolve", record)
-        selection = ModelSelection("alternate")
+        selection = ModelSelection("endpoint", "fast")
         conversation = ModelConversation(
             "Review.", process_turn=tools.process_turn, tools=[tool],
             speaker="reviewer", partner="operator",
@@ -170,7 +170,7 @@ def test_session_conversation_resolves_and_binds_once_across_tool_turns(
         assert conversation.current_usage is None
         assert conversation.respond_to("Proceed") == "Finished"
         assert conversation.respond_to("Confirm") == "Still finished"
-        selected = models["alternate"][0]
+        selected = models["endpoint"][0]
         assert resolutions == [(selection, "conversation/reviewer")]
         assert bindings == [selected]
         assert len(selected._contexts) == 3
@@ -178,8 +178,7 @@ def test_session_conversation_resolves_and_binds_once_across_tool_turns(
         assert selected._contexts[1][-1].content == "saved"
         assert writes == [7]
         assert conversation.agent_record.model_dump(exclude_none=True) == {
-            "model_id": "endpoint", "provider": "sagemaker",
-            "profile": "alternate", "parameters": {},
+            "model_id": "endpoint", "provider": "sagemaker", "alias": "fast", "parameters": {},
         }
         assert conversation.current_usage["input_tokens"] == 6
         assert conversation.current_usage["output_tokens"] == 3
@@ -190,7 +189,7 @@ def test_session_conversation_resolves_and_binds_once_across_tool_turns(
 
 def test_session_conversation_retains_failure_usage(scripted_model_provider, monkeypatch):
     provider, responses, models = scripted_model_provider
-    responses["alternate"] = []
+    responses["endpoint"] = []
 
     def fail(model, messages, **kwargs):
         raise ProviderInvocationError("Unavailable.", usage={"input_tokens": 4})
@@ -199,10 +198,10 @@ def test_session_conversation_retains_failure_usage(scripted_model_provider, mon
     with provider.open() as session:
         conversation = ModelConversation(
             "Review.", process_turn=ToolSession({}).process_turn,
-            provider_session=session, model_selection=ModelSelection("alternate"), scope="failed/conversation",
+            provider_session=session, model_selection=ModelSelection("endpoint", "fast"), scope="failed/conversation",
         )
         with pytest.raises(ProviderInvocationError):
             conversation.respond_to("Proceed")
         assert conversation.agent_record.model_id == "endpoint"
         assert conversation.current_usage["input_tokens"] == 4
-    assert models["alternate"][0]._closed == 1
+    assert models["endpoint"][0]._closed == 1

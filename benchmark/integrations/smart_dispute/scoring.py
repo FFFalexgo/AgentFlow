@@ -1,4 +1,4 @@
-"""Score outcome safety and diagnose business-operation dependencies."""
+"""Score observed business operations against private source dependencies."""
 
 from collections.abc import Sequence
 

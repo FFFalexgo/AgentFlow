@@ -10,7 +10,7 @@ import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 
 from evaluator import Agent, AgentRequest, BaselineDeepAgent, ConversationMessage, ConversationTurn, EvaluatorTool, RequestDocumentSpec
-from provider import ModelHandle, ModelMetadata, ModelProvider, ProviderSession
+from provider import ModelHandle, ModelMetadata, ModelProvider, ModelSelection, ProviderSession
 from tests.evaluator.model_helpers import ScriptedModel
 from tests.session_helpers import model_session
 
@@ -26,22 +26,26 @@ def test_baseline_records_identity_usage_and_resource_ownership(tmp_path, monkey
         }}) for response in model.responses
     ]
 
-    def build(session, profile, spec):
+    def build(session, alias, spec):
         session._stack.callback(model.close)
-        return ModelHandle(model, ModelMetadata(profile=profile, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
+        return ModelHandle(model, ModelMetadata(alias=alias, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
 
     config = tmp_path / "models.toml"
     config.write_text("""
-[agents.executor]
-model = "default"
-[agents.executor.models.default]
+[models.default]
 provider = "bedrock"
-[agents.executor.models.configured-model]
+[models.default.aliases.a]
+[models.configured-model]
 provider = "bedrock"
 temperature = 0
+[models.configured-model.aliases.a]
+
+[role_defaults.agent]
+model = "default"
+alias = "a"
 """, encoding="utf-8")
     monkeypatch.setattr(ProviderSession, "_build", build)
-    with ModelProvider(config, model_params_defaults={"executor": "configured-model"}).open() as session:
+    with ModelProvider(config, default_overrides={"agent": ModelSelection("configured-model", "a")}).open() as session:
         baseline = BaselineDeepAgent(provider_session=session, system_prompt="Complete.", max_steps=10)
         report = asyncio.run(baseline.run(
             AgentRequest(task_id="task", execution_id="run", text="Complete."),
@@ -57,12 +61,10 @@ temperature = 0
     assert model._closed == 1
 
 
-def test_failed_profile_resolution_reports_no_attribution(tmp_path):
+def test_failed_default_resolution_reports_no_attribution(tmp_path):
     config = tmp_path / "models.toml"
     config.write_text("""
-[agents.other]
-model = "configured"
-[agents.other.models.configured]
+[models.configured]
 provider = "bedrock"
 """, encoding="utf-8")
     with ModelProvider(config).open() as session:
@@ -80,10 +82,13 @@ def test_concurrent_runs_in_one_session_keep_separate_model_histories(tmp_path, 
     models = []
     config = tmp_path / "models.toml"
     config.write_text("""
-[agents.executor]
-model = "configured"
-[agents.executor.models.configured]
+[models.configured]
 provider = "bedrock"
+[models.configured.aliases.a]
+
+[role_defaults.agent]
+model = "configured"
+alias = "a"
 """, encoding="utf-8")
 
     class ConcurrentModel(ScriptedModel):
@@ -91,14 +96,14 @@ provider = "bedrock"
             barrier.wait()
             return super()._generate(*args, **kwargs)
 
-    def build(session, profile, spec):
+    def build(session, alias, spec):
         model = ConcurrentModel(responses=[
             AIMessage(content="", tool_calls=[{"name": "noop", "args": {}, "id": "domain-call"}]),
             AIMessage("Done."),
         ])
         models.append(model)
         session._stack.callback(model.close)
-        return ModelHandle(model, ModelMetadata(profile=profile, model_id=spec.model_id, provider=spec.provider, parameters={}, region=None))
+        return ModelHandle(model, ModelMetadata(alias=alias, model_id=spec.model_id, provider=spec.provider, parameters={}, region=None))
 
     monkeypatch.setattr(ProviderSession, "_build", build)
     with ModelProvider(config).open() as session:

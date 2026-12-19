@@ -304,7 +304,7 @@ def test_close_stops_reused_app_server() -> None:
     assert not directory.exists()
 
 
-def test_concurrent_session_scopes_retire_only_the_disconnected_client(monkeypatch):
+def test_concurrent_session_scopes_retire_only_the_disconnected_client(monkeypatch, tmp_path):
     together = Barrier(2, timeout=5)
     release = Event()
     original = FakeThread.run
@@ -321,7 +321,9 @@ def test_concurrent_session_scopes_retire_only_the_disconnected_client(monkeypat
 
     monkeypatch.setattr(FakeThread, "run", run)
     spec = ModelSpec("codex", "gpt-5.6-sol", {})
-    with ModelProvider(config_path=None).open() as session:
+    config = tmp_path / "agents.toml"
+    config.write_text('[models."gpt-5.6-sol"]\nprovider = "codex"\n', encoding="utf-8")
+    with ModelProvider(config).open() as session:
         first = session.resolve(spec, scope="agent")
         second = session.resolve(spec, scope="simulator")
         with ThreadPoolExecutor(max_workers=2) as workers:

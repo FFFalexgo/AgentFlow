@@ -3,7 +3,7 @@
 from contextlib import contextmanager
 from types import SimpleNamespace
 
-from provider import ModelHandle, ModelMetadata
+from provider import ModelHandle, ModelMetadata, ModelSelection
 
 
 def role_provider(open_models):
@@ -14,20 +14,23 @@ def role_provider(open_models):
         with open_models() as models:
             session = SimpleNamespace(
                 provenance={"profiles": {}},
+                default=lambda role: ModelSelection(role, "default"),
+                select=lambda role, model_id, alias=None: ModelSelection(model_id, alias or "default"),
                 resolve=lambda selection, *, scope: ModelHandle(
-                    models[
-                        "agent" if selection.profile == "executor"
-                        else "hook" if selection.profile == "hook"
-                        else scope.rsplit("/", 1)[-1]
-                    ],
-                    ModelMetadata(profile=selection.profile, model_id="offline", provider="bedrock", parameters={}, region=None),
+                    models.get(
+                        "agent" if selection.model == "agent"
+                        else "hook" if selection.model == "hook"
+                        else scope.rsplit("/", 1)[-1],
+                        models["agent"],
+                    ),
+                    ModelMetadata(alias=selection.alias, model_id="offline", provider="bedrock", parameters={}, region=None),
                 ),
             )
             yield session
 
     return SimpleNamespace(
-        profiles=(),
+        models=(),
         validate=lambda selections: None,
-        describe=lambda selection: ModelMetadata(profile=selection.profile, model_id="offline", provider="bedrock", parameters={}, region=None),
+        describe=lambda selection: ModelMetadata(alias=selection.alias, model_id="offline", provider="bedrock", parameters={}, region=None),
         open=open_session,
     )

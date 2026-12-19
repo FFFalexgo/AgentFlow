@@ -69,17 +69,14 @@ class DecideCalcPatternHook(NodeHook):
         field_name = _BLANK_FIELD_BY_NODE[self.node_id]
         value = str(_document_fields(self.workspace).get(field_name, "")).strip()
         decision = "calculable" if value else "skip"
-        return HookResultWithDecision(
-            summary=f"document_fields.{field_name} is {'present' if value else 'blank'}.",
-            decision=decision,
-        )
+        return HookResultWithDecision(decision=decision)
 
 
 class ProcessCalcSkipHook(NodeHook):
     """Emit the fixed verification result for a no_llm calc-skip process node.
 
     Every calc-skip node always reports calculation: "", valid: null, and
-    *sources: {} — the preceding decide node has already settled that the
+    sources: {} — the preceding decide node has already settled that the
     check cannot run. The only thing that varies is the rule text and
     whether `stated` stays blank or copies one document_fields value
     verbatim; `_SKIP_SPEC_BY_NODE` carries that per-node difference.
@@ -98,7 +95,7 @@ class ProcessCalcSkipHook(NodeHook):
                 "calculation": "",
                 "stated": stated,
                 "valid": None,
-                "*sources": {},
+                "sources": {},
             },
             "rule": spec["rule"],
         }
@@ -107,10 +104,7 @@ class ProcessCalcSkipHook(NodeHook):
             None,
             self.workspace.graph.output_schema(self.node_id),
         )
-        return result_model(
-            summary=f"Recorded the skip result for {self.node_id}.",
-            structured_result=structured_result,
-        )
+        return result_model(structured_result=structured_result)
 
 
 def _document_fields(workspace: ExecutionWorkspace) -> dict:

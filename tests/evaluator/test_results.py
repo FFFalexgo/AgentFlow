@@ -11,31 +11,6 @@ from evaluator.results import create_eval_run_dir
 from provider import ModelMetadata
 
 
-def test_scoring_response_uses_final_completed_summary_not_memory(tmp_path):
-    history = tmp_path / "history.json"
-    history.write_text(json.dumps({"entries": [
-        {"status": "completed", "result": {"summary": "First answer."}},
-        {"status": "completed", "result": {"summary": "Final answer."}},
-        {"status": "failed", "result": {"summary": "Failed answer."}},
-    ]}))
-    memory = tmp_path / "memory.md"
-    memory.write_text("Working memory.")
-    report = AgentReport(execution_id="graph", status="completed", artifacts={"history": str(history), "memory": str(memory)})
-    assert report.read_scoring_response() == "Final answer."
-    assert report.output == "" and report.read_output() == memory.read_text()
-    assert report.model_copy(update={"output": "Explicit answer."}).read_scoring_response() == "Explicit answer."
-    assert report.model_copy(update={"status": "blocked"}).read_scoring_response() == "Final answer."
-    assert report.model_copy(update={"artifacts": {"memory": str(memory)}}).read_scoring_response() == ""
-    history.write_text('{"entries": []}')
-    assert report.read_scoring_response() == ""
-    history.write_text("{")
-    with pytest.raises(json.JSONDecodeError):
-        report.read_scoring_response()
-    history.unlink()
-    with pytest.raises(FileNotFoundError):
-        report.read_scoring_response()
-
-
 def test_tool_calls_require_history_and_preserve_invalid_arguments_and_repeats():
     with pytest.raises(ValueError, match="history is required"):
         AgentReport(execution_id="missing", status="completed").read_tool_calls()
@@ -158,7 +133,7 @@ def test_standalone_results_store_one_model_record_and_aggregate_usage(tmp_path)
     report = AgentReport(
         execution_id="standalone", status="completed",
         agent_record=ModelMetadata(
-            profile="executor", model_id="chosen", provider="bedrock",
+            alias="small", model_id="chosen", provider="bedrock",
             parameters={"temperature": 0}, region=None,
         ),
         usage={

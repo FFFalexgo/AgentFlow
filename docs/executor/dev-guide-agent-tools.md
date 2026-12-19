@@ -166,7 +166,7 @@ validates arguments against the tool's input schema and, with its default
 reissue. The executor therefore runs every assembled tool list through
 `enable_recoverable_arguments()` (`src/executor/tool/tool_utils.py`), which turns that
 into the same `ERROR: ...` result. Both tool-list assembly points apply it:
-`NodeExecutor._invoke_agent` and `NodeHook.invoke_agent`, so a new agent entry
+`NodeExecutor._invoke_agent` and `NodeHook.invoke_deep_agent`, so a new agent entry
 point must apply it too.
 
 ## Bound inputs and outputs explicitly

@@ -26,7 +26,7 @@ from langgraph.types import Command
 
 from evaluator.contracts import Agent, AgentReport, AgentRequest, ConversationTurn, Tool
 from evaluator.tools import build_base_tools
-from provider import ModelHandle, ModelSelection, ProviderSession
+from provider import ModelHandle, ProviderSession
 
 
 def _json_message_history(
@@ -198,7 +198,7 @@ class BaselineDeepAgent(Agent):
                 messages.insert(0, message)
         messages = messages or [HumanMessage(content="")]
         try:
-            handle = self.provider_session.resolve(ModelSelection("executor"), scope=f"{request.execution_id}/baseline")
+            handle = self.provider_session.resolve(self.provider_session.default("agent"), scope=f"{request.execution_id}/baseline")
             agent = create_deep_agent(
                 model=handle.model, tools=base_tools, system_prompt=self.system_prompt, subagents=[],
                 middleware=[dialogue] if dialogue is not None else [],

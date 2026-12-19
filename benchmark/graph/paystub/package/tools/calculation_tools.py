@@ -9,6 +9,7 @@ import json
 import re
 from itertools import combinations
 from pathlib import Path
+from typing import TypedDict
 
 import pandas as pd
 
@@ -124,6 +125,11 @@ def calculate_and_compare(formula: str, stated: float, tolerance: float = CALCUL
     }
 
 
+class LineItem(TypedDict):
+    label: str
+    value: float
+
+
 def _to_cents(value: float) -> int:
     """Convert a monetary amount to integer cents, avoiding float drift."""
     return int(round(float(value) * 100))
@@ -180,7 +186,7 @@ def find_matching_subset(
             "subset": [it["label"] for it in chosen],
             "values": [it["value"] for it in chosen],
             "dropped": [non_zero[i]["label"] for i in sorted(dropped_idx)],
-            "computed": round(sum(it["value"] for it in chosen), 2),
+            "computed": round(sum(_to_cents(it["value"]) for it in chosen) / 100, 2),
             "stated": stated,
         }
 
@@ -292,7 +298,7 @@ def compare_calculation(
 
 
 @robust_tool("find_summing_subset", parse_docstring=True)
-def find_summing_subset(items: list[dict], stated: float) -> str:
+def find_summing_subset(items: list[LineItem], stated: float) -> str:
     """Deterministically find which line items sum to a stated total.
 
     Use this instead of guessing which rows to add together by hand. When a

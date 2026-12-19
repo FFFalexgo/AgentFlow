@@ -52,24 +52,21 @@ aws_ca_bundle = "C:/path/to/corp-ca-bundle.pem"
 
 The path must exist on the machine running the executor. Remove the field to use Boto3's default certificate bundle. The checked-in configuration currently contains a workstation-specific CA-bundle path and must be changed or removed on other machines.
 
-## Agent models
+## Models and aliases
 
-Each agent in `config/agents.toml` selects one model with `model`. That value is the table key of an entry in the agent's `models` table: a Bedrock model ID (a foundation-model or inference-profile ID accepted by the Converse API) or a SageMaker endpoint name. An entry declares only its `provider` (`bedrock`, `sagemaker`, `codex`, or `openrouter`); every other key is sent to the model as an inference param, and omitted keys are not sent:
+Each model in `config/agents.toml` has a `[models."<id>"]` table. The table key is a Bedrock model ID (a foundation-model or inference-profile ID accepted by the Converse API) or a SageMaker endpoint name. A table declares only its `provider` (`bedrock`, `sagemaker`, `codex`, or `openrouter`); every other key is sent to the model as an inference param, and omitted keys are not sent. An alias is a named variant under `[models."<id>".aliases.<alias>]` that overrides or `unset`s base keys:
 
 ```toml
-[agents.executor]
-model = "global.anthropic.claude-sonnet-5"
-
-[agents.executor.models."global.anthropic.claude-sonnet-5"]
+[models."global.anthropic.claude-sonnet-5"]
 provider = "bedrock"
 reasoning_effort = "high"
 max_tokens = 64000
 thinking = { type = "adaptive" }
 
-[agents.pii]
-model = "gemma-vllm-endpoint-5f71aceb"
+[models."global.anthropic.claude-sonnet-5".aliases.low_effort]
+reasoning_effort = "low"
 
-[agents.pii.models."gemma-vllm-endpoint-5f71aceb"]
+[models."gemma-vllm-endpoint-5f71aceb"]
 provider = "sagemaker"
 temperature = 0.0
 ```
@@ -93,12 +90,13 @@ Omitting `reasoning_effort` on a model that supports it silently falls back to t
 
 `create_bedrock_model` passes `thinking` through `additional_model_request_fields` at construction time, because `langchain_aws` resolves `supports_tool_choice_values` there and needs to know whether thinking is enabled. Setting it afterwards makes that resolution wrong.
 
-This matters for structured output: `ToolStrategy` forces `tool_choice="any"`. A thinking model whose entry sets `any_tool_choice_with_thinking = false` (the default) gets `auto` instead, chosen by `create_bedrock_model`, so `langchain_aws` never sees the forced choice and warns nothing. Set the key to `true` only for a model that accepts a forced choice while thinking.
+This matters for structured output: `ToolStrategy` forces `tool_choice="any"`, and `Hook.invoke_base_model` forces a named tool. A thinking model whose entry sets `any_tool_choice_with_thinking = false` (the default) gets `auto` for either forced choice instead, chosen by `create_bedrock_model`, so `langchain_aws` never sees the forced choice and warns nothing. This does not rely on `langchain_aws`'s own model list, which does not cover Haiku 5.5: a named tool would otherwise reach Haiku 5.5 forced, and it silently drops thinking. Set the key to `true` only for a model that accepts a forced choice while thinking.
 
 | Model | Forced `tool_choice` with thinking |
 | --- | --- |
 | `global.anthropic.claude-sonnet-5` | kept as `any` (`any_tool_choice_with_thinking = true`) |
 | `global.anthropic.claude-haiku-4-5-20251001-v1:0` | sent as `auto` (`any_tool_choice_with_thinking = false`) |
+| `global.anthropic.claude-haiku-5-5` | sent as `auto` (`any_tool_choice_with_thinking = false`) |
 | `global.amazon.nova-2-lite-v1:0` | kept as `any` (uses `reasoningConfig`, not `thinking`) |
 | `global.openai.gpt-5.6-luna` | kept as `any` (uses `reasoning`, not `thinking`) |
 
@@ -108,15 +106,15 @@ ends the agent loop with no structured output. Deep Agents node execution uses
 nudge; a missing structured `HookResult` fails the hook attempt.
 
 
-## Executor model profiles
+## Executor models
 
-`ProviderSession` resolves each configured profile to a scoped model handle.
-For AWS entries, `bedrock` builds a `ChatBedrockConverse` and `sagemaker` builds a
+`ProviderSession` resolves each configured model alias to a scoped
+model handle. For AWS entries, `bedrock` builds a `ChatBedrockConverse` and `sagemaker` builds a
 `ChatSagemakerOpenAI`; runtime clients are shared only within the session.
 The same facade also supports Codex and OpenRouter. A graph node selects a
-profile with the overlay `model_profile` key (for example `pii`); nodes without it
-use the `executor` profile, and hooks use the `hook` profile. Profile overrides
-require a live provider session, while a caller may still inject a fixed raw
+model with the overlay `model_config` key (`{"model": "<id>", "alias": "<alias>"}`,
+alias optional, inheriting the `agent` default's alias); nodes without it use the `agent` default from `[role_defaults]`, and
+hooks use the `hook` default. Selections require a live provider session, while a caller may still inject a fixed raw
 model. One graph run can mix providers across nodes. SageMaker publishes
 available token/cache metrics in `response_metadata["model_usage"]`, including
 final streaming usage. It preserves LangChain `usage_metadata` and omits
@@ -129,16 +127,16 @@ unreported model latency.
 
 The [vision demo](../../scripts/sagemaker_vision_demo.py) resolves a configured
 SageMaker model through a provider session rather than constructing an adapter
-or hardcoding an endpoint. Supply your image and a profile containing a
-SageMaker entry:
+or hardcoding an endpoint. Supply your image and a configured
+SageMaker model:
 
 ```bash
 PYTHONPATH=src .venv/bin/python scripts/sagemaker_vision_demo.py path/to/image.png \
-  --provider-config config/agents.toml --profile your-profile
+  --provider-config config/agents.toml --model your-endpoint
 ```
 
-`--model` selects another configured entry in that profile; omission uses its
-default. Non-SageMaker selections fail before model/client construction. The
+`--alias` selects the configured alias of that model and is required, because the base
+config is never used directly. Non-SageMaker selections fail before model/client construction. The
 session remains open through invocation and closes on success or failure.
 Running the demo sends image content to the configured endpoint and may be
 billable; offline tests do not make that request.

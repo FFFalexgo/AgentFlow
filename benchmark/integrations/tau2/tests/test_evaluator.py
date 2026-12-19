@@ -11,7 +11,7 @@ from benchmark.integrations.tau2.evaluator import SOURCE_ROOT, Tau2Evaluator, Ta
 from benchmark.integrations.tau2.provider import Tau2Config
 from evaluator import AgentReport
 from evaluator import evaluator as runtime
-from provider import ModelHandle, ModelMetadata, ModelProvider, ModelSelection, ProviderSession
+from provider import ModelHandle, ModelMetadata, ModelProvider, ProviderSession
 from tests.evaluator.provider_helpers import role_provider
 from tests.evaluator.model_helpers import ScriptedModel
 
@@ -65,13 +65,13 @@ def models(monkeypatch):
     ], ("main_policy.md", "tech_support_manual.md"), False),
 ])
 def test_selected_tasks_deliver_policy_and_use_native_roles(monkeypatch, tmp_path, models, domain, selection, expected, policy_files, needs_judge):
-    batch = Tau2Evaluator({"domains": [domain], "split": "base", "agents": ["baseline"], "workers": 1, "output_dir": tmp_path, **selection})
+    batch = Tau2Evaluator({"domain": domain, "split": "base", "agents": ["baseline"], "workers": 1, "output_dir": tmp_path, **selection})
     policy_root = batch.config.dataset_root / "domains" / domain
     policies = [(policy_root / name).read_text(encoding="utf-8") for name in policy_files]
 
     class Agent:
         def __init__(self, *, system_prompt, max_steps, provider_session):
-            model = provider_session.resolve(ModelSelection("executor"), scope="test/baseline").model
+            model = provider_session.resolve(provider_session.default("agent"), scope="test/baseline").model
             assert model is models["agent"]
             assert all(policy in system_prompt for policy in policies)
 
@@ -92,17 +92,14 @@ def test_selected_tasks_deliver_policy_and_use_native_roles(monkeypatch, tmp_pat
     assert (tmp_path / "judge_probe.json").exists() is needs_judge
 
 
-@pytest.mark.parametrize("settings", [
-    {"domains": []}, {"domains": ["retail", "retail"]},
-    {"domains": ["retail", "telecom"], "task_ids": ["0"]},
-])
+@pytest.mark.parametrize("settings", [{"domain": "airline"}, {"domains": ["retail"]}])
 def test_invalid_domain_selection(settings):
     with pytest.raises(ValueError):
         Tau2EvaluatorConfig.model_validate(settings)
 
 
 def test_source_index_must_belong_to_split():
-    batch = Tau2Evaluator({"domains": ["retail"], "split": "test", "task_indices": [0]})
+    batch = Tau2Evaluator({"domain": "retail", "split": "test", "task_indices": [0]})
     with pytest.raises(ValueError, match="Source indices must belong to the selected split"):
         batch.prepare()
 
@@ -122,18 +119,26 @@ def test_session_roles_keep_attribution_and_lifetime_through_scoring(
     monkeypatch.setattr(native, "load_tasks", lambda *args, **kwargs: [task])
     config = tmp_path / "models.toml"
     config.write_text("""
-[agents.executor]
-model = "agent"
-[agents.executor.models.agent]
+[models.agent]
 provider = "bedrock"
-[agents.others]
-model = "customer"
-[agents.others.models.customer]
+[models.agent.aliases.default]
+[models.customer]
 provider = "sagemaker"
 temperature = 0.2
-[agents.others.models.judge]
+[models.customer.aliases.default]
+[models.judge]
 provider = "openrouter"
 reasoning_effort = "low"
+[models.judge.aliases.default]
+[role_defaults.agent]
+model = "agent"
+alias = "default"
+[role_defaults.hook]
+model = "agent"
+alias = "default"
+[role_defaults.others]
+model = "customer"
+alias = "default"
 """, encoding="utf-8")
     service = ModelProvider(config)
     built, resolutions = [], []
@@ -143,7 +148,7 @@ reasoning_effort = "low"
         resolutions.append((selection, scope))
         return resolve(session, selection, scope=scope)
 
-    def build(session, profile, spec):
+    def build(session, alias, spec):
         reply = AIMessage(
             content=("not JSON" if invalid_probe else json.dumps({"results": [{
                 "expectedOutcome": "The agent said Hello.", "reasoning": "Observed.", "metExpectation": True,
@@ -153,7 +158,7 @@ reasoning_effort = "low"
         model = ScriptedModel(responses=[reply])
         built.append((spec.model_id, model))
         session._stack.callback(model.close)
-        return ModelHandle(model, ModelMetadata(profile=profile, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
+        return ModelHandle(model, ModelMetadata(alias=alias, model_id=spec.model_id, provider=spec.provider, parameters=spec.parameters, region=None))
 
     monkeypatch.setattr(ProviderSession, "resolve", record)
     monkeypatch.setattr(ProviderSession, "_build", build)
@@ -161,8 +166,8 @@ reasoning_effort = "low"
     finalize = native.Tau2Benchmark.finalize_result
 
     def finalizer(benchmark, case, prepared, result):
-        # The first four models belong to the already-closed check and preflight sessions.
-        assert all(model._closed == 0 for _, model in built[4:])
+        # The first five models belong to the already-closed check and preflight sessions.
+        assert all(model._closed == 0 for _, model in built[5:])
         assert result.score == 1
         return finalize(benchmark, case, prepared, result)
 
@@ -178,8 +183,9 @@ reasoning_effort = "low"
 
     monkeypatch.setattr(runtime, "BaselineDeepAgent", Agent)
     batch = Tau2Evaluator({
-        "domains": ["retail"], "agents": ["baseline"], "workers": 1, "num_trials": 2,
-        "models": {"judge": "judge"}, "output_dir": tmp_path / "output",
+        "provider_config": config,
+        "domain": "retail", "agents": ["baseline"], "workers": 1,
+        "models": {"judge": {"model": "judge", "alias": "default"}}, "output_dir": tmp_path / "output",
     })
     if invalid_probe:
         with pytest.raises(ValueError):
@@ -187,7 +193,7 @@ reasoning_effort = "low"
         assert not (batch.output_dir / "progress.json").exists()
     else:
         rows = batch.run()
-        assert len(rows) == 2 and all(row["score"] == 1 for row in rows)
+        assert len(rows) == 1 and all(row["score"] == 1 for row in rows)
         for row in rows:
             diagnostic = row["diagnostics"]["evaluation"]
             assert diagnostic["simulator"]["agent_record"]["model_id"] == "customer"
@@ -197,9 +203,9 @@ reasoning_effort = "low"
             assert diagnostic["judge"]["agent_record"]["provider"] == "openrouter"
             assert diagnostic["judge"]["usage"]["input_tokens"] == 2
         simulator_scopes = [scope for selection, scope in resolutions if scope.startswith("tau2/")]
-        assert simulator_scopes == ["tau2/retail/2/trial/0/simulator", "tau2/retail/2/trial/1/simulator"]
-        assert len([scope for _, scope in resolutions if scope.endswith("/judge")]) == 4
-        assert len([model for name, model in built if name == "customer"]) == 3
+        assert simulator_scopes == ["tau2/retail/2/simulator"]
+        assert len([scope for _, scope in resolutions if scope.endswith("/judge")]) == 3
+        assert len([model for name, model in built if name == "customer"]) == 2
     probe = json.loads((batch.output_dir / "judge_probe.json").read_text())
     assert probe["valid_response"] is not invalid_probe
     assert probe["agent_record"]["model_id"] == "judge"

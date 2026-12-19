@@ -208,6 +208,17 @@ class PolicyGraph:
         slot = self._hook_slot(phase, node_id)
         return None if slot is None else slot["max_attempts"]
 
+    def hook_model_config(
+        self,
+        phase: HookPhase,
+        node_id: str | None = None,
+    ) -> dict[str, str] | None:
+        """Return one hook slot's overlay model_config (`model`, optional `alias`), or None."""
+
+        slot = self._hook_slot(phase, node_id)
+        config = None if slot is None else slot.get("model_config")
+        return None if config is None else copy.deepcopy(config)
+
     def _hook_slot(
         self,
         phase: HookPhase,
@@ -248,14 +259,20 @@ class PolicyGraph:
             for entry in self._overlay_node(node_id).get("mcp_tools", [])
         )
 
-    def node_tool_configs(self, node_id: str) -> dict[str, ToolConfig]:
-        """Return one node's local and MCP tool configs keyed by tool reference."""
+    def node_local_tool_configs(self, node_id: str) -> dict[str, ToolConfig]:
+        """Return one node's `local_tools` configs keyed by tool reference."""
 
-        overlay_node = self._overlay_node(node_id)
         return {
             entry["tool_reference"]: ToolConfig(**entry)
-            for key in ("local_tools", "mcp_tools")
-            for entry in overlay_node.get(key, [])
+            for entry in self._overlay_node(node_id).get("local_tools", [])
+        }
+
+    def node_mcp_tool_configs(self, node_id: str) -> dict[str, ToolConfig]:
+        """Return one node's `mcp_tools` configs keyed by tool reference."""
+
+        return {
+            entry["tool_reference"]: ToolConfig(**entry)
+            for entry in self._overlay_node(node_id).get("mcp_tools", [])
         }
 
     def tool_source_paths(self) -> tuple[Path, ...]:
@@ -335,11 +352,11 @@ class PolicyGraph:
         overlay_node = self._overlay_node(node_id)
         return overlay_node.get("agent_type")
 
-    def node_model_profile(self, node_id: str) -> str | None:
-        """Return the overlay model_profile key for a node, or None."""
+    def node_model_config(self, node_id: str) -> dict[str, str] | None:
+        """Return the overlay model_config (`model`, optional `alias`) for a node, or None."""
 
-        overlay_node = self._overlay_node(node_id)
-        return overlay_node.get("model_profile")
+        config = self._overlay_node(node_id).get("model_config")
+        return None if config is None else copy.deepcopy(config)
 
     def _overlay_node(self, node_id: str) -> dict[str, Any]:
         if self._overlay is None:

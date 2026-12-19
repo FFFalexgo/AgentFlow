@@ -3,7 +3,7 @@
 import os
 import tomllib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import cast
@@ -12,6 +12,8 @@ from dotenv import load_dotenv
 
 from provider.contracts import (
     FrozenJSONValue,
+    MODEL_ROLES,
+    ModelRole,
     ModelSelection,
     ProviderKind,
     SUPPORTED_PROVIDERS,
@@ -30,35 +32,39 @@ _PROVIDER_PARAMETER_ALLOWLISTS = {
     "openrouter": frozenset({"reasoning_effort"}),
 }
 UNSET_KEY = "unset"
+ALIASES_KEY = "aliases"
+
+
+def _model_label(model_id: str, alias: str | None = None) -> str:
+    return f"Model {model_id!r}" if alias is None else f"Alias {alias!r} of model {model_id!r}"
 
 
 def merge_model_entry(
-    base: Mapping[str, object] | None,
+    base: Mapping[str, object],
     entry: Mapping[str, object],
     *,
-    where: str,
+    model_id: str,
+    alias: str,
 ) -> dict[str, object]:
-    """Layer one model table over an optional base table.
+    """Layer an alias table over its model's base table.
 
     Keys in `entry` replace the base's. `entry["unset"]` lists inherited
     parameters to remove; naming one the base lacks is an error so typos fail.
-    The provider cannot change. Used for profile entries over `[models]` and
-    for benchmark overrides over a profile entry.
+    An entry cannot set or unset the provider.
 
     Raises:
         ValueError: The entry is malformed, or conflicts with its base.
     """
+    where = _model_label(model_id, alias)
     entry = dict(entry)
     unset = entry.pop(UNSET_KEY, [])
     if not isinstance(unset, list) or any(not isinstance(key, str) for key in unset):
         raise ValueError(f"{where}: {UNSET_KEY} must be a list of parameter names.")
     if {"model_id", "endpoint_name"} & entry.keys():
         raise ValueError(f"{where}: gets its identity from its table key.")
-    if unset and base is None:
-        raise ValueError(f"{where}: {UNSET_KEY} needs a base definition in [models].")
-    merged = dict(base or {})
-    if "provider" in entry and "provider" in merged and entry["provider"] != merged["provider"]:
-        raise ValueError(f"{where}: provider cannot differ from the base definition.")
+    if "provider" in entry:
+        raise ValueError(f"{where}: provider comes from the base definition.")
+    merged = dict(base)
     for key in unset:
         if key == "provider" or key not in merged:
             raise ValueError(f"{where}: cannot unset {key!r}; the base does not set it.")
@@ -67,61 +73,6 @@ def merge_model_entry(
         del merged[key]
     merged.update(entry)
     return merged
-
-
-def expand_agent_models(document: Mapping[str, object]) -> dict[str, object]:
-    """Return the `[agents]` tables with each model entry merged over its `[models]` base.
-
-    A profile entry may be empty (inherit everything), override some
-    parameters, or `unset` some. Entries without a base must be complete, as
-    before. Non-table values pass through for the caller to reject.
-
-    Raises:
-        ValueError: `[models]` or an entry is malformed.
-    """
-    agents = document["agents"]
-    base = document.get("models", {})
-    if not isinstance(base, dict) or any(not isinstance(value, dict) for value in base.values()):
-        raise ValueError("[models] must contain one table per model.")
-    if not isinstance(agents, dict):
-        return agents
-    expanded: dict[str, object] = {}
-    for name, profile in agents.items():
-        entries = profile.get("models") if isinstance(profile, dict) else None
-        if isinstance(entries, dict):
-            profile = {
-                **profile,
-                "models": {
-                    model_id: (
-                        merge_model_entry(
-                            base.get(model_id), entry, where=f"agents.{name}.models.{model_id}",
-                        ) if isinstance(entry, dict) else entry
-                    )
-                    for model_id, entry in entries.items()
-                },
-            }
-        expanded[name] = profile
-    return expanded
-
-
-def override_model_spec(
-    spec: "ModelSpec", override: Mapping[str, object], *, where: str,
-) -> "ModelSpec":
-    """Return `spec` with a benchmark-level override table applied.
-
-    Raises:
-        ProviderConfigurationError: The override is malformed or invalid.
-    """
-    try:
-        merged = merge_model_entry(
-            {"provider": spec.provider, **thaw_json_value(spec.parameters)},
-            override,
-            where=where,
-        )
-        provider = merged.pop("provider")
-        return ModelSpec(provider=provider, model_id=spec.model_id, parameters=merged)
-    except ValueError as error:
-        raise ProviderConfigurationError(str(error)) from error
 
 
 def load_provider_environment() -> None:
@@ -178,65 +129,68 @@ class ModelSpec:
 
 
 @dataclass(frozen=True)
-class ModelProfile:
-    """Configured default and model entries for one [agents.<profile>] table."""
+class ModelEntry:
+    """One configured model: its base config and the aliases that extend it."""
 
-    default_model: str
-    models: Mapping[str, ModelSpec]
+    base: ModelSpec
+    aliases: Mapping[str, ModelSpec] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        """Validate keyed model entries and freeze the profile's model mapping.
+        """Validate that every alias spec shares the base identity and freeze the aliases.
 
         Raises:
-            ValueError: Entries are invalid or the default is not configured.
+            ValueError: The base or an alias is invalid.
         """
-        if not isinstance(self.default_model, str) or not self.default_model.strip():
-            raise ValueError("default_model must be a nonempty string.")
-        if not isinstance(self.models, Mapping) or not self.models:
-            raise ValueError("models must be a nonempty mapping.")
-        if self.default_model not in self.models:
-            raise ValueError("default_model must name a configured model.")
+        if not isinstance(self.base, ModelSpec):
+            raise ValueError("base must be a ModelSpec.")
         if any(
-            not isinstance(model_id, str)
-            or not model_id.strip()
-            or not isinstance(model, ModelSpec)
-            or model.model_id != model_id
-            for model_id, model in self.models.items()
+            not isinstance(alias, str)
+            or not alias.strip()
+            or not isinstance(spec, ModelSpec)
+            or spec.model_id != self.base.model_id
+            for alias, spec in self.aliases.items()
         ):
-            raise ValueError(
-                "model entries must use their configured identity as the key."
-            )
-        object.__setattr__(self, "models", MappingProxyType(dict(self.models)))
+            raise ValueError("aliases must be named ModelSpecs of the base model.")
+        object.__setattr__(self, "aliases", MappingProxyType(dict(self.aliases)))
 
 
 @dataclass(frozen=True)
 class ProviderConfig:
-    """Immutable snapshot of the configured model profiles."""
+    """Immutable snapshot of the configured models and the per-role default selections."""
 
-    profiles: Mapping[str, ModelProfile]
+    models: Mapping[str, ModelEntry] # key is the model_id of the base model, value is the corresponding ModelEntry (model config + alias override)
+    role_defaults: Mapping[ModelRole, ModelSelection] = field(default_factory=dict) # key is the role name, value is the default model selection (model + alias) for that role
 
     def __post_init__(self) -> None:
-        """Freeze validated profiles.
+        """Freeze validated models and role defaults.
 
         An empty catalog is valid: such a config resolves explicit specs only.
 
         Raises:
-            ValueError: Profiles are not a mapping or contain invalid definitions.
+            ValueError: Models or role defaults are invalid, or a default names an unconfigured model or alias.
         """
-        if not isinstance(self.profiles, Mapping):
-            raise ValueError("profiles must be a mapping.")
+        if not isinstance(self.models, Mapping):
+            raise ValueError("models must be a mapping.")
         if any(
-            not isinstance(name, str)
-            or not name.strip()
-            or not isinstance(profile, ModelProfile)
-            for name, profile in self.profiles.items()
+            not isinstance(model_id, str)
+            or not model_id.strip()
+            or not isinstance(entry, ModelEntry)
+            or entry.base.model_id != model_id
+            for model_id, entry in self.models.items()
         ):
-            raise ValueError("profiles must have nonempty names and valid definitions.")
-        object.__setattr__(
-            self,
-            "profiles",
-            MappingProxyType(dict(self.profiles)),
-        )
+            raise ValueError("models must use their configured identity as the key.")
+        if any(
+            role not in MODEL_ROLES or not isinstance(selection, ModelSelection)
+            for role, selection in self.role_defaults.items()
+        ):
+            raise ValueError(f"role_defaults must map roles {MODEL_ROLES} to model selections.")
+        object.__setattr__(self, "models", MappingProxyType(dict(self.models)))
+        object.__setattr__(self, "role_defaults", MappingProxyType(dict(self.role_defaults)))
+        for role, selection in self.role_defaults.items():
+            try:
+                self.resolve(selection)
+            except ProviderConfigurationError as error:
+                raise ValueError(f"role_defaults.{role}: {error}") from error
 
     def resolve(self, selection: ModelSelection | ModelSpec) -> ModelSpec:
         """Resolve a configured selection, or return an explicit spec as given."""
@@ -248,22 +202,32 @@ class ProviderConfig:
                 "selection must be a ModelSelection or ModelSpec."
             )
         try:
-            profile = self.profiles[selection.profile]
+            entry = self.models[selection.model]
         except KeyError as error:
             raise ProviderConfigurationError(
-                f"Unknown model profile {selection.profile!r}."
+                f"Unknown model {selection.model!r}."
             ) from error
-        model_id = (
-            profile.default_model
-            if selection.model_id is None
-            else selection.model_id
-        )
         try:
-            return profile.models[model_id]
+            return entry.aliases[selection.alias]
         except KeyError as error:
             raise ProviderConfigurationError(
-                f"Profile {selection.profile!r} has no configured model {model_id!r}."
+                f"Model {selection.model!r} has no alias {selection.alias!r}."
             ) from error
+
+    def default(self, role: ModelRole) -> ModelSelection:
+        """Return the configured default selection for a role: agent, hook, or others."""
+
+        try:
+            return self.role_defaults[role]
+        except KeyError as error:
+            raise ProviderConfigurationError(
+                f"No default model configured for role {role!r}; add it under [role_defaults]."
+            ) from error
+
+    def select(self, role: ModelRole, model: str, alias: str | None = None) -> ModelSelection:
+        """Select a model for a role; an omitted alias is the role default's alias."""
+
+        return ModelSelection(model, alias or self.default(role).alias)
 
 
 def load_provider_config(
@@ -279,67 +243,85 @@ def load_provider_config(
             "Cannot load provider model TOML configuration."
         ) from error
 
-    raw_profiles = document.get("agents")
-    if not isinstance(raw_profiles, dict) or not raw_profiles:
-        raise ProviderConfigurationError(
-            "Provider configuration requires [agents] profiles."
-        )
-    try:
-        raw_profiles = expand_agent_models(document)
-    except ValueError as error:
-        raise ProviderConfigurationError(str(error)) from error
-    profiles: dict[str, ModelProfile] = {}
-    for profile_name, raw_profile in raw_profiles.items():
-        if not isinstance(profile_name, str) or not profile_name.strip():
-            raise ProviderConfigurationError("Profile names must be nonempty strings.")
-        if not isinstance(raw_profile, dict):
-            raise ProviderConfigurationError(
-                f"Profile {profile_name!r} must be a TOML table."
-            )
-        profiles[profile_name] = _parse_profile(profile_name, raw_profile)
-
-    return ProviderConfig(profiles=profiles)
-
-
-def _parse_profile(name: str, raw_profile: dict[str, object]) -> ModelProfile:
-    """Parse a TOML profile and verify its default names a configured model.
-
-    Raises:
-        ProviderConfigurationError: The profile or a model entry is invalid.
-    """
-    default_model = raw_profile.get("model")
-    if not isinstance(default_model, str) or not default_model.strip():
-        raise ProviderConfigurationError(
-            f"Profile {name!r} requires a nonempty default model."
-        )
-    raw_models = raw_profile.get("models")
+    raw_models = document.get("models")
     if not isinstance(raw_models, dict) or not raw_models:
         raise ProviderConfigurationError(
-            f"Profile {name!r} requires a nonempty models table."
+            "Provider configuration requires [models] tables."
         )
-
-    models: dict[str, ModelSpec] = {}
+    models: dict[str, ModelEntry] = {}
     for model_id, raw_model in raw_models.items():
         if not isinstance(model_id, str) or not model_id.strip():
-            raise ProviderConfigurationError(
-                f"Profile {name!r} has an empty model identity."
-            )
+            raise ProviderConfigurationError("Model identities must be nonempty strings.")
         if not isinstance(raw_model, dict):
-            raise ProviderConfigurationError(
-                f"Profile {name!r} model entries must be TOML tables."
-            )
-        models[model_id] = _parse_model(name, model_id, raw_model)
-    if default_model not in models:
-        raise ProviderConfigurationError(
-            f"Profile {name!r} default model {default_model!r} is not configured."
+            raise ProviderConfigurationError(f"Model {model_id!r} must be a TOML table.")
+        models[model_id] = _parse_model_entry(model_id, raw_model)
+
+    try:
+        return ProviderConfig(
+            models=models, role_defaults=_parse_role_defaults(document.get("role_defaults", {})),
         )
-    return ModelProfile(default_model=default_model, models=models)
+    except ValueError as error:
+        raise ProviderConfigurationError(str(error)) from error
+
+
+def _parse_role_defaults(raw_role_defaults: object) -> dict[ModelRole, ModelSelection]:
+    """Parse `[role_defaults]`: each role maps to a table with `model` and `alias`.
+
+    Raises:
+        ProviderConfigurationError: A role is unknown or a default is malformed.
+    """
+    if not isinstance(raw_role_defaults, dict):
+        raise ProviderConfigurationError("[role_defaults] must be a TOML table.")
+    role_defaults: dict[ModelRole, ModelSelection] = {}
+    for role, raw in raw_role_defaults.items():
+        if role not in MODEL_ROLES:
+            raise ProviderConfigurationError(f"role_defaults.{role}: role must be one of {MODEL_ROLES}.")
+        if not isinstance(raw, dict) or raw.keys() - {"model", "alias"}:
+            raise ProviderConfigurationError(
+                f"role_defaults.{role} must be a table with only model and alias."
+            )
+        try:
+            role_defaults[cast(ModelRole, role)] = ModelSelection(raw.get("model"), raw.get("alias"))
+        except ValueError as error:
+            raise ProviderConfigurationError(f"role_defaults.{role}: {error}") from error
+    return role_defaults
+
+
+def _parse_model_entry(model_id: str, raw_model: dict[str, object]) -> ModelEntry:
+    """Parse a `[models."<id>"]` base table and its `aliases` sub-tables.
+
+    Raises:
+        ProviderConfigurationError: The base or an alias is invalid.
+    """
+    base_table = {key: value for key, value in raw_model.items() if key != ALIASES_KEY}
+    base = _parse_model(model_id, base_table)
+    raw_aliases = raw_model.get(ALIASES_KEY, {})
+    if not isinstance(raw_aliases, dict) or any(
+        not isinstance(alias, str) or not alias.strip() or not isinstance(table, dict)
+        for alias, table in raw_aliases.items()
+    ):
+        raise ProviderConfigurationError(
+            f"Model {model_id!r} aliases must be one nonempty-named table per alias."
+        )
+    aliases: dict[str, ModelSpec] = {}
+    for alias, table in raw_aliases.items():
+        try:
+            merged = merge_model_entry(
+                {"provider": base.provider, **thaw_json_value(base.parameters)},
+                table,
+                model_id=model_id,
+                alias=alias,
+            )
+        except ValueError as error:
+            raise ProviderConfigurationError(str(error)) from error
+        aliases[alias] = _parse_model(model_id, merged, alias)
+    return ModelEntry(base=base, aliases=aliases)
 
 
 def _parse_model(
-    profile: str,
     model_id: str,
     raw_model: dict[str, object],
+    alias: str | None = None,
 ) -> ModelSpec:
     """Parse a model table using its key as the sole model identity.
 
@@ -349,16 +331,15 @@ def _parse_model(
     Raises:
         ProviderConfigurationError: The provider or parameters are invalid.
     """
+    where = _model_label(model_id, alias)
     provider = raw_model.get("provider")
     if not isinstance(provider, str) or provider not in SUPPORTED_PROVIDERS:
         raise ProviderConfigurationError(
-            f"Model {model_id!r} in profile {profile!r} provider must be one "
-            f"of {SUPPORTED_PROVIDERS}."
+            f"{where}: provider must be one of {SUPPORTED_PROVIDERS}."
         )
     if {"model_id", "endpoint_name"} & raw_model.keys():
         raise ProviderConfigurationError(
-            f"Model {model_id!r} in profile {profile!r} gets its identity from "
-            "its table key."
+            f"{where}: gets its identity from its table key."
         )
 
     parameters = {key: value for key, value in raw_model.items() if key != "provider"}
@@ -369,9 +350,7 @@ def _parse_model(
             reject_unsafe_keys=True,
         )
     except ValueError as error:
-        raise ProviderConfigurationError(
-            f"Model {model_id!r} in profile {profile!r} has invalid parameters."
-        ) from error
+        raise ProviderConfigurationError(f"{where}: invalid parameters.") from error
 
     return ModelSpec(
         provider=cast(ProviderKind, provider),

@@ -12,13 +12,12 @@ The top-level `provider` API exposes the model service/session, model contracts,
 
 `provider.ModelProvider` reads an immutable model snapshot from `config/agents.toml`. A model's settings are layered, and each layer overrides the one before it:
 
-1. `[models."<id>"]`: the model's base provider and inference parameters, defined once.
-2. `[agents.<profile>.models."<id>"]`: a profile offers the model. An empty table inherits the base; keys replace base settings, and `unset = ["key", ...]` removes inherited ones (naming a key the base lacks is an error). The provider cannot change. An entry with no matching `[models]` table must be complete, as before.
-3. `model_overrides` in a benchmark/evaluator config (see [evaluator settings](../evaluator/instructions.md#settings)), per role, with the same keys and `unset`. It applies to that run only and never edits the file.
+1. `[models."<id>"]`: the model's base config (provider and inference parameters), defined once. It is a template for its aliases and is never selected directly.
+2. `[models."<id>".aliases.<alias>]`: a named variant of the base. Keys replace base settings, and `unset = ["key", ...]` removes inherited ones (naming a key the base lacks is an error). An alias cannot set or unset the provider. An empty table is a plain copy of the base.
 
-The table key is also the SageMaker endpoint identity. A profile's `model` is its default, not a mutable active model. From Python, `ModelProvider(model_params_overrides={profile: {model_id: {...}}})` applies layer 3 to a loaded snapshot; unknown profiles or models, and settings the provider rejects, raise `ProviderConfigurationError`.
+A selection is `ModelSelection(model_id, alias)`; the alias is required, so the base config is never used directly. The only place an alias may be omitted is a node's overlay `model_config`, where `session.select(role, model_id, alias=None)` fills it with the alias of that role's default. The table key is also the SageMaker endpoint identity. The `[role_defaults]` table gives each role (`agent`, `hook`, `others`) a required `{ model, alias }` used when nothing selects one; `session.default(role)` returns it as a `ModelSelection`. From Python, `ModelProvider(default_overrides={role: ModelSelection(...)})` replaces role defaults; unknown models or aliases raise `ProviderConfigurationError`.
 
-For example, one profile can contain both providers, and the hook can differ from the executor on the same model:
+For example, one model can have a variant for hooks, and a second provider can sit beside it:
 
 ```toml
 [models."global.amazon.nova-2-lite-v1:0"]
@@ -26,29 +25,32 @@ provider = "bedrock"
 max_tokens = 4096
 reasoning_effort = "low"
 
+[models."global.amazon.nova-2-lite-v1:0".aliases.no_reasoning]
+unset = ["reasoning_effort"]
+
 [models."gemma-vllm-endpoint"]
 provider = "sagemaker"
 max_tokens = 1024
 
-[agents.executor]
+[role_defaults.agent]
 model = "global.amazon.nova-2-lite-v1:0"
-[agents.executor.models."global.amazon.nova-2-lite-v1:0"]
-[agents.executor.models."gemma-vllm-endpoint"]
 
-[agents.hook]
+[role_defaults.hook]
 model = "global.amazon.nova-2-lite-v1:0"
-[agents.hook.models."global.amazon.nova-2-lite-v1:0"]
-unset = ["reasoning_effort"]
+alias = "no_reasoning"
+
+[role_defaults.others]
+model = "global.amazon.nova-2-lite-v1:0"
 ```
 
-Resolve configured defaults or overrides at any point in an open session:
+Resolve configured defaults or selections at any point in an open session:
 
 ```python
 from provider import ModelProvider, ModelSelection
 
 provider = ModelProvider()
-review_selection = ModelSelection("executor")
-extract_selection = ModelSelection("executor", "gemma-vllm-endpoint")
+review_selection = provider.default("agent")
+extract_selection = ModelSelection("gemma-vllm-endpoint", "low_thinking")
 provider.validate([review_selection, extract_selection])
 
 with provider.open() as session:
@@ -63,34 +65,28 @@ with provider.open() as session:
 
 Use an actually configured endpoint; the example does not provision one. Validation and empty sessions create no transport clients and import no optional provider SDKs. `.env` defaults load once when constructing the service, without overriding existing environment values. AWS connection settings and OpenRouter credentials load only when their provider is selected. OpenRouter and Codex require their respective optional dependencies.
 
-Handles are cached by `(scope, profile or None, provider, model ID)`. An omitted model ID and its explicit default share a handle in the same scope. Another model, profile, provider, or scope gets a separate model instance. Reusing a key with different parameters raises `ProviderConfigurationError`. Within one session, Bedrock and SageMaker share their respective runtime clients, Codex reuses idle processes for matching model settings, and OpenRouter shares its SDK client and HTTP connections across scopes using the same credential and API base URL. Independent scopes may invoke concurrently. Callers serialize calls within a conversation scope and own routing policy.
+Handles are cached by `(scope, alias or None, provider, model ID)`. An omitted alias and its explicit default share a handle in the same scope. Another model, alias, provider, or scope gets a separate model instance. Reusing a key with different parameters raises `ProviderConfigurationError`; use another scope. Within one session, Bedrock and SageMaker share their respective runtime clients, Codex reuses idle processes for matching model settings, and OpenRouter shares its SDK client and HTTP connections across scopes using the same credential and API base URL. Independent scopes may invoke concurrently. Callers serialize calls within a conversation scope and own routing policy.
 
-## Programmatic configuration
+## Explicit specs
 
-TOML stays the default (`ModelProvider()`). Models can also come from Python without TOML model entries:
+Models always come from the TOML file (`ModelProvider()` or `ModelProvider(path)`). A `ModelSpec` can also be resolved directly:
 
 ```python
-from provider import ModelProfile, ModelProvider, ModelSelection, ModelSpec
+from provider import ModelProvider, ModelSpec
 
 spec = ModelSpec(provider="bedrock", model_id="supported-model-id", parameters={"max_tokens": 1024})
 
-# Explicit spec: no profile, no TOML.
-with ModelProvider(config_path=None).open() as session:
+with ModelProvider().open() as session:
     handle = session.resolve(spec, scope="standalone/review/attempt/1")
-
-# Whole flow in Python: profiles replace the TOML file.
-profiles = {"executor": ModelProfile("m", {"m": spec}), "hook": ModelProfile("m", {"m": spec})}
-with ModelProvider(config_path=None, profiles=profiles).open() as session:
-    handle = session.resolve(ModelSelection("executor"), scope="run/node/a/attempt/1")
 ```
 
-`profiles` requires `config_path=None`. A spec is used as given, never merged with a configured entry, and its handle has `profile=None`. An unknown `ModelSelection` is an error, not an implicit spec. Parameter validation is the same for TOML, Python profiles, and specs, and `validate()` and `describe()` accept specs without creating clients. Naming a model ID does not make it available on a provider. The provider accepts no caller-built `BaseChatModel`; tests stub provider construction instead.
+A spec is used as given, never merged with a configured entry, and its handle has `alias=None`. An unknown `ModelSelection` is an error, not an implicit spec. Parameter validation is the same for TOML models and specs, and `validate()` and `describe()` accept specs without creating clients. Naming a model ID does not make it available on a provider. The provider accepts no caller-built `BaseChatModel`; tests write a temporary TOML file and stub provider construction instead.
 
 `scope` is the caller-defined **model-instance key**, not another ownership layer or an authorization scope. `NodeExecutor` supplies an execution/node/attempt key, hooks supply an execution/hook/attempt key, and evaluator conversations supply their case/conversation identity. For example, `run/node/review/attempt/1` and `run/node/review/attempt/2` create separate instances and telemetry even when both select the same configured model. Reusing the same key and selection returns the same instance and continues its accounting. The provider does not parse the key or decide node/attempt boundaries.
 
 Every handle automatically attaches its own model-call recorder, preserving existing model callbacks. Calls through the model, bound tools, agents, and sync/async streams are recorded without passing another usage callback. `handle.metadata` is the frozen `ModelMetadata` pydantic model (serialize with `model_dump(mode="json")`); `handle.usage` returns detached aggregate usage, or `None` until the first call finishes. `handle.telemetry` is the already-attached live recorder. Consumers that need ongoing accounting can retain that reference instead of keeping both a handle and a separate recorder; they must not register it again.
 
-`session.usage` returns `UsageTotals` summed over every handle in the open session, or `None` until some handle's first call finishes. It sums the existing token/cache/latency fields, not cost or elapsed session time. Handles in different scopes, nodes, or profiles all contribute; independent sessions remain separate. Repeated resolution of the same handle does not attach another recorder. Handles are sampled individually, not as one atomic execution transaction.
+`session.usage` returns `UsageTotals` summed over every handle in the open session, or `None` until some handle's first call finishes. It sums the existing token/cache/latency fields, not cost or elapsed session time. Handles in different scopes, nodes, or aliases all contribute; independent sessions remain separate. Repeated resolution of the same handle does not attach another recorder. Handles are sampled individually, not as one atomic execution transaction.
 
 Read `session.usage` before closing the session; reading it from a closed session raises `ProviderUnavailableError`. The session stores aggregates, not prompts, tool results, individual request records, or crash-durable execution history.
 
@@ -100,31 +96,31 @@ The session closes its resources once, including after initialization or request
 
 Catch public `ProviderError` subclasses rather than SDK exceptions: `ProviderConfigurationError` for invalid configuration/selections, `ProviderUnavailableError` for missing extras, credentials, or initialization failure, and `ProviderInvocationError` for terminal requests/stream failures. Errors preserve their cause, safe attribution, retryability, allowlisted diagnostics, and available usage/response IDs. Caller, tool, and output-validation bugs are not broadly reclassified as SDK failures. There is no automatic cross-provider fallback or replay of a failed stream.
 
-`error.usage` is a JSON-serializable detached copy of validated numeric values. Codex error usage includes flat `cache_read_tokens`; successful LangChain messages retain their existing nested usage metadata. `CodexProviderError` remains the invocation-error subtype, with `provider_response_id` as a read/write compatibility alias for `response_id`. Codex initialization/authentication failures now use `ProviderUnavailableError`; request deadlines use `CodexProviderError`. Legacy adapter construction helpers and raw fixed-model injection remain available for compatibility. Configured models resolve through `ProviderSession`; node `model_profile` overrides require a live session. Legacy helpers still perform their own settings/environment discovery when no explicit client or credentials are supplied. Existing OpenRouter request retries remain unchanged; benchmark aggregation belongs to consumer callbacks, not adapters.
+`error.usage` is a JSON-serializable detached copy of validated numeric values. Codex error usage includes flat `cache_read_tokens`; successful LangChain messages retain their existing nested usage metadata. `CodexProviderError` remains the invocation-error subtype, with `provider_response_id` as a read/write compatibility alias for `response_id`. Codex initialization/authentication failures now use `ProviderUnavailableError`; request deadlines use `CodexProviderError`. Legacy adapter construction helpers and raw fixed-model injection remain available for compatibility. Configured models resolve through `ProviderSession`; node `model_config` selections require a live session. Legacy helpers still perform their own settings/environment discovery when no explicit client or credentials are supplied. Existing OpenRouter request retries remain unchanged; benchmark aggregation belongs to consumer callbacks, not adapters.
 
 ## Consumer ownership
 
-The executor CLI opens one `provider.ModelProvider` session around execution or resume and checkpoint lifetime. Evaluator task attempts open independent sessions through scoring; AgentFlow passes the session to nodes and hooks. Node `model_profile` overrides resolve within that attempt's scope. Hooks use their own selection and model identity.
+The executor CLI opens one `provider.ModelProvider` session around execution or resume and checkpoint lifetime. Evaluator task attempts open independent sessions through scoring; AgentFlow passes the session to nodes and hooks. Node `model_config` selections resolve within that attempt's scope. Hooks use their own selection and model identity.
 
 AgentFlow exposes no `model_id`, `hook_model_id`, or raw model arguments; node and hook identities come from provider handles. `AgentFlow.aclose()` and async context exit do not close the borrowed session. The evaluator uses `provider.ModelProvider` directly; role mapping, model overrides, and role provenance belong to `Evaluator`. Before the run, it builds every selected role model once, so a model that cannot be built stops the run before any job starts.
 
-`provider.profiles` lists configured names, and `provider.describe(selection)` returns safe metadata without creating a model or client. For Bedrock and SageMaker it reads non-secret AWS settings to report the effective region, but does not discover credentials.
+`provider.models` lists configured model IDs, and `provider.describe(selection)` returns safe metadata without creating a model or client. For Bedrock and SageMaker it reads non-secret AWS settings to report the effective region, but does not discover credentials.
 
 ## Fixed model per agent invocation
 
-Pass an open provider session to `AgentFlow`, `BaselineDeepAgent`, `LLMRoutingAgent`, or the executor runtime. Models come from the TOML `executor` and `hook` profile defaults; these consumers expose no `selection` or `hook_selection` arguments. A hook author chooses the profile for each hook agent with `invoke_agent(..., model_profile=...)` (default `"hook"`); nothing hook-wide is set on `AgentFlow` or `create_coordinator`. The evaluator sets the `hook` profile's default to the executor's model unless `models.hook` is set.
+Pass an open provider session to `AgentFlow`, `BaselineDeepAgent`, `LLMRoutingAgent`, or the executor runtime. Models come from the TOML `[role_defaults]` for `agent` and `hook`; these consumers expose no `selection` or `hook_selection` arguments. A hook author chooses the model for each hook agent with `invoke_deep_agent(..., model_config=ModelSelection(...))` (default: the hook slot's overlay `model_config`, else the `hook` default); nothing hook-wide is set on `AgentFlow` or `create_coordinator`. The evaluator sets the `agent` default to the agent's selection, and the `hook` default to `models.hook` when set.
 
-Evaluator `models.agent` and `models.hook` overrides are applied once to the provider's immutable configuration snapshot. They do not modify the TOML file or another provider's defaults. Simulator/judge role mapping stays in evaluator.
+Evaluator `models.agent` and `models.hook` selections are applied once to the provider's immutable configuration snapshot as role defaults. They do not modify the TOML file or another provider's defaults. Simulator/judge role mapping stays in evaluator.
 
-A node resolves its model once per attempt, in the coordinator; a hook resolves once, lazily, when it calls `invoke_agent()`; baseline and LLM-routing resolve once per case run. A node's configured `model_profile` chooses another profile's configured default for that node. Different nodes, hooks, cases, and independent agents may use different configured models.
+A node resolves its model once per attempt, in the coordinator; a hook resolves once, lazily, when it calls `invoke_deep_agent()`; baseline and LLM-routing resolve once per case run. A node's overlay `model_config` (`{model, alias}`) selects another configured model for that node; its `alias` may be omitted, which means the alias of the `agent` default (`session.select("agent", model)`). Different nodes, hooks, cases, and independent agents may use different configured models.
 
 For example, with the two executor candidates configured above:
 
 ```python
 from evaluator import AgentFlow
-from provider import ModelProvider
+from provider import ModelProvider, ModelSelection
 
-provider = ModelProvider(model_params_defaults={"executor": "gemma-vllm-endpoint"})
+provider = ModelProvider(default_overrides={"agent": ModelSelection("gemma-vllm-endpoint", "low_thinking")})
 with provider.open() as session:
     flow = AgentFlow(
         graph,
@@ -137,7 +133,7 @@ All tool turns, ToolControl nudges, structured-output retries, and transport ret
 
 Deep Agents identity lookup, harness settings, and registration belong to `executor.agent.deepagent.harness`. Provider exposes models and generic metadata, not harness helpers, and does not import executor or Deep Agents.
 
-Histories written as schema `1.4.0` keep one `agent_record` per attempt: the handle's `ModelMetadata` (`model_id`, provider, safe parameters, and profile/region when known). Usage totals and optional full trajectories remain in their existing fields. There is no parallel request hierarchy, generated model-call ID, model summary, or configuration-change log. Tool-call IDs still pair tools with their results. Resume uses finalized history and existing agent checkpoints, not a separate recovery journal. Checkpointed node attempts without finalized history are recorded as interrupted, then follow their retry/failure policy. Model attribution and aggregate usage not finalized before process interruption are not recovered. Future attempts use current selections; completed entries remain unchanged. Retries may repeat tool actions; this is not exactly-once execution. AgentFlow reports refer to workspace history; standalone baseline/routing reports carry one model record and usage total. With trajectories disabled, history retains attempt attribution rather than a request-by-request audit. See the [history contract](../../schema/NODE_HISTORY_SCHEMA.md).
+Histories written as schema `1.4.0` keep one `agent_record` per attempt: the handle's `ModelMetadata` (`model_id`, provider, safe parameters, and alias/region when known). Usage totals and optional full trajectories remain in their existing fields. There is no parallel request hierarchy, generated model-call ID, model summary, or configuration-change log. Tool-call IDs still pair tools with their results. Resume uses finalized history and existing agent checkpoints, not a separate recovery journal. Checkpointed node attempts without finalized history are recorded as interrupted, then follow their retry/failure policy. Model attribution and aggregate usage not finalized before process interruption are not recovered. Future attempts use current selections; completed entries remain unchanged. Retries may repeat tool actions; this is not exactly-once execution. AgentFlow reports refer to workspace history; standalone baseline/routing reports carry one model record and usage total. With trajectories disabled, history retains attempt attribution rather than a request-by-request audit. See the [history contract](../../schema/NODE_HISTORY_SCHEMA.md).
 
 ### Usage ownership
 
@@ -151,6 +147,6 @@ Baseline attribution uses the resolved handle's metadata; its constructor has no
 
 Saved history fields remain unchanged: aggregate totals omit `total_tokens` and `cost`, per-turn history includes `total_tokens`, and both retain a single `cache_write_tokens` total. Unreported numeric history categories remain zero. Existing finalized histories are not rewritten. Rebuilding trajectories from older raw messages does not fall back to `usage_metadata` when `model_usage` is absent. There is no provider-owned benchmark task tracker or parallel request-record history.
 
-Session-backed `ModelConversation` instances resolve an explicit selection and scope once, bind permitted tools once, and aggregate usage through all delivered turns. Tau2 and Smart Dispute resolve their simulators from the live session through the `provider_session` and `model_selections` stored on the `Benchmark` base class; each simulator trial has its own scope. Tau2 resolves judges per scoring call and separately for preflight, retaining their model record and usage in benchmark diagnostics. Extraction hooks use the hook attempt's configured model and existing history fields, including retries and failures.
+Session-backed `ModelConversation` instances resolve an explicit selection and scope once, bind permitted tools once, and aggregate usage through all delivered turns. Tau2 and Smart Dispute resolve their simulators from the live session through the `provider_session` and `model_selections` stored on the `Benchmark` base class; each simulator has its own scope. Tau2 resolves judges per scoring call and separately for preflight, retaining their model record and usage in benchmark diagnostics. Extraction hooks use the hook attempt's configured model and existing history fields, including retries and failures.
 
 No within-conversation model switching or extra request-history contract is added.

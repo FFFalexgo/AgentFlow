@@ -8,8 +8,6 @@ from executor.types import ExecutionStatus, HookPhase
 from executor.utils import format_hook_id
 from executor.workspace import ExecutionWorkspace
 
-NO_LLM_SUMMARY = "No agent was invoked; this node runs without an LLM."
-
 if TYPE_CHECKING:
     from executor.node import NodeExecutionSpec
 
@@ -45,7 +43,6 @@ def build_no_llm(
         hook_result = _pre_node_result(workspace, node.node_id) or {}
         # The hook attempt is the only evidence a no_llm result has.
         fields: dict[str, Any] = {
-            "summary": hook_result.get("summary", NO_LLM_SUMMARY),
             "evidence_refs": [hook_id] if hook_result else [],
         }
         if is_decide:

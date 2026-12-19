@@ -31,7 +31,7 @@ def graph(tmp_path):
 
 def test_selected_model_is_retained_across_tool_turns(tmp_path, scripted_model_provider):
     provider, responses, models = scripted_model_provider
-    responses["executor"] = [
+    responses["selected"] = [
         AIMessage(content="", tool_calls=[{"name": "noop", "args": {}, "id": "domain-call"}]),
         step(),
     ]
@@ -43,19 +43,17 @@ def test_selected_model_is_retained_across_tool_turns(tmp_path, scripted_model_p
         ))
     assert report.status == "completed", report.diagnostics
     assert report.agent_record.model_id == "selected"
-    assert report.agent_record.profile == "executor"
-    model = models["executor"][0]
+    assert report.agent_record.alias == "fast"
+    model = models["selected"][0]
     assert len(model._contexts) == 2
     assert "domain-call" in str(model._contexts[1])
     assert "domain fact" in str(model._contexts[1])
 
 
-def test_failed_profile_resolution_reports_no_attribution(tmp_path):
+def test_failed_default_resolution_reports_no_attribution(tmp_path):
     config = tmp_path / "models.toml"
     config.write_text("""
-[agents.other]
-model = "configured"
-[agents.other.models.configured]
+[models.configured]
 provider = "bedrock"
 """, encoding="utf-8")
     with ModelProvider(config).open() as session:
@@ -96,9 +94,9 @@ def test_routes_can_skip_and_revisit_with_local_prompts_and_persistent_history(t
             assert report.diagnostics["max_node_steps"] == 6
             assert report.diagnostics["steps"][-1]["summary"] == "Verified result."
             assert report.output == ""
-            assert report.agent_record.model_id == "fake-model"
+            assert report.agent_record.model_id == "agent"
             assert report.agent_record.provider == "bedrock"
-            assert report.agent_record.profile == "executor"
+            assert report.agent_record.alias == "default"
     assert source.graph_path.read_bytes() == original
     assert '"second"' in model._contexts[0][0].content
     assert "Local policy" not in model._contexts[0][0].content
@@ -275,7 +273,7 @@ def test_native_telecom_keeps_customer_tools_private_and_does_not_deliver_intern
     with model_session(monkeypatch, model, models={"others": customer}) as session:
         benchmark = Tau2Benchmark(
             Tau2Config(domain="telecom", task_ids=(task_id,)),
-            provider_session=session, model_selections={"simulator": ModelSelection("others")},
+            provider_session=session, model_selections={"simulator": ModelSelection("others", "default")},
         )
         agent = LLMRoutingAgent(graph(tmp_path), provider_session=session, node_recursion_limit=30)
         run = asyncio.run(benchmark.evaluate(agent))

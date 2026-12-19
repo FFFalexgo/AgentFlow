@@ -16,6 +16,8 @@ Scope: The current telecom support execution
 
 Scope kind: Execution
 
+Type: str
+
 Value:
 
 ### `phone_number`
@@ -25,6 +27,8 @@ Definition: User-provided or verified phone number for the target line when a li
 Scope: The current telecom support execution
 
 Scope kind: Execution
+
+Type: str
 
 Value:
 
@@ -36,6 +40,8 @@ Scope: The current telecom support execution
 
 Scope kind: Execution
 
+Type: str
+
 Value:
 
 ### `max_refuel_gb`
@@ -45,6 +51,8 @@ Definition: Maximum data amount that may be refueled, in GB.
 Scope: The current telecom support execution
 
 Scope kind: Execution
+
+Type: int
 
 Value:
 
@@ -57,6 +65,8 @@ Definition: Exact message sent after transfer_to_human_agents succeeds in a sepa
 Scope: The current telecom support execution
 
 Scope kind: Execution
+
+Type: str
 
 Value:
 

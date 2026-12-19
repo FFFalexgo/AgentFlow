@@ -7,7 +7,8 @@ from executor.hook.hook import (
     HookResultWithDecision,
     NodeHook,
 )
-from executor.hook.hook_executor import HookExecutor, load_hook_class
+from executor.hook.hook_cache import load_hook_class
+from executor.hook.hook_executor import HookExecutor
 from executor.types import HookPhase
 
 __all__ = [

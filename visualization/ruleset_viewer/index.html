@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rule Relations Viewer</title>
+  <script>
+    try {
+      if (localStorage.getItem("ncv-theme-v2") === "dark") document.documentElement.classList.add("dark");
+    } catch (error) {
+      /* storage unavailable: keep the light default */
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>Rule Relations Viewer</h1>
+    <div id="manifest-summary" class="manifest-summary" hidden></div>
+    <div class="header-right">
+      <div class="header-actions" id="header-actions" hidden>
+        <input id="search-input" type="search" placeholder="Search rules, conditions, information…" aria-label="Search" />
+        <button id="reset-button" type="button">Load another ruleset</button>
+      </div>
+      <button id="theme-toggle" class="icon-button" type="button" aria-label="Switch to light theme"></button>
+    </div>
+  </header>
+
+  <main id="app-main">
+    <section id="drop-zone" class="drop-zone" aria-label="Drop a node_construction run folder here">
+      <p>Drag and drop a node_construction run folder (or its JSON files) here.</p>
+      <p class="drop-zone-hint">
+        Chrome and Edge can accept a dropped folder directly. Safari and Firefox: use the file pickers below instead.
+      </p>
+      <p class="drop-zone-required">
+        Required: atomic-rules.json, conditions.json, information.json, relations.json, issues.json, ontology.json
+        (run-manifest.json is optional).
+      </p>
+      <div class="file-picker-row">
+        <label class="file-picker-button">
+          Choose a folder
+          <input id="folder-input" type="file" multiple webkitdirectory />
+        </label>
+        <label class="file-picker-button secondary">
+          Choose files
+          <input id="files-input" type="file" multiple accept=".json" />
+        </label>
+      </div>
+      <p id="load-error" class="load-error" hidden role="alert"></p>
+    </section>
+
+    <section id="viewer" class="viewer" hidden>
+      <div id="warnings-banner" class="warnings-banner" hidden>
+        <button id="warnings-toggle" type="button" aria-expanded="false">
+          ⚠ Validation warnings (<span id="warnings-count">0</span>)
+        </button>
+        <ul id="warnings-list" hidden></ul>
+      </div>
+
+      <div class="viewer-body">
+        <div class="graph-wrap">
+          <div id="graph-pane" class="graph-pane">
+            <svg id="graph-svg" role="img" aria-label="Rule and relation graph"></svg>
+          </div>
+
+          <div class="graph-controls">
+            <button id="zoom-fit" class="graph-control" type="button" aria-label="Fit graph to view">Fit</button>
+            <button id="zoom-in" class="graph-control" type="button" aria-label="Zoom in">+</button>
+            <button id="zoom-out" class="graph-control" type="button" aria-label="Zoom out">−</button>
+          </div>
+
+          <details id="legend" class="legend" open>
+            <summary>Legend</summary>
+            <div class="legend-section">Elements</div>
+            <div class="legend-row">
+              <svg width="28" height="16" aria-hidden="true"><rect class="legend-node kind-rule" x="1" y="1" width="26" height="14" rx="4" /></svg>
+              Rule
+            </div>
+            <div class="legend-row">
+              <svg width="28" height="16" aria-hidden="true"><rect class="legend-node kind-info" x="1" y="1" width="26" height="14" rx="4" /></svg>
+              Information
+            </div>
+            <div class="legend-row">
+              <svg width="28" height="16" aria-hidden="true"><rect class="legend-node kind-missing" x="1" y="1" width="26" height="14" rx="4" /></svg>
+              Missing reference
+            </div>
+            <div class="legend-row">
+              <svg width="28" height="16" aria-hidden="true"><circle class="node-badge" cx="14" cy="8" r="6" /><text class="node-badge-mark" x="14" y="11" text-anchor="middle">!</text></svg>
+              Flagged by an issue
+            </div>
+            <div class="legend-section">Rule modality</div>
+            <div class="legend-row">
+              <svg width="46" height="16" aria-hidden="true"><g class="pill pill-required"><rect class="pill-bg" x="1" y="1" width="44" height="14" rx="7" /><text class="pill-text" x="23" y="11" text-anchor="middle">must</text></g></svg>
+              must / should / will: required
+            </div>
+            <div class="legend-row">
+              <svg width="46" height="16" aria-hidden="true"><g class="pill pill-optional"><rect class="pill-bg" x="1" y="1" width="44" height="14" rx="7" /><text class="pill-text" x="23" y="11" text-anchor="middle">may</text></g></svg>
+              may: optional
+            </div>
+            <div class="legend-row">
+              <svg width="46" height="16" aria-hidden="true"><g class="pill pill-prohibited"><rect class="pill-bg" x="1" y="1" width="44" height="14" rx="7" /><text class="pill-text" x="23" y="11" text-anchor="middle">not</text></g></svg>
+              should not / must not: prohibited
+            </div>
+            <div class="legend-section">Relations</div>
+            <div class="legend-row">
+              <svg width="36" height="10" aria-hidden="true"><g class="edge-sequential"><path class="edge-path" d="M1 5H35" /></g></svg>
+              sequential
+            </div>
+            <div class="legend-row">
+              <svg width="36" height="10" aria-hidden="true"><g class="edge-conditional"><path class="edge-path" d="M1 5H35" /></g></svg>
+              conditional
+            </div>
+            <div class="legend-row">
+              <svg width="36" height="10" aria-hidden="true"><g class="edge-defines"><path class="edge-path" d="M1 5H35" /></g></svg>
+              defines
+            </div>
+            <div class="legend-row">
+              <svg width="36" height="10" aria-hidden="true"><g class="edge-cycle"><path class="edge-path" d="M1 5H35" /></g></svg>
+              closes a cycle
+            </div>
+            <div class="legend-row">
+              <svg width="36" height="10" aria-hidden="true"><g class="edge-broken"><path class="edge-path" d="M1 5H35" /></g></svg>
+              missing endpoint
+            </div>
+          </details>
+        </div>
+
+        <aside class="side-panel">
+          <div class="tabs" role="tablist">
+            <button type="button" role="tab" data-tab="rules" aria-selected="true">Rules</button>
+            <button type="button" role="tab" data-tab="conditions" aria-selected="false">Conditions</button>
+            <button type="button" role="tab" data-tab="information" aria-selected="false">Information</button>
+            <button type="button" role="tab" data-tab="issues" aria-selected="false">Issues</button>
+            <button type="button" role="tab" data-tab="ontology" aria-selected="false">Ontology</button>
+          </div>
+          <div id="tab-panels">
+            <div class="tab-panel" data-panel="rules"></div>
+            <div class="tab-panel" data-panel="conditions" hidden></div>
+            <div class="tab-panel" data-panel="information" hidden></div>
+            <div class="tab-panel" data-panel="issues" hidden></div>
+            <div class="tab-panel" data-panel="ontology" hidden></div>
+          </div>
+          <div id="detail-panel" class="detail-panel" hidden>
+            <button type="button" id="detail-close" class="detail-close" aria-label="Close details">×</button>
+            <div id="detail-content"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script src="data-loader.js"></script>
+  <script src="graph-model.js"></script>
+  <script src="render.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

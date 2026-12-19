@@ -16,6 +16,8 @@ Scope: The paystub under review
 
 Scope kind: Document
 
+Type: dict
+
 Value:
 
 ### `html_table`
@@ -25,6 +27,8 @@ Definition: The paystub image content converted to HTML table format, enabling a
 Scope: The paystub under review
 
 Scope kind: Document
+
+Type: str
 
 Value:
 
@@ -36,6 +40,8 @@ Scope: The paystub under review
 
 Scope kind: Document
 
+Type: dict
+
 Value:
 
 ### `ei_cap_reference`
@@ -46,6 +52,8 @@ Scope: The paystub under review
 
 Scope kind: Document
 
+Type: dict
+
 Value:
 
 ### `cpp_qpp_cap_reference`
@@ -55,6 +63,8 @@ Definition: CRA/RQ pension annual cap reference for the payment year and provinc
 Scope: The paystub under review
 
 Scope kind: Document
+
+Type: dict
 
 Value:
 

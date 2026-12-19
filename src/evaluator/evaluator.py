@@ -27,11 +27,11 @@ from executor.graph import PolicyGraph
 from executor.settings import DEFAULT_MEMORY_FORMAT, NODE_RECURSION_LIMIT
 from executor.types import MemoryFormat
 from executor.validation import canonical_graph_hash, validate_graph, validate_overlay
-from provider import ModelProvider, ModelSelection, ProviderConfigurationError, ProviderSession
-from provider.config import DEFAULT_PROVIDER_CONFIG, ProviderConfig, load_provider_config
+from provider import ModelProvider, ModelSelection, ProviderSession
+from provider.config import DEFAULT_PROVIDER_CONFIG, load_provider_config
 
-# Roles that configure a built-in profile; every other role (judge, simulator) uses "others".
-_ROLE_PROFILES = {"agent": "executor", "hook": "hook"}
+# `agent` and `hook` always exist; a benchmark declares further roles (simulator, judge), so any str is valid.
+EvaluatorRole = Literal["agent", "hook"] | str
 
 
 class BenchmarkFactory(Protocol):
@@ -39,7 +39,7 @@ class BenchmarkFactory(Protocol):
 
     def __call__(
         self, *, provider_session: ProviderSession,
-        model_selections: Mapping[str, ModelSelection],
+        model_selections: Mapping[EvaluatorRole, ModelSelection],
     ) -> Benchmark: ...
 
 
@@ -148,21 +148,19 @@ def _deduplicate_run_warnings() -> Generator[None]:
 class EvaluatorConfig(BaseModel):
     """Shared settings; subclasses add native fields or narrow supported values.
 
-    Paths resolve from the working directory. `models` maps the subclass's declared roles (or "hook") to entry keys in provider_config (config/agents.toml); provider and inference settings live in those entries. `model_overrides` maps a selected role to parameters that replace (and an optional `unset` list that removes) the selected entry's settings for this run only. max_steps controls the baseline; node_recursion_limit controls LangGraph steps per AgentFlow node attempt or LLM-routing step, using the executor default when omitted. Task indices refer to source rows, never positions after filtering.
+    Paths resolve from the working directory. `models` maps the subclass's declared roles (or "hook") to a configured model and alias, written as `{model, alias}`; provider and inference settings live in that model's alias in provider_config (config/agents.toml). A role without an entry uses its `[role_defaults]` model (agent, hook, others). max_steps controls the baseline; node_recursion_limit controls LangGraph steps per AgentFlow node attempt or LLM-routing step, using the executor default when omitted. Task indices refer to source rows, never positions after filtering.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
 
     benchmark: str = Field(default="evaluation", pattern=r"^[a-z][a-z0-9_]*$")
     provider_config: Path = DEFAULT_PROVIDER_CONFIG
-    models: dict[str, str] = Field(default_factory=dict)
-    model_overrides: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    models: dict[EvaluatorRole, ModelSelection] = Field(default_factory=dict) # role to model selection mapping
     agents: tuple[Literal["agentflow", "agentflow_full_policy", "agentflow_llm_routing", "baseline"], ...] = ("agentflow",)
     dataset_root: Path | None = None
     graph_root: Path | None = None
     task_ids: tuple[str, ...] | None = None
     task_indices: tuple[Annotated[int, Field(strict=True, ge=0)], ...] | None = None
-    num_trials: int = Field(default=1, strict=True, gt=0)
     workers: int = Field(default=5, strict=True, gt=0)
     max_retries: int = Field(default=0, strict=True, ge=0)
     max_steps: int = Field(default=200, strict=True, gt=0)
@@ -173,7 +171,7 @@ class EvaluatorConfig(BaseModel):
 
     @model_validator(mode="after")
     def validate_selection(self) -> "EvaluatorConfig":
-        """Reject conflicting selections and retry/trial semantics before preparation."""
+        """Reject conflicting selections before preparation."""
         if not self.agents or len(set(self.agents)) != len(self.agents):
             raise ValueError("Select distinct agentflow/agentflow_full_policy/agentflow_llm_routing/baseline arms.")
         if self.task_ids is not None and self.task_indices is not None:
@@ -181,8 +179,6 @@ class EvaluatorConfig(BaseModel):
         for values in (self.task_ids, self.task_indices):
             if values is not None and (not values or len(set(values)) != len(values)):
                 raise ValueError("Task selections must be nonempty and distinct.")
-        if self.max_retries and self.num_trials != 1:
-            raise ValueError("Use num_trials=1 with retries, or max_retries=0 for independent trials.")
         return self
 
 
@@ -191,8 +187,7 @@ class EvaluationGroup:
     """A native selection passed to the shared runner, with one fresh factory per task.
 
     Factories receive the attempt's provider_session and model_selections as
-    keywords and resolve any role models they need in distinct scopes. Factories may include serial trials when
-    retries are disabled. Baseline instructions and native provenance stay
+    keywords and resolve any role models they need in distinct scopes. Each factory yields a benchmark with exactly one case. Baseline instructions and native provenance stay
     with the selection; graph loading uses the group name under graph_root.
     """
 
@@ -209,7 +204,7 @@ class Evaluator:
     """
 
     config_type: ClassVar[type[EvaluatorConfig]] = EvaluatorConfig
-    model_roles: ClassVar[tuple[str, ...]] = ("agent",)
+    model_roles: ClassVar[tuple[EvaluatorRole, ...]] = ("agent",)
     metrics: ClassVar[tuple[str, ...]] = ()
 
     def __init__(self, config: EvaluatorConfig | Mapping[str, Any]) -> None:
@@ -219,7 +214,7 @@ class Evaluator:
         self._full_policy_graphs: dict[str, PolicyGraph] = {}
         self.settings: dict[str, Any] = {}
         self.provider: ModelProvider | None = None
-        self.model_selections: dict[str, ModelSelection] = {}
+        self.model_selections: dict[EvaluatorRole, ModelSelection] = {}
         self.output_dir: Path | None = None
         self.progress: dict[str, Any] = {}
         self._lock = Lock()
@@ -228,37 +223,11 @@ class Evaluator:
         self._exceptions: dict[int, Exception] = {}
 
     def prepare(self) -> dict[str, EvaluationGroup]:
-        """Load and validate native selections without model calls or artifact writes."""
+        """Load and validate the single native selection, keyed by group name, without model calls or artifact writes."""
         raise NotImplementedError("Implement dataset preparation in the registered Evaluator subclass.")
 
     def preflight(self) -> None:
         """Perform any native model probe after validation and artifact initialization."""
-
-    def _profile_overrides(
-        self, provider_config: ProviderConfig, defaults: Mapping[str, str],
-    ) -> dict[str, dict[str, dict[str, Any]]]:
-        """Map each role's override to the (profile, model) entry that role selects.
-
-        Roles sharing one entry must agree, because the entry is shared in the session.
-        """
-        unknown = self.config.model_overrides.keys() - self.model_selections.keys()
-        if unknown:
-            raise ValueError(f"model_overrides must refer to selected model roles, not {sorted(unknown)}.")
-        overrides: dict[str, dict[str, dict[str, Any]]] = {}
-        owner: dict[tuple[str, str], str] = {}
-        for role, override in self.config.model_overrides.items():
-            selection = self.model_selections[role]
-            model_id = provider_config.resolve(
-                ModelSelection(selection.profile, selection.model_id or defaults.get(selection.profile)),
-            ).model_id
-            key = (selection.profile, model_id)
-            if key in owner and overrides[key[0]][key[1]] != override:
-                raise ValueError(
-                    f"Roles {owner[key]!r} and {role!r} select the same model with different overrides."
-                )
-            owner[key] = role
-            overrides.setdefault(selection.profile, {})[model_id] = override
-        return overrides
 
     def validate(self) -> dict[str, Any]:
         """Resolve models, native selections, and graphs once, without creating clients.
@@ -275,34 +244,23 @@ class Evaluator:
             raise ValueError("Model roles must be distinct nonempty names.")
         if "agent" not in roles:
             raise ValueError("Evaluator model roles must include agent.")
-        model_params_defaults = {
-            profile: config.models[role] for role, profile in _ROLE_PROFILES.items() if role in config.models
-        }
         provider_config = load_provider_config(config.provider_config)
-        if "hook" not in config.models and "hook" in provider_config.profiles:
-            # With no hook model selected, hook agents run on the executor's model.
-            executor_model = provider_config.resolve(
-                ModelSelection("executor", config.models.get("agent")),
-            ).model_id
-            if executor_model not in provider_config.profiles["hook"].models:
-                raise ProviderConfigurationError(
-                    f"The hook profile does not offer the executor model {executor_model!r}; "
-                    "select models.hook or add the model to [agents.hook.models]."
-                )
-            model_params_defaults["hook"] = executor_model
-        sections = {role: _ROLE_PROFILES.get(role, "others") for role in roles}
-        # A hook role is reported only when a hook model is selected.
-        if "hook" in config.models:
-            sections["hook"] = _ROLE_PROFILES["hook"]
-        if config.models.keys() - sections.keys():
+        requested_roles = [*roles, "hook"]
+        if config.models.keys() - set(requested_roles):
             raise ValueError("Model selections must refer to requested roles or hook.")
+        agent = config.models.get("agent") or provider_config.default("agent")
+        # Hook agents use the [role_defaults.hook] model unless models.hook selects another.
+        hook = config.models.get("hook") or provider_config.default("hook")
+        # Roles without a selection (e.g. simulator, judge) use the "others" default.
+        selected_roles = {**config.models, "agent": agent, "hook": hook}
         self.model_selections = {
-            role: ModelSelection(section, config.models.get(role))
-            for role, section in sections.items()
+            role: selected_roles[role] if role in selected_roles else provider_config.default("others")
+            for role in requested_roles
         }
+        # Nodes without their own model_config use the agent default; hooks use the hook default.
         self.provider = ModelProvider(
-            config.provider_config, model_params_defaults=model_params_defaults,
-            model_params_overrides=self._profile_overrides(provider_config, model_params_defaults),
+            config.provider_config,
+            default_overrides={"agent": agent, "hook": hook},
         )
         self.provider.validate(list(self.model_selections.values()))
         metadata = {
@@ -312,7 +270,7 @@ class Evaluator:
         model_provenance: dict[str, JsonValue] = {
             "models": {
                 role: {
-                    "model": value.model_id, "model_id": value.model_id,
+                    "model": value.model_id, "model_id": value.model_id, "alias": value.alias,
                     "provider": value.provider,
                     "params": value.model_dump(mode="json")["parameters"], "region": value.region,
                 }
@@ -320,8 +278,8 @@ class Evaluator:
             },
         }
         self.groups = self.prepare()
-        if not self.groups:
-            raise ValueError("Supply nonempty evaluation groups.")
+        if len(self.groups) != 1:
+            raise ValueError("Evaluate exactly one group per run.")
         for name, group in self.groups.items():
             if not name or name in {".", ".."} or name.endswith((".", " ")) or any(c in '<>:"/\\|?*' or ord(c) < 32 for c in name) or PureWindowsPath(name).is_reserved():
                 raise ValueError("Group names must be plain, portable directory names.")
@@ -381,7 +339,7 @@ class Evaluator:
                 with _runtime_event_context("preflight"):
                     if "agentflow_full_policy" in self.config.agents:
                         for name, graph in self.graphs.items():
-                            package = output / "agentflow_full_policy" / name / "package"
+                            package = output / "agentflow_full_policy" / "package"
                             _prepare_full_policy_package(graph, package)
                             self._full_policy_graphs[name] = PolicyGraph.load(package)
                     with self.provider.open() as session:
@@ -424,8 +382,8 @@ class Evaluator:
         elif agent_name == "agentflow_full_policy":
             graph = self._full_policy_graphs[name]
         for attempt in range(1, self.config.max_retries + 2):
-            folder = self.output_dir / agent_name / name / f"job_{index}" / f"attempt_{attempt}"
-            store = folder / "workspaces"
+            folder = self.output_dir / agent_name / f"job_{index}" / f"attempt_{attempt}"
+            store = folder / "workspace"
             if os.name == "nt":
                 store = Path("\\\\?\\" + str(store))
             info = {"attempt": attempt, "state": "running", "started_at": datetime.now(timezone.utc).isoformat()}

@@ -14,6 +14,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from executor.validation import canonical_graph_hash
 from provider import ModelSelection
 from provider.aws_service import AWSSettings
+from provider.config import ModelEntry, ModelSpec, ProviderConfig
 from tests.executor.runtime_helpers import graph_document, node, write_package
 from visualization.server import (
     APIError,
@@ -31,12 +32,12 @@ from executor.hook import GraphHook, HookResult
 
 class PreRunHook(GraphHook):
     def attempt(self):
-        return HookResult(summary="ok")
+        return HookResult()
 
 
 class PostRunHook(GraphHook):
     def attempt(self):
-        return HookResult(summary="ok")
+        return HookResult()
 '''
 
 
@@ -112,6 +113,22 @@ def run_request(
         "copy_user_docs": False,
         "documents": documents or [],
     }
+
+
+def configured_models() -> ProviderConfig:
+    """Two Bedrock models whose `low_thinking` alias carries a distinguishable parameter."""
+
+    def entry(model_id: str) -> ModelEntry:
+        spec = ModelSpec("bedrock", model_id, {"max_tokens": 123})
+        return ModelEntry(spec, {"low_thinking": spec})
+
+    return ProviderConfig(
+        models={name: entry(name) for name in ("session-executor-model", "session-hook-model")},
+        role_defaults={
+            "agent": ModelSelection("session-executor-model", "low_thinking"),
+            "hook": ModelSelection("session-hook-model", "low_thinking"),
+        },
+    )
 
 
 def test_static_frontend_bundle_is_packaged() -> None:
@@ -192,7 +209,7 @@ def test_bootstrap_exposes_aws_configuration() -> None:
     assert bootstrap["provider"] == "aws"
     assert set(bootstrap["providerAgents"]) == {"aws"}
     assert bootstrap["agents"] == bootstrap["providerAgents"]["aws"]
-    assert set(bootstrap["agents"]) == {"executor", "hook", "others"}
+    assert set(bootstrap["agents"]) == {"agent", "hook", "others"}
 
 
 def test_temporary_credentials_require_access_key_pair() -> None:
@@ -353,6 +370,7 @@ def test_live_execution_uses_session_model_selection(
         request_record: dict[str, object] = {}
         request_documents: tuple[object, ...] = ()
         root = tmp_path
+        source_root = tmp_path
         history = FakeHistory()
 
     class FakeCoordinator:
@@ -384,26 +402,19 @@ def test_live_execution_uses_session_model_selection(
         "create_bedrock_client",
         lambda *_, **__: object(),
     )
-    monkeypatch.setattr(
-        server_module,
-        "create_bedrock_model",
-        lambda **arguments: FakeMessagesListChatModel(
-            responses=[], name=arguments["model_id"]
-        ),
-    )
+    built_arguments: list[dict[str, object]] = []
+
+    def create_model(**arguments: object) -> FakeMessagesListChatModel:
+        built_arguments.append(arguments)
+        return FakeMessagesListChatModel(responses=[], name=arguments["model_id"])
+
+    monkeypatch.setattr(server_module, "create_bedrock_model", create_model)
     monkeypatch.setattr(
         BedrockCredentials,
         "create_session",
         lambda _: object(),
     )
-    monkeypatch.setattr(
-        server_module,
-        "_configured_agent_models",
-        lambda: {
-            "executor": "configured-executor-model",
-            "hook": "configured-hook-model",
-        },
-    )
+    monkeypatch.setattr(server_module, "load_provider_config", lambda: configured_models())
     state = VisualizationState(simulation_delay=0)
 
     state.start_execution(
@@ -422,7 +433,7 @@ def test_live_execution_uses_session_model_selection(
         ),
         mode="live",
         agents={
-            "executor": "session-executor-model",
+            "agent": "session-executor-model",
             "hook": "session-hook-model",
         },
         record_model_calls=True,
@@ -447,8 +458,8 @@ def test_live_execution_uses_session_model_selection(
     assert hook_executor.provider_session is session
     assert hook_executor.checkpointer is configured["checkpointer"]
     handles = {
-        profile: session.resolve(ModelSelection(profile), scope="exec/test")
-        for profile in ("executor", "hook")
+        role: session.resolve(session.default(role), scope="exec/test")
+        for role in ("agent", "hook")
     }
     assert [handle.model.name for handle in handles.values()] == [
         "session-executor-model",
@@ -458,6 +469,10 @@ def test_live_execution_uses_session_model_selection(
         "session-executor-model",
         "session-hook-model",
     ]
+    # The role default alias supplies the configured parameters.
+    assert [handle.metadata.alias for handle in handles.values()] == ["low_thinking"] * 2
+    assert [handle.metadata.parameters for handle in handles.values()] == [{"max_tokens": 123}] * 2
+    assert [arguments["model_kwargs"] for arguments in built_arguments] == [{"max_tokens": 123}] * 2
     assert state.execution_snapshot()["status"] == "completed"
     assert state.current.request_documents[0].value == b"image-bytes"
     assert not (request_directory / "files").exists()
@@ -471,7 +486,7 @@ def test_live_execution_uses_session_model_selection(
         package_text=PACKAGE_PATH,
         request_payload=run_request("Run a second isolated execution."),
         mode="live",
-        agents={"executor": "session-executor-model"},
+        agents={"agent": "session-executor-model"},
     )
     assert state.current is not None
     assert state.current.thread is not None
@@ -480,6 +495,35 @@ def test_live_execution_uses_session_model_selection(
     assert executor_arguments[0]["checkpointer"] is not (
         executor_arguments[1]["checkpointer"]
     )
+
+    state.start_execution(
+        package_text=PACKAGE_PATH,
+        request_payload=run_request("Clear the hook model."),
+        mode="live",
+        agents={"agent": "session-executor-model", "hook": None},
+    )
+    assert state.current is not None
+    assert state.current.thread is not None
+    state.current.thread.join(timeout=2)
+    cleared = coordinator_arguments["provider_session"]
+    assert cleared.default("hook").model == "session-hook-model"
+
+
+def test_live_execution_rejects_a_model_without_the_role_default_alias(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(server_module, "load_provider_config", lambda: configured_models())
+    state = VisualizationState(simulation_delay=0)
+
+    with pytest.raises(APIError, match="cannot run") as raised:
+        state.start_execution(
+            package_text=PACKAGE_PATH,
+            request_payload=run_request("Run."),
+            mode="live",
+            agents={"agent": "unconfigured-model"},
+        )
+    assert raised.value.status == HTTPStatus.BAD_REQUEST
+    assert state.current is None
 
 
 def test_operator_message_is_retained_for_the_active_console_run() -> None:

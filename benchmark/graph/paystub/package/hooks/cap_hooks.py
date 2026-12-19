@@ -50,7 +50,6 @@ class DecideEiPatternHook(NodeHook):
             "Is_YTD_Base_Within_Cap": _within_cap(document_fields, "YTD_EI", cap),
         }
         return HookResultWithDecision(
-            summary=f"Preloaded EI reference data for {self.node_id}.",
             memory=MemoryDocumentUpdate(
                 predefined_variable_updates={
                     "ei_cap_reference": MemoryVariableUpdate(value=reference),
@@ -81,7 +80,7 @@ class ProcessEiCheckHook(NodeHook):
             "verification": {
                 "Pay_Date": pay_date,
                 "EI": entry,
-                "*sources": {
+                "sources": {
                     "Pay_Date": pay_date,
                     "Current_EI": entry["Current"],
                     "YTD_EI": entry["YTD"],
@@ -94,10 +93,7 @@ class ProcessEiCheckHook(NodeHook):
             None,
             self.workspace.graph.output_schema(self.node_id),
         )
-        return result_model(
-            summary=f"Recorded the EI annual-limit check result for {self.node_id}.",
-            structured_result=structured_result,
-        )
+        return result_model(structured_result=structured_result)
 
 
 class DecideCppPatternHook(NodeHook):
@@ -135,7 +131,6 @@ class DecideCppPatternHook(NodeHook):
             ),
         }
         return HookResultWithDecision(
-            summary=f"Preloaded CPP/QPP reference data for {self.node_id}.",
             memory=MemoryDocumentUpdate(
                 predefined_variable_updates={
                     "cpp_qpp_cap_reference": MemoryVariableUpdate(value=reference),
@@ -214,17 +209,14 @@ class ProcessCppCheckHook(NodeHook):
         elif additional_kind == "fixed_not_required":
             verification[f"{regime}2"] = _cpp2_not_required_entry(reference)
 
-        verification["*sources"] = sources
+        verification["sources"] = sources
         structured_result = {"verification": verification, "rule": CPP_RULE}
         result_model = build_hook_result_model(
             format_hook_id(self.phase, self.node_id),
             None,
             self.workspace.graph.output_schema(self.node_id),
         )
-        return result_model(
-            summary=f"Recorded the CPP/QPP annual-limit check result for {self.node_id}.",
-            structured_result=structured_result,
-        )
+        return result_model(structured_result=structured_result)
 
 
 def _document_fields(workspace: ExecutionWorkspace) -> dict:

@@ -52,6 +52,7 @@ def _memory_path(tmp_path: Path, **fields) -> Path:
         "Definition: Test fixture.\n\n"
         "Scope: The paystub under review\n\n"
         "Scope kind: Document\n\n"
+        "Type: dict\n\n"
         "Values:\n\n"
         f"{values}\n\n"
         "## Agent working memory\n",
@@ -134,7 +135,7 @@ def test_skip_hook_blank_stated_node_emits_empty_stated(tmp_path):
         tmp_path, "current_gross_pay_skip", Current_Gross_Pay="2028.00"
     )
     assert result == {
-        "verification": {"calculation": "", "stated": "", "valid": None, "*sources": {}},
+        "verification": {"calculation": "", "stated": "", "valid": None, "sources": {}},
         "rule": "The current gross pay should equal the sum of all current earnings items.",
     }
 
@@ -158,7 +159,7 @@ def test_skip_hook_verbatim_stated_node_copies_document_field(tmp_path):
             "calculation": "",
             "stated": "3542.08",
             "valid": None,
-            "*sources": {},
+            "sources": {},
         },
         "rule": "The current base pay should equal rate * hours.",
     }
@@ -176,6 +177,7 @@ def test_skip_hook_ytd_net_pay_skip_includes_valid(tmp_path):
 
     result = _skip_structured_result(tmp_path, "ytd_net_pay_skip")
     assert result == {
-        "verification": {"calculation": "", "stated": "", "valid": None, "*sources": {}},
+        "verification": {"calculation": "", "stated": "", "valid": None, "sources": {}},
         "rule": "The YTD net pay should equal YTD gross pay - YTD total deductions.",
     }
+

@@ -59,11 +59,11 @@ class PaystubEvaluator(Evaluator):
             task_ids = config.task_ids
         else:
             task_ids = tuple(available)
-        selection = PaystubBenchmark(dataset_path=config.dataset_path, task_ids=task_ids, num_trials=config.num_trials)
+        selection = PaystubBenchmark(dataset_path=config.dataset_path, task_ids=task_ids)
         return {
             GROUP_NAME: EvaluationGroup(
                 task_ids=selection.task_ids,
-                factories=[partial(PaystubBenchmark, dataset_path=config.dataset_path, task_ids=(task_id,), num_trials=config.num_trials) for task_id in selection.task_ids],
+                factories=[partial(PaystubBenchmark, dataset_path=config.dataset_path, task_ids=(task_id,)) for task_id in selection.task_ids],
                 baseline_prompt=load_baseline_prompt(config.graph_root) if "baseline" in config.agents else "",
                 provenance={
                     "benchmark": GROUP_NAME,

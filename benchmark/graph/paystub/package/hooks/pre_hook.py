@@ -81,12 +81,13 @@ You are an assistant that verifies documents. Your task is to extract specific f
     </html_tables>
 3. For each of the following fields:
     - If it is present, provide the corresponding content or information.
+    - Field labels are examples; match printed labels by meaning (abbreviations, punctuation, language).
     - Do not infer any value for empty fields; if it is not present, set the value to "".
     - For masked/redacted fields (e.g. "***838"), if the full value cannot be determined, set the value to "".
     - The document may be in French. Recognize abbreviated French headers for the current-period vs. year-to-date columns, e.g. "Montants Cour."/"Mont. Cour." = current period, "Montants Acc."/"Mont. Acc." = year-to-date.
     {field_instructions}
 4. Normalize values as follows:
-    - Empty or missing fields: set the value to "". Never use "0" or "0.00" as a placeholder for a field that is actually blank.
+    - Empty or missing fields: set the value to "" (an empty string). Never use "0" or "0.00" as a placeholder for a field that is actually blank.
     - If the document itself prints "0", "0.00", or ".00" for a field, report that printed value as-is; do not change a genuinely printed zero to "".
     - Date fields: output in YYYYMMDD format.
     - Monetary/numeric fields: output as a plain decimal string with no "$" and no thousands separators (e.g. "$1,234.56" -> "1234.56"). Always positive; ignore any negative sign, minus, or parentheses-as-negative shown in the source.
@@ -102,6 +103,7 @@ You are an assistant that verifies documents. Your task is to extract specific f
 </example_values>
 
 <output_format>
+Before calling the tool, think and check each value against the image.
 Call the `extract_paystub_fields` tool exactly once with the extracted field values.
 </output_format>
 """
@@ -122,8 +124,8 @@ PAYSTUB_FIELDS = [
     {"field_name": "YTD_Total_Deductions", "description": "The year-to-date TOTAL DEDUCTIONS amount exactly as printed on the document's own YTD summary line (same label and row as Current_Total_Deductions, YTD column). This must be a single printed total covering all deductions, NOT a named category subtotal such as \"Taxes\", \"Pre-Tax Deductions\", \"Post-Tax Deductions\", \"Benefits\", or \"Adjustments to Net Pay\", and NOT a computed value. If no printed YTD total exists, set to \"\"."},
     {"field_name": "Current_Gross_Pay", "description": "The current-period GROSS PAY amount exactly as printed on the document's own summary line (e.g. a row labeled Gross, Taxable Gross, TOTAL GROSS, or TOTAL EARNINGS; French Salaire Brut). When both TOTAL EARNINGS and TOTAL GROSS are printed, use TOTAL GROSS. Do not compute the value yourself. If no printed total exists, set to \"\"."},
     {"field_name": "YTD_Gross_Pay", "description": "The year-to-date GROSS PAY amount exactly as printed on the document's own YTD summary line (same label and row as Current_Gross_Pay, YTD column). When both TOTAL EARNINGS and TOTAL GROSS are printed, use TOTAL GROSS. Do not compute the value yourself. If no printed YTD total exists, set to \"\"."},
-    {"field_name": "Current_Net_Pay", "description": "Current period net pay, the amount actually paid out. May appear as Net Pay, Net Amount."},
-    {"field_name": "YTD_Net_Pay", "description": "Year-to-date net pay, the cumulative amount actually paid out. May appear as YTD Net Pay, YTD Net Amount."},
+    {"field_name": "Current_Net_Pay", "description": "Current period net pay, the amount actually paid out. May appear as Net Pay, Net Amount. Do not compute the value yourself. If no printed value exists, set to \"\"."},
+    {"field_name": "YTD_Net_Pay", "description": "Year-to-date net pay, the cumulative amount actually paid out. May appear as YTD Net Pay, YTD Net Amount. Do not compute the value yourself. If no printed YTD net pay exists, set to \"\"."},
     {"field_name": "Start_Date", "description": "Start Date of Pay Period."},
     {"field_name": "End_Date", "description": "End Date of Pay Period."},
     {"field_name": "Pay_Date", "description": "Pay date for the pay period. May also appear as: Advice Date, Payment Date, Cheque Date, Deposit Date."},
@@ -178,7 +180,6 @@ class PreRunHook(GraphHook):
         knowledge = self._knowledge_extraction(page_map, html_tables)
 
         return HookResult(
-            summary=json.dumps(knowledge, ensure_ascii=False),
             memory=MemoryDocumentUpdate(
                 predefined_variable_updates={
                     "page_map": MemoryVariableUpdate(value=page_map),
@@ -287,6 +288,10 @@ class PreRunHook(GraphHook):
             except Exception as exc:
                 logger.warning("Textract failed for %s: %s", page_key, exc)
                 html = ""
+            if html and page.get("ocr"):
+                html = _reconcile_table_numbers(html, _ocr_number_tokens(page["ocr"]))
+            if html:
+                html = _normalize_numeric_cells(html)
 
             # Save the HTML to a file in result_dir if available. Don't save when Textract failed.
             if html:
@@ -367,7 +372,11 @@ class PreRunHook(GraphHook):
         field_names = [field["field_name"] for field in PAYSTUB_FIELDS]
 
         def validate(result: BaseModel, is_last_attempt: bool) -> dict:
-            knowledge = result.model_dump()
+            # model sometimes writes an empty value as the two-character string '""'.
+            knowledge = {
+                name: "" if isinstance(value, str) and value.strip() in ('""', "''") else value
+                for name, value in result.model_dump().items()
+            }
             missing = [name for name in field_names if name not in result.model_fields_set]
             if missing and not is_last_attempt:
                 raise ValueError(f"Model omitted required fields: {', '.join(missing)}")
@@ -478,6 +487,63 @@ class PreRunHook(GraphHook):
             })
 
         return merged_data
+
+
+_NUMBER = re.compile(r"(?<![\w.,])[\d.,]*\d[\d.,]*(?!\w)")
+_SEPARATOR = re.compile(r"[.,]")
+
+
+def _ocr_number_tokens(ocr_path: str) -> set[str]:
+    """Number tokens printed in the OCR TSV."""
+    frame = pd.read_csv(ocr_path, sep="\t", dtype=str, keep_default_na=False)
+    return {token for text in frame["text"] for token in _NUMBER.findall(text)}
+
+
+def _reconcile_table_numbers(html: str, ocr_tokens: set[str]) -> str:
+    """Fix table numbers whose '.'/',' placement differs from the one OCR word with the same digits."""
+    by_digits: dict[str, set[str]] = {}
+    for token in ocr_tokens:
+        if _SEPARATOR.search(token):
+            by_digits.setdefault(re.sub(r"\D", "", token), set()).add(token)
+
+    def fix_token(match: re.Match) -> str:
+        token = match.group(0)
+        if token in ocr_tokens or not _SEPARATOR.search(token):
+            return token
+        candidates = by_digits.get(re.sub(r"\D", "", token), set())
+        return next(iter(candidates)) if len(candidates) == 1 else token
+
+    def fix_cell(match: re.Match) -> str:
+        return match.group(1) + _NUMBER.sub(fix_token, match.group(2)) + match.group(3)
+
+    return re.sub(r"(<t[dh][^>]*>)(.*?)(</t[dh]>)", fix_cell, html, flags=re.S)
+
+
+_ANNOTATED_NUMBER = re.compile(r"(?P<lead>[=+-]?)\s*(?P<num>\d[\d.,]*)\s*(?P<trail>[=+-]?)\s*(?P<code>CAD|USD|EUR|GBP)?")
+_DATE_LEGEND = re.compile(r"(?P<date>\d[\d.,/-]*)\s+(?:[A-Za-z]/[A-Za-z]\s*){2,}")
+
+
+def _clean_numeric_cell(text: str) -> str:
+    """Reduce a number or date cell carrying only formatting marks to its bare value; other text is kept."""
+    cell = text.strip()
+    match = _DATE_LEGEND.fullmatch(cell)
+    if match:
+        return match.group("date")
+    match = _ANNOTATED_NUMBER.fullmatch(cell)
+    if match and (match.group("lead") or match.group("trail") or match.group("code")):
+        negative = "-" in (match.group("lead") + match.group("trail"))
+        return ("-" if negative else "") + match.group("num")
+    return text
+
+
+def _normalize_numeric_cells(html: str) -> str:
+    """Strip operators, currency codes and date-format legends that Textract keeps inside value cells."""
+    return re.sub(
+        r"(<t[dh][^>]*>)(.*?)(</t[dh]>)",
+        lambda match: match.group(1) + _clean_numeric_cell(match.group(2)) + match.group(3),
+        html,
+        flags=re.S,
+    )
 
 
 def _normalize_monetary_fields(knowledge: dict) -> dict:

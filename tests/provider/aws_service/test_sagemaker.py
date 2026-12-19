@@ -187,6 +187,41 @@ def test_content_handler_parses_response_into_ai_message() -> None:
     assert message == AIMessage(content="Acme Corp")
 
 
+def test_content_handler_keeps_reasoning_as_a_reasoning_block() -> None:
+    handler = SagemakerOpenAIContentHandler()
+    body = io.BytesIO(
+        json.dumps(
+            {"choices": [{"message": {"content": "Acme Corp", "reasoning": "Find the name."}}]}
+        ).encode("utf-8")
+    )
+
+    message = handler.transform_output(body)
+
+    assert message.content == [
+        {"type": "reasoning_content", "reasoning_content": {"text": "Find the name.", "signature": ""}},
+        {"type": "text", "text": "Acme Corp"},
+    ]
+
+
+def test_reasoning_blocks_are_not_sent_back_to_the_model() -> None:
+    prompt = sagemaker_module._to_openai_messages([
+        AIMessage(content=[
+            {"type": "reasoning_content", "reasoning_content": {"text": "Find the name.", "signature": ""}},
+            {"type": "text", "text": "Acme Corp"},
+        ]),
+        AIMessage(content=[
+            {"type": "reasoning_content", "reasoning_content": {"text": "Only thinking.", "signature": ""}},
+        ]),
+    ])
+
+    payload = json.loads(SagemakerOpenAIContentHandler().transform_input(prompt, {}))
+
+    assert [message["content"] for message in payload["messages"]] == [
+        [{"type": "text", "text": "Acme Corp"}],
+        "",
+    ]
+
+
 def test_content_handler_reports_unexpected_response_shape() -> None:
     handler = SagemakerOpenAIContentHandler()
     body = io.BytesIO(json.dumps({"unexpected": "shape"}).encode("utf-8"))
@@ -478,6 +513,38 @@ class RawEventStreamClient:
 
 def _sse_event(payload: dict[str, Any]) -> dict[str, Any]:
     return {"PayloadPart": {"Bytes": f"data: {json.dumps(payload)}\n\n".encode()}}
+
+
+@pytest.mark.parametrize(
+    ("thinking", "expected"),
+    [
+        (
+            True,
+            [
+                {"type": "reasoning_content", "reasoning_content": {"text": "Find the name.", "signature": ""}, "index": 0},
+                {"type": "text", "text": "Acme Corp", "index": 1},
+            ],
+        ),
+        (False, "Acme Corp"),
+    ],
+)
+def test_streaming_keeps_reasoning_only_when_thinking_is_enabled(thinking: bool, expected: Any) -> None:
+    client = RawEventStreamClient(
+        [
+            _sse_event({"choices": [{"delta": {"reasoning": "Find"}}]}),
+            _sse_event({"choices": [{"delta": {"reasoning": " the name."}}]}),
+            _sse_event({"choices": [{"delta": {"content": "Acme"}}]}),
+            _sse_event({"choices": [{"delta": {"content": " Corp"}}]}),
+            {"PayloadPart": {"Bytes": b"data: [DONE]\n\n"}},
+        ]
+    )
+    model = create_sagemaker_chat_model(
+        endpoint_name="sm-endpoint", client=client, model_kwargs={"enable_thinking": thinking},
+    )
+
+    result = model.invoke([HumanMessage(content="hi")])
+
+    assert result.content == expected
 
 
 def test_streaming_merges_incremental_content_chunks() -> None:
